@@ -37,6 +37,7 @@ import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 import '../data/settings_repository.dart';
+import '../web_search/web_search.dart';
 
 part 'assistant_adopt.dart';
 part 'job_tool.dart';
@@ -122,6 +123,15 @@ class ChatMessage {
   /// Whether the notes had something that fits the question.
   NotesFit fit = NotesFit.good;
 
+  /// The web pages the answer was written from: those it read or cites.
+  List<WebSource> web = const [];
+
+  /// Where the words of its search went, when it searched.
+  String? webBy;
+
+  /// For a question: Web was on when it was sent.
+  bool askedWeb = false;
+
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
 
@@ -187,6 +197,9 @@ class ChatMessage {
         if (made.isNotEmpty) 'mk': [for (final m in made) m.toJson()],
         'job': ?job,
         if (answerOnly) 'ao': true,
+        if (web.isNotEmpty) 'web': [for (final s in web) s.toJson()],
+        'wb': ?webBy,
+        if (askedWeb) 'won': true,
       };
 
   static ChatMessage fromJson(Map<Object?, Object?> m) => ChatMessage(m['u'] == true, '${m['t'] ?? ''}', pages: [for (final p in (m['p'] as List? ?? const [])) if (p is num) p.toInt()], failed: m['f'] == true)
@@ -207,7 +220,10 @@ class ChatMessage {
     ..work = WorkResult.fromJson(m['wk'])
     ..made = [if (m['mk'] is List) for (final j in m['mk'] as List) ?ChatMade.fromJson(j)]
     ..job = m['job'] is String ? m['job'] as String : null
-    ..answerOnly = m['ao'] == true;
+    ..answerOnly = m['ao'] == true
+    ..web = [if (m['web'] is List) for (final j in m['web'] as List) ?WebSource.fromJson(j)]
+    ..webBy = m['wb'] is String ? m['wb'] as String : null
+    ..askedWeb = m['won'] == true;
 }
 
 /// Where the person is in the note when they ask (the page they look at, what they selected): told to the model with the passages, so
@@ -342,6 +358,42 @@ class AssistantChat extends ChangeNotifier {
 
   /// Whether the model can do a job of several steps: it takes tools and has room for what they give back.
   bool get canRunJobs => ai.canCallTools && ai.contextChars >= _roomyChars;
+
+  /// What a question is looked up with (see [WebSearchSettings.current]); null: there is no Web here.
+  WebSearch? Function()? web;
+
+  /// Whether Web can be switched on for a question.
+  bool get canUseWeb => agent != null && canRunJobs && web?.call() != null;
+
+  bool _webOnce = false;
+
+  /// Web is on for the next question; it is off again once that is sent.
+  bool get webOnce => _webOnce && canUseWeb;
+  set webOnce(bool on) {
+    if (on == _webOnce) return;
+    _webOnce = on;
+    notifyListeners();
+  }
+
+  bool _webRead = false;
+
+  /// Web text was in this conversation: every change is asked about until [clear].
+  bool get webRead => _webRead;
+
+  WebAsk? _webAsk;
+  WebProgress? _webProgress;
+
+  /// The card with the search words, while it waits for the person.
+  WebAsk? get webAsk => _webAsk;
+
+  /// The search that was approved and the pages it reads, while the answer is written.
+  WebProgress? get webProgress => _webProgress;
+
+  /// Approves the card: [words] are sent, as they are.
+  void searchWeb(String words) => _webAsk?.searchWeb(words);
+
+  /// The card's "no".
+  void skipWeb() => _webAsk?.skipWeb();
 
   /// The notes a ready-made job may be about, by the sources of the conversation; null: not held to any (beside a note that is only about
   /// that note, or where there are no sources).
