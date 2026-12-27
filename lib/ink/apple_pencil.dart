@@ -43,6 +43,8 @@ class ApplePencil {
   static const String channelName = 'notation/pencil';
 
   static MethodChannel _channel = const MethodChannel(channelName);
+  // Lives for the app lifetime; closed by [reset] in tests.
+  // ignore: close_sinks
   static StreamController<ApplePencilEvent>? _controller;
   static bool _installed = false;
 
