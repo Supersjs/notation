@@ -56,6 +56,19 @@ class _WebTurn {
 
   void endFree() => freeLeft = 0;
 
+  /// [call] with the citations of web pages in its texts as the pages' servers (as links with [links]), for what it writes.
+  AgentCall written(AgentCall call, {required bool links}) {
+    if (found.isEmpty) return call;
+    final sources = [for (final f in found.values) WebSource(number: f.number, title: '', site: f.hit.site, url: f.hit.url, readAt: f.readAt ?? DateTime.now())];
+    Object? out(Object? value) => switch (value) {
+          final String text => webWritten(text, sources, links: links),
+          final List list => [for (final v in list) out(v)],
+          final Map map => {for (final e in map.entries) '${e.key}': out(e.value)},
+          _ => value,
+        };
+    return AgentCall(call.name, {for (final e in call.args.entries) e.key: out(e.value)}, id: call.id, error: call.error);
+  }
+
   /// The words of the note [id] were given to the model (a search of the notes, a read, a note embedded in another).
   void gave(String id, String? openNote) {
     if (id != openNote) elsewhere = true;

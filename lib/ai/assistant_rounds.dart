@@ -595,6 +595,8 @@ extension _Rounds on AssistantChat {
     // (a tool of a group that was not opened, called by its name: it is meant, and the group is open from now on)
     final group = (turn.groupOf ?? agentGroupOf)(tool.name);
     if (group != null) turn.open?.add(group);
+    // (what is written somewhere says where it is from by itself: the numbers of the web are those of this answer only)
+    if (_webTurn case final web? when !tool.onlyReads) call = web.written(call, links: tool.changesNote);
     // (asking the person the same thing twice is no use: the model is going round in circles)
     final key = jsonEncode([call.name, call.args]);
     if (done.contains(key)) return not(null, '${call.name}: ${AiTexts.repeatedTool.fill()}');

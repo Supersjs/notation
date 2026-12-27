@@ -489,6 +489,19 @@ void main() {
     expect(tutored.messages.last.tutor, isNotNull);
   });
 
+  test('what a tool writes names the page, not the number of the answer', () async {
+    final c = chat()..webOnce = true;
+    model.replies.addAll([
+      _call('web_search', {'words': 'x'}),
+      _call('note_insertText', {'text': 'So [W2], not [W77].'}),
+      _call('tasks_add', {'title': 'Read [W1]'}),
+      _said('Done [W2].'),
+    ]);
+    await run(c, () => c.ask('Add that to my note and make a task'), choice: AgentChoice.once);
+    expect(api.did, ['insert So ([a.example](https://a.example/1/2)), not.', 'task Read (a.example)']);
+    expect(c.messages.last.text, 'Done [W1].');
+  });
+
   test('a read and a change in the same round as the search: the change asks', () async {
     final c = chat(granted: const {ExtensionPermission.noteWrite})..webOnce = true;
     model.replies.addAll([
