@@ -525,6 +525,12 @@ The coach goes through a note with you, page by page (sparse slides that follow 
 on them, are taken together: up to 4 slides or 150 words, with one explanation and one check; the panel says "Slides 3-6" and has a chip
 for each): it lights up the lines that matter (only words that really are on the page), explains them, asks one small question and takes yours. It stands beside the pages (below them on a phone). Open it from a note's menu ("Coach me through it"), the assistant, *Study now*, or in a study session (the *With coach* choice of the slides step, or "Walk me through"), which brings you back to the session afterwards; going back after the walk's end marks the step done. The highlights are only shown while the coach is there; *Keep highlights* writes them into the note. At the end it sums up what you went through and can quiz you on it; the quiz counts for what you know, the questions on the way do not. It needs an AI model to explain; without one you can still go through the pages and keep your questions. Switch it off under Features.
 
+### Tutor and Check my work
+
+**The tutor** is a switch under the question field of the assistant, kept for each note and each library chat. It asks one question at a time on a card (a choice or a short answer), gives a hint, then a step, then the answer, and writes down what you knew; *just tell me* gives the answer at once and counts as not known. An empty conversation offers ways to start: a page that is fading, what is weak for the next exam, the cards that are due (they open in the review), *Ask me about this page* and *Check my work on this page*. Nothing is asked until you tap one. *What the tutor knows about you* (there, and beside the switch) shows the whole list it is given and switches it off.
+
+**Check my work** reads the handwritten lines of a page and marks each beside the page: right, wrong, carrying an earlier mistake, or not sure. The conversation shows the same lines as a list (a tap goes to the line), and it is kept with the conversation. It works without an AI model as far as the app's own checker can judge. *Ask the tutor* on a mark switches the tutor on and asks about that line.
+
 ### Show as text
 
 *Show as text* keeps the handwriting and draws its reading instead: typeset in the box the ink takes, in the ink's colour, formulas typeset as
@@ -1278,9 +1284,10 @@ files (for what a note file holds), decks, backups and device sync, are removed 
 
 ## The assistant as an agent
 
-The *Ask / Agent* switch in the assistant's panel lets it work on the open note: format it (headings, lists, bold, colours, alignment...), replace and add text, change the title,
-add tasks, use the clipboard. It uses the same API as the extensions (`note.format`, `note.replaceText`, ... see `docs/extensions.md`), but asks you for each kind of change
-as it comes (*Allow*, *Allow for this chat*, *Don't allow*); each change is a step of the note's undo. It can also look at how text is formatted (fonts, sizes, colours: `note.inspect`) and copy the formatting of one passage onto another (`like`), add text after or before a line, search and read your other notes, create notes in a folder, and tag and file the open one, add, delete and move its pages, look at, change and tick off your tasks, set reminders, make flashcards, read the calendar and add events, keep folders and the trash in order, and place text boxes, move pictures, draw shapes and set up the paper. `lib/ai/note_agent.dart`, `lib/extensions/note_format.dart`.
+Ask the assistant to change or make something and it works on the open note (a lock button under the question field limits it to answering). It can format it (headings, lists, bold, colours, alignment...), replace and add text, change the title,
+add tasks, use the clipboard. It uses the same API as the extensions (`note.format`, `note.replaceText`, ... see `docs/extensions.md`). What you asked for in the open note is done at once, listed under the answer, and is a step of the
+note's undo; new flashcards and a new note are made at once too. Everything else (the trash, other notes, folders, tags, tasks, reminders, calendar, extension tools) it asks about
+first (*Allow*, *Allow for this chat*, *Don't allow*), several things of one kind on one card. It can also look at how text is formatted (fonts, sizes, colours: `note.inspect`) and copy the formatting of one passage onto another (`like`), add text after or before a line, search and read your other notes, create notes in a folder, and tag and file the open one, add, delete and move its pages, look at, change and tick off your tasks, set reminders, make flashcards, read the calendar and add events, keep folders and the trash in order, and place text boxes, move pictures, draw shapes and set up the paper. `lib/ai/note_agent.dart`, `lib/extensions/note_format.dart`.
 
 ## An AI agent on your computer can use your notes
 

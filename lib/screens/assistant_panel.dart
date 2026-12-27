@@ -3,16 +3,18 @@ import 'scope_row.dart';
 import 'selection_actions.dart';
 import '../transcript/spoken.dart' show spokenMark;
 import '../transcript/transcript.dart' show clockText;
-import '../editor/rich_text_controller.dart';
 import '../widgets/delete_rule.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
+import '../ai/work_check.dart';
+import '../margin/margin_work.dart' show WorkResultList;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/motion.dart';
+import '../style/paper_tokens.dart';
 import 'package:flutter/services.dart';
 
 import '../ai/ai_image_util.dart';
@@ -26,14 +28,16 @@ import '../ai/note_lookup.dart';
 import '../ai/openai_provider.dart' show OpenAiProvider;
 import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
-import '../markdown/chat_markdown.dart';
+import '../widgets/chat_text.dart';
 import '../ai/selection_reading.dart';
-import '../markdown/markdown_view.dart';
 import 'add_to_note.dart';
 import 'assistant_asking.dart';
 import 'assistant_steps.dart';
 import 'flashcard_view.dart';
 import 'openai_model_switcher.dart';
+import 'tutor_question.dart';
+
+export '../widgets/chat_text.dart' show ChatText;
 
 /// Questions and answers about the whole document, beside it (or over it on a
 /// narrow screen). Who answers is the AI provider chosen in the Settings.
@@ -101,6 +105,18 @@ class AssistantPanel extends StatefulWidget {
   /// Opens the coach on the note; null: not offered (not in a note, or the tool is off).
   final VoidCallback? onCoach;
 
+  /// Shows in the note what a step changed (its row is tapped); null: the rows are not tappable.
+  final void Function(AgentStep step)? onShowChange;
+
+  /// What an empty conversation offers while the tutor is on (ways to start it).
+  final WidgetBuilder? tutorEmpty;
+
+  /// What the tutor knows about the person, shown in place of the conversation until [onBack]; null: not offered.
+  final Widget Function(BuildContext context, VoidCallback onBack)? tutorKnows;
+
+  /// Goes to a line of a checked page; null: the rows of the list are not tappable.
+  final void Function(WorkLine line)? onShowWork;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -126,6 +142,10 @@ class AssistantPanel extends StatefulWidget {
     this.onAnswerCards,
     this.onAnswerLink,
     this.unread,
+    this.onShowChange,
+    this.tutorEmpty,
+    this.tutorKnows,
+    this.onShowWork,
   });
 
   @override
@@ -145,6 +165,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// A finger (or a trackpad) is moving the conversation: it is not moved from under it.
   bool _dragging = false;
 
+  /// What the tutor knows is shown in place of the conversation.
+  bool _knows = false;
+
   /// The question being changed, and its field; null: none is.
   ChatMessage? _editing;
   TextEditingController? _editInput;
@@ -160,8 +183,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// Questions to start with; what the AI can make of the note (a summary, ...) is offered apart from them.
   static const _suggestions = ['What are the key points?', 'What are the key terms and what do they mean?', 'What is unclear or missing?'];
 
-  /// What to start with when the assistant acts on the note.
-  static const _notesAgentSuggestions = ['Make a note that sums up my notes about exams', 'Put my notes about travel in a folder called Travel', 'Add a task for every deadline I wrote down'];
+  /// The change offered next to two questions, about all notes and about one.
+  static const _notesChangeSuggestion = 'Make a note that sums up my notes about exams', _noteChangeSuggestion = 'Fix the spelling mistakes';
+
+  /// What to start with: two questions and, when the assistant may edit, one change.
+  List<String> _starters(AssistantChat chat) {
+    final questions = widget.suggestions ?? _suggestions;
+    if (questions.isEmpty || chat.agent == null || !chat.mayEdit) return questions;
+    return [...questions.take(2), _allNotes ? _notesChangeSuggestion : _noteChangeSuggestion];
+  }
 
   /// Whether the panel is about all notes, not one.
   bool get _allNotes => widget.title != null;
@@ -188,8 +218,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
     return [for (final (_, i) in sharedItems(reading, handlers)) ContextMenuButtonItem(label: i.label, onPressed: i.onPressed)];
   }
-
-  static const _agentSuggestions = ['Give this note a clear structure with headings', 'Fix the spelling mistakes', 'Turn the to-dos in this note into tasks'];
 
   @override
   void initState() {
@@ -265,12 +293,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// Whether the last question and its answer may be taken away, to ask it again or ask another in its place: not while busy, not
   /// after something was changed for it, not when one of them stands for a locked note.
-  bool _replaceable(AssistantChat chat) {
-    final m = chat.messages;
-    if (chat.busy || m.length < 2) return false;
-    final question = m[m.length - 2], answer = m.last;
-    return question.fromUser && !answer.fromUser && question.hidden == null && answer.hidden == null && !answer.acted;
-  }
+  bool _replaceable(AssistantChat chat) => chat.canReplace;
 
   void _edit(ChatMessage question) {
     setState(() {
@@ -414,11 +437,11 @@ class _AssistantPanelState extends State<AssistantPanel> {
           final provider = widget.ai.provider;
           final chat = widget.chat;
           final made = widget.made != null && _made.value && !chat.cardMode;
+          if (_knows && widget.tutorKnows != null && !chat.cardMode) return widget.tutorKnows!(context, () => setState(() => _knows = false));
           return Column(children: [
             _header(context, provider),
             if (widget.made != null && !chat.cardMode) _tabs(context, made),
             if (chat.scoping != null && !chat.cardMode) ScopeRow(chat: chat),
-            if (!made && chat.agent != null && !chat.cardMode) _modeSwitch(context, chat),
             const Divider(height: 1),
             if (widget.unread != null) UnreadInkLine(source: widget.unread!),
             if (made)
@@ -526,24 +549,35 @@ class _AssistantPanelState extends State<AssistantPanel> {
     );
   }
 
-  /// Whether the assistant only answers, or acts on the note.
-  Widget _modeSwitch(BuildContext context, AssistantChat chat) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<bool>(
-            key: const ValueKey('assistant-mode'),
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: [
-              ButtonSegment(value: false, icon: const Icon(Symbols.chat_bubble_outline, size: 16), label: const Text('Ask'), tooltip: _allNotes ? tr('Answers questions; your notes stay as they are') : tr('Answers questions; the note stays as it is')),
-              ButtonSegment(value: true, icon: const Icon(Symbols.auto_fix_normal, size: 16), label: const Text('Agent'), tooltip: _allNotes ? tr('Works on your notes, tasks and calendar; it asks before each change') : tr('Works on the note; it asks before each change')),
-            ],
-            selected: {chat.acting},
-            onSelectionChanged: chat.busy ? null : (v) => chat.acting = v.first,
+  /// Under the field: whether the assistant may change things when asked, or only answers.
+  Widget _lock(BuildContext context, AssistantChat chat) {
+    final scheme = Theme.of(context).colorScheme;
+    final may = chat.mayEdit;
+    final label = may ? (_allNotes ? tr('May edit your notes') : tr('May edit this note')) : tr('Only answers');
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Tooltip(
+        message: may ? tr('It changes things when you ask it to. Tap so that it only answers.') : tr('Nothing is changed. Tap so that it may edit when you ask.'),
+        child: Semantics(
+          button: true,
+          toggled: may,
+          child: InkWell(
+            key: const ValueKey('assistant-may-edit'),
+            borderRadius: BorderRadius.circular(6),
+            onTap: chat.busy ? null : () => chat.mayEdit = !may,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(may ? Symbols.lock_open : Symbols.lock, size: 18, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Flexible(child: Text.verbatim(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant))),
+              ]),
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _body(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
     final scheme = Theme.of(context).colorScheme;
@@ -556,19 +590,25 @@ class _AssistantPanelState extends State<AssistantPanel> {
         onKeep: widget.onKeepCards,
       );
     }
+    if (chat.messages.isEmpty && chat.tutor) return _tutorStart(context, provider, chat);
     if (chat.messages.isEmpty) {
       return ListView(padding: const EdgeInsets.all(16), children: [
         Text.verbatim(
-          chat.acting && _allNotes
-              ? tr('Tell the assistant what to do with your notes: find, make, file, tag or trash notes, and add tasks, reminders and events. It asks before each change.')
-              : chat.acting
-              ? tr('Tell the assistant what to do with this note: format it, rewrite parts of it, add to it, make tasks from it. It asks before each change, and every change can be undone in the note.')
-              : widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
+          widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
+        if (chat.agent != null && chat.mayEdit)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text.verbatim(
+              _allNotes ? tr('It asks before it changes a note you have. A new note it makes can be undone.') : tr('Changes it makes are marked and can be undone.'),
+              key: const ValueKey('assistant-may-edit-line'),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in chat.acting ? (_allNotes ? _notesAgentSuggestions : _agentSuggestions) : widget.suggestions ?? _suggestions)
+          for (final s in _starters(chat))
             ActionChip(
               key: ValueKey('assistant-suggestion-$s'),
               label: Text(s),
@@ -638,6 +678,59 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ),
       if (chat.busy && !_following) PositionedDirectional(bottom: 4, end: 8, child: ToLatestButton(onPressed: _toLatest)),
     ]);
+  }
+
+  /// The empty conversation while the tutor is on: how it works, and the ways to start.
+  Widget _tutorStart(BuildContext context, TextModelProvider? provider, AssistantChat chat) {
+    final theme = Theme.of(context);
+    final quiet = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final ask = _allNotes ? 'Ask me about my notes' : 'Ask me about this page';
+    return ListView(key: const ValueKey('assistant-tutor-start'), padding: const EdgeInsets.all(16), children: [
+      Text('The tutor asks, you answer. It starts with a hint, then shows a step, then the answer. Say “just tell me” to get the answer at once.', style: quiet),
+      const SizedBox(height: 12),
+      if (widget.tutorEmpty != null)
+        widget.tutorEmpty!(context)
+      else
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ActionChip(key: const ValueKey('assistant-tutor-ask'), label: Text(ask), onPressed: provider?.state == ProviderState.ready ? () => _send(tr(ask)) : null),
+        ),
+      if (widget.tutorKnows != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const ValueKey('assistant-tutor-knows'),
+            style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+            icon: const Icon(Symbols.person_search, size: 18),
+            label: const Text('What the tutor knows about you'),
+            onPressed: () => setState(() => _knows = true),
+          ),
+        ),
+    ]);
+  }
+
+  /// The switch of the tutor, beside the lock.
+  Widget _tutorSwitch(BuildContext context, AssistantChat chat) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: chat.tutor ? tr('It asks you questions instead of just answering. Tap to switch the tutor off.') : tr('Let it ask you questions and help you to the answer.'),
+      child: MergeSemantics(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: chat.busy ? null : () => chat.tutor = !chat.tutor,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Symbols.school, size: 18, color: chat.tutor ? scheme.primary : scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Flexible(child: Text('Tutor', style: Theme.of(context).textTheme.labelLarge)),
+              const SizedBox(width: 4),
+              Switch.adaptive(key: const ValueKey('assistant-tutor'), value: chat.tutor, onChanged: chat.busy ? null : (on) => chat.tutor = on),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
@@ -731,6 +824,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               done: done,
               open: _openSteps.contains(m),
               onToggle: () => setState(() => _openSteps.contains(m) ? _openSteps.remove(m) : _openSteps.add(m)),
+              onOpenNote: widget.onOpenSource == null ? null : (id) => widget.onOpenSource!(id, null),
             ),
           if (m.text.isNotEmpty)
             m.failed
@@ -746,6 +840,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       if (n != null && sources != null && n >= 1 && n <= sources.length) _openSource(sources[n - 1].mark, sources[n - 1].quote);
                     },
                   ),
+          if (m.work case final checked?) WorkResultList(checked, onTapLine: widget.onShowWork),
+          // (what was changed in the open note, under what the assistant says about it)
+          if (m.steps.any(AssistantSteps.changedNote)) ChangeRows(message: m, index: i, onShow: widget.onShowChange),
           if (done && !m.failed && m.notesLooked != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -844,6 +941,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ]),
       ),
     );
+    if (m.tutor case final asked?) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // (a question with nothing said before it has no bubble of its own)
+        if (m.text.isNotEmpty || m.steps.isNotEmpty || m.work != null) answer,
+        TutorQuestionCard(key: ObjectKey(asked), chat: widget.chat, message: m, index: i),
+      ]);
+    }
     if (!last || widget.chat.busy || m.failed || m.next.isEmpty) return answer;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       answer,
@@ -1026,7 +1130,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     if (chat.cardMode) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
+      padding: EdgeInsetsDirectional.fromSTEB(12, 8, 8, chat.agent == null ? 8 : 0),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (_offered.isNotEmpty)
           Padding(
@@ -1109,7 +1213,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
-            decoration: InputDecoration(hintText: chat.acting ? (_allNotes ? tr('Say what to do with your notes...') : tr('Say what to do with this note...')) : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
+            decoration: InputDecoration(hintText: chat.tutor ? tr('Answer, or ask something') : chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
           ),
         ),
         if (widget.ai.canSeeImages)
@@ -1135,59 +1239,28 @@ class _AssistantPanelState extends State<AssistantPanel> {
         else
           IconButton.filled(key: const ValueKey('assistant-send'), tooltip: tr('Ask'), icon: const Icon(Symbols.arrow_upward), onPressed: _send),
         ]),
+        if (chat.canTutor)
+          // (the two go under each other where there is no room beside one another)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: _tutorSwitch(context, chat)),
+                // (also while a conversation goes on)
+                if (chat.tutor && widget.tutorKnows != null)
+                  IconButton(
+                    key: const ValueKey('assistant-tutor-knows-button'),
+                    tooltip: tr('What the tutor knows about you'),
+                    icon: const Icon(Symbols.person_search, size: 20),
+                    onPressed: () => setState(() => _knows = true),
+                  ),
+              ]),
+              if (chat.agent != null) _lock(context, chat),
+            ]),
+          )
+        else if (chat.agent != null)
+          _lock(context, chat),
       ]),
     );
   }
 }
-
-/// An answer of the assistant as the app draws a note: Markdown (bold, lists, headings, tables) and formulas, which models write as
-/// `$x$`, `$$x$$`, `\(x\)` or `\[x\]`. The text can be selected and copied.
-class ChatText extends StatefulWidget {
-  final String text;
-  final Color color;
-  final double fontSize;
-
-  /// Called with the target of a link in the text (`cite:2`).
-  final ValueChanged<String>? onLink;
-  /// What the menu of selected words offers; null: the usual one.
-  final List<ContextMenuButtonItem> Function(String selected, VoidCallback hide)? menu;
-  const ChatText(this.text, {super.key, required this.color, this.fontSize = 14, this.onLink, this.menu});
-
-  @override
-  State<ChatText> createState() => _ChatTextState();
-}
-
-class _ChatTextState extends State<ChatText> {
-  final _controller = RichInlineTextController();
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.text = chatMarkdown(widget.text);
-  }
-
-  @override
-  void didUpdateWidget(ChatText old) {
-    super.didUpdateWidget(old);
-    // (an answer grows while it is written)
-    if (old.text != widget.text) _controller.text = chatMarkdown(widget.text);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  String _selected = '';
-
-  @override
-  Widget build(BuildContext context) => SelectionArea(
-        onSelectionChanged: (content) => _selected = content?.plainText ?? '',
-        contextMenuBuilder: (context, region) => widget.menu == null || _selected.trim().isEmpty
-            ? AdaptiveTextSelectionToolbar.selectableRegion(selectableRegionState: region)
-            : AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: widget.menu!(_selected, region.hideToolbar)),
-        child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink),
-      );
-}
-

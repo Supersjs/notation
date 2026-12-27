@@ -75,22 +75,61 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       saveChat: (json) => repo.locks.hidden.saveChat('$_chatSetting$id', _lockMode != LockMode.none ? null : json),
       seal: repo.locks.hidden.seal('$_chatSetting$id'),
       agent: NoteAgent(api: _EditorAgentApi(this), more: widget.extensions == null ? null : () => extensionAgentTools(widget.extensions!), selected: () => _currentSelectedText, copies: () => [for (final c in _agentTexts()) scratchCopy(c)],
-        beforeChange: (what) => _keepVersion(VersionReason.assistantBefore, what),
-        afterChange: (what) => _keepVersion(VersionReason.assistant, what),
+        beforeChange: (what) async {
+          await _keepVersion(VersionReason.assistantBefore, what);
+          _beginAgentStep();
+        },
+        afterChange: (what) {
+          _endAgentStep(what); // (what it changed is marked on the page, to keep or take back)
+          return _keepVersion(VersionReason.assistant, what);
+        },
       ),
-      // (the choice between answering and acting is kept: it is easy to be in the one you did not mean in a note you just opened)
-      acting: _agentMode,
-      onActingChanged: (on) {
-        _agentMode = on;
-        repo.settings.set(_agentModeSetting, on ? '1' : '0');
-      },
+      // (whether it may edit is kept, for every note alike)
+      settings: repo.settings,
+      tutorDesk: TutorDesk.of(repo, widget.masteryLog, 'tutor_on:$id', noteId: id),
     )
       ..restoreCards()
       ..restoreChat();
+    if (widget.student case final student?) tellTutor(chat, student, noteId: id);
+    chat.checker = _checkForChat;
     return chat;
   }
 
-  static const _agentModeSetting = 'assistant_agent_mode';
+  /// The page shown, zero-based.
+  int _pageShownNow() => _pageScroll.hasClients ? _visiblePage().$1 : _currentPage ?? 0;
+
+  /// The starters of an empty conversation with the tutor; [close] leaves the full screen it is in first.
+  Widget _tutorStarters(BuildContext context, AssistantChat chat, StudentContextSource student) {
+    final cards = _on(Feature.flashcards) ? widget.cards : null;
+    return ValueListenableBuilder(
+      valueListenable: _tutorPage,
+      builder: (context, _, _) => TutorStartersHere(
+        source: student,
+        chat: chat,
+        noteId: widget.noteId,
+        page: _infinite ? null : _pageShownNow(),
+        canCheckWork: !_infinite,
+        canReview: cards != null,
+        onPick: (starter, known, within) => pickStarter(chat, starter, review: () => unawaited(reviewDueCards(context, cards: cards!, notes: widget.repository, noteId: widget.noteId, known: known, within: within))),
+      ),
+    );
+  }
+
+  Widget _tutorKnows(BuildContext context, AssistantChat chat, StudentContextSource student, VoidCallback onBack, {VoidCallback? close}) {
+    final hub = widget.onOpenLearning;
+    return TutorKnowsHere(
+      source: student,
+      chat: chat,
+      noteId: widget.noteId,
+      onBack: onBack,
+      onOpenHub: hub == null
+          ? null
+          : () {
+              close?.call();
+              hub();
+            },
+    );
+  }
 
   bool _pageHasVisuals(int i) => !_isBlank && !_nativePages.contains(i) || _pageHasAdditions(i);
 
@@ -418,6 +457,13 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               _openCitedMoment(id, audioId, ms);
             },
+            onShowChange: (step) {
+              Navigator.pop(context);
+              // (once the note is laid out again under it)
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showAgentChange(summary: step.action.summary);
+              });
+            },
             onAddToNote: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
@@ -433,6 +479,15 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
                   }
                 : null,
             quote: _assistantQuote,
+            tutorEmpty: widget.student == null ? null : (context) => _tutorStarters(context, chat, widget.student!),
+            tutorKnows: widget.student == null ? null : (context, onBack) => _tutorKnows(context, chat, widget.student!, onBack, close: () => Navigator.pop(context)),
+            onShowWork: (line) {
+              Navigator.pop(context);
+              // (once the note is laid out again under it)
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _showWorkLine(line);
+              });
+            },
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
               Navigator.pop(context);
               _addGenerated(text, target, title: title);
@@ -562,7 +617,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
@@ -714,6 +769,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     if (at == null && e._isBlank) return e._pageCount;
     final index = at == null ? e._pageCount : at - 1;
     if (e._isBlank && e._isDocumentPage(index)) throw ExtensionError('Page 1 holds the written document: add the page after it.');
+    e._agentPages = true;
     await e._insertPage(index);
     e._scheduleSave();
     return index + 1;
@@ -725,6 +781,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     _shapable(page);
     if (e._isDocumentPage(page - 1)) throw ExtensionError('Page $page holds the written document: it cannot be deleted. Take the text out instead.');
     if (!e._isBlank && e._pageCount < 2) throw ExtensionError('A PDF cannot have no pages.');
+    e._agentPages = true;
     await e._deletePage(page - 1);
     e._scheduleSave();
   }
@@ -736,6 +793,7 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
     _shapable(to);
     // (in a note from a PDF the written document goes with its page)
     if (e._isBlank && (e._isDocumentPage(page - 1) || e._isDocumentPage(to - 1))) throw ExtensionError('Page 1 holds the written document: it stays where it is.');
+    e._agentPages = true;
     await e._movePageTo(page - 1, to - 1);
     e._scheduleSave();
   }

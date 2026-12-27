@@ -1,3 +1,5 @@
+import '../ai/student_context.dart';
+import 'tutor_wiring.dart';
 import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';
 import '../coach/coach_lesson.dart';
@@ -48,6 +50,9 @@ import 'card_from_selection.dart';
 import 'practise_page.dart';
 import 'quiz_launch.dart';
 import 'selection_actions.dart';
+import 'selection_card_controller.dart';
+import 'selection_card_actions.dart';
+import 'selection_card.dart';
 import 'card_editor.dart' show writeQuestion;
 import '../ai/selection_reading.dart';
 import '../export/pdf_ink_text.dart';
@@ -58,7 +63,7 @@ import 'dart:convert' show jsonDecode, jsonEncode, utf8;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
-import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show RenderBox, RenderEditable, RenderParagraph, RenderRepaintBoundary, ScrollCacheExtent;
 import '../pdf/pdf_content_editor.dart';
 import '../pdf/page_cache.dart';
 import '../pdf/pdf_pages.dart';
@@ -79,6 +84,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../ai/agent_changes.dart';
 import '../ai/ai_image_util.dart';
 import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, aiContextFor, hasWords, worthSummarizing;
 import '../citations/cite_picker.dart';
@@ -95,6 +101,7 @@ import '../citations/lookup.dart';
 import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
+import '../ai/tutor.dart' show TutorDesk;
 import '../ai/chat_scope.dart';
 import '../ai/cite_places.dart';
 import '../ai/citations.dart' show CitedSource, citedInk, quoteQuery;
@@ -292,7 +299,6 @@ import '../style/color_names.dart';
 import '../shortcuts/shortcut_action.dart';
 import '../shortcuts/shortcut_service.dart';
 import '../style/stylus_settings.dart';
-import 'ai_summary_dialog.dart';
 import 'ideas_dialog.dart';
 import 'export_dialog.dart';
 import '../export/export_options.dart';
@@ -316,6 +322,8 @@ import '../review/mastery_repository.dart' show MasteryEntry, MasteryRepository;
 import '../review/mastery_service.dart' show MasteryService;
 import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
+import '../margin/margin_work.dart';
+import '../ai/work_check.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
 import '../margin/margin_read.dart';
@@ -371,6 +379,7 @@ import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
 import '../widgets/needs_model.dart';
 import '../widgets/pen_tip.dart';
+import 'review_bar.dart';
 import 'replay_screen.dart';
 
 part 'editor_pdf_export.dart';
@@ -404,6 +413,7 @@ part 'editor_markdown_export.dart';
 part 'editor_labels.dart';
 part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
+part 'editor_agent_changes.dart';
 part 'editor_text_boxes.dart';
 part 'editor_text_chains.dart';
 part 'editor_shortcuts.dart';
@@ -414,6 +424,7 @@ part 'editor_duplicate.dart';
 part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
+part 'editor_work_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
@@ -458,6 +469,7 @@ part 'editor_math_hint.dart';
 part 'editor_ink_table.dart';
 part 'editor_ink_link.dart';
 part 'editor_selection_actions.dart';
+part 'editor_selection_card.dart';
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -697,6 +709,12 @@ class FixedPageNoteEditor extends StatefulWidget {
   /// What is known of each place of the notes, for the recall marks in the margin; null: no recall marks.
   final MasteryService? mastery;
 
+  /// What the tutor is told of the person (made once for the app); null: it is told nothing and starts from the page alone.
+  final StudentContextSource? student;
+
+  /// Opens the recall of the Learning hub; null: there is no way there.
+  final VoidCallback? onOpenLearning;
+
   /// The bookmarked pages and the notes that link here (the Outline in the top bar); null: not offered.
   final BookmarkRepository? bookmarks;
   final LinkRepository? links;
@@ -781,6 +799,8 @@ class FixedPageNoteEditor extends StatefulWidget {
     this.speech,
     this.cards,
     this.masteryLog,
+    this.student,
+    this.onOpenLearning,
     this.mastery,
     this.bookmarks,
     this.links,
@@ -1926,6 +1946,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final _ZoomScrollController _hScroll = _ZoomScrollController();
   final GlobalKey _areaKey = GlobalKey();
 
+  /// The card with the helpers on a selection, while one is open (see editor_selection_card.dart).
+  _OpenCard? _card;
+
   /// The render box of each page's tile, to find where something on a page is on the screen.
   final Map<int, GlobalKey> _tileKeys = {};
 
@@ -2056,11 +2079,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int? _currentPage;
   int? _lastSavedPage;
 
+  /// The page scrolled to, for the tutor's starters.
+  final _tutorPage = ValueNotifier<int>(0);
+
   String get _lastPageKey => 'note_page_${widget.noteId}';
 
   void _scheduleSavePage() {
     if (!_loaded || _infinite || !_pageScroll.hasClients) return;
-    _currentPage = _visiblePage().$1;
+    _currentPage = _tutorPage.value = _visiblePage().$1;
     _pageSaveTimer?.cancel();
     _pageSaveTimer = Timer(const Duration(milliseconds: 300), _saveLastPage);
   }
@@ -2173,10 +2199,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (what was asked the last time a note was translated: the dialog starts from it)
     widget.repository.settings.get(translateLanguageKey).then((v) => _translateLast = v);
     widget.repository.settings.get(translateGlossaryKey).then((v) => _translateWords = v ?? '');
-    widget.repository.settings.get(_EditorAssistant._agentModeSetting).then((v) {
-      _agentMode = v == '1';
-      if (mounted && _agentMode) _assistant?.acting = true;
-    });
     _shortcuts.addHandler(_onShortcut);
     WidgetsBinding.instance.addObserver(this);
     widget.features?.addListener(_syncMathCheck);
@@ -2232,8 +2254,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool _coachSkipGiven = false;
   double _coachShare = 0.45;
 
-  /// Whether the assistant was left acting on notes instead of answering (kept in the settings).
-  bool _agentMode = false;
   /// Which panel stands beside the pages, and how wide (see [_EditorSidePanels]); the names below read it.
   final _panels = PanelController();
   bool get _assistantOpen => _panels.assistantOpen;
@@ -2337,6 +2357,17 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   // ignore: cancel_subscriptions
   StreamSubscription<RepoChange>? _originLocks; // (the same)
   late final OriginMemory _originMemory = OriginMemory(_originTexts);
+
+  /// The marks of "Check my work", the lines of each page, what was read of them for it, and the check that is going (see
+  /// editor_work_check.dart).
+  late final WorkMarks _workMarks = WorkMarks(
+    lines: _workLines,
+    changed: _workChanged,
+    onAskTutor: widget.ai == null ? null : (question, page) => unawaited(_askTutorAbout(question, page)),
+  );
+  final _workClusters = PageClusters();
+  final _workRead = <String, String>{};
+  AiCancel? _workCancel;
 
   /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
   @visibleForTesting
@@ -2659,7 +2690,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
     _originHeld();
     _inkMaybeChanged(); // the writing that changed is read again, a moment later
-    if (_questionMarksOn) _margin.refreshSoon(); // (a question mark written, erased or undone: with or without a reader)
+    if (_questionMarksOn || _workMarks.hasMarks) _margin.refreshSoon(); // (a question mark or a checked line written, erased or undone)
     _refreshInkSpellingSoon();
     if (_checkOn) {
       _marksTimer?.cancel();
@@ -2924,6 +2955,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _inkView.dispose();
     _disposeMargin();
     _disposeOrigin();
+    _agentChanges.dispose(); // (before the texts it listens to)
+    _agentLaidOut.dispose();
+    _card?.dispose();
+    _card = null;
     _finishLectureOnClose();
     _echoTimer?.cancel();
     _bookmarks.dispose();
@@ -3153,6 +3188,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                 key: _areaKey,
                 children: [
                   _CanvasKeyboardArea(child: RepaintBoundary(key: _surfaceKey, child: LayoutBuilder(builder: (context, box) => _infinite ? _canvasArea(box) : _pagesArea(box)))),
+                  Positioned.fill(child: _agentMarks()),
                   if (!_textView) PositionedDirectional(start: 8, top: 8, child: _buildZoomControls()),
                   if (!_inkChipHidden) PositionedDirectional(end: 56, top: 8, child: _inkProgressChip()),
                   // (over the zoom buttons: near the top of the page they would lie on the tools of what is selected)
@@ -3175,12 +3211,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
                     ),
                   ),
                   if (!_infinite && !_presenting) _marginOverlay(),
+                  if (_card != null) Positioned.fill(child: _selectionCardLayer()),
                   if (_pickingOn) _eyedropperLayer(),
                   _eyedropperLoupe(),
                 ],
               ),
             ),
             _zoomBoxStrip(),
+            _agentReviewBar(),
             if (_coachOpen && !_roomForSidePanel) _coachDock(),
           ],
         ),
@@ -3191,6 +3229,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   final UndoStack _undoStack = UndoStack();
+
+  /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
+  late final AgentChanges _agentChanges = AgentChanges()
+    ..order = _compareAgentChanges
+    ..there = _agentHas;
+  final ValueNotifier<int> _agentLaidOut = ValueNotifier(0);
+  _AgentSeen? _agentSeen;
+  bool _agentPages = false;
+  final List<({int page, List<DrawingStroke> strokes})> _agentStrokeSteps = [];
+
+  /// The text the assistant left in each text box it added (to tell whether the person changed it since).
+  final Expando<String> _agentBoxText = Expando<String>();
 
   /// Strokes rubbed out during the current stroke of the eraser, with where
   /// they were; one gesture is one step.
