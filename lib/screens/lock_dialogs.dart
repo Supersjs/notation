@@ -277,7 +277,7 @@ class _LockSetupDialogState extends State<_LockSetupDialog> {
                 child: Text.verbatim(
                   tr('Update Notation first on: {devices}. Versions before 0.3.0 cannot read this lock, and the note would stay readable there.', {'devices': widget.behind.join(', ')}),
                   key: const ValueKey('lock-old-devices'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 13),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
                 ),
               ),
             const SizedBox(height: 8),
