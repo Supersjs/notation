@@ -96,10 +96,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('course-details')));
       await tester.pumpAndSettle();
+      // (how the assistant helps is read from the settings after the dialog is up)
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'the course dialog');
       final dialog = tester.getRect(find.byType(AlertDialog));
       expect(dialog.left >= 0 && dialog.right <= width, isTrue, reason: 'the dialog is across the screen: $dialog');
-      for (final key in ['course-term', 'course-credits', 'course-scale', 'course-target', 'course-events', 'course-add-part', 'course-save']) {
+      for (final key in ['course-term', 'course-credits', 'course-scale', 'course-target', 'course-events', 'course-ai-role', 'course-ai-role-hint', 'course-add-part', 'course-save']) {
         await tester.ensureVisible(find.byKey(ValueKey(key)));
         final r = tester.getRect(find.byKey(ValueKey(key)));
         expect(r.left >= 0 && r.right <= width, isTrue, reason: '$key is across the screen: $r');

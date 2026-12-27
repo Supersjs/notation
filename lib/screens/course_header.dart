@@ -4,16 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../ai/ai_switch.dart';
 import '../app_services.dart';
 import '../data/card_repository.dart';
+import '../data/settings_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../review/ai_role.dart';
 import '../review/course.dart';
 import '../review/grades.dart';
 import '../review/mastery_service.dart';
 import '../sync/caldav_remote.dart' show DayEvent;
 import '../review/mock_exam.dart';
 import '../review/timetable.dart';
+import '../style/paper_tokens.dart';
 import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
 import 'review_view.dart';
@@ -297,17 +301,26 @@ class _CourseHeaderState extends State<CourseHeader> {
 }
 
 /// The details of a course: the term, the credits, how it is graded, its graded parts, its lectures in the calendar. Saved when closed
-/// with Save.
+/// with Save. With the AI features on it also asks how the assistant helps in the course (see [AiRoleRepository], made here from the
+/// settings of [courses]).
 Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course, {Future<void> Function(String title, DateTime due)? onAddTask}) async {
-  final saved = await showDialog<Course>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask));
-  if (saved != null) await courses.save(saved);
+  final saved = await showDialog<(Course, AiRole?)>(context: context, builder: (_) => _CourseDialog(course: course, settings: courses.settings, onAddTask: onAddTask));
+  if (saved == null) return;
+  final (details, role) = saved;
+  if (role != null) {
+    final roles = AiRoleRepository(courses.settings);
+    await roles.save(details.folderId, role);
+    roles.dispose();
+  }
+  await courses.save(details);
 }
 
 class _CourseDialog extends StatefulWidget {
   final Course course;
+  final SettingsRepository settings;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const _CourseDialog({required this.course, this.onAddTask});
+  const _CourseDialog({required this.course, required this.settings, this.onAddTask});
 
   @override
   State<_CourseDialog> createState() => _CourseDialogState();
@@ -322,6 +335,25 @@ class _CourseDialogState extends State<_CourseDialog> {
   late final _target = TextEditingController(text: widget.course.target == null ? '' : gradeText(widget.course.scale, widget.course.target!));
   late var _scale = widget.course.scale;
   late var _parts = [...widget.course.parts];
+
+  /// The role as it was kept and as chosen here; null until it is read, and with the AI features off (the choice is then left out).
+  AiRole? _keptRole, _role;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRole());
+  }
+
+  Future<void> _loadRole() async {
+    final ai = AiSwitch(widget.settings);
+    final roles = AiRoleRepository(widget.settings);
+    await ai.load();
+    await roles.load();
+    if (mounted && ai.enabled) setState(() => _keptRole = _role = roles.roleOf(widget.course.folderId));
+    ai.dispose();
+    roles.dispose();
+  }
 
   @override
   void dispose() {
@@ -389,7 +421,20 @@ class _CourseDialogState extends State<_CourseDialog> {
           ),
           const SizedBox(height: 8),
           _field(_target, 'Grade I aim for', key: const ValueKey('course-target'), keyboard: const TextInputType.numberWithOptions(decimal: true), hint: 'empty: passing'),
-          const SizedBox(height: 8),
+          if (_role case final role?) ...[
+            const SizedBox(height: Paper.gapM),
+            DropdownButtonFormField<AiRole>(
+              key: const ValueKey('course-ai-role'),
+              initialValue: role,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('How the assistant helps'), border: const OutlineInputBorder(), isDense: true),
+              items: [for (final r in AiRole.values) DropdownMenuItem(value: r, child: Text(r.title))],
+              onChanged: (r) => setState(() => _role = r ?? _role),
+            ),
+            const SizedBox(height: Paper.gapS),
+            Text(role.description, key: const ValueKey('course-ai-role-hint'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ],
+          const SizedBox(height: Paper.gapM),
           Row(children: [
             Expanded(child: Text('Graded parts', style: Theme.of(context).textTheme.titleSmall)),
             TextButton.icon(key: const ValueKey('course-add-part'), icon: const Icon(Symbols.add), label: const Text('Add'), onPressed: _editPart),
@@ -430,7 +475,8 @@ class _CourseDialogState extends State<_CourseDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop(context, _course), child: const Text('Save')),
+        // (the role is written only when it was changed here: one that came by sync meanwhile stays)
+        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop(context, (_course, _role == _keptRole ? null : _role)), child: const Text('Save')),
       ],
     );
   }

@@ -1535,8 +1535,8 @@ them to it; courses are made and managed from there too (*Manage courses*: terms
 gone is only removed by hand). The tabs other than *Today* have a search, and a *New* button where there is something to make.
 
 * **Courses**: a folder can be marked as a course. It keeps the term, credits, who teaches it and where, a grading scale (percent, GPA, Swiss, German or UK), a grade to aim at, and its graded parts (exam, assignment, quiz, lab, other, each with a weight and a grade or points).
-  Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are.
-  `lib/review/course.dart`, `lib/review/grades.dart`, `lib/screens/course_header.dart`.
+  Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are. In the details you can also choose per course how the assistant helps (*You do it first*, the default, or *Drafts first*); it is kept for the study workflows to come (problem sheets, essays, exam sheets), and nothing in the app acts on it yet.
+  `lib/review/course.dart`, `lib/review/grades.dart`, `lib/review/ai_role.dart`, `lib/screens/course_header.dart`.
 * **Quizzes**: write your own, with multiple choice (one or several right), true or false, fill in the blank and written questions
   (Markdown with `$formulas$`), each with an explanation and, if you like, the note and page it is about. With a model (and the graph tool
   on), *Generate a quiz* writes multiple choice and written questions from a note, a deck or a topic of a map; you can edit them like your

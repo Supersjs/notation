@@ -6,8 +6,10 @@ import 'package:notes/ai/flashcards.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/review/ai_role.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
+import 'package:notes/screens/course_header.dart';
 import 'package:notes/screens/folder_view.dart';
 import 'package:notes/screens/learning_hub.dart';
 import 'package:notes/sync/caldav_remote.dart';
@@ -133,5 +135,54 @@ void main() {
     expect(find.text('Linear Algebra'), findsOneWidget);
     expect(find.text('Algorithms'), findsOneWidget);
     expect(find.text('Average by credits: 4.67'), findsOneWidget);
+  });
+
+  testWidgets('how the assistant helps is chosen in the course details, kept with Save and not with Cancel, and left out with the AI off', (tester) async {
+    tester.view.physicalSize = const Size(1300, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await setUpData(tester);
+    await tester.runAsync(() => courses.save(Course(folderId: folder)));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Builder(builder: (context) => TextButton(key: const ValueKey('go'), onPressed: () => showCourseDialog(context, courses, courses.of(folder)!), child: const Text('go')))),
+    ));
+
+    Future<AiRole> kept() async {
+      final roles = AiRoleRepository(repo.settings);
+      await tester.runAsync(roles.load);
+      final role = roles.roleOf(folder);
+      roles.dispose();
+      return role;
+    }
+
+    Future<void> chooseDrafts() async {
+      await tester.tap(find.byKey(const ValueKey('go')));
+      await settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('course-ai-role')));
+      await tester.tap(find.byKey(const ValueKey('course-ai-role')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drafts first').last);
+      await tester.pumpAndSettle();
+      expect(find.text(AiRole.draftFirst.description), findsOneWidget);
+    }
+
+    await chooseDrafts();
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(await kept(), AiRole.youFirst);
+
+    await chooseDrafts();
+    await tester.tap(find.byKey(const ValueKey('course-save')));
+    await settle(tester);
+    expect(await kept(), AiRole.draftFirst);
+
+    await tester.runAsync(() => repo.settings.set('ai_enabled', '0'));
+    await tester.tap(find.byKey(const ValueKey('go')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('course-save')), findsOneWidget);
+    expect(find.byKey(const ValueKey('course-ai-role')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('course-save')));
+    await settle(tester);
+    expect(await kept(), AiRole.draftFirst);
   });
 }

@@ -69,6 +69,8 @@ bool syncedSetting(String key) =>
     key.startsWith('study_plan:') ||
     // the courses, one key each (see CourseRepository)
     key.startsWith('course:') ||
+    // how the assistant helps in each course (see AiRoleRepository): the person's own, a shared course does not carry it
+    key.startsWith('course_ai:') ||
     key.startsWith('mock_exam:') ||
     // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
     key.startsWith('focus:') ||
