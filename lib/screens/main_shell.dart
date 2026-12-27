@@ -2320,6 +2320,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           splitBelow: _stacked,
           onCloseSplit: _visible.length > 1 ? () => _unshow(id) : null,
           locks: _app.locks,
+          planner: _studyOn ? _app.planner : null,
           onLeave: () => _closeTab(id),
           paneActive: _visible.length < 2 ? null : () => _focused == id,
           onPdfImported: () => _scanDates(id),
