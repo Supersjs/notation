@@ -7038,4 +7038,6 @@ const germanTexts = <String, String>{
   'The exam moved to {day}. Change the study plan too?': 'Die Prüfung wurde auf den {day} verschoben. Auch den Lernplan ändern?',
   'Keep the plan': 'Den Plan so lassen',
   'Readiness {r} %': 'Bereit zu {r} %',
+  'Latest practice exam: {result}': 'Letzte Probeprüfung: {result}',
+  'For {name}': 'Für {name}',
 };

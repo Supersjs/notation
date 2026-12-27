@@ -11,7 +11,7 @@ import 'course_header.dart' show gradeText;
 import 'course_plan_actions.dart';
 
 /// What the person chose in the sheet of a deadline.
-enum _DeadlineAction { openCourse, makePlan, openPlan, movePlan }
+enum _DeadlineAction { openCourse, makePlan, openPlan, movePlan, keepPlan }
 
 /// What a deadline is (tapped in the calendar or in "Due next"): the course, the part, when it is due and how much it counts, with
 /// what can be done about it. [onOpenCourse] null: the course cannot be opened from here. [planning] null: no study plans.
@@ -58,6 +58,7 @@ Future<void> showDeadlineSheet(BuildContext context,
           Wrap(spacing: Paper.gapM, runSpacing: Paper.gapM, children: [
             if (moved != null)
               FilledButton.tonal(key: const ValueKey('deadline-move-plan'), onPressed: () => Navigator.pop(context, _DeadlineAction.movePlan), child: Text('Change the plan')),
+            if (moved != null) TextButton(key: const ValueKey('deadline-keep-plan'), onPressed: () => Navigator.pop(context, _DeadlineAction.keepPlan), child: Text('Keep the plan')),
             if (plan != null)
               TextButton.icon(
                   key: const ValueKey('deadline-open-plan'),
@@ -91,5 +92,7 @@ Future<void> showDeadlineSheet(BuildContext context,
       await planning!.open(context, plan!.id);
     case _DeadlineAction.movePlan:
       await planning!.move(context, plan!, moved!);
+    case _DeadlineAction.keepPlan:
+      await planning!.courses.seenDay(plan!.id, moved!);
   }
 }

@@ -7012,4 +7012,6 @@ const spanishTexts = <String, String>{
   'The exam moved to {day}. Change the study plan too?': 'El examen se ha movido al {day}. ¿Cambiar también el plan de estudio?',
   'Keep the plan': 'Dejar el plan',
   'Readiness {r} %': 'Preparación {r} %',
+  'Latest practice exam: {result}': 'Último examen de prueba: {result}',
+  'For {name}': 'Para {name}',
 };

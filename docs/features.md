@@ -1575,6 +1575,8 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   usual setup with the name, the exam day and the course's notes filled in. The plan is linked to the course and to that graded part when it
   is approved; then the action is *Open the study plan* and the header shows its readiness. A plan made by hand for the same day is offered
   instead of a second one. When the exam's day changes, you are asked whether to move the plan; nothing changes unasked.
+  In the hub's **Exams** tab a plan of a course shows the course's latest practice exam (or starts one), and a practice exam names the plan
+  of the course's next exam.
   `lib/review/course_plans.dart`, `lib/screens/course_plan_actions.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
