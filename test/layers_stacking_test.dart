@@ -12,6 +12,7 @@ import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 const sky = NoteLayer('sky', 'Sky');
 const sea = NoteLayer('sea', 'Sea');
@@ -116,6 +117,8 @@ void main() {
       expect(order[1], lessThan(order[2]));
       expect(at(tester, find.text('Base box')), lessThan(picture), reason: 'a box of the base layer is under the picture of the sky');
       expect(at(tester, find.text('Sea box')), greaterThan(order[2]), reason: 'a box is over the lines of its layer');
+      // (what the editor reads as it opens may still be under way on a slow machine)
+      await closeEditor(tester);
     });
   });
 }
