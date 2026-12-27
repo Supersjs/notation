@@ -5602,6 +5602,7 @@ const spanishTexts = <String, String>{
   'The server has nothing at that address.': 'El servidor no tiene nada en esa dirección.',
   'The service is busy or the limit is used up. Try again in a little while.': 'El servicio está ocupado o se agotó el límite. Inténtalo de nuevo en un rato.',
   'The AI service is overloaded right now. Try again in a moment.': 'El servicio de IA está saturado en este momento. Inténtalo de nuevo en un instante.',
+  'The AI service takes less text a minute with this model than this needs. Choose another model, or have less text sent in the settings of the AI.': 'Con este modelo, el servicio de IA acepta menos texto por minuto del que hace falta aquí. Elige otro modelo o haz que se envíe menos texto en los ajustes de la IA.',
   'The daily limit of the AI service is used up.': 'Se agotó el límite diario del servicio de IA.',
   'The limit of the AI service is reached, or there is no credit left.': 'Se alcanzó el límite del servicio de IA, o no queda crédito.',
   'Try again in about {n} hours.': 'Inténtalo de nuevo en unas {n} horas.',

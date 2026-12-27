@@ -5602,6 +5602,7 @@ const frenchTexts = <String, String>{
   'The server has nothing at that address.': 'Le serveur n’a rien à cette adresse.',
   'The service is busy or the limit is used up. Try again in a little while.': 'Le service est occupé ou la limite est atteinte. Réessayez dans un moment.',
   'The AI service is overloaded right now. Try again in a moment.': 'Le service d’IA est surchargé en ce moment. Réessayez dans un instant.',
+  'The AI service takes less text a minute with this model than this needs. Choose another model, or have less text sent in the settings of the AI.': 'Avec ce modèle, le service d’IA accepte moins de texte par minute qu’il n’en faut ici. Choisissez un autre modèle ou faites envoyer moins de texte dans les réglages de l’IA.',
   'The daily limit of the AI service is used up.': 'La limite quotidienne du service d’IA est atteinte.',
   'The limit of the AI service is reached, or there is no credit left.': 'La limite du service d’IA est atteinte, ou il n’y a plus de crédit.',
   'Try again in about {n} hours.': 'Réessayez dans environ {n} heures.',

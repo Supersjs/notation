@@ -51,6 +51,9 @@ void main() {
     expect(explainError(AiServiceError(groq, status: 429, retryAfter: const Duration(seconds: 864))), 'The daily limit of the AI service is used up. Try again in about 15 minutes.');
     expect(explainError(AiServiceError('quota', status: 429)), 'The limit of the AI service is reached, or there is no credit left. Try again in a minute.');
     expect(explainError(AiServiceError('high demand', status: 503)), 'The AI service is overloaded right now. Try again in a moment.');
+    const large = 'The service answered 413: Request too large for model `x` in organization `org_01abc` service tier `on_demand` on tokens per minute (TPM): Limit 2000, Requested 3568';
+    expect(explainError(AiServiceError(large, status: 413)), startsWith('The AI service takes less text a minute'));
+    expect(explainError(AiServiceError('The service answered 400: Not allowed for model `x` in organization `org_01abc` today', status: 400)), 'The service answered 400: Not allowed for model `x` today');
     // (anything else is what the service said, however long)
     expect(explainError(AiServiceError('The service answered 401: bad key', status: 401)), 'The service answered 401: bad key');
     expect(explainError(AiServiceError('The service answered 400: ${'long ' * 100}', status: 400)), allOf(startsWith('The service answered 400: long'), endsWith('…')));

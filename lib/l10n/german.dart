@@ -5854,6 +5854,7 @@ const germanTexts = <String, String>{
   'The server has nothing at that address.': 'Der Server hat unter dieser Adresse nichts.',
   'The service is busy or the limit is used up. Try again in a little while.': 'Der Dienst ist ausgelastet oder das Limit ist aufgebraucht. Versuche es in einer Weile erneut.',
   'The AI service is overloaded right now. Try again in a moment.': 'Der KI-Dienst ist gerade überlastet. Versuche es gleich noch einmal.',
+  'The AI service takes less text a minute with this model than this needs. Choose another model, or have less text sent in the settings of the AI.': 'Der KI-Dienst nimmt mit diesem Modell weniger Text pro Minute an, als hierfür nötig ist. Wähle ein anderes Modell oder lass in den KI-Einstellungen weniger Text senden.',
   'The daily limit of the AI service is used up.': 'Das Tageslimit des KI-Dienstes ist aufgebraucht.',
   'The limit of the AI service is reached, or there is no credit left.': 'Das Limit des KI-Dienstes ist erreicht, oder das Guthaben ist aufgebraucht.',
   'Try again in about {n} hours.': 'Versuche es in etwa {n} Stunden erneut.',
