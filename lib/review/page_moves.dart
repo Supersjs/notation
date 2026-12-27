@@ -137,8 +137,17 @@ class PageMoves {
     // the move that took the page away, and where the page was then: taking that move back brings it back
     String? goneBy;
     var was = page;
+    // (a move taken back again right away changed nothing: two pages that it made into one are two again, each where it was)
+    final made = <PageMove>[];
     for (final m in _moves) {
       if (m.at <= since) continue;
+      if (made.isNotEmpty && m.undoes == made.last.id) {
+        made.removeLast();
+      } else {
+        made.add(m);
+      }
+    }
+    for (final m in made) {
       if (goneBy != null) {
         if (m.undoes == goneBy) {
           now = was;
