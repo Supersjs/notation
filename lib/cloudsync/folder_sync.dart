@@ -106,6 +106,35 @@ enum FolderLayout {
   shared,
 }
 
+/// Removes `live` and `shareKey` secrets from every share entry inside a serialized `native_shares` setting.
+String stripNativeShareSecrets(String json) {
+  try {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map) return json;
+    final shares = decoded['shares'];
+    if (shares is! List) return json;
+    final cleaned = <Object?>[];
+    var changed = false;
+    for (final entry in shares) {
+      if (entry is Map && entry['data'] is Map) {
+        final data = Map<Object?, Object?>.from(entry['data'] as Map);
+        if (data.containsKey('live') || data.containsKey('shareKey')) {
+          data.remove('live');
+          data.remove('shareKey');
+          changed = true;
+          cleaned.add({...entry, 'data': data});
+          continue;
+        }
+      }
+      cleaned.add(entry);
+    }
+    if (!changed) return json;
+    return jsonEncode({...decoded, 'shares': cleaned});
+  } catch (_) {
+    return '';
+  }
+}
+
 /// Syncing the library through a folder on cloud storage that all the devices of the profile can reach, for when they are not
 /// online at the same time.
 ///
@@ -1544,13 +1573,21 @@ class FolderSync {
         for (final e in nextPublished.entries)
           if (e.value['f'] is String && e.value['h'] is String) e.value['f'] as String: e.value['h'] as String,
     };
+    final outSettings = encrypted
+        ? manifest.settings
+        : [
+            for (final s in manifest.settings)
+              s.key == 'native_shares'
+                  ? SyncSettingValue(s.key, stripNativeShareSecrets(s.value), s.at, hlc: s.hlc)
+                  : s,
+          ];
     final body = <String, Object?>{
       'v': _shared ? sharedFormatVersion : (blobRefs.isEmpty ? formatVersion : blobFormatVersion),
       'device': deviceId,
       'name': deviceName,
       if (library.carriesLocks) 'locks': SealedLock.versionArgon2,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
-      'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
+      'm': (encrypted && failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], outSettings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [
                         for (final g in manifest.graphs)

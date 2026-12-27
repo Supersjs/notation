@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/cloud_folder.dart';
@@ -244,4 +247,101 @@ void main() {
     await bob.refreshIncoming();
     expect(bob.pending, isEmpty);
   });
+
+  group('redirect validation', () {
+    NextcloudShares sharesWithAdapter(CalDavService caldav, HttpClientAdapter adapter) {
+      final dio = Dio(BaseOptions(validateStatus: (s) => s != null && s < 500));
+      dio.httpClientAdapter = adapter;
+      return NextcloudShares(NextcloudStorage(caldav, dio: dio));
+    }
+
+    test('follows same-origin redirects with auth', () async {
+      final caldav = CalDavService(SettingsRepository(aliceDev.db), TaskRepository(aliceDev.db), secret: _Secret());
+      await caldav.save('https://cloud.example/remote.php/dav', 'alice', 'secret', taskCalendar: null, eventCalendars: {});
+      final seen = <RequestOptions>[];
+      final nc = sharesWithAdapter(caldav, _MockAdapter((options) async {
+        seen.add(options);
+        if (options.uri.path == '/ocs/v2.php/apps/files_sharing/api/v1/shares') {
+          return ResponseBody.fromString(
+            '',
+            307,
+            headers: {
+              Headers.contentTypeHeader: ['text/plain'],
+              'location': ['/ocs/v2.php/apps/files_sharing/api/v1/shares/redirected'],
+            },
+          );
+        }
+        return ResponseBody.fromString(
+          jsonEncode({
+            'ocs': {
+              'meta': {'status': 'ok', 'statuscode': 100, 'message': 'OK'},
+              'data': [],
+            },
+          }),
+          200,
+          headers: {Headers.contentTypeHeader: ['application/json']},
+        );
+      }));
+
+      final shares = await nc.sharesOf('Docs');
+      expect(shares, isEmpty);
+      expect(seen, hasLength(2));
+      expect(seen[1].uri.toString(), 'https://cloud.example/ocs/v2.php/apps/files_sharing/api/v1/shares/redirected');
+      expect(seen[1].headers['Authorization'], isNotNull);
+    });
+
+    test('blocks cross-origin redirects without forwarding auth', () async {
+      final caldav = CalDavService(SettingsRepository(aliceDev.db), TaskRepository(aliceDev.db), secret: _Secret());
+      await caldav.save('https://cloud.example/remote.php/dav', 'alice', 'secret', taskCalendar: null, eventCalendars: {});
+      final seen = <RequestOptions>[];
+      final nc = sharesWithAdapter(caldav, _MockAdapter((options) async {
+        seen.add(options);
+        return ResponseBody.fromString(
+          '',
+          302,
+          headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+            'location': ['https://evil.example/steal'],
+          },
+        );
+      }));
+
+      await expectLater(nc.sharesOf('Docs'), throwsA(isA<NativeShareException>()));
+      expect(seen, hasLength(1));
+      expect(seen.single.uri.host, 'cloud.example');
+    });
+
+    test('blocks HTTPS to HTTP downgrade redirects without forwarding auth', () async {
+      final caldav = CalDavService(SettingsRepository(aliceDev.db), TaskRepository(aliceDev.db), secret: _Secret());
+      await caldav.save('https://cloud.example/remote.php/dav', 'alice', 'secret', taskCalendar: null, eventCalendars: {});
+      final seen = <RequestOptions>[];
+      final nc = sharesWithAdapter(caldav, _MockAdapter((options) async {
+        seen.add(options);
+        return ResponseBody.fromString(
+          '',
+          301,
+          headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+            'location': ['http://cloud.example/ocs/v2.php/apps/files_sharing/api/v1/shares'],
+          },
+        );
+      }));
+
+      await expectLater(nc.sharesOf('Docs'), throwsA(isA<NativeShareException>()));
+      expect(seen, hasLength(1));
+      expect(seen.single.uri.scheme, 'https');
+    });
+  });
+}
+
+class _MockAdapter implements HttpClientAdapter {
+  final Future<ResponseBody> Function(RequestOptions options) _handler;
+  _MockAdapter(this._handler);
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) =>
+      _handler(options);
+
+  @override
+  void close({bool force = false}) {}
 }

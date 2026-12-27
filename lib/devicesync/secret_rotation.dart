@@ -41,9 +41,10 @@ class SecretRotation {
       if (saved != null || bytes != null) await clear();
       return;
     }
-    // (devices that were taken out since are not owed anything)
+    // (devices that were taken out since are not owed anything; removed ones stay on tell until told or expired)
     saved.owed.removeWhere((id) => book.find(id) == null);
-    saved.tell.removeWhere((id) => book.find(id) == null);
+    final removed = {for (final d in book.all) if (!d.active) d.id};
+    saved.tell.removeWhere((id) => !removed.contains(id));
     previous = SyncSecret(bytes);
     state = saved;
     if (saved.done) {

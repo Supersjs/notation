@@ -341,7 +341,12 @@ class NativeShareService extends ChangeNotifier implements NativeMarks {
         await _store.save(r);
         _shares = [..._shares, r];
       } else if (r.updatedAt > _shares[i].updatedAt) {
-        final merged = r.copyWith(lastSync: _shares[i].lastSync);
+        final existing = _shares[i];
+        final merged = r.copyWith(
+          lastSync: existing.lastSync,
+          liveSecret: (r.liveSecret?.isNotEmpty ?? false) ? r.liveSecret : existing.liveSecret,
+          shareKey: (r.shareKey?.isNotEmpty ?? false) ? r.shareKey : existing.shareKey,
+        );
         await _store.save(merged);
         _shares = [..._shares]..[i] = merged;
       }
