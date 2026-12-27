@@ -60,6 +60,8 @@ import 'share_people.dart';
 import 'board_new.dart';
 import '../widgets/paper.dart';
 import '../widgets/update_notice.dart';
+import '../review/course.dart';
+import 'due_next.dart';
 
 /// The first screen: recent and starred notes, tasks, and the buttons that make a note (blank, from a PDF, a template,
 /// a recording) or ask the assistant about all notes.
@@ -134,13 +136,19 @@ class DashboardView extends StatefulWidget {
   /// Opens the folders page (a tap on a folder of the strip a phone shows); null: the strip only takes dropped notes.
   final VoidCallback? onOpenFolders;
 
+  /// The courses, for "Due next"; null: none (courses go with learning).
+  final CourseRepository? courses;
+
+  /// Opens a course from a deadline; null: not offered.
+  final void Function(String folderId)? onOpenCourse;
+
   /// Opens a note at a page (an item of a study session).
   final OpenNoteAt? onOpenNoteAt;
 
   /// The tags notes can have (the tags of imported notes are set through it); null: none are set.
   final TagRepository? tags;
 
-  const DashboardView({super.key, this.exporter, this.publisher, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.onOpenWeeklyReview, this.automations, this.onOpenLearning, this.onOpenFolders, this.firstWin});
+  const DashboardView({super.key, this.exporter, this.publisher, this.tags, this.planner, this.onOpenNoteAt, required this.repository, required this.onOpenNote, this.noteFiles, this.extensions, this.onCommands, this.templates, this.onJoinSession, this.collab, this.previews, this.speech, this.sync, this.cards, this.reminders, this.audio, this.capture, this.review, this.onOpenWeeklyReview, this.automations, this.onOpenLearning, this.onOpenFolders, this.firstWin, this.courses, this.onOpenCourse});
 
   @override
   State<DashboardView> createState() => _DashboardViewState();
@@ -524,6 +532,7 @@ class _DashboardViewState extends State<DashboardView> {
                           if (widget.automations != null) AskCard(service: widget.automations!, repository: widget.repository, onOpenNote: widget.onOpenNote),
                           if (widget.planner != null || widget.cards != null)
                             LearnTodayRow(planner: widget.planner, cards: widget.cards, repository: widget.repository, onOpenNoteAt: widget.onOpenNoteAt, onOpenHub: widget.onOpenLearning),
+                          if (widget.courses != null) DueNextList(courses: widget.courses!, repository: widget.repository, onOpenCourse: widget.onOpenCourse),
                           if (notes.isEmpty)
                             _emptyState(context)
                           else ...[

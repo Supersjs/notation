@@ -7001,4 +7001,6 @@ const spanishTexts = <String, String>{
   'Counts {w} %': 'Cuenta un {w} %',
   'Does not count towards the grade': 'No cuenta para la nota',
   'yesterday': 'ayer',
+  'Due next': 'Próximas entregas',
+  'no grade yet': 'aún sin nota',
 };

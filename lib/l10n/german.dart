@@ -7027,4 +7027,6 @@ const germanTexts = <String, String>{
   'Counts {w} %': 'Zählt {w} %',
   'Does not count towards the grade': 'Zählt nicht zur Note',
   'yesterday': 'gestern',
+  'Due next': 'Als Nächstes fällig',
+  'no grade yet': 'noch keine Note',
 };

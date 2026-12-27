@@ -2030,6 +2030,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           firstWin: _firstWin,
           onCommands: _app.extensions == null ? null : _openCommands,
           onOpenFolders: () => _go(index: 1),
+          courses: _learnOn ? _app.courses : null,
+          onOpenCourse: _openCourse,
           reminders: _app.reminders,
           audio: _app.audio,
           capture: _app.capture,

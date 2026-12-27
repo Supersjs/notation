@@ -1370,6 +1370,8 @@ Copying only a part that runs across the edge of a span does not mark the copy. 
   switch (a setting of this device). Tapping one says how much it counts and opens the course. A part that is already on the calendar
   as a task or an event of the same name on that day is not shown a second time; practice exams are results, not deadlines.
   `lib/review/deadlines.dart`, `lib/screens/deadline_sheet.dart`.
+* **Due next** (dashboard): the next four deadlines of all courses with the days left. A part that is past and has no grade stays for two
+  weeks (at most two of them). Nothing is shown when there are no deadlines. `lib/screens/due_next.dart`.
 
 ## The graph
 

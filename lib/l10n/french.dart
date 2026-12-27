@@ -7001,4 +7001,6 @@ const frenchTexts = <String, String>{
   'Counts {w} %': 'Compte pour {w} %',
   'Does not count towards the grade': 'Ne compte pas dans la note',
   'yesterday': 'hier',
+  'Due next': 'Prochaines échéances',
+  'no grade yet': 'pas encore de note',
 };

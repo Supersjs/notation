@@ -7001,4 +7001,6 @@ const italianTexts = <String, String>{
   'Counts {w} %': 'Vale il {w} %',
   'Does not count towards the grade': 'Non conta per il voto',
   'yesterday': 'ieri',
+  'Due next': 'Prossime scadenze',
+  'no grade yet': 'ancora senza voto',
 };

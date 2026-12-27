@@ -10,6 +10,8 @@ import 'package:notes/data/task_repository.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
 import 'package:notes/screens/calendar_view.dart';
+import 'package:notes/screens/dashboard_view.dart';
+import 'package:notes/screens/due_next.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/style/style_service.dart';
@@ -119,4 +121,48 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('Due next', () {
+    Future<void> show(WidgetTester tester, List<Assessment> parts) async {
+      await setUpData(tester);
+      await tester.runAsync(() => courses.save(Course(folderId: folder, parts: parts)));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: DueNextList(courses: courses, repository: app.repository)))));
+      await settle(tester);
+    }
+
+    testWidgets('nothing without deadlines', (tester) async {
+      await show(tester, const [Assessment(id: 'a', name: 'Final')]);
+      expect(find.byKey(const ValueKey('due-next')), findsNothing);
+    });
+
+    testWidgets('one deadline, with its days', (tester) async {
+      await show(tester, [Assessment(id: 'a', name: 'Sheet 1', due: DateTime(today.year, today.month, today.day + 1))]);
+      expect(find.text('Algebra · Sheet 1'), findsOneWidget);
+      expect(find.text('tomorrow'), findsOneWidget);
+    });
+
+    testWidgets('many: four, soonest first, the past one in plain words', (tester) async {
+      await show(tester, [for (final (i, n) in [9, 2, -1, 5, 30].indexed) Assessment(id: '$i', name: 'Part $n', due: DateTime(today.year, today.month, today.day + n))]);
+      expect(find.byType(ListTile), findsNWidgets(4));
+      expect(find.text('yesterday · no grade yet'), findsOneWidget);
+      expect(find.text('Algebra · Part 30'), findsNothing);
+      expect(tester.getTopLeft(find.text('Algebra · Part 2')).dy, lessThan(tester.getTopLeft(find.text('Algebra · Part 5')).dy));
+    });
+
+    for (final width in [400.0, 320.0]) {
+      testWidgets('the dashboard with a deadline fits ${width.round()} pixels with large text', (tester) async {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await setUpData(tester);
+        await tester.pumpWidget(MaterialApp(
+          builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)), child: child!),
+          home: DashboardView(repository: app.repository, onOpenNote: (_) {}, courses: courses),
+        ));
+        await settle(tester);
+        expect(find.text('Algebra · Final'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
 }
