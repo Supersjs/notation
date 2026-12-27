@@ -46,6 +46,7 @@ class _WritingPadState extends State<WritingPad> {
 
   final _tick = ValueNotifier<int>(0);
   bool _penSeen = false, _eraser = false, _refused = false;
+  final _palms = PalmFilter();
 
   /// Whether the pen has been on this pad: a touch after that is the hand that holds it, and is told nothing.
   bool _penHere = false;
@@ -114,7 +115,7 @@ class _WritingPadState extends State<WritingPad> {
       return true;
     }
     if (e.kind != PointerDeviceKind.touch) return true;
-    if (isPalmContact(e)) return false;
+    if (_palms.isPalm(e, penUsed: _penSeen)) return false;
     return switch (widget.stylus?.fingers ?? FingerMode.auto) { FingerMode.draw => true, FingerMode.scroll => false, FingerMode.auto => !_penSeen };
   }
 
@@ -141,7 +142,7 @@ class _WritingPadState extends State<WritingPad> {
     if (_pointer != null) return; // (a palm, or a second finger)
     if (e.kind == PointerDeviceKind.mouse && e.buttons != kPrimaryButton) return;
     if (!_drawsWith(e)) {
-      if (!isPalmContact(e) && !_refused && !_penHere) setState(() => _refused = true);
+      if (!_palms.isPalm(e, penUsed: _penSeen) && !_refused && !_penHere) setState(() => _refused = true);
       return;
     }
     _pointer = e.pointer;
@@ -182,6 +183,7 @@ class _WritingPadState extends State<WritingPad> {
   }
 
   void _up(PointerEvent e) {
+    _palms.forget(e.pointer);
     if (e.pointer != _pointer) return;
     final stroke = _stroke;
     _pointer = null;

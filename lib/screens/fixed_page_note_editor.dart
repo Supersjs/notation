@@ -30,7 +30,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 export '../models/page_format.dart' show basePageWidth;
-export '../ink/palm.dart' show palmRadius, isPalmContact;
 import '../data/file_digest.dart';
 import '../data/note_pdfs.dart';
 import '../pdf/note_pdf_document.dart';
@@ -1794,6 +1793,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Once a stylus has touched the screen, fingers and palms no longer draw
   /// (they only scroll).
   bool _stylusSeen = false;
+  final _palms = PalmFilter();
 
   /// The pen itself (not a finger or palm) is touching the screen.
   bool _stylusDown = false;

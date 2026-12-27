@@ -47,13 +47,16 @@ extension _EditorZoom on _FixedPageNoteEditorState {
   /// Whether a finger only scrolls and zooms now (a pen has been used, or the setting says so).
   bool get _fingersScroll => _fingerMode == FingerMode.scroll || (_fingerMode == FingerMode.auto && _stylusSeen);
 
+  /// Whether [e] is of a palm that rests on the screen (see [PalmFilter]).
+  bool _isPalm(PointerEvent e) => _palms.isPalm(e, penUsed: _penSeen || _stylusSeen);
+
   bool _drawsWith(PointerEvent e) {
     final stylus =
         e.kind == PointerDeviceKind.stylus ||
         e.kind == PointerDeviceKind.invertedStylus;
     if (stylus) _stylusSeen = true;
     if (e.kind != PointerDeviceKind.touch) return true;
-    if (isPalmContact(e)) return false;
+    if (_isPalm(e)) return false;
     return _fingerMode == FingerMode.draw || !_fingersScroll;
   }
 
@@ -147,7 +150,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
   }
 
   void _onTouchDown(PointerDownEvent e) {
-    if (e.kind != PointerDeviceKind.touch || isPalmContact(e)) return;
+    if (e.kind != PointerDeviceKind.touch || _isPalm(e)) return;
     _touches[e.pointer] = e.position;
     if (_touches.length != 2 || _touchGesture) return;
     if (_penDown && _currentActiveStroke == null) return; // (a finger pulls a handle)
@@ -217,6 +220,7 @@ extension _EditorZoom on _FixedPageNoteEditorState {
     }
     if (_touches.length <= 2) _twoTapAt = null;
     _touches.remove(e.pointer);
+    _palms.forget(e.pointer);
     if (_touches.isEmpty) _touchGesture = false;
     if (_pinching && _touches.length < 2) _pinching = false;
   }
