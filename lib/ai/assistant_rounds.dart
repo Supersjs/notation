@@ -765,6 +765,7 @@ extension _Rounds on AssistantChat {
       // (the note as it is, kept first: whatever the assistant does can be gone back from)
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
       step.tried = true;
+      _webTurn?.ran(tool, call.args, scoping?.here ?? openNote);
       final String result;
       try {
         if (tool is MakerTool) {

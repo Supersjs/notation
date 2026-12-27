@@ -6859,6 +6859,7 @@ const italianTexts = <String, String>{
   'Assistant: reading web pages': 'Assistente: leggere pagine web',
   'Assistant: what web text is': 'Assistente: che cos\'è il testo del Web',
   'Assistant: a page that could not be opened': 'Assistente: una pagina che non si è potuta aprire',
+  'Assistant: a search that found nothing': 'Assistente: una ricerca senza risultati',
   'Assistant: no search after all': 'Assistente: alla fine nessuna ricerca',
   'Web search: what the AI service is asked': 'Ricerca web: cosa si chiede al servizio di IA',
   'Read web pages': 'Leggi pagine web',

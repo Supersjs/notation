@@ -349,8 +349,8 @@ class AssistantChat extends ChangeNotifier {
         assert(index != null || knowledge != null) {
     _locks = seal?.changes.listen((_) {
       _lockEvents++;
-      // (the words on an open card may come from a note that is being locked: the card goes, with the turn)
-      if (_webAsk != null) stop();
+      // (the words on an open card, or those searched freely, may come from a note that is being locked: the turn goes)
+      if (_webAsk != null || (_webTurn?.freeLeft ?? 0) > 0) stop();
       _sifting = _locksChanged();
     });
     if (settings != null) _readMayEdit();

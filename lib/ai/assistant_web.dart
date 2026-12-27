@@ -39,8 +39,49 @@ class _WebTurn {
   /// The person said no: no further card in this question.
   bool refused = false;
 
+  /// "Search freely for this question" was tapped: it is not offered again, and the question opens [maxFreePages] pages at most.
+  bool tappedFree = false;
+
+  /// How many more searches go out without a card (0: every one asks).
+  int freeLeft = 0;
+
+  /// Something else than the open note was read since the tap: what is searched for next may come from it.
+  bool elsewhere = false;
+
+  /// How many pages were opened for the question.
+  int opened = 0;
+
+  /// The searches made, the newest apart (see [WebProgress.earlier]).
+  final past = <WebProgress>[];
+  WebProgress? current;
+
   _WebTurn(this.search, this.answer, this.locks);
+
+  void endFree() => freeLeft = 0;
+
+  /// A tool is about to run. One that reaches further than the open note ([openNote]) may bring back what the person has not seen
+  /// the search words could hold: the next search gets its card again. (What is not known to stay is taken to reach further.)
+  void ran(AgentTool tool, Map<String, Object?> args, String? openNote) {
+    final id = '${args['id'] ?? args['noteId'] ?? args['note'] ?? ''}';
+    if (!(_stayHere.contains(tool.name) || tool.changesNote) || (id.isNotEmpty && id != openNote)) elsewhere = true;
+  }
 }
+
+/// The tools that give the model nothing but the open note, the web, or how to use tools.
+const _stayHere = {
+  _webSearchName, _webReadName, 'tools.more', 'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'textBoxes.list', 'images.list', 'pages.list', //
+};
+
+/// Whether [words] that no card showed may go out after "Search freely": short, on one line, and nothing in them that could be an
+/// address, an e-mail address or a long number.
+bool _mayGoUnseen(String words) =>
+    words.runes.length <= 100 &&
+    words.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length <= 12 &&
+    // (a line break, or a character that cannot be seen)
+    !RegExp('[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]').hasMatch(words) &&
+    !words.contains('@') &&
+    !RegExp(r'://|\bwww\.|[\p{L}\p{N}-]+\.\p{L}{2,}(?![\p{L}\p{N}])|\d{1,3}(\.\d{1,3}){3}', caseSensitive: false, unicode: true).hasMatch(words) &&
+    !RegExp(r'\p{Nd}{6,}', unicode: true).hasMatch(words);
 
 /// Text written by strangers as it may be given to the model: nothing in it can pass for a mark of the app (a citation, a page, a
 /// call of a tool, the end of the material).
@@ -86,13 +127,13 @@ extension _Web on AssistantChat {
         ),
       ];
 
-  /// The card: the words to send (null: no search). Stop and a lock take it away.
-  Future<String?> _askWords(_WebTurn turn, String words, {bool nothingFound = false, String? problem, bool fallback = false}) async {
+  /// The card: the words to send, and whether "Search freely" was tapped (null: no search). Stop and a lock take it away.
+  Future<({String words, bool freely})?> _askWords(_WebTurn turn, String words, {bool nothingFound = false, String? problem, bool fallback = false}) async {
     final cancel = _cancel;
     // (words proposed from a note that was locked since are not put before the person)
     if (_lockEvents != turn.locks) stop();
     if (cancel?.cancelled ?? true) return null;
-    final done = Completer<String?>();
+    final done = Completer<({String words, bool freely})?>();
     _webAsk = WebAsk(
       words: words,
       goesTo: turn.search.name,
@@ -100,9 +141,10 @@ extension _Web on AssistantChat {
       nothingFound: nothingFound,
       problem: problem,
       fallback: fallback,
-      searchWeb: (sent) {
+      canSearchFreely: !turn.tappedFree,
+      searchWeb: (sent, {bool freely = false}) {
         // (what is sent is what is in the field at this tap, as it is)
-        if (sent.trim().isNotEmpty && !done.isCompleted) done.complete(sent);
+        if (sent.trim().isNotEmpty && !done.isCompleted) done.complete((words: sent, freely: freely && !turn.tappedFree));
       },
       skipWeb: () {
         if (!done.isCompleted) done.complete(null);
@@ -126,19 +168,43 @@ extension _Web on AssistantChat {
     var nothing = false, fallback = false;
     String? problem;
     while (true) {
-      final sent = await _askWords(turn, words, nothingFound: nothing, problem: problem, fallback: fallback);
-      if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
-      if (sent == null) {
-        turn.refused = true;
-        return AiTexts.webSaidNo.fill();
+      final String sent;
+      // (after "Search freely", within the limits of the app; checked here, right before anything is sent)
+      if (turn.freeLeft > 0 && !turn.elsewhere && _mayGoUnseen(words)) {
+        // (words proposed from a note that was locked since are not sent)
+        if (_lockEvents != turn.locks) stop();
+        if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
+        sent = words;
+        turn.freeLeft--;
+      } else {
+        final said = await _askWords(turn, words, nothingFound: nothing, problem: problem, fallback: fallback);
+        if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
+        if (said == null) {
+          turn
+            ..refused = true
+            ..endFree();
+          return AiTexts.webSaidNo.fill();
+        }
+        sent = said.words;
+        if (said.freely) {
+          turn
+            ..tappedFree = true
+            ..freeLeft = maxFreeSearches - 1
+            ..elsewhere = false;
+        } else if (turn.freeLeft > 0) {
+          turn.freeLeft--;
+        }
       }
       words = sent;
       nothing = false;
       problem = null;
       fallback = false;
       final search = turn.search;
-      _webProgress = WebProgress(sent);
-      turn.answer.webBy = search.name;
+      if (turn.current case final before?) turn.past.add(WebProgress(before.words, before.pages));
+      _webProgress = turn.current = WebProgress(sent, const [], List.of(turn.past));
+      turn.answer
+        ..webSearches = [...turn.answer.webSearches, sent]
+        ..webBy = search.name;
       status = tr('Searching {name}...', {'name': search.name});
       _notify();
       final List<WebHit> hits;
@@ -148,6 +214,8 @@ extension _Web on AssistantChat {
         if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
         problem = userMessage(e);
         _webProgress = null;
+        // (an error ends searching freely: what is tried next takes a tap)
+        turn.endFree();
         // (another service is only offered: it takes a tap of its own)
         if (search is WebSearchWithFallback) {
           turn.search = search.fallback;
@@ -158,6 +226,8 @@ extension _Web on AssistantChat {
       if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
       final usable = [for (final h in hits) if (webAddress(h.url) != null) h].take(maxWebHits).toList();
       if (usable.isEmpty) {
+        // (searching freely, the model is told and may word it anew; else the card comes back)
+        if (turn.freeLeft > 0) return AiTexts.webNothing.fill();
         nothing = true;
         _webProgress = null;
         continue;
@@ -188,8 +258,11 @@ extension _Web on AssistantChat {
     }
     if (numbers.isEmpty) throw ExtensionError('"number" has to be the number of a result of the last search.');
     if (turn.readsLeft <= 0) throw ExtensionError('No more pages can be read for this search: $maxWebPages are the most.');
-    final taken = numbers.take(turn.readsLeft).toList();
+    final most = turn.tappedFree ? math.min(turn.readsLeft, maxFreePages - turn.opened) : turn.readsLeft;
+    if (most <= 0) throw ExtensionError('No more pages can be read for this question: $maxFreePages are the most.');
+    final taken = numbers.take(most).toList();
     turn.readsLeft -= taken.length;
+    turn.opened += taken.length;
     final cancel = _cancel;
     final items = [for (final n in taken) turn.found[n]!];
     void show(int number, WebReadState state) {
@@ -199,7 +272,7 @@ extension _Web on AssistantChat {
       final pages = [...progress.pages];
       final at = pages.indexWhere((p) => identical(p.hit, hit));
       at < 0 ? pages.add((hit: hit, state: state)) : pages[at] = (hit: hit, state: state);
-      _webProgress = WebProgress(progress.words, pages);
+      _webProgress = turn.current = WebProgress(progress.words, pages, progress.earlier);
       _notify();
     }
 
@@ -232,7 +305,7 @@ extension _Web on AssistantChat {
       }
     }
     final left = numbers.length - taken.length;
-    return '${_webData(out.join('\n\n'))}${left > 0 ? '\nNot read, $maxWebPages pages are the most for one search: $left.' : ''}';
+    return '${_webData(out.join('\n\n'))}${left > 0 ? '\nNot read, the most pages were reached: $left.' : ''}';
   }
 
   /// Makes of the citations of the web in [answer] the sources it shows: those it cites, numbered in the order it names them, then

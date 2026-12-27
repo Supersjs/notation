@@ -6885,6 +6885,7 @@ const germanTexts = <String, String>{
   'Assistant: reading web pages': 'Assistent: Webseiten lesen',
   'Assistant: what web text is': 'Assistent: was Text aus dem Web ist',
   'Assistant: a page that could not be opened': 'Assistent: eine Seite, die nicht geöffnet werden konnte',
+  'Assistant: a search that found nothing': 'Assistent: eine Suche ohne Treffer',
   'Assistant: no search after all': 'Assistent: doch keine Suche',
   'Web search: what the AI service is asked': 'Websuche: was der KI-Dienst gefragt wird',
   'Read web pages': 'Webseiten lesen',
