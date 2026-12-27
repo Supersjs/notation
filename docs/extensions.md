@@ -46,7 +46,7 @@ standard objects. There is **no** network, no file access, no `require`/`import`
 other way out than the one object `notation`. Everything else the script wants has to be given to it by the person, one permission at a
 time.
 
-An extension is **off** when it is installed and has **no permission** until the person gives it in *Settings → Extensions*.
+An extension is **off** when it is installed and has **no permission** until the person gives it in *Settings → Extensions*. JavaScript extensions do not run in the web version (`ExtensionService.canRun` is false in the browser; only code-free declarative `brushes` work on the web).
 
 ## manifest.json
 
@@ -92,7 +92,7 @@ An extension is **off** when it is installed and has **no permission** until the
 | `agentTools` | not with `network` | up to 10 entries `{ "id", "title", "description", "args" }`: tools the assistant may call. See [Tools for the assistant](#tools-for-the-assistant). |
 | `templates` | no | up to 30 entries `{ "id", "title", "file" }`: a `.md` file of the package that becomes a template for new notes. |
 | `modules` | no | up to 10 more `.js` files of the package that run before `main`, in this order. |
-| `apiVersion` | no | the version of this API the extension was written for (now `2`); one written for a newer version is refused with a reason. |
+| `apiVersion` | no | the version of this API the extension was written for (now `2`; the runtime `notation.version` property remains `1`); one written for a newer version is refused with a reason. |
 | `events` | with `events.emit` | the same shape, up to 20: the events the extension [announces](#events-an-extension-announces). Only with the permission `events.emit` (and `events.emit` needs at least one). |
 
 A manifest that is wrong is refused with the reason, and nothing is installed.
@@ -171,7 +171,7 @@ Handlers may be `async` (return a promise). An error that is thrown (or a promis
 
 ## The `notation` API
 
-`notation` is the only object of the app the script can reach. Every call returns a **promise** (use `await`). `notation.version` is `1`.
+`notation` is the only object of the app the script can reach. Every call returns a **promise** (use `await`). `notation.version` is `1` (while `manifest.json` `apiVersion` is `2`).
 Arguments of the wrong kind fail with a message such as `"text" has to be text.`
 
 ### Registering
@@ -807,8 +807,10 @@ through the API above.
 - Every run gets **a new engine**: nothing stays between runs except what is in `storage`.
 - A piece of the script that computes for more than **1.5 seconds** without waiting is stopped; a whole run is over after **15 seconds** (waiting
   for the network counts); the engine may use **32 MB**; the stack is limited (very deep recursion fails).
+- **Importers** get higher limits: **128 MB** memory, **20 seconds** CPU slice, **5 minutes** overall timeout, **48 MB** single-file read and **20 MB** binary fetch (4 MB for normal extensions).
 - At most 32 timers, 64 callbacks, 64 pending promises.
 - One call's text is at most 100 000 characters (a title 200, a task 300, a message 2000); a request's answer at most 1 MB; `storage` 64 KB.
+- `network.fetch` requires `https://`, does not follow redirects, and pins DNS to public IP addresses (blocking loopback, link-local and private network addresses).
 
 ## Errors
 
