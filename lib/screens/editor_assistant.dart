@@ -71,6 +71,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   AssistantChat _newAssistant() {
     final id = widget.noteId;
     final repo = widget.repository;
+    final webSettings = context.getInheritedWidgetOfExactType<AppScope>()?.services.webSearch;
     final chat = AssistantChat(
       ai: widget.ai!,
       // (with what was said in the recordings: the assistant reads it, reading aloud and exports do not)
@@ -109,6 +110,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     )
       // (not a dependency: the services never change, and this is also made from initState)
       ..jobs = context.getInheritedWidgetOfExactType<AppScope>()?.services.jobs
+      ..web = webSettings == null ? null : (() => webSettings.current)
       ..restoreCards()
       ..restoreChat();
     if (widget.student case final student?) tellTutor(chat, student, noteId: id);

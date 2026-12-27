@@ -37,6 +37,7 @@ import '../extensions/notes_read_api.dart';
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 import '../data/settings_repository.dart';
+import '../web_search/page_text.dart' show maxPageText;
 import '../web_search/web_search.dart';
 
 part 'assistant_adopt.dart';
@@ -45,6 +46,7 @@ part 'assistant_next.dart';
 part 'assistant_reading.dart';
 part 'assistant_rounds.dart';
 part 'assistant_tutor.dart';
+part 'assistant_web.dart';
 part 'assistant_work.dart';
 
 /// How well what was found in the notes fits a question: something does, only something close was found, or nothing.
@@ -131,6 +133,9 @@ class ChatMessage {
 
   /// For a question: Web was on when it was sent.
   bool askedWeb = false;
+
+  /// What the numbers the model cited by became (see `_webSources`), for the rest of an answer that was cut off.
+  Map<int, int> webNumbers = const {};
 
   /// What the model was given to answer from (the note, the passages), for the person to look at.
   String given = '';
@@ -339,6 +344,8 @@ class AssistantChat extends ChangeNotifier {
         assert(index != null || knowledge != null) {
     _locks = seal?.changes.listen((_) {
       _lockEvents++;
+      // (the words on an open card may come from a note that is being locked: the card goes, with the turn)
+      if (_webAsk != null) stop();
       _sifting = _locksChanged();
     });
     if (settings != null) _readMayEdit();
@@ -375,11 +382,13 @@ class AssistantChat extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _webRead = false;
+  bool _webRead = false, _clearedWeb = false;
 
   /// Web text was in this conversation: every change is asked about until [clear].
   bool get webRead => _webRead;
 
+  /// The search of the question being answered; null: Web is not on for it.
+  _WebTurn? _webTurn;
   WebAsk? _webAsk;
   WebProgress? _webProgress;
 
@@ -643,10 +652,12 @@ class AssistantChat extends ChangeNotifier {
       // (a list of messages, or with the sources that were chosen: {s: sources, m: messages})
       var kept = jsonDecode(json);
       if (kept is Map) {
-        if (scoping != null) _scope = ChatScope.fromJson(kept['s']);
+        if (scoping != null && kept['s'] != null) _scope = ChatScope.fromJson(kept['s']);
+        if (kept['web'] == true) _webRead = true;
         kept = kept['m'];
       }
       messages.addAll((kept as List).whereType<Map>().map(ChatMessage.fromJson));
+      if (messages.any((m) => m.web.isNotEmpty)) _webRead = true;
       // (a question without its answer cannot be gone on from)
       if (messages.isNotEmpty && messages.last.fromUser) messages.removeLast();
       notifyListeners();
@@ -664,7 +675,7 @@ class AssistantChat extends ChangeNotifier {
     save(ScopeSource.encode(_scope, scoping?.initial, [
       if (kept.length > from)
         for (final m in kept.skip(from)) m.toJson(),
-    ]));
+    ], web: _webRead));
   }
 
   static String encodeFlashcards(List<Flashcard> cards) =>
@@ -718,7 +729,10 @@ class AssistantChat extends ChangeNotifier {
   /// Where the answer of the person to the question that is open goes.
   Completer<AgentChoice>? _choice;
 
-  void _deny() => decide(AgentChoice.deny);
+  void _deny() {
+    decide(AgentChoice.deny);
+    skipWeb();
+  }
 
   /// The person's answer to the question that is open.
   void decide(AgentChoice choice) {
@@ -729,6 +743,11 @@ class AssistantChat extends ChangeNotifier {
 
   void clear() {
     stop();
+    // (a new conversation has read no web page; one that is put back has)
+    _clearedWeb = _webRead;
+    _webRead = false;
+    _webOnce = false;
+    _webProgress = null;
     _thisTurn.clear();
     _allowed
       ..clear()
@@ -744,6 +763,7 @@ class AssistantChat extends ChangeNotifier {
   void restoreMessages(List<ChatMessage> before) {
     if (messages.isNotEmpty) return;
     messages.addAll(before);
+    if (_clearedWeb || before.any((m) => m.web.isNotEmpty)) _webRead = true;
     _keepChat();
     notifyListeners();
     if (seal != null) _sifting = _locksChanged();
@@ -841,7 +861,11 @@ class AssistantChat extends ChangeNotifier {
     // (the passage the question is about goes to the model with it; the conversation shows the question and the quote beside it)
     final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
     final earlier = messages.length;
+    // (Web is for one question: it is off again as soon as this one is sent. A [plain] one has none and leaves it)
+    final search = !plain && _webOnce && canUseWeb ? web!() : null;
+    if (!plain) _webOnce = false;
     messages.add(ChatMessage(true, shown)
+      ..askedWeb = search != null
       ..refs = refs
       ..quote = quote
       ..images = images
@@ -855,6 +879,8 @@ class AssistantChat extends ChangeNotifier {
     notifyListeners();
     var previous = '';
     final locksBefore = _lockEvents;
+    _webProgress = null;
+    final webTurn = _webTurn = search == null ? null : _WebTurn(search, answer, locksBefore);
     try {
       // (before the history is taken: an earlier answer from a source that is switched off now is not given along. After [_busy] is set: a
       // second question must not get in while this waits.)
@@ -908,11 +934,11 @@ class AssistantChat extends ChangeNotifier {
       // (a greeting, or work on the answer just given, needs neither the notes nor tools: one plain answer)
       final needs = retrievalNeed(q, hasAnswer: previous.isNotEmpty && messages.length > 2, hasMentions: _mention.isNotEmpty);
       // (going on with unfinished work needs the tools it was done with, whatever its few words say)
-      if (knowledge != null && needs == RetrievalNeed.none && !goingOn && !_tutoring) {
+      if (knowledge != null && needs == RetrievalNeed.none && !goingOn && !_tutoring && webTurn == null) {
         await _askNotes(knowledge, q, previous, history, answer, cancel, follow: follow, attachedImages: images);
         return;
       }
-      if (agent != null && ai.canCallTools && !_textCalls && (ai.contextChars >= 20000 || _tutoring)) {
+      if (agent != null && (webTurn != null || (ai.canCallTools && !_textCalls && (ai.contextChars >= 20000 || _tutoring)))) {
         // (the model may say that the person asked for a change after all: the turn starts again, and every change is asked about)
         if (await _act(agent, q, previous, history, answer, cancel, readOnly: true, mayStart: mayChange, attachedImages: images)) {
           answer.text = '';
@@ -954,6 +980,10 @@ class AssistantChat extends ChangeNotifier {
       answer.failed = true;
       answer.pages = const [];
     } finally {
+      // (also a number the model took from an earlier answer, in a conversation that once read the web)
+      if ((webTurn != null || _webRead) && !answer.failed) _webSources(answer, webTurn);
+      _webTurn = null;
+      _webProgress = null;
       // (what it drew on, to leave it out of the history once one of those is no source any more)
       if (scoping != null) {
         answer.drew = {
@@ -1158,7 +1188,7 @@ class AssistantChat extends ChangeNotifier {
         if (split.next.isNotEmpty) answer.next = split.next;
         tagged = split.cut;
       }
-      answer.text = _joined(before, more);
+      answer.text = _joined(before, _webRead ? _webRenumbered(more, answer.webNumbers) : more);
       answer.cutOff = cancel.cutOff && !cancel.cancelled && !tagged;
       // (asked again from here, the whole of it is the answer)
       answer.prompt = AiPrompt(system: sent.system, history: sent.history, user: sent.user, images: sent.images);

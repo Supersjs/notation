@@ -406,6 +406,22 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     }
   }
 
+  /// Sends [body] to [url] on the server of the profile in use, with its key and by the same rules as a question, and gives the whole
+  /// answer (the web search of a service; see `ServiceSearch`).
+  Future<String> postJson(Uri url, Map<String, Object?> body, {AiCancel? cancel}) async {
+    if (url.host != config.chatUrl.host || !OpenAiConfig.isAllowedUrl(url)) {
+      throw StateError('Refusing to send to an address that is not the one of the service: $url');
+    }
+    await _waitOurTurn(cancel);
+    if (cancel?.cancelled ?? false) return '';
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (_key.isNotEmpty) 'Authorization': 'Bearer $_key',
+    };
+    return (await _send(url, headers, jsonEncode(body), cancel).toList()).join();
+  }
+
   @override
   bool get sendsOffDevice {
     final host = (Uri.tryParse(config.baseUrl.trim())?.host ?? '').toLowerCase();

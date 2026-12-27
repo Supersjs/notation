@@ -531,6 +531,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         tutorDesk: TutorDesk.of(_app.repository, _cardsOn ? _app.mastery : null, TutorDesk.keyOf(key)),
       )
       ..jobs = _app.jobs
+      ..web = (() => _app.webSearch.current)
       ..restoreChat();
     tellTutor(chat, _student);
     return chat;
