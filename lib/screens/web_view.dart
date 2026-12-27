@@ -195,7 +195,11 @@ class WebProgressView extends StatelessWidget {
             child: Semantics(
               liveRegion: now,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text.verbatim(tr(now && s.pages.isEmpty ? 'Searching {name} for “{words}”' : 'Searched {name} for “{words}”', {'name': name, 'words': s.words}), style: theme.textTheme.titleSmall),
+                // (an earlier search may have gone elsewhere, when the AI service failed: it is not named)
+                Text.verbatim(
+                  now ? tr(s.pages.isEmpty ? 'Searching {name} for “{words}”' : 'Searched {name} for “{words}”', {'name': name, 'words': s.words}) : tr('Searched for “{words}”', {'words': s.words}),
+                  style: theme.textTheme.titleSmall,
+                ),
                 if (now) Text.verbatim(tr('Reads up to {n} of the pages it found', {'n': maxWebPages}), style: quiet),
               ]),
             ),

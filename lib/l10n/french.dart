@@ -21,6 +21,7 @@ const frenchTexts = <String, String>{
   'Web search settings': 'Réglages de la recherche Web',
   'Searching {name} for “{words}”': 'Recherche de « {words} » dans {name}',
   'Searched {name} for “{words}”': '« {words} » recherché dans {name}',
+  'Searched for “{words}”': '« {words} » recherché',
   'Reads up to {n} of the pages it found': 'Lit jusqu’à {n} des pages trouvées',
   'It opens only pages from this list, never an address from your note or from another page.': 'Seules les pages de cette liste sont ouvertes, jamais une adresse tirée de votre note ou d’une autre page.',
   'Read': 'Lue',

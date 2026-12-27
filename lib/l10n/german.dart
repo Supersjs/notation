@@ -18,6 +18,7 @@ const germanTexts = <String, String>{
   'Web search settings': 'Einstellungen zur Websuche',
   'Searching {name} for “{words}”': '{name} wird nach «{words}» durchsucht',
   'Searched {name} for “{words}”': '{name} nach «{words}» durchsucht',
+  'Searched for “{words}”': 'Nach «{words}» gesucht',
   'Reads up to {n} of the pages it found': 'Liest bis zu {n} der gefundenen Seiten',
   'It opens only pages from this list, never an address from your note or from another page.': 'Geöffnet werden nur Seiten aus dieser Liste, nie eine Adresse aus deiner Notiz oder von einer anderen Seite.',
   'Read': 'Gelesen',
