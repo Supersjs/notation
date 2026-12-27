@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-/// The way to the native front-buffered ink layer of Android (`FastInk.kt`): while a line of the plain pen is being written, the
-/// native side draws it straight onto the screen from the pen events it sees, and Flutter does not paint it. Nothing here is ever
-/// part of a saved line; the line is made by the editor exactly as without it.
+/// The way to the native low-latency ink layer on Android (`FastInk.kt`) and iOS (`FastInk.swift`): while a line of the plain pen is
+/// being written, the native side draws it straight onto the screen from the pen events it sees, and Flutter does not paint it. Nothing
+/// here is ever part of a saved line; the line is made by the editor exactly as without it.
 ///
 /// Native sees the pen events itself (it only watches them, Flutter gets every one), so positions are not sent: a line begins with
 /// how it looks (colour, width in screen pixels, how pressure changes the width), and ends once Flutter has painted the finished line.
@@ -15,8 +15,8 @@ class FastInk {
   static bool? _available;
   static Future<bool>? _asking;
 
-  /// Whether the native layer works on this device (Android 10 or newer, with OpenGL): null while that is not known yet. It is asked
-  /// once, the first time [check] is called.
+  /// Whether the native layer works on this device (Android 10+ with OpenGL, or iOS with Metal): null while that is not known yet. It
+  /// is asked once, the first time [check] is called.
   static bool? get available => _available;
 
   /// Asks the native side (once) and keeps the answer. Any failure counts as "not available".
@@ -64,6 +64,13 @@ class FastInk {
   static Future<void> end() async {
     try {
       await channel.invokeMethod<void>('end');
+    } catch (_) {}
+  }
+
+  /// The line was dropped or cancelled before it finished: native takes its drawing away immediately.
+  static Future<void> cancel() async {
+    try {
+      await channel.invokeMethod<void>('cancel');
     } catch (_) {}
   }
 }

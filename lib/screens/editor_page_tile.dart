@@ -977,7 +977,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_currentActiveStroke != null) {
                       _currentActiveStroke = null;
                       _predictor = null;
-                      _endFastInk();
+                      _endFastInk(cancel: true);
                       _inkTick.value++; // (its layer shows it no more)
                     }
                     return _eraseAt(pageIndex, event.localPosition);
@@ -1246,7 +1246,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                   }
                   _currentActiveStroke = null;
                   _predictor = null;
-                  _endFastInk();
+                  _endFastInk(cancel: true);
                   _inkTick.value++; // (see the lifting of the pen)
                   _lassoPath = null;
                   _draggingStroke = false;

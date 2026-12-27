@@ -397,8 +397,13 @@ class _ZoomStripState extends State<_ZoomStrip> {
   Offset _global(Offset local) => MatrixUtils.transformPoint(_toGlobal!, widget.controller.toPage(local));
 
   void _send(PointerEvent e) {
-    for (final entry in _hit!.path) {
-      entry.target.handleEvent(e.transformed(entry.transform), entry);
+    widget.controller.sending = true;
+    try {
+      for (final entry in _hit!.path) {
+        entry.target.handleEvent(e.transformed(entry.transform), entry);
+      }
+    } finally {
+      widget.controller.sending = false;
     }
   }
 
@@ -408,10 +413,13 @@ class _ZoomStripState extends State<_ZoomStrip> {
     if (tile == null) return;
     _toGlobal = tile.getTransformTo(null);
     final result = HitTestResult();
-    widget.controller.feeding = true;
     final global = _global(e.localPosition);
-    BoxHitTestResult.wrap(result).addWithPaintTransform(transform: _toGlobal, position: global, hitTest: (r, p) => tile.hitTest(r, position: p));
-    widget.controller.feeding = false;
+    widget.controller.feeding = true;
+    try {
+      BoxHitTestResult.wrap(result).addWithPaintTransform(transform: _toGlobal, position: global, hitTest: (r, p) => tile.hitTest(r, position: p));
+    } finally {
+      widget.controller.feeding = false;
+    }
     if (result.path.isEmpty) return;
     _pointer = e.pointer;
     _hit = result;
