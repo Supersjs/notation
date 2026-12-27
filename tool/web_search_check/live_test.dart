@@ -27,12 +27,12 @@ class _Secret implements SecretStore {
   Future<void> delete() async => value = null;
 }
 
-/// The app's request, under a name that says nothing of the app.
+/// The app's request: to Wikipedia as the app makes it, to other sites under a name that says nothing of the app.
 Future<WebReply> _get(Uri url, {required Map<String, String> headers, required int maxBytes, AiCancel? cancel}) async {
   // (about ten requests a minute are answered: not more are made, but for the check of that limit)
   if (_paced && url.host.endsWith('.wikipedia.org')) await Future<void>.delayed(const Duration(milliseconds: 6500));
   final watch = Stopwatch()..start();
-  final reply = await webGet(url, headers: {...headers, 'User-Agent': 'Mozilla/5.0 (compatible; search-check)'}, maxBytes: maxBytes, cancel: cancel);
+  final reply = await webGet(url, headers: {...headers, if (!url.host.endsWith('.wikipedia.org')) 'User-Agent': 'Mozilla/5.0 (compatible; search-check)'}, maxBytes: maxBytes, cancel: cancel);
   _say('    ${reply.status} ${url.host}${url.path} ${reply.bytes.length} bytes, ${watch.elapsedMilliseconds} ms${reply.retryAfter == null ? '' : ', asks to wait ${reply.retryAfter!.inSeconds} s'}');
   return reply;
 }

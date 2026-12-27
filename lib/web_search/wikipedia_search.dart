@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../ai/text_provider.dart' show AiCancel;
 import '../l10n/language.dart';
-import '../util/user_agent.dart';
 import 'page_text.dart';
 import 'web_fetch.dart';
 import 'web_search.dart';
+
+/// Wikimedia asks apps to say where they can be reached (its User-Agent policy) and answers those that do not far less often. The address
+/// is the project's, the same for everybody. Not in a browser (see `userAgentHeader`).
+const _agent = kIsWeb ? <String, String>{} : {'User-Agent': 'Notation (https://github.com/nfa04/notation)'};
 
 /// Wikipedia through its API: in the language of the app, and in English when that finds nothing.
 class WikipediaSearch implements WebSearch {
@@ -29,12 +32,12 @@ class WikipediaSearch implements WebSearch {
   bool get costs => false;
 
   /// Wikipedia answers an app without a contact address in its `User-Agent` about ten times a minute (seen 2026-12-27), then 429 with
-  /// the seconds left of that minute. One question can take more than that, so a short wait is waited for; a long one is said.
+  /// the seconds left of that minute; with one ([_agent]) 30 in ten seconds were no trouble. One question can take more than that, so a short wait is waited for; a long one is said.
   static const _retries = 2, _longestWait = Duration(seconds: 20);
 
   Future<WebReply> _patiently(Uri url, AiCancel? cancel) async {
     for (var attempt = 0;; attempt++) {
-      final reply = await _get(url, headers: {...userAgentHeader, 'Accept': 'application/json'}, maxBytes: maxWebBytes, cancel: cancel);
+      final reply = await _get(url, headers: {..._agent, 'Accept': 'application/json'}, maxBytes: maxWebBytes, cancel: cancel);
       if (reply.status != 429) return reply;
       final wait = reply.retryAfter ?? const Duration(seconds: 5);
       if (attempt >= _retries || wait > _longestWait) throw StateError(tr('Wikipedia was asked too often. Try again in a minute.'));

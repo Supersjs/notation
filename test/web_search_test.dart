@@ -161,6 +161,7 @@ void main() {
       expect([for (final a in server.asked) a.url.host], ['de.wikipedia.org', 'en.wikipedia.org']);
       expect(server.asked.first.url.queryParameters['srsearch'], 'page rank ');
       expect(server.asked.first.headers.keys.toSet(), {'User-Agent', 'Accept'});
+      expect(server.asked.first.headers['User-Agent'], 'Notation (https://github.com/nfa04/notation)');
       expect((hits.single.url.toString(), hits.single.snippet), ('https://en.wikipedia.org/wiki/Google_matrix', 'Google matrix & more'));
     });
 
