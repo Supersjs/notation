@@ -31,6 +31,7 @@ import 'card_sync.dart';
 import 'audio_sync.dart';
 import 'learning_sync.dart';
 import 'mastery_sync.dart';
+import 'page_move_sync.dart';
 
 /// The settings that travel between the devices of a profile: how the app looks and behaves, not where it connects to or
 /// what it is allowed to (servers, accounts, the choice of model are per device, and secrets are never in the settings).
@@ -304,6 +305,9 @@ class SyncManifest {
   /// it (an older version, a share): it is sent no rows, and no message it does not know.
   final Map<String, String>? mastery;
 
+  /// The digest of the changes of pages of each note (see PageMoveSync); null: the device keeps none.
+  final Map<String, String>? moves;
+
   /// The study content made by hand and what is set on single cards: a digest of each group (see LearningSync). Null from a device that does
   /// not sync it (an older version, a share): it is sent no rows, and no message it does not know.
   final Map<String, String>? learn;
@@ -327,6 +331,7 @@ class SyncManifest {
     this.cards,
     this.cardPictures,
     this.mastery,
+    this.moves,
     this.learn,
     this.audio,
     this.transcripts,
@@ -347,6 +352,7 @@ class SyncManifest {
         'cards': ?cards,
         'cardPics': ?cardPictures,
         'mastery': ?mastery,
+        'moves': ?moves,
         'learn': ?learn,
         'audio': ?audio,
         'transcripts': ?transcripts,
@@ -367,6 +373,7 @@ class SyncManifest {
         cards: j['cards'] is Map ? {for (final e in (j['cards'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         cardPictures: j['cardPics'] is List ? [for (final id in j['cardPics'] as List) if (id is String) id] : null,
         mastery: j['mastery'] is Map ? {for (final e in (j['mastery'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
+        moves: j['moves'] is Map ? {for (final e in (j['moves'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         learn: j['learn'] is Map ? {for (final e in (j['learn'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         audio: j['audio'] is Map ? {for (final e in (j['audio'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
         transcripts: j['transcripts'] is Map ? {for (final e in (j['transcripts'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
@@ -399,6 +406,9 @@ class SyncPlan {
   /// Notes whose evidence rows to ask for (see MasterySync).
   final List<String> masteryNotes = [];
 
+  /// Notes whose changes of pages to ask for (see PageMoveSync).
+  final List<String> moveNotes = [];
+
   /// Groups of study content to ask for (see LearningSync).
   final List<String> learnGroups = [];
 
@@ -415,6 +425,7 @@ class SyncPlan {
       deleteGraphs.isEmpty &&
       cardDecks.isEmpty &&
       masteryNotes.isEmpty &&
+      moveNotes.isEmpty &&
       learnGroups.isEmpty &&
       audioNotes.isEmpty &&
       deleteAudio.isEmpty &&
@@ -502,6 +513,7 @@ class SyncLibrary {
 
   /// The evidence of what is known.
   late final MasterySync mastery = MasterySync(_db);
+  late final PageMoveSync moves = PageMoveSync(_db);
 
   /// The study content made by hand and what is set on single cards.
   late final LearningSync learning = LearningSync(_db);
@@ -647,7 +659,7 @@ class SyncLibrary {
     ];
     final transcripts = await audio.transcriptDigests();
     return SyncManifest(folders, noteList, transcripts: transcripts == null || transcripts.isEmpty ? null : transcripts, lockedNotes: lockedList, [for (final e in values.entries) SyncSettingValue(e.key, e.value.value, e.value.changedAt, hlc: e.value.hlc)], tombs,
-      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), learn: await learning.digests(), audio: await audio.digests());
+      graphs: graphs, cards: await cards.digests(), cardPictures: (await cards.pictureIds()).toList(), mastery: await mastery.digests(), moves: await moves.digests(), learn: await learning.digests(), audio: await audio.digests());
   }
 
   /// The line of the manifest for the note of row [r] (with its marks and what the sync knew of its versions, [line]).
@@ -968,6 +980,14 @@ class SyncLibrary {
     if (myMastery != null && theirMastery != null) {
       for (final MapEntry(key: noteId, value: digest) in theirMastery.entries) {
         if (myMastery[noteId] != digest && !myTombs.containsKey('note:$noteId')) plan.masteryNotes.add(noteId);
+      }
+    }
+
+    // the changes of pages, the same way (see PageMoveSync)
+    final myMoves = mine.moves, theirMoves = theirs.moves;
+    if (myMoves != null && theirMoves != null) {
+      for (final MapEntry(key: noteId, value: digest) in theirMoves.entries) {
+        if (myMoves[noteId] != digest && !myTombs.containsKey('note:$noteId')) plan.moveNotes.add(noteId);
       }
     }
 
