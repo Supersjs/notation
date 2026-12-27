@@ -1,5 +1,6 @@
 import '../ai/student_context.dart';
 import '../ai/study_makers.dart';
+import 'job_desk.dart';
 import 'tutor_wiring.dart';
 import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';

@@ -51,6 +51,22 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     return _pdfPageTexts;
   }
 
+  /// What the jobs are shown with beside this note; [close] leaves a full screen the panel is in, before another note is opened.
+  JobDesk? _jobDesk({VoidCallback? close}) {
+    final app = context.getInheritedWidgetOfExactType<AppScope>()?.services;
+    if (app == null) return null;
+    return JobDesk.of(app, openNote: (id, page) {
+      close?.call();
+      if (id == widget.noteId) {
+        if (page != null) _jumpToPage(page);
+      } else if (widget.onOpenNoteAt != null) {
+        widget.onOpenNoteAt!(id, page);
+      } else {
+        widget.onOpenNote?.call(id);
+      }
+    });
+  }
+
   /// The conversation about this note; the flashcards made in it are kept with the note.
   AssistantChat _newAssistant() {
     final id = widget.noteId;
@@ -438,6 +454,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
           child: AssistantPanel(
             ai: widget.ai!,
             chat: chat,
+            desk: _jobDesk(close: () => Navigator.pop(context)),
             onClose: () => Navigator.pop(context),
             onJumpToPage: (p) {
               Navigator.pop(context);

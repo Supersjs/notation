@@ -10,7 +10,10 @@ import '../style/platform_dialog.dart';
 class NotePickerDialog extends StatefulWidget {
   final List<NoteSummary> notes;
   final String title;
-  const NotePickerDialog({super.key, required this.notes, this.title = 'Open beside this note'});
+
+  /// With a set, several notes are chosen (those of it at the start) and the dialog gives back a set of ids; without, one tap picks one.
+  final Set<String>? chosen;
+  const NotePickerDialog({super.key, required this.notes, this.title = 'Open beside this note', this.chosen});
 
   @override
   State<NotePickerDialog> createState() => _NotePickerDialogState();
@@ -18,6 +21,9 @@ class NotePickerDialog extends StatefulWidget {
 
 class _NotePickerDialogState extends State<NotePickerDialog> {
   String _query = '';
+  late final Set<String> _chosen = {...?widget.chosen};
+
+  void _toggle(String id) => setState(() => _chosen.contains(id) ? _chosen.remove(id) : _chosen.add(id));
 
   @override
   Widget build(BuildContext context) {
@@ -48,13 +54,18 @@ class _NotePickerDialogState extends State<NotePickerDialog> {
                         dense: true,
                         leading: Icon(n.locked ? Symbols.lock_outline : (n.isPdf ? Symbols.picture_as_pdf : Symbols.note_alt)),
                         title: Text.verbatim(n.shownTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        onTap: () => Navigator.pop(context, n.id),
+                        trailing: widget.chosen == null ? null : Checkbox(value: _chosen.contains(n.id), onChanged: (_) => _toggle(n.id)),
+                        selected: widget.chosen != null && _chosen.contains(n.id),
+                        onTap: () => widget.chosen == null ? Navigator.pop(context, n.id) : _toggle(n.id),
                       ),
                   ]),
           ),
         ]),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        if (widget.chosen != null) FilledButton(key: const ValueKey('note-picker-done'), onPressed: () => Navigator.pop(context, _chosen), child: const Text('Done')),
+      ],
     );
   }
 }

@@ -108,7 +108,7 @@ class ChatMessage {
   bool _acted = false;
 
   /// Whether something was changed for this answer (or was allowed and tried): it is not asked again then ([AssistantChat.retry]).
-  bool get acted => _acted || steps.any((s) => s.tried && !s.reads);
+  bool get acted => _acted || job != null || steps.any((s) => s.tried && !s.reads);
 
   /// For a conversation about all notes: how many notes the answer looked at (0: it needed none); null when not known or not about notes.
   int? notesLooked;
@@ -339,6 +339,13 @@ class AssistantChat extends ChangeNotifier {
 
   /// The notes the question being answered names with `@`.
   Set<String> _mentionedIds = const {};
+
+  /// Whether the model can do a job of several steps: it takes tools and has room for what they give back.
+  bool get canRunJobs => ai.canCallTools && ai.contextChars >= _roomyChars;
+
+  /// The notes a ready-made job may be about, by the sources of the conversation; null: not held to any (beside a note that is only about
+  /// that note, or where there are no sources).
+  Future<Set<String>?> jobSources() async => scoping == null || _scope!.onlyHere ? null : _scope!.notes(scoping!.notes);
 
   /// The notes a tool that makes something may name: the sources as they are now.
   Future<Set<String> Function()> _makerSources() async {
@@ -1025,14 +1032,15 @@ class AssistantChat extends ChangeNotifier {
     final pairs = <(String, String, List<AiImage>)>[];
     for (var i = 0; i + 1 < end; i += 2) {
       final q = messages[i], a = messages[i + 1];
-      if (a.hidden != null || a.failed || (a.text.trim().isEmpty && a.tutor == null && a.work == null) || a.text == '(stopped)') continue;
+      if (a.hidden != null || a.failed || (a.text.trim().isEmpty && a.tutor == null && a.work == null && a.job == null) || a.text == '(stopped)') continue;
       // (from a source that is switched off now, or a note locked since. An answer kept from before the sources were kept drew on the
       // open note, or on any note in the conversation about all of them.)
       final within = _within;
       if (within != null && !(a.drew ?? {scoping?.here ?? ''}).every(within.contains)) continue;
       // (for what follows, the assistant has to know what it changed)
       final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => s.action.summary).join('; ');
-      final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text].join('\n');
+      // (a job started from the app has no words of a model: a turn is never empty, some services refuse that)
+      final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text else if (a.job != null) AiTexts.jobStarted.fill()].join('\n');
       pairs.add((q.text, did.isEmpty ? said : '$said\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;

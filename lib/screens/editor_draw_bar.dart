@@ -209,6 +209,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         ..._sidePanel(
           'assistant',
           AssistantPanel(
+            desk: _jobDesk(),
             key: const ValueKey('assistant-panel'),
             ai: widget.ai!,
             chat: _assistant!,

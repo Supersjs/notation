@@ -87,6 +87,10 @@ class JobRunner extends ChangeNotifier {
 
   StudyJob? job(String id) => _jobs.where((j) => j.id == id).firstOrNull;
 
+  /// The jobs that were unfinished when the app was closed and wait since: the person is told that.
+  final _interrupted = <String>{};
+  bool interrupted(String id) => _interrupted.contains(id);
+
   JobState stateOf(String id) {
     final j = job(id);
     if (j == null) return JobState.finished;
@@ -107,6 +111,7 @@ class JobRunner extends ChangeNotifier {
           if (s.state == JobStepState.running) s.state = JobStepState.waiting;
         }
         _held.add(j);
+        if (j.steps.any((s) => s.state == JobStepState.waiting)) _interrupted.add(j.id);
       }
       // (a note may have been locked while the app was closed: its words go from what is stored too)
       if (await _sift()) await _keep();
@@ -151,6 +156,7 @@ class JobRunner extends ChangeNotifier {
     if (j == null) return;
     _queue.remove(j);
     _only.remove(id);
+    _interrupted.remove(id);
     if (identical(_running, j)) {
       _stopping = true;
       _cancel?.cancel();
@@ -195,6 +201,7 @@ class JobRunner extends ChangeNotifier {
   }
 
   Future<void> _enqueue(StudyJob j) async {
+    _interrupted.remove(j.id);
     // (also while its stopped run has not come back yet: it then runs again after that)
     if (!_queue.contains(j) && (!identical(_running, j) || _stopping)) _queue.add(j);
     await _sift();

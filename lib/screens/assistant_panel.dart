@@ -34,6 +34,10 @@ import 'add_to_note.dart';
 import 'assistant_asking.dart';
 import 'assistant_steps.dart';
 import 'flashcard_view.dart';
+import 'job_card.dart';
+import 'job_desk.dart';
+import 'job_start.dart';
+import 'made_open.dart';
 import 'openai_model_switcher.dart';
 import 'tutor_question.dart';
 
@@ -117,6 +121,9 @@ class AssistantPanel extends StatefulWidget {
   /// Goes to a line of a checked page; null: the rows of the list are not tappable.
   final void Function(WorkLine line)? onShowWork;
 
+  /// What the jobs are shown and started with; null: no jobs here.
+  final JobDesk? desk;
+
   const AssistantPanel({
     super.key,
     required this.ai,
@@ -146,6 +153,7 @@ class AssistantPanel extends StatefulWidget {
     this.tutorEmpty,
     this.tutorKnows,
     this.onShowWork,
+    this.desk,
   });
 
   @override
@@ -592,29 +600,20 @@ class _AssistantPanelState extends State<AssistantPanel> {
     }
     if (chat.messages.isEmpty && chat.tutor) return _tutorStart(context, provider, chat);
     if (chat.messages.isEmpty) {
-      return ListView(padding: const EdgeInsets.all(16), children: [
-        Text.verbatim(
-          widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
-          style: TextStyle(color: scheme.onSurfaceVariant),
-        ),
-        if (chat.agent != null && chat.mayEdit)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text.verbatim(
-              _allNotes ? tr('It asks before it changes a note you have. A new note it makes can be undone.') : tr('Changes it makes are marked and can be undone.'),
-              key: const ValueKey('assistant-may-edit-line'),
-              style: TextStyle(color: scheme.onSurfaceVariant),
-            ),
+      final desk = widget.desk;
+      // (jobs make study material and keep it: not while the chat only answers)
+      final jobs = desk != null && chat.mayEdit;
+      final asked = provider?.state == ProviderState.ready;
+      final chips = Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final s in _starters(chat))
+          ActionChip(
+            key: ValueKey('assistant-suggestion-$s'),
+            label: Text(s),
+            onPressed: asked ? () => _send(tr(s)) : null,
           ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final s in _starters(chat))
-            ActionChip(
-              key: ValueKey('assistant-suggestion-$s'),
-              label: Text(s),
-              onPressed: provider?.state == ProviderState.ready ? () => _send(tr(s)) : null,
-            ),
-        ]),
+      ]);
+      // (what the "Made" tab, or without one the flashcards, offer under the starters)
+      final more = <Widget>[
         if (widget.made != null) ...[
           const SizedBox(height: 20),
           Align(
@@ -635,10 +634,45 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 avatar: const Icon(Symbols.style, size: 16),
                 label: const Text('Flashcards'),
                 tooltip: tr('Cards to learn the note by, one question each.'),
-                onPressed: provider?.state == ProviderState.ready ? () => widget.chat.openFlashcards() : null,
+                onPressed: asked ? () => widget.chat.openFlashcards() : null,
               ),
             ]),
           ),
+      ];
+      if (jobs && chat.canRunJobs) {
+        return JobStart(
+          key: ObjectKey(chat),
+          desk: desk,
+          chat: chat,
+          ready: asked,
+          sends: chat.cloud != null,
+          intro: _allNotes ? tr('Ask about your notes, or let me make something from them.') : tr('Ask about this note, or let me make something from it.'),
+          after: more,
+          otherwise: chips,
+        );
+      }
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        Text.verbatim(
+          widget.invitation ?? tr('Ask anything about this document: its pages, your notes and text boxes are read for every question.'),
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+        if (chat.agent != null && chat.mayEdit)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text.verbatim(
+              _allNotes ? tr('It asks before it changes a note you have. A new note it makes can be undone.') : tr('Changes it makes are marked and can be undone.'),
+              key: const ValueKey('assistant-may-edit-line'),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        const SizedBox(height: 12),
+        chips,
+        if (jobs)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text('Whole jobs need an AI service that can use tools and takes a lot of text.', key: const ValueKey('assistant-no-jobs'), style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+        ...more,
       ]);
     }
     // (the steps say what is being done while one of them runs or asks; the status line says it otherwise)
@@ -731,6 +765,30 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
       ),
     );
+  }
+
+  /// The checklist of the job an answer started, and the rows of what it made one at a time.
+  List<Widget> _results(BuildContext context, ChatMessage m) {
+    final desk = widget.desk;
+    if (desk == null) return const [];
+    return [
+      if (m.job case final id?)
+        JobCard(
+          key: ValueKey('job-$id'),
+          runner: desk.runner,
+          jobId: id,
+          sends: widget.chat.cloud != null,
+          names: (ids) async => (await desk.titles(ids)).values.toList(),
+          locks: desk.lockChanges,
+          onOpen: (made, step) => unawaited(openMade(this.context, desk, made, jobId: id, step: step)),
+        ),
+      // (what a job made is in its checklist)
+      if (m.made.isNotEmpty && m.job == null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: MadeRows(made: m.made, onOpen: (made) => unawaited(openMade(this.context, desk, made)), onUndo: (made) => unawaited(widget.chat.undoResult(made))),
+        ),
+    ];
   }
 
   Widget _bubble(BuildContext context, ChatMessage m, int i) {
@@ -941,6 +999,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ]),
       ),
     );
+    final results = _results(context, m);
+    // (a job started from the app has no words of its own: the checklist is the answer)
+    if (m.job != null && m.text.isEmpty && m.steps.isEmpty && results.isNotEmpty) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: results);
+    if (results.isNotEmpty && m.tutor == null) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [answer, ...results]);
     if (m.tutor case final asked?) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // (a question with nothing said before it has no bubble of its own)

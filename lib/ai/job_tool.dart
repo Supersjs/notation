@@ -78,6 +78,18 @@ final jobPlanArguments = <String, Object?>{
 }
 
 extension AssistantJobs on AssistantChat {
+  /// Puts a job the person started from the app into the conversation: no model is asked anything. It draws on the job's notes, so that
+  /// a lock hides it.
+  void addJob(StudyJob job) {
+    messages
+      ..add(ChatMessage(true, jobName(job))..drew = {...job.noteIds})
+      ..add(ChatMessage(false, '')
+        ..job = job.id
+        ..drew = {...job.noteIds});
+    _keepChat();
+    _notify();
+  }
+
   /// The note that is open beside the conversation; null: none.
   String? get _openNote => scoping?.here ?? openNote ?? tutorDesk?.noteId;
 

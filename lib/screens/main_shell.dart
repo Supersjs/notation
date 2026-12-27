@@ -54,6 +54,8 @@ import '../collab/invite.dart';
 import 'settings_screen.dart';
 import 'command_palette.dart';
 import 'search_view.dart';
+import 'job_desk.dart';
+import 'job_notice.dart';
 import 'note_picker_dialog.dart';
 import 'board_new.dart';
 import 'workspace_tabs.dart';
@@ -147,6 +149,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final TextEmbedder model = embedder ?? const NoEmbedder();
     return NoteKnowledge(_app.repository, model, NoteSorter(_app.repository, model, ready: ready), ready: ready, citations: _app.citations);
   }();
+
+  JobDesk? get _desk => JobDesk.of(_app, openNote: (id, page) => unawaited(_openAtPage(id, page)));
+
+  /// Says that a job is done while its checklist is not shown.
+  JobNotices? _jobNotices;
 
   /// With the AI switched off, nothing that runs a model is handed to the screens.
   bool get _aiOn => _app.aiSwitch?.enabled ?? true;
@@ -548,6 +555,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         body: SafeArea(
           child: AssistantPanel(
             key: const ValueKey('course-assistant'),
+            desk: JobDesk.of(_app, openNote: (id, page) {
+              Navigator.pop(context);
+              _openAtPage(id, page);
+            }),
             ai: ai,
             chat: chat,
             onClose: () => Navigator.pop(context),
@@ -1394,6 +1405,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _app.collab?.removeListener(_collabChanged);
     _links?.cancel();
     _notices?.cancel();
+    _jobNotices?.dispose();
     _agentActivity?.cancel();
     _app.mcp?.approver = null; // (no window to ask in any more)
     _app.aiSwitch?.removeListener(_aiSwitched);
@@ -1412,6 +1424,8 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void initState() {
     super.initState();
+    final desk = _desk;
+    if (desk != null) _jobNotices = JobNotices(desk: desk, context: () => context);
     final _ = _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
@@ -1888,6 +1902,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           color: Theme.of(context).colorScheme.surface,
           child: AssistantPanel(
             key: const ValueKey('notes-assistant'),
+            desk: _desk,
             ai: ai,
             chat: chat,
             flashcards: false,
