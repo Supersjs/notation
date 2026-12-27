@@ -148,7 +148,10 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
       unawaited(oldDoc?.dispose());
       unawaited(newDoc?.dispose());
       final made = fresh;
-      if (!used && made != null) File(made.path).delete().catchError((Object _) => File(made.path));
+      if (!used && made != null) {
+        _tableDocs.remove(made.path);
+        File(made.path).delete().catchError((Object _) => File(made.path));
+      }
       unawaited(temp?.delete(recursive: true).catchError((Object _) => temp!));
       if (mounted) setState(() => _pdfEditBusy = false);
     }
