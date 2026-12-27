@@ -184,7 +184,10 @@ extension _Rounds on AssistantChat {
     reader?.nameOfNote = _nameOf;
     // (also with the open note as the only source, when the tools reach other notes)
     final asked = api is NotesReadApi ? api : null;
-    asked?.onNoteGiven = _gave.add;
+    asked?.onNoteGiven = (id) {
+      _gave.add(id);
+      _webTurn?.gave(id, scoping?.here ?? openNote);
+    };
     final within = _within, scope = _scope;
     final limited = scoping != null && within != null && scope != null && !scope.onlyHere && !scope.on.any((i) => i.kind == ScopeKind.all);
     final here = scoping?.here;
@@ -220,6 +223,9 @@ extension _Rounds on AssistantChat {
   /// The passages a search or a read of the notes gave to the model, kept as the ones it was given: they may be cited (the marks), they
   /// are the sources of the answer, and the check of the citations reads them.
   void _seen(ChatMessage answer, List<NoteHit> hits) {
+    for (final h in hits) {
+      _webTurn?.gave(h.noteId, scoping?.here ?? openNote);
+    }
     final given = StringBuffer(answer.given);
     for (final h in hits) {
       final title = _names[h.noteId] ?? h.title;

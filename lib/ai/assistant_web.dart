@@ -56,6 +56,11 @@ class _WebTurn {
 
   void endFree() => freeLeft = 0;
 
+  /// The words of the note [id] were given to the model (a search of the notes, a read, a note embedded in another).
+  void gave(String id, String? openNote) {
+    if (id != openNote) elsewhere = true;
+  }
+
   /// A tool is about to run. One that reaches further than the open note ([openNote]) may bring back what the person has not seen
   /// the search words could hold: the next search gets its card again. (What is not known to stay is taken to reach further.)
   void ran(AgentTool tool, Map<String, Object?> args, String? openNote) {
