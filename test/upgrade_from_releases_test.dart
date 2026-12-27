@@ -43,6 +43,8 @@ void main() {
       if (hadHistory) {
         await old.insert('note_versions', {'id': 'v1', 'note_id': 'n1', 'created_at': 3, 'manual': 1, 'label': 'mine', 'reason': 'edit', 'fingerprint': 'f', 'file': '${dir.path}/v1.zip'});
       }
+      final hadPeers = (await _columns(old))['sync_peers']?.contains('got_hlc') ?? false;
+      if (hadPeers) await old.insert('sync_peers', {'peer': 'p', 'seen_at': 5, 'full_at': 6, 'acked_hlc': 7, 'got_hlc': 8});
       await old.close();
 
       final db = await AppDatabase.open(path: path);
@@ -50,6 +52,15 @@ void main() {
       expect((await db.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
       expect((await db.query('notes')).single['title'], 'Kept');
       if (hadHistory) expect((await db.query('note_versions')).single['label'], 'mine');
+
+      // the other devices are asked once for all they have: the earlier version may have left out what it could not read
+      if (hadPeers) {
+        final peer = (await db.query('sync_peers')).single;
+        expect((peer['seen_at'], peer['acked_hlc'], peer['got_hlc']), (5, 7, 0));
+      }
+      // and the clock of the notes is the one of now, not the trigger the earlier version made
+      final clock = await db.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'notes_hlc_tick'");
+      expect(clock.single['sql'], contains('random()'));
 
       // nothing a new install has is missing
       final fresh = await AppDatabase.open(path: '${dir.path}/fresh.db');

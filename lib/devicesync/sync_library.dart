@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show debugPrint, mapEquals;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint, mapEquals;
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -536,6 +536,38 @@ class SyncLibrary {
     if (known[peer] == syncsSound) return;
     known[peer] = syncsSound;
     await settings.set(_kSoundPeers, jsonEncode(known));
+  }
+
+  static const _kLockPeers = 'sync_lock_peers';
+
+  /// What is known of the other devices and the locks made here (Argon2id, which the app reads from 0.3.0 on; an older one leaves such a note
+  /// out without a word, and what it had of it stays readable there). True: the device reads them; false: it does not; a number: it is not
+  /// known (it was only seen through a cloud folder), and so many notes locked here are not locked there yet. Not in it: never heard from.
+  final ValueNotifier<Map<String, Object>> peerLocks = ValueNotifier(const {});
+
+  Future<void> loadPeerLocks() async {
+    try {
+      final text = await settings.get(_kLockPeers);
+      peerLocks.value = {if (text != null) for (final e in (jsonDecode(text) as Map).entries) if (e.key is String && (e.value is bool || e.value is int)) e.key as String: e.value as Object};
+    } catch (e) {
+      debugPrint('[sync] what the devices know of locks was not read: $e');
+    }
+  }
+
+  /// Notes down whether the device [peer] [reads] the locks made here; null: its manifest [theirs] does not say, and what it lacks is counted.
+  Future<void> rememberPeerLocks(String peer, bool? reads, {SyncManifest? theirs}) async {
+    if (!carriesLocks) return;
+    final known = peerLocks.value[peer];
+    if (reads == null && known == true) return; // (nobody goes back to an older version)
+    Object now = reads ?? 0;
+    if (reads == null) {
+      final there = {for (final n in theirs?.lockedNotes ?? const <SyncNote>[]) n.id};
+      final here = await _db.rawQuery("SELECT note_id FROM note_locks WHERE kdf LIKE 'argon2id:%'");
+      now = here.where((r) => !there.contains(r['note_id'])).length;
+    }
+    if (known == now) return;
+    peerLocks.value = {...peerLocks.value, peer: now};
+    await settings.set(_kLockPeers, jsonEncode(peerLocks.value));
   }
 
   /// A recording that is added, renamed or removed is a change of the note file for a device that gets the sound inside it, but not of
@@ -1267,7 +1299,7 @@ class SyncLibrary {
           if (merge != null && !merge.isTheirs) {
             // the result is a version of its own, later than both, that grew from both
             content = merge.bytes;
-            version = Hlc.tick(Hlc.receive(here, info.version));
+            version = Hlc.tickApart(Hlc.receive(here, info.version));
             ancestors = _bounded([info.version, here, ...info.ancestors, ...?line?.anc]);
           } else if (merge != null && merge.conflicts == 0) {
             // nothing changed here that is not in the other's note: it is taken as it is, and grew from this one
@@ -1281,7 +1313,7 @@ class SyncLibrary {
       // note gets a version of its own that grew from the other's, so that the other device takes it in turn
       // (the same for handwriting shown as text, which a note that came through an older app no longer says anything about)
       if (existing.isNotEmpty && hereVersion != 0 && identical(content, bytes) && (await _aiAhead(info.id, content, since: agreed) || await _looksAhead(info.id, content))) {
-        version = Hlc.tick(Hlc.receive(hereVersion!, info.version));
+        version = Hlc.tickApart(Hlc.receive(hereVersion!, info.version));
         ancestors = _bounded([info.version, hereVersion, ...ancestors]);
       }
       // What only the block here holds of items made from several notes would go with the lock, and nobody is here to ask: the block is

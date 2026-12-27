@@ -14,6 +14,7 @@ import '../util/apart.dart';
 import '../collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/device_trust.dart';
+import '../devicesync/sealed_lock.dart';
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
 import '../l10n/language.dart';
@@ -63,6 +64,9 @@ typedef _Theirs = ({
   /// A manifest of the shared layout (format 3): the files of notes, graphs, decks, evidence and folder pictures are named from the root
   /// of the folder and have a hash each; the big files and card pictures are still named from [dir].
   bool rooted,
+
+  /// The newest kind of lock the device says it reads (see [SealedLock]); 0: it does not say.
+  int locks,
   Map<String, String> hashes,
   SyncManifest manifest,
   Map<String, String> notes,
@@ -449,7 +453,11 @@ class FolderSync {
         audioDevices[e.key] = theirs.manifest.audio != null;
         audioChanged = true;
       }
-      if (theirs != null) await library.rememberPeerSound(e.key, theirs.manifest.audio != null);
+      if (theirs != null) {
+        await library.rememberPeerSound(e.key, theirs.manifest.audio != null);
+        // (0.3.0 reads the locks and does not say so; only when it has transcripts is it known from its manifest)
+        await library.rememberPeerLocks(e.key, theirs.locks >= SealedLock.versionArgon2 || theirs.manifest.transcripts != null ? true : null, theirs: theirs.manifest);
+      }
     }
     if (audioChanged) await settings.set('$keyPrefix$_kAudioDevices', jsonEncode(audioDevices));
     int newest(String id) =>
@@ -680,6 +688,7 @@ class FolderSync {
         // the profile (plain files can be written by anyone who reaches the folder)
         devices: enc && json['device'] == id ? <PairedDevice>[for (final j in (json['devices'] as List? ?? const [])) ?PairedDevice.fromJson(j)] : const <PairedDevice>[],
         rooted: rooted,
+        locks: json['locks'] is int ? json['locks'] as int : 0,
         hashes: {for (final e in (json['hashes'] as Map? ?? const {}).entries) if (e.key is String && e.value is String) e.key as String: e.value as String},
       );
       }
@@ -1539,6 +1548,7 @@ class FolderSync {
       'v': _shared ? sharedFormatVersion : (blobRefs.isEmpty ? formatVersion : blobFormatVersion),
       'device': deviceId,
       'name': deviceName,
+      if (library.carriesLocks) 'locks': SealedLock.versionArgon2,
       if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
       'm': (failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], manifest.settings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
