@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/ai_prompt.dart';
@@ -323,6 +324,29 @@ void main() {
     await _tap(tester, 'web-open-1-1');
     expect(find.text('https://en.wikipedia.org/wiki/PageRank'), findsOneWidget);
     await _tap(tester, 'open-link-cancel');
+  });
+
+  testWidgets('copied and added to a note, a mark of the web says its server', (tester) async {
+    final copied = <String>[], added = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final chat = _Chat()..messages.addAll([ChatMessage(true, 'Where?'), ChatMessage(false, 'Ranks [W1].')..web = [_source]]);
+    addTearDown(chat.dispose);
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AssistantPanel(ai: chat.ai, chat: chat, flashcards: false, onAddToNote: (text, target, {title}) => added.add(text)))));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byTooltip('Copy'));
+    await tester.pump();
+    expect(copied, ['Ranks (en.wikipedia.org).']);
+    await _tap(tester, 'assistant-add-1');
+    await tester.tap(_key('add-target-document'));
+    await tester.pumpAndSettle();
+    expect(added, ['Ranks ([en.wikipedia.org](https://en.wikipedia.org/wiki/PageRank)).']);
   });
 
   testWidgets('an old conversation has nothing of the web', (tester) async {

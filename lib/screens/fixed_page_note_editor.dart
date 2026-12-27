@@ -1,3 +1,4 @@
+import '../web_search/web_search.dart';
 import '../ai/student_context.dart';
 import '../ai/study_makers.dart';
 import 'job_desk.dart';

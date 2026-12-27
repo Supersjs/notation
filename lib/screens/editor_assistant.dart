@@ -596,7 +596,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   Future<void> _keepWithNote(String text, String? title) async {
     final kept = title == null || title.trim().isEmpty ? text : '${title.trim()}\n\n$text';
     // (an answer of the assistant cites what it named; anything else, the handwriting it takes its words from)
-    final answer = _assistant?.messages.where((m) => !m.fromUser && m.text.trim() == text).lastOrNull;
+    final answer = _assistant?.messages.where((m) => !m.fromUser && webWritten(m.text, m.web).trim() == text).lastOrNull;
     final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
     final others = {for (final c in cites) c.noteId, ...?answer?.drew}..remove(widget.noteId);
     if (others.isEmpty) {

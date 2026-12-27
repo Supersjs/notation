@@ -338,12 +338,13 @@ extension _EditorOrigin on _FixedPageNoteEditorState {
   _Placing _placing(String text) {
     final id = NoteRepository.newId();
     final messages = _assistant?.messages ?? const <ChatMessage>[];
-    final at = messages.lastIndexWhere((m) => !m.fromUser && m.text.trim() == text);
+    // (an answer arrives as it is written outside the chat, see [webWritten])
+    final at = messages.lastIndexWhere((m) => !m.fromUser && webWritten(m.text, m.web).trim() == text);
     final check = at < 0 ? null : messages[at].check;
     final cited = check != null && check.cited ? check.sources : null;
     final asked = at < 0 ? '' : messages.take(at).where((m) => m.fromUser).lastOrNull?.text ?? '';
     final others = at >= 0 && (messages[at].drew?.any((n) => n != widget.noteId) ?? false);
-    return (id: id, raw: text, text: cited == null ? text : linkCitations(check!.display.trim(), cited.length, id), cited: cited, ask: asked, others: others, model: widget.ai?.provider?.id ?? '');
+    return (id: id, raw: text, text: cited == null ? text : linkCitations(webWritten(check!.display, messages[at].web).trim(), cited.length, id), cited: cited, ask: asked, others: others, model: widget.ai?.provider?.id ?? '');
   }
 
   /// Keeps the record of a text that was just put in, or takes the mark off again when the person wrote it themselves.
