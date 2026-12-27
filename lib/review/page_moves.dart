@@ -237,3 +237,19 @@ int? Function(int page) pageMapBetween(List<Object?> before, List<Object?> after
   }
   return (i) => i < to.length ? to[i] : i + after.length - before.length;
 }
+
+/// Where each page went by a merge of history: [to] is the number each page that had something to it has in the result (negative: the
+/// page is not in it). The pages after the last of those move with it.
+int? Function(int page) pageMapOf(Map<int, int> to) {
+  if (to.isEmpty) return (i) => i;
+  var last = 0, shift = 0;
+  for (final e in to.entries) {
+    if (e.key >= last && e.value >= 0) (last, shift) = (e.key, e.value - e.key);
+  }
+  final end = to.keys.reduce((a, b) => a > b ? a : b);
+  return (i) {
+    final at = to[i];
+    if (at != null) return at < 0 ? null : at;
+    return i <= end ? null : i + shift;
+  };
+}
