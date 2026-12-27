@@ -118,8 +118,10 @@ class ScopeSource {
   ChatScope get initial => ChatScope([start]);
 
   /// The text a conversation is kept as: the list of its messages as it always was, with the sources beside it when they were changed.
-  static String? encode(ChatScope? scope, ChatScope? initial, List<Object?> messages) {
-    if (scope == null || initial == null || scope.sameAs(initial)) return messages.isEmpty ? null : jsonEncode(messages);
-    return jsonEncode({'s': scope.toJson(), 'm': messages});
+  /// [web]: web text was in the conversation (see `AssistantChat.webRead`); it is kept with it, also when there is nothing else.
+  static String? encode(ChatScope? scope, ChatScope? initial, List<Object?> messages, {bool web = false}) {
+    final chosen = scope != null && initial != null && !scope.sameAs(initial);
+    if (!chosen && !web) return messages.isEmpty ? null : jsonEncode(messages);
+    return jsonEncode({if (chosen) 's': scope.toJson(), 'm': messages, if (web) 'web': true});
   }
 }

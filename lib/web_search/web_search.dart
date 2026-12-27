@@ -201,3 +201,8 @@ Future<T> untilStopped<T>(Future<T> work, AiCancel? cancel, {Duration limit = co
 class WebStopped implements Exception {
   const WebStopped();
 }
+
+/// A search that has another to offer when it cannot search. The other is only offered: it takes a tap of the person's own.
+abstract class WebSearchWithFallback implements WebSearch {
+  WebSearch get fallback;
+}

@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../ai/ai_service.dart';
+import '../ai/openai_provider.dart';
 import '../data/settings_repository.dart';
+import 'service_search.dart';
 import 'web_search.dart';
+import 'wikipedia_search.dart';
 
 /// Whether the assistant offers Web, and where it searches. Kept on this device only; one for the app.
 class WebSearchSettings extends ChangeNotifier {
@@ -13,11 +16,14 @@ class WebSearchSettings extends ChangeNotifier {
   final SettingsRepository? _settings;
   final AiService? _ai;
 
-  WebSearchSettings({SettingsRepository? settings, AiService? ai})
+  WebSearchSettings({SettingsRepository? settings, AiService? ai, WebSearch? wikipedia})
       : _settings = settings,
-        _ai = ai {
+        _ai = ai,
+        _wikipedia = wikipedia ?? WikipediaSearch() {
     _ai?.addListener(notifyListeners);
   }
+
+  final WebSearch _wikipedia;
 
   bool _offered = true;
   WebChoice _choice = WebChoice.automatic;
@@ -39,11 +45,16 @@ class WebSearchSettings extends ChangeNotifier {
     _save();
   }
 
+  ServiceSearch? get _service {
+    final provider = _ai?.provider;
+    return provider is OpenAiProvider ? ServiceSearch.of(provider, fallback: _wikipedia) : null;
+  }
+
   /// Whether the AI service in use can search.
-  bool get serviceCanSearch => false;
+  bool get serviceCanSearch => _service != null;
 
   /// What a question is looked up with now; null when Web is not offered (also until the settings were read).
-  WebSearch? get current => null;
+  WebSearch? get current => !_loaded || !_offered ? null : (_choice == WebChoice.wikipedia ? null : _service) ?? _wikipedia;
 
   Future<void> load() => _loading ??= _load();
 

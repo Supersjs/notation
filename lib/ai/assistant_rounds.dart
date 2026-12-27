@@ -184,7 +184,10 @@ extension _Rounds on AssistantChat {
     reader?.nameOfNote = _nameOf;
     // (also with the open note as the only source, when the tools reach other notes)
     final asked = api is NotesReadApi ? api : null;
-    asked?.onNoteGiven = _gave.add;
+    asked?.onNoteGiven = (id) {
+      _gave.add(id);
+      _webTurn?.gave(id, scoping?.here ?? openNote);
+    };
     final within = _within, scope = _scope;
     final limited = scoping != null && within != null && scope != null && !scope.onlyHere && !scope.on.any((i) => i.kind == ScopeKind.all);
     final here = scoping?.here;
@@ -202,6 +205,8 @@ extension _Rounds on AssistantChat {
           _notify();
         }),
       if (!readOnly && !_tutoring && jobs != null) _jobTool(answer, sources),
+      // (in a turn with Web on only; they change nothing, so also when only reading and with the tutor)
+      if (_webTurn case final turn?) ..._webTools(turn),
     ];
     try {
       return await _actRounds(limited ? ScopedNotesApi.agentFor(agent, within, openNote: here, openTools: openToo) : agent, request, previous, history, answer, cancel,
@@ -218,6 +223,9 @@ extension _Rounds on AssistantChat {
   /// The passages a search or a read of the notes gave to the model, kept as the ones it was given: they may be cited (the marks), they
   /// are the sources of the answer, and the check of the citations reads them.
   void _seen(ChatMessage answer, List<NoteHit> hits) {
+    for (final h in hits) {
+      _webTurn?.gave(h.noteId, scoping?.here ?? openNote);
+    }
     final given = StringBuffer(answer.given);
     for (final h in hits) {
       final title = _names[h.noteId] ?? h.title;
@@ -285,7 +293,7 @@ extension _Rounds on AssistantChat {
                 native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView),
                 if (openToo) AiTexts.besideNote.fill(),
               ].join('\n\n');
-    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
+    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (_webTurn != null) AiTexts.webOn.fill(), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     var budget = (ai.contextChars - used).clamp(1000, 1 << 30);
@@ -571,7 +579,8 @@ extension _Rounds on AssistantChat {
   /// is left out: the pictures go to the model in the order they were asked for.)
   bool _atOnce(List<AgentTool> tools, AgentCall call, bool readOnly) {
     final tool = call.error == null ? tools.where((t) => t.name == call.name).firstOrNull : null;
-    if (tool == null || !tool.onlyReads || tool.name == 'note.view') return false;
+    // (a search waits for its card, and pages are counted and shown one after the other)
+    if (tool == null || !tool.onlyReads || tool.name == 'note.view' || tool.name == _webSearchName || tool.name == _webReadName) return false;
     final permission = tool.permissionFor(call.args);
     return permission == null || _covered(permission) || (readOnly && permission == ExtensionPermission.noteRead);
   }
@@ -605,6 +614,8 @@ extension _Rounds on AssistantChat {
 
   /// Whether the person has to say yes to a call of [tool].
   bool _needsLeave(_Turn turn, AgentTool tool, ExtensionPermission? permission) {
+    // before any other rule: once web text was in the conversation, whatever does not only read is asked about, whatever was allowed
+    if (_webRead && !tool.onlyReads) return true;
     if (permission == null || (turn.readOnly && permission == ExtensionPermission.noteRead)) return false;
     if (turn.readOnly) return !_covered(permission);
     // study material: a job the model starts itself is always asked about; asked for, it is free for the open note, and reaching other
@@ -626,6 +637,7 @@ extension _Rounds on AssistantChat {
   AgentStep _step(ChatMessage answer, _Ready ready, AgentPreview? preview) {
     final step = AgentStep(ready.tool, ready.action, ready.ask ? AgentStepState.asking : AgentStepState.running, ready.permission)
       ..preview = preview
+      ..afterWeb = ready.ask && _webRead && !ready.tool.onlyReads
       ..args = ready.call.args;
     answer.steps = [...answer.steps, step];
     return step;
@@ -668,7 +680,7 @@ extension _Rounds on AssistantChat {
     if (ready.ask) {
       final choice = await _ask([step]);
       if (choice == AgentChoice.deny) return _denied(call, step);
-      _allow(choice, ready.permission!);
+      _allowFor(ready, choice);
       step.state = AgentStepState.running;
     }
     return _run(agent, turn, ready, step);
@@ -709,7 +721,7 @@ extension _Rounds on AssistantChat {
     final together = Object();
     final steps = [for (final c in calls) _step(turn.answer, c.ready, c.preview)..together = together];
     final choice = await _ask(steps);
-    if (choice != AgentChoice.deny) _allow(choice, calls.first.ready.permission!);
+    if (choice != AgentChoice.deny) _allowFor(calls.first.ready, choice);
     for (final step in steps) {
       step.state = choice == AgentChoice.deny ? AgentStepState.refused : AgentStepState.running;
     }
@@ -734,6 +746,12 @@ extension _Rounds on AssistantChat {
     return () => '${call.name}: the user did not allow this.';
   }
 
+  /// Keeps what a card allowed. After web text, a card for a change covers only the calls on it: nothing is kept.
+  void _allowFor(_Ready ready, AgentChoice choice) {
+    if (_webRead && !ready.tool.onlyReads) return;
+    if (ready.permission case final permission?) _allow(choice, permission);
+  }
+
   void _allow(AgentChoice choice, ExtensionPermission permission) {
     if (asksEachTurn(permission)) {
       _thisTurn.add(permission);
@@ -753,6 +771,7 @@ extension _Rounds on AssistantChat {
       // (the note as it is, kept first: whatever the assistant does can be gone back from)
       if (tool.changesNote) await agent.beforeChange?.call(action.summary);
       step.tried = true;
+      _webTurn?.ran(tool, call.args, scoping?.here ?? openNote);
       final String result;
       try {
         if (tool is MakerTool) {

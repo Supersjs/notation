@@ -102,6 +102,8 @@ class AgentTool {
 const _readingTools = {
   'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
   'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'study.weak', 'study.propose', 'calendar.events', 'reminders.list', 'tools.more',
+  // (they change nothing: what they need is the person's tap on the card, see `_searchTool`)
+  'web.search', 'web.read',
 };
 
 Map<String, Object?> _schema(Map<String, Map<String, Object?>> properties, {List<String> required = const []}) =>

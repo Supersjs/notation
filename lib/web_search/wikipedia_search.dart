@@ -1,0 +1,107 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import '../ai/text_provider.dart' show AiCancel;
+import '../l10n/language.dart';
+import '../util/user_agent.dart';
+import 'page_text.dart';
+import 'web_fetch.dart';
+import 'web_search.dart';
+
+/// Wikipedia through its API: in the language of the app, and in English when that finds nothing.
+class WikipediaSearch implements WebSearch {
+  final WebGet _get;
+  final String Function() _language;
+  final DateTime Function() _now;
+
+  WikipediaSearch({WebGet get = webGet, String Function()? language, DateTime Function() now = DateTime.now})
+      : _get = get,
+        _language = language ?? (() => AppLanguage.instance.code),
+        _now = now;
+
+  @override
+  String get name => 'Wikipedia';
+
+  @override
+  bool get costs => false;
+
+  Future<Map> _ask(String language, Map<String, String> query, AiCancel? cancel) async {
+    final url = Uri.https('$language.wikipedia.org', '/w/api.php', {
+      'action': 'query',
+      'format': 'json',
+      'formatversion': '2',
+      // (what a browser needs to be answered from another site, without cookies)
+      if (kIsWeb) 'origin': '*',
+      ...query,
+    });
+    final reply = await _get(url, headers: {...userAgentHeader, 'Accept': 'application/json'}, maxBytes: maxWebBytes, cancel: cancel);
+    if (reply.status != 200) throw StateError(tr('Wikipedia answered {status}.', {'status': reply.status}));
+    try {
+      final body = jsonDecode(reply.text) as Map;
+      if (body['query'] case final Map found) return found;
+      // (an answer with neither is one the search could not be made with)
+      if (body['error'] == null) return const {};
+    } on FormatException {
+      // (said below)
+    } on TypeError {
+      // (said below)
+    }
+    throw StateError(tr('Wikipedia sent an answer that cannot be read.'));
+  }
+
+  @override
+  Future<List<WebHit>> search(String words, {AiCancel? cancel}) async {
+    final own = _language();
+    for (final language in {own, 'en'}) {
+      final found = await _ask(language, {'list': 'search', 'srsearch': words, 'srlimit': '$maxWebHits'}, cancel);
+      final list = found['search'];
+      final hits = [
+        if (list is List)
+          for (final r in list.whereType<Map>())
+            if (r['title'] case final String title when title.isNotEmpty)
+              () {
+                final snippet = _plain('${r['snippet'] ?? ''}');
+                return WebHit(title: title, url: Uri(scheme: 'https', host: '$language.wikipedia.org', pathSegments: ['wiki', title.replaceAll(' ', '_')]), snippet: snippet, excerpt: snippet);
+              }(),
+      ];
+      if (hits.isNotEmpty) return hits.take(maxWebHits).toList();
+    }
+    return const [];
+  }
+
+  @override
+  Future<WebPage> read(WebHit hit, {AiCancel? cancel}) async {
+    final host = hit.url.host;
+    final language = host.endsWith('.wikipedia.org') ? host.substring(0, host.length - '.wikipedia.org'.length) : '';
+    if (RegExp(r'^[a-z][a-z-]{1,15}$').hasMatch(language)) {
+      try {
+        final found = await _ask(language, {'prop': 'extracts', 'explaintext': '1', 'redirects': '1', 'titles': hit.title}, cancel);
+        final pages = found['pages'];
+        final extract = pages is List && pages.isNotEmpty && pages.first is Map ? (pages.first as Map)['extract'] : null;
+        if (extract is String && extract.trim().isNotEmpty) {
+          final text = extract.trim();
+          return WebPage(hit, text.length > maxPageText ? text.substring(0, maxPageText) : text, _now());
+        }
+      } catch (_) {
+        if (hit.excerpt.trim().isEmpty || (cancel?.cancelled ?? false)) rethrow;
+      }
+    }
+    if (hit.excerpt.trim().isEmpty) throw StateError(tr('The page has no text that can be read.'));
+    return WebPage(hit, hit.excerpt, _now(), excerptOnly: true);
+  }
+
+  /// A snippet without the markup of the search.
+  static String _plain(String html) => html
+      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAllMapped(RegExp(r'&#(x[0-9a-fA-F]{1,6}|\d{1,7});'), (m) {
+        final n = m[1]!.startsWith('x') ? int.parse(m[1]!.substring(1), radix: 16) : int.parse(m[1]!);
+        return n > 0 && n <= 0x10ffff ? String.fromCharCode(n) : '';
+      })
+      .replaceAll('&quot;', '"')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAll('&amp;', '&')
+      .trim();
+}
