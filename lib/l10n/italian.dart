@@ -21,6 +21,7 @@ const italianTexts = <String, String>{
   'Web search settings': 'Impostazioni della ricerca web',
   'Searching {name} for “{words}”': 'Ricerca di “{words}” in {name}',
   'Searched {name} for “{words}”': 'Cercato “{words}” in {name}',
+  'Searched for “{words}”': 'Cercato “{words}”',
   'Reads up to {n} of the pages it found': 'Legge fino a {n} delle pagine trovate',
   'It opens only pages from this list, never an address from your note or from another page.': 'Apre solo pagine di questo elenco, mai un indirizzo preso dalla tua nota o da un’altra pagina.',
   'Read': 'Letta',

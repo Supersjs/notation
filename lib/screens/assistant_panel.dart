@@ -1,6 +1,7 @@
 import 'unread_ink_line.dart';
 import 'scope_row.dart';
 import 'selection_actions.dart';
+import '../app_services.dart';
 import '../transcript/spoken.dart' show spokenMark;
 import '../transcript/transcript.dart' show clockText;
 import '../widgets/delete_rule.dart';
@@ -29,6 +30,7 @@ import '../ai/openai_provider.dart' show OpenAiProvider;
 import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
 import '../web_search/web_search.dart';
+import '../web_search/web_search_settings.dart';
 import '../widgets/chat_text.dart';
 import '../widgets/open_link.dart';
 import '../ai/selection_reading.dart';
@@ -124,6 +126,9 @@ class AssistantPanel extends StatefulWidget {
   /// Goes to a line of a checked page; null: the rows of the list are not tappable.
   final void Function(WorkLine line)? onShowWork;
 
+  /// Whether Web is offered: the panel is drawn again when it changes. Null: the app's own, when there is an app around it.
+  final WebSearchSettings? webSettings;
+
   /// What the jobs are shown and started with; null: no jobs here.
   final JobDesk? desk;
 
@@ -157,6 +162,7 @@ class AssistantPanel extends StatefulWidget {
     this.tutorKnows,
     this.onShowWork,
     this.desk,
+    this.webSettings,
   });
 
   @override
@@ -178,6 +184,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   /// What the tutor knows is shown in place of the conversation.
   bool _knows = false;
+
+  /// What says when Web comes or goes: the settings are read after the app has started, and may be changed while the panel is open.
+  WebSearchSettings? _webSettings;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _webSettings = widget.webSettings ?? context.getInheritedWidgetOfExactType<AppScope>()?.services.webSearch;
+  }
 
   /// The card with the search words and what stands in its field, kept here so that it stays while the list is drawn again.
   WebAsk? _webFor;
@@ -462,7 +477,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     return Material(
       color: scheme.surface,
       child: ListenableBuilder(
-        listenable: Listenable.merge([widget.ai, widget.chat, _made]),
+        listenable: Listenable.merge([widget.ai, widget.chat, _made, _webSettings]),
         builder: (context, _) {
           final provider = widget.ai.provider;
           final chat = widget.chat;

@@ -21,6 +21,7 @@ const spanishTexts = <String, String>{
   'Web search settings': 'Ajustes de búsqueda web',
   'Searching {name} for “{words}”': 'Buscando “{words}” en {name}',
   'Searched {name} for “{words}”': 'Se buscó “{words}” en {name}',
+  'Searched for “{words}”': 'Se buscó “{words}”',
   'Reads up to {n} of the pages it found': 'Lee hasta {n} de las páginas encontradas',
   'It opens only pages from this list, never an address from your note or from another page.': 'Solo abre páginas de esta lista, nunca una dirección de tu nota o de otra página.',
   'Read': 'Leída',

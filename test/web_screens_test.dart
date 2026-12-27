@@ -33,6 +33,38 @@ class _Model extends ChangeNotifier implements TextModelProvider {
 
 class _Api extends ExtensionApi {}
 
+/// A model that takes tools and has room: with it, a conversation may use the web.
+class _ToolModel extends _Model implements ToolCalling, ContextSized {
+  @override
+  int get contextChars => 48000;
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async => const AiToolReply('An answer.');
+}
+
+class _Search extends WebSearch {
+  @override
+  String get name => 'Wikipedia';
+  @override
+  bool get costs => false;
+  @override
+  Future<List<WebHit>> search(String words, {AiCancel? cancel}) async => const [];
+  @override
+  Future<WebPage> read(WebHit hit, {AiCancel? cancel}) async => WebPage(hit, '', DateTime(2026));
+}
+
+/// Settings whose reading ends when the test says so.
+class _Settings extends WebSearchSettings {
+  bool read = false;
+
+  @override
+  WebSearch? get current => read && offered ? _Search() : null;
+
+  void finishReading() {
+    read = true;
+    notifyListeners();
+  }
+}
+
 /// A conversation whose state of the web is set by the test.
 class _Chat extends AssistantChat {
   _Chat() : super(ai: AiService(providers: [_Model()]), index: () async => DocumentIndex(chunkText('Page 1', 0, 'Eigenvalues.')), agent: NoteAgent(api: _Api(), tools: const []));
@@ -128,6 +160,38 @@ void main() {
     expect(_key('assistant-web'), findsNothing);
     expect(_key('assistant-web-note'), findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('the button comes when the settings are read, and goes when Web is no longer offered', (tester) async {
+    final settings = _Settings();
+    addTearDown(settings.dispose);
+    final chat = AssistantChat(ai: AiService(providers: [_ToolModel()]), index: () async => DocumentIndex(chunkText('Page 1', 0, 'Eigenvalues.')), agent: NoteAgent(api: _Api(), tools: const []))
+      ..web = () => settings.current;
+    addTearDown(chat.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AssistantPanel(ai: chat.ai, chat: chat, flashcards: false, webSettings: settings))));
+    await tester.pump();
+    expect(_key('assistant-web'), findsNothing);
+    settings.finishReading();
+    await tester.pump();
+    await _tap(tester, 'assistant-web');
+    expect(chat.webOnce, isTrue);
+    settings.offered = false;
+    await tester.pump();
+    expect(_key('assistant-web'), findsNothing);
+    expect(chat.webOnce, isFalse);
+  });
+
+  testWidgets('while the card waits no line says the search runs, and Stop is reachable on a phone with the keyboard open', (tester) async {
+    final chat = _asking(_Sent().ask());
+    final tool = AgentTool(name: 'web.search', usage: 'x', describe: (args) => const AgentAction('Search the web'), run: (api, args) async => '');
+    chat.messages.last.steps = [AgentStep(tool, const AgentAction('Search the web'), AgentStepState.running)];
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await _panel(tester, chat, size: const Size(360, 640));
+    expect(find.text('Search the web'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(_key('assistant-stop').hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(_key('assistant-stop')).dy, lessThanOrEqualTo(340));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('on a narrow phone with large text in the dark: nothing overflows, the lock is a sign', (tester) async {
@@ -228,7 +292,7 @@ void main() {
       ]);
     chat.messages.last.webBy = 'Wikipedia';
     await _panel(tester, chat, size: const Size(320, 900), scale: 2);
-    expect(find.text('Searched Wikipedia for “first words”'), findsOneWidget);
+    expect(find.text('Searched for “first words”'), findsOneWidget);
     expect(find.text('Searched Wikipedia for “second words”'), findsOneWidget);
     expect(find.textContaining('Not read yet'), findsOneWidget);
     expect(tester.takeException(), isNull);

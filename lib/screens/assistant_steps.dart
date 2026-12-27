@@ -47,6 +47,8 @@ class AssistantSteps extends StatelessWidget {
     // (the searches and pages of the web have lines of their own)
     bool web(AgentStep s) => searches.isNotEmpty && s.state == AgentStepState.done && (s.tool?.name.startsWith('web.') ?? false);
     final looked = folding ? steps.where((s) => _folds(s) && !s.isNote && !web(s)).length : 0;
+    // (the card with the words and the list of what is read say what a search is doing: no line says it runs while it may not)
+    bool shownElsewhere(AgentStep s) => s.state == AgentStepState.running && (s.tool?.name.startsWith('web.') ?? false) && (chat.webAsk != null || chat.webProgress != null);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (folding) _fold(context, looked),
       if (folding && open)
@@ -57,7 +59,7 @@ class AssistantSteps extends StatelessWidget {
             child: SelectableText('“$words”', style: Theme.of(context).textTheme.bodyMedium),
           ),
       for (var j = 0; j < steps.length; j++)
-        if ((!folding || open || !_folds(steps[j])) && !changedNote(steps[j]) && !web(steps[j]))
+        if ((!folding || open || !_folds(steps[j])) && !changedNote(steps[j]) && !web(steps[j]) && !shownElsewhere(steps[j]))
           if (steps[j].state != AgentStepState.asking)
             _line(context, steps[j], j)
           else if (!_withBefore(j))
