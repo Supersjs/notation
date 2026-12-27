@@ -120,7 +120,7 @@ void main() {
     await _tap(tester, 'assistant-web');
     expect(chat.on, isTrue);
     expect(_key('assistant-web-note'), findsOneWidget);
-    expect(tester.getSemantics(_key('assistant-web')), containsSemantics(isButton: true, hasToggledState: true, isToggled: true));
+    expect(tester.getSemantics(_key('assistant-web')), isSemantics(isButton: true, hasToggledState: true, isToggled: true));
     chat
       ..offers = false
       ..changed();
@@ -276,7 +276,7 @@ void main() {
     await _panel(tester, chat);
     await _tap(tester, 'assistant-edit');
     expect(chat.on, isTrue);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(_key('assistant-edit-cancel'));
     await tester.pump();
     expect(chat.on, isFalse);
   });
