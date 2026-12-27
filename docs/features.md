@@ -1422,7 +1422,9 @@ Tapping a notification opens the note, or the calendar for a task.
 
 The *Outline* button in a note's top bar opens three lists. **Contents**: the headings (`#`, `##`...) written in the document and in the text
 boxes, in page order, and the outline of an imported PDF. **Bookmarks**: mark the page in view, name it, jump to it; the marks stay on
-their pages when pages are added, moved or deleted (and come back with Undo). **Links**: the notes that link here (the `@` mentions) with
+their pages when pages are added, moved or deleted (and come back with Undo). So does what you study from the
+pages: cards, quiz questions, what you have shown you know, and the parts of a study plan follow their page; while a page is deleted, what
+was known of it counts for the note as a whole. **Links**: the notes that link here (the `@` mentions) with
 the words around the link and the page, and the notes that only write this note's title without a link. Locked notes, and notes in the
 trash, are not read. `lib/outline/`, `lib/data/bookmark_repository.dart`, `lib/data/link_repository.dart`.
 
