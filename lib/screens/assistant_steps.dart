@@ -7,6 +7,7 @@ import '../ai/note_agent.dart';
 import '../extensions/extension_manifest.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import 'web_view.dart';
 
 /// What the assistant does on the way to an answer: a line for each thing (the one running with a spinner), a card for what it asks
 /// leave for. Once the answer is there, what only read or was only said folds into one line; what changed something, did not work out,
@@ -41,12 +42,22 @@ class AssistantSteps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = message.steps;
-    final folding = done && steps.any(_folds);
-    final looked = folding ? steps.where((s) => _folds(s) && !s.isNote).length : 0;
+    final searches = message.webSearches;
+    final folding = done && (steps.any(_folds) || searches.isNotEmpty);
+    // (the searches and pages of the web have lines of their own)
+    bool web(AgentStep s) => searches.isNotEmpty && s.state == AgentStepState.done && (s.tool?.name.startsWith('web.') ?? false);
+    final looked = folding ? steps.where((s) => _folds(s) && !s.isNote && !web(s)).length : 0;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (folding) _fold(context, looked),
+      if (folding && open)
+        for (final (n, words) in searches.indexed)
+          Padding(
+            key: ValueKey('web-words-$index-$n'),
+            padding: const EdgeInsetsDirectional.only(start: 22, bottom: 6),
+            child: SelectableText('“$words”', style: Theme.of(context).textTheme.bodyMedium),
+          ),
       for (var j = 0; j < steps.length; j++)
-        if ((!folding || open || !_folds(steps[j])) && !changedNote(steps[j]))
+        if ((!folding || open || !_folds(steps[j])) && !changedNote(steps[j]) && !web(steps[j]))
           if (steps[j].state != AgentStepState.asking)
             _line(context, steps[j], j)
           else if (!_withBefore(j))
@@ -73,7 +84,10 @@ class AssistantSteps extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text.verbatim(
-                looked == 0 ? tr('What it said on the way') : trCount(looked, 'Looked at 1 thing', 'Looked at {n} things'),
+                [
+                  if (message.webSearches.isNotEmpty) webFoldLine(message.webSearches.length, message.web, message.webBy),
+                  if (looked > 0) trCount(looked, 'Looked at 1 thing', 'Looked at {n} things') else if (message.webSearches.isEmpty) tr('What it said on the way'),
+                ].join(' · '),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
@@ -210,7 +224,7 @@ class AssistantSteps extends StatelessWidget {
       if (detail != null) _detail(context, detail),
       if (step.preview != null && step.preview!.lines.isNotEmpty) _diff(context, step.preview!, '$index-$j'),
       if (step.result.isNotEmpty) _result(context, step.result),
-      ..._leave(context, step.permission ?? step.tool?.permission, step.tool),
+      ..._leave(context, step.permission ?? step.tool?.permission, step.tool, step.afterWeb),
     ]);
   }
 
@@ -231,15 +245,24 @@ class AssistantSteps extends StatelessWidget {
   }
 
   /// The question of a card and its buttons.
-  List<Widget> _leave(BuildContext context, ExtensionPermission? permission, [AgentTool? tool]) {
-    if (permission == null) return const [];
+  ///
+  /// [afterWeb]: web text was in the conversation, so it can only be allowed this once; also a tool without a permission is asked about then.
+  List<Widget> _leave(BuildContext context, ExtensionPermission? permission, [AgentTool? tool, bool afterWeb = false]) {
+    if (permission == null && !afterWeb) return const [];
+    final once = afterWeb || chat.asksEachTurn(permission!);
+    final cloud = permission != null && chat.asksEachTurn(permission);
     final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return [
       const SizedBox(height: 6),
       // (the words of the tool are about its usual permission; a wider one has its own)
-      Text.verbatim((permission == tool?.permission ? tool?.question?.call() : null) ?? agentQuestion(permission), style: muted),
+      Text.verbatim((permission == tool?.permission ? tool?.question?.call() : null) ?? (permission == null ? tr('Do this?') : agentQuestion(permission)), style: muted),
+      if (afterWeb)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('The assistant has read web pages for this. Until you start a new conversation, it asks before every change.', key: const ValueKey('agent-web-note'), style: muted),
+        ),
       const SizedBox(height: 6),
-      if (chat.asksEachTurn(permission))
+      if (cloud)
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Text.verbatim(tr('Your other notes would be sent to {name}', {'name': chat.cloud!.destination}), key: const ValueKey('agent-cloud-note'), style: muted),
@@ -249,9 +272,9 @@ class AssistantSteps extends StatelessWidget {
           key: const ValueKey('agent-allow'),
           style: const ButtonStyle(visualDensity: VisualDensity.compact),
           onPressed: () => chat.decide(AgentChoice.once),
-          child: Text(chat.asksEachTurn(permission) ? 'Allow once' : 'Allow'),
+          child: Text(once ? 'Allow once' : 'Allow'),
         ),
-        if (!chat.asksEachTurn(permission))
+        if (!once)
           OutlinedButton(
             key: const ValueKey('agent-allow-chat'),
             style: const ButtonStyle(visualDensity: VisualDensity.compact),
@@ -320,7 +343,7 @@ class _AskCardState extends State<_AskCard> {
             if (open && preview != null && preview.lines.isNotEmpty) card._diff(context, preview, '${card.index}-$j'),
           ]);
         }(),
-      ...card._leave(context, all[widget.first].permission, all[widget.first].tool),
+      ...card._leave(context, all[widget.first].permission, all[widget.first].tool, asked.any((j) => all[j].afterWeb)),
     ]);
   }
 }

@@ -1,5 +1,7 @@
 
 import '../ai/ai_texts.dart';
+import '../web_search/web_search_settings.dart';
+import 'web_settings.dart';
 import 'dart:async';
 import 'first_win_screen.dart';
 import '../util/user_message.dart';
@@ -170,12 +172,16 @@ class SettingsScreen extends StatelessWidget {
   /// Writes notes as PDF and Markdown for "Export all notes"; null leaves that section out.
   final NoteExportService? exporter;
 
-  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter, this.firstWin});
+  /// Whether the assistant offers Web; null hides the section.
+  final WebSearchSettings? web;
+
+  const SettingsScreen({super.key, required this.theme, this.handwriting, this.repository, this.math, this.llm, this.embeddings, this.noteFiles, this.collab, this.onOpenNote, this.ai, this.aiSwitch, this.features, this.citations, this.profile, this.spell, this.ocr, this.subject, this.speech, this.accessibility, this.stylus, this.shortcuts, this.extensions, this.automations, this.sync, this.mcp, this.history, this.exporter, this.firstWin, this.web});
 
   /// The settings of the app as it runs: everything from the services in the [AppScope] (the shell uses this).
   factory SettingsScreen.fromServices(AppServices s, {Key? key, ValueChanged<String>? onOpenNote, FirstWinDeps? firstWin}) => SettingsScreen(
         key: key,
         theme: s.appTheme,
+        web: s.webSearch,
         repository: s.repository,
         sync: s.sync,
         speech: s.speech,
@@ -380,6 +386,7 @@ class SettingsScreen extends StatelessWidget {
                     'background out. It runs on this device (U²-Net, Apache-2.0 licence); nothing is sent away.',
               ),
             if (ai != null) _AiSettings(ai: ai!),
+            if (ai != null && web != null) WebSearchSection(settings: web!),
             if (llm != null)
               AdvancedSection(changed: llm!.installed, children: [_ModelSettings(
                 service: llm!,

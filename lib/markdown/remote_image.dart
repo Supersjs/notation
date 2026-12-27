@@ -3,6 +3,15 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 
+/// Where no picture is loaded from the web at all, not even by a tap: an answer of the assistant, whose words a model or a web page
+/// chose, so that the address of a picture could carry something out. Its words and its server are shown.
+class NoRemotePictures extends InheritedWidget {
+  const NoRemotePictures({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(NoRemotePictures old) => false;
+}
+
 /// A picture in a note that lives on a web server. It is not fetched when the note opens: loading it tells whoever runs the server
 /// the address of this device and when the note was read (a note that was sent to you can use that to follow you), and it makes this
 /// device request an address the note chose, also one inside a private network. The person taps to load it, knowing which server.
@@ -44,6 +53,10 @@ class _RemoteImageState extends State<RemoteImage> {
           child: Text.verbatim(words, style: style),
         );
     if (!RemoteImage.isWeb(url)) return placeholder('🖼 ${widget.label}');
+    if (context.dependOnInheritedWidgetOfExactType<NoRemotePictures>() != null) {
+      final host = Uri.parse(url).host;
+      return KeyedSubtree(key: const ValueKey('remote-image-kept'), child: placeholder('🖼 ${widget.label.isEmpty ? host : '${widget.label} ($host)'}'));
+    }
     if (RemoteImage._allowed.contains(url)) {
       return Image.network(url, width: widget.width, fit: widget.fit, errorBuilder: (_, _, _) => placeholder('🖼 ${widget.label.isEmpty ? url : widget.label}'));
     }

@@ -2,6 +2,7 @@ import 'ai/ai_service.dart';
 import 'ai/ai_switch.dart';
 import 'ai/study_makers.dart';
 import 'jobs/job_runner.dart';
+import 'web_search/web_search_settings.dart';
 import 'automations/automation_service.dart';
 import 'review/course.dart';
 import 'review/focus.dart';
@@ -379,6 +380,9 @@ class AppServices {
   late final AppStudyMakers? makers = cards == null || ai == null
       ? null
       : AppStudyMakers(notes: repository, ai: ai!, cards: cards!, log: mastery, planner: planner, enabled: () => aiSwitch?.enabled ?? true);
+
+  /// Whether the assistant offers Web, and where it searches. One for the app.
+  late final WebSearchSettings webSearch = WebSearchSettings(settings: repository.settings, ai: ai)..load();
 
   /// What the embeds (`![[Note]]`) and `[[links]]` of the written document ask: finding a note, opening one at a place in it, the picture
   /// of its first page, the note being written in. One for the app; made when first asked.
