@@ -55,10 +55,14 @@ void main() {
 
   setUp(() {
     makers = _Makers();
-    runner = JobRunner(makers: makers);
     opened.clear();
   });
-  tearDown(() => runner.dispose());
+
+  /// Made in the test itself, not in [setUp]: the futures of a runner made outside the clock of a widget test never come through in it.
+  void begin() {
+    runner = JobRunner(makers: makers);
+    addTearDown(runner.dispose);
+  }
 
   Future<void> show(WidgetTester tester, String id, {bool narrow = true}) async {
     tester.view.physicalSize = Size(narrow ? 320 : 900, 1800);
@@ -74,6 +78,7 @@ void main() {
   }
 
   testWidgets('running, then finished: states, words for a screen reader, one action for each step', (tester) async {
+    begin();
     final semantics = tester.ensureSemantics();
     makers.gate = Completer<void>();
     await runner.start(_job());
@@ -100,6 +105,7 @@ void main() {
   });
 
   testWidgets('a queued job says it waits; a failed step can be tried again; undo all says what stayed', (tester) async {
+    begin();
     makers.gate = Completer<void>();
     makers.failing.add(MakerKind.guide);
     await runner.start(_job('first'));
@@ -125,6 +131,7 @@ void main() {
   });
 
   testWidgets('stopped: Go on, Undo all, Remove, and nothing is sent until then', (tester) async {
+    begin();
     makers.gate = Completer<void>();
     await runner.start(_job());
     await show(tester, 'j');
@@ -142,6 +149,7 @@ void main() {
   });
 
   testWidgets('a locked note takes its words from the checklist; a job that is gone is one line', (tester) async {
+    begin();
     await runner.start(_job());
     await show(tester, 'j', narrow: false);
     await tester.pumpAndSettle();
@@ -180,6 +188,7 @@ void main() {
   });
 
   test('undo all leaves approved sessions and says so', () async {
+    begin();
     await runner.start(_job('j', const [MakerKind.quiz, MakerKind.sessions]));
     await Future<void>.delayed(const Duration(milliseconds: 50));
     await runner.approved('j', 1);

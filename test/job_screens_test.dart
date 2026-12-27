@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/chat_scope.dart';
+import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/ai/student_context.dart';
@@ -108,6 +110,20 @@ void main() {
     }
   }
 
+  /// Waits for something the runner or a chat does. Not with [WidgetTester.runAsync]: they are made under the clock of the test, and
+  /// what they wait for among themselves only comes through while it is pumped.
+  Future<T> through<T>(WidgetTester tester, Future<T> Function() what) async {
+    var over = false;
+    final done = what().whenComplete(() => over = true);
+    // (a failure is thrown by the await below, not before)
+    done.ignore();
+    for (var i = 0; i < 100 && !over; i++) {
+      await real(tester, 1);
+    }
+    if (!over) fail('It did not come to an end.');
+    return done;
+  }
+
   Future<void> press(WidgetTester tester, String key) async {
     await tester.ensureVisible(find.byKey(ValueKey(key)));
     await tester.pump();
@@ -146,8 +162,8 @@ void main() {
     desk = JobDesk(runner: runner, makers: makers, ai: ai, notes: repo, cards: cards, planner: planner, mastery: MasteryRepository(db), courses: courses, now: () => now);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
+      await through(tester, runner.close);
       await tester.runAsync(() async {
-        await runner.close();
         planner.dispose();
         await db.close();
         deleteTreeSync(dir);
@@ -156,7 +172,7 @@ void main() {
   }
 
   AssistantChat beside({void Function(String?)? save, String? Function()? load}) => AssistantChat(
-      ai: desk.ai, makers: makers, openNote: cell, settings: repo.settings, saveChat: save == null ? null : (json) async => save(json), loadChat: load == null ? null : () async => load())
+      ai: desk.ai, index: () async => DocumentIndex(chunkText('Page 1', 0, 'A cell is the smallest unit of life.')), makers: makers, openNote: cell, settings: repo.settings, saveChat: save == null ? null : (json) async => save(json), loadChat: load == null ? null : () async => load())
     ..jobs = runner;
 
   Future<void> panel(WidgetTester tester, AssistantChat chat) async {
@@ -264,10 +280,10 @@ void main() {
     await real(tester, 20);
 
     final again = beside(load: () => kept);
-    await tester.runAsync(again.restoreChat);
+    await through(tester, again.restoreChat);
     expect(again.messages.last.job, runner.jobs.single.id);
     model.sent.clear();
-    await tester.runAsync(() => again.ask('What is a cell?'));
+    await through(tester, () => again.ask('What is a cell?'));
     final history = model.sent.first.history;
     expect(history, isNotEmpty);
     expect(history.every((t) => t.text.trim().isNotEmpty), isTrue);
@@ -289,7 +305,7 @@ void main() {
     expect(find.text('A note it is about is locked or was deleted.'), findsOneWidget);
     expect(find.byType(QuizRunnerScreen), findsNothing);
     await tester.tap(find.text('OK'));
-    await tester.runAsync(runner.check);
+    await through(tester, runner.check);
     await real(tester);
     expect(onCard, findsNothing);
   });
@@ -306,7 +322,7 @@ void main() {
     addTearDown(notices.dispose);
     StudyJob job(String id) => StudyJob(id: id, title: 'Study set', kind: JobKind.studySet, startedAt: now, steps: [JobStep(MakerCall(kind: MakerKind.weak, noteIds: {cell}))]);
 
-    await tester.runAsync(() => runner.start(job('a')));
+    await through(tester, () => runner.start(job('a')));
     await real(tester, 12);
     expect(find.byKey(const ValueKey('job-notice')), findsOneWidget);
     expect(find.text('Ready: Study set'), findsOneWidget);
@@ -320,13 +336,13 @@ void main() {
     // (its checklist is in front: nothing is said of it)
     checklist.value = 'b';
     await real(tester);
-    await tester.runAsync(() => runner.start(job('b')));
+    await through(tester, () => runner.start(job('b')));
     await real(tester, 12);
     expect(find.byKey(const ValueKey('job-notice')), findsNothing);
 
     checklist.value = null;
     await real(tester);
-    await tester.runAsync(() => runner.start(job('c')));
+    await through(tester, () => runner.start(job('c')));
     await real(tester, 12);
     await press(tester, 'job-notice-close');
     expect(find.byKey(const ValueKey('job-notice')), findsNothing);
