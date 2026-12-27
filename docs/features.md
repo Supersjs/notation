@@ -1424,7 +1424,16 @@ Tapping a notification opens the note, or the calendar for a task.
 
 The *Outline* button in a note's top bar opens three lists. **Contents**: the headings (`#`, `##`...) written in the document and in the text
 boxes, in page order, and the outline of an imported PDF. **Bookmarks**: mark the page in view, name it, jump to it; the marks stay on
-their pages when pages are added, moved or deleted (and come back with Undo). **Links**: the notes that link here (the `@` mentions) with
+their pages when pages are added, moved or deleted (and come back with Undo). So does what you study from the
+pages: cards, quiz questions, what you have shown you know, and the parts of a study plan follow their page; while a page is deleted, what
+was known of it counts for the note as a whole.
+
+**Corrected slides.** *Replace the slides...* (in the Pages menu, or *Replace ...* in the menu of a note with several PDFs) puts a new PDF or
+PowerPoint file in the place of an old one: you see which slide is which and can change it, and your writing, highlights, bookmarks and study
+data move with their slide, as one step to undo. An old slide with something of yours on it that the new file lacks stays in the note with the
+bookmark “old slide”; a study plan is not changed by this, so read the note again in the plan to take in new slides.
+
+**Links**: the notes that link here (the `@` mentions) with
 the words around the link and the page, and the notes that only write this note's title without a link. Locked notes, and notes in the
 trash, are not read. `lib/outline/`, `lib/data/bookmark_repository.dart`, `lib/data/link_repository.dart`.
 
