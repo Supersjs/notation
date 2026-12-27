@@ -1168,6 +1168,9 @@ class AgentStep {
   /// What this step made (see `MakerTool`), with what came of "Undo".
   ChatMade? made;
 
+  /// Asked about because web text was in the conversation: the card offers to allow it once, or not.
+  bool afterWeb = false;
+
   /// Steps that are asked about on one card share this.
   Object? together;
 

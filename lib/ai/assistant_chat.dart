@@ -129,6 +129,9 @@ class ChatMessage {
   /// Where the words of its search went, when it searched.
   String? webBy;
 
+  /// The words of each search made for it, as they were sent, in order.
+  List<String> webSearches = const [];
+
   /// For a question: Web was on when it was sent.
   bool askedWeb = false;
 
@@ -199,6 +202,7 @@ class ChatMessage {
         if (answerOnly) 'ao': true,
         if (web.isNotEmpty) 'web': [for (final s in web) s.toJson()],
         'wb': ?webBy,
+        if (webSearches.isNotEmpty) 'ws': webSearches,
         if (askedWeb) 'won': true,
       };
 
@@ -223,6 +227,7 @@ class ChatMessage {
     ..answerOnly = m['ao'] == true
     ..web = [if (m['web'] is List) for (final j in m['web'] as List) ?WebSource.fromJson(j)]
     ..webBy = m['wb'] is String ? m['wb'] as String : null
+    ..webSearches = m['ws'] is List ? [for (final w in m['ws'] as List) '$w'] : const []
     ..askedWeb = m['won'] == true;
 }
 
@@ -389,8 +394,8 @@ class AssistantChat extends ChangeNotifier {
   /// The search that was approved and the pages it reads, while the answer is written.
   WebProgress? get webProgress => _webProgress;
 
-  /// Approves the card: [words] are sent, as they are.
-  void searchWeb(String words) => _webAsk?.searchWeb(words);
+  /// Approves the card: [words] are sent, as they are. [freely]: "Search freely for this question".
+  void searchWeb(String words, {bool freely = false}) => _webAsk?.searchWeb(words, freely: freely);
 
   /// The card's "no".
   void skipWeb() => _webAsk?.skipWeb();
