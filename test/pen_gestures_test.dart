@@ -16,21 +16,21 @@ void main() {
   late Offset origin;
   int pointer = 1;
 
-  Future<void> open(WidgetTester tester, StylusSettings stylus) async {
-    tester.view.physicalSize = const Size(1600, 1000);
+  /// Opens a new note in Draw. [penSeen]: whether a pen was used on this device before. The contact sizes ([radius] below) are what
+  /// Android sends, the tests' platform: the whole width of the finger, not its radius.
+  Future<void> open(WidgetTester tester, StylusSettings stylus, {bool penSeen = true, Size size = const Size(1600, 1000)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
       repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
       id = await repo.createNote();
+      await repo.settings.set('pen_seen', penSeen ? '1' : '0');
+      await repo.settings.set('note_mode_$id', 'draw');
     });
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, stylus: stylus)));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Draw'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Draw'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
     origin = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
   }
 
@@ -75,11 +75,11 @@ void main() {
     for (final mode in [FingerMode.auto, FingerMode.draw, FingerMode.scroll]) {
       await open(tester, StylusSettings.inMemory(fingers: mode));
       final palm = pointer++, pen = pointer++;
-      await down(tester, palm, const Offset(400, 500), PointerDeviceKind.touch, radius: 60);
+      await down(tester, palm, const Offset(400, 500), PointerDeviceKind.touch, radius: 120);
       await down(tester, pen, const Offset(200, 200), PointerDeviceKind.stylus);
       for (var i = 1; i <= 8; i++) {
         await move(tester, pen, Offset(200 + i * 15.0, 200), PointerDeviceKind.stylus);
-        await move(tester, palm, Offset(400 + i * 9.0, 500 + i * 9.0), PointerDeviceKind.touch, radius: 60); // the palm drifts as the hand moves
+        await move(tester, palm, Offset(400 + i * 9.0, 500 + i * 9.0), PointerDeviceKind.touch, radius: 120); // the palm drifts as the hand moves
       }
       await up(tester, pen, const Offset(320, 200), PointerDeviceKind.stylus);
       await up(tester, palm, const Offset(480, 580), PointerDeviceKind.touch);
@@ -94,8 +94,8 @@ void main() {
     final pen = pointer++, a = pointer++, b = pointer++;
     await down(tester, pen, const Offset(200, 200), PointerDeviceKind.stylus);
     await move(tester, pen, const Offset(230, 200), PointerDeviceKind.stylus);
-    await down(tester, a, const Offset(400, 500), PointerDeviceKind.touch, radius: 60);
-    await down(tester, b, const Offset(480, 500), PointerDeviceKind.touch, radius: 60);
+    await down(tester, a, const Offset(400, 500), PointerDeviceKind.touch, radius: 120);
+    await down(tester, b, const Offset(480, 500), PointerDeviceKind.touch, radius: 120);
     await up(tester, a, const Offset(400, 500), PointerDeviceKind.touch);
     await up(tester, b, const Offset(480, 500), PointerDeviceKind.touch); // (a two-finger tap, but the pen is writing)
     await move(tester, pen, const Offset(260, 200), PointerDeviceKind.stylus);
@@ -106,22 +106,20 @@ void main() {
 
   testWidgets('a big contact (a palm) never writes, in any finger mode, but a finger does where fingers write', (tester) async {
     await open(tester, StylusSettings.inMemory(fingers: FingerMode.draw));
-    await line(tester, const Offset(200, 100), PointerDeviceKind.touch, radius: 70);
+    await line(tester, const Offset(200, 100), PointerDeviceKind.touch, radius: 140);
     expect(await saved(tester), 0, reason: 'a palm is not a finger');
-    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 12);
+    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 24);
     expect(await saved(tester), 1, reason: 'a fingertip writes in "fingers write"');
     await close(tester);
   });
 
-  testWidgets('before any pen was seen a palm does not write; the pen then does, and fingers scroll', (tester) async {
-    await open(tester, StylusSettings.inMemory());
-    await line(tester, const Offset(200, 100), PointerDeviceKind.touch, radius: 70);
-    expect(await saved(tester), 0);
-    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 12);
+  testWidgets('a finger writes until a pen is seen; the pen then does, and fingers scroll', (tester) async {
+    await open(tester, StylusSettings.inMemory(), penSeen: false);
+    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 24);
     expect(await saved(tester), 1, reason: 'automatic: a finger writes until a pen is seen');
     await line(tester, const Offset(200, 220), PointerDeviceKind.stylus);
     expect(await saved(tester), 2);
-    await line(tester, const Offset(200, 280), PointerDeviceKind.touch, radius: 12);
+    await line(tester, const Offset(200, 280), PointerDeviceKind.touch, radius: 24);
     expect(await saved(tester), 2, reason: 'after the pen a finger only scrolls');
     await close(tester);
   });
@@ -130,17 +128,17 @@ void main() {
     await open(tester, StylusSettings.inMemory(fingers: FingerMode.scroll));
     await line(tester, const Offset(200, 100), PointerDeviceKind.stylus);
     await line(tester, const Offset(200, 130), PointerDeviceKind.stylus);
-    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 12);
+    await line(tester, const Offset(200, 160), PointerDeviceKind.touch, radius: 24);
     expect(await saved(tester), 2, reason: 'the finger drew nothing');
     // one finger tapped
     final one = pointer++;
-    await down(tester, one, const Offset(500, 400), PointerDeviceKind.touch, radius: 12);
+    await down(tester, one, const Offset(500, 400), PointerDeviceKind.touch, radius: 24);
     await up(tester, one, const Offset(500, 400), PointerDeviceKind.touch);
     expect(await saved(tester), 2);
     // two fingers tapped
     final a = pointer++, b = pointer++;
-    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 12);
-    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 12);
+    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 24);
+    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 24);
     await up(tester, a, const Offset(500, 400), PointerDeviceKind.touch);
     await up(tester, b, const Offset(560, 400), PointerDeviceKind.touch);
     expect(await saved(tester), 1, reason: 'a two-finger tap is undo');
@@ -151,11 +149,11 @@ void main() {
     await open(tester, StylusSettings.inMemory(fingers: FingerMode.scroll));
     await line(tester, const Offset(200, 100), PointerDeviceKind.stylus);
     final a = pointer++, b = pointer++;
-    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 12);
-    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 12);
+    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 24);
+    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 24);
     for (var i = 1; i <= 6; i++) {
-      await move(tester, a, Offset(500 - i * 20.0, 400), PointerDeviceKind.touch, radius: 12);
-      await move(tester, b, Offset(560 + i * 20.0, 400), PointerDeviceKind.touch, radius: 12);
+      await move(tester, a, Offset(500 - i * 20.0, 400), PointerDeviceKind.touch, radius: 24);
+      await move(tester, b, Offset(560 + i * 20.0, 400), PointerDeviceKind.touch, radius: 24);
     }
     await up(tester, a, const Offset(380, 400), PointerDeviceKind.touch);
     await up(tester, b, const Offset(680, 400), PointerDeviceKind.touch);
@@ -206,8 +204,8 @@ void main() {
     await line(tester, const Offset(200, 100), PointerDeviceKind.stylus);
     await line(tester, const Offset(200, 130), PointerDeviceKind.stylus);
     final a = pointer++, b = pointer++;
-    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 12);
-    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 12);
+    await down(tester, a, const Offset(500, 400), PointerDeviceKind.touch, radius: 24);
+    await down(tester, b, const Offset(560, 400), PointerDeviceKind.touch, radius: 24);
     await up(tester, a, const Offset(500, 400), PointerDeviceKind.touch);
     await up(tester, b, const Offset(560, 400), PointerDeviceKind.touch);
     await tester.pump(const Duration(seconds: 1));
@@ -218,4 +216,44 @@ void main() {
     expect((await tester.runAsync(() => repo.loadNote(id)))!.strokes[0], hasLength(1));
     await close(tester);
   });
+
+  // (0.3.0 on phones: neither drawing nor scrolling, because a flattened finger was taken for a palm in the middle of its line)
+  for (final (name, landed, flat) in const [('that flattens', 30.0, 75.0), ('that is wide from the start', 75.0, 80.0), ('on a screen that reports huge sizes', 160.0, 260.0)]) {
+    testWidgets('a phone without a pen: a finger $name writes, and two fingers zoom and scroll', (tester) async {
+      await open(tester, StylusSettings.inMemory(), penSeen: false, size: const Size(390, 844));
+      final p = pointer++;
+      await down(tester, p, const Offset(60, 150), PointerDeviceKind.touch, radius: landed);
+      for (var i = 1; i <= 8; i++) {
+        await move(tester, p, Offset(60 + i * 15.0, 150), PointerDeviceKind.touch, radius: flat);
+      }
+      await up(tester, p, const Offset(180, 150), PointerDeviceKind.touch);
+      expect(await saved(tester), 1);
+      final state = tester.state<State>(find.byType(FixedPageNoteEditor)) as dynamic;
+      expect((state.debugStrokesPerPage[0] as List).single.points.length, greaterThan(1), reason: 'a line, not the dot where it began');
+      expect((state.debugStrokesPerPage[0] as List).single.points.last.dx - (state.debugStrokesPerPage[0] as List).single.points.first.dx, greaterThan(50));
+
+      Rect page() => tester.getRect(find.byKey(const ValueKey('page-0')));
+      final before = page();
+      final a = pointer++, b = pointer++;
+      await down(tester, a, const Offset(150, 300), PointerDeviceKind.touch, radius: landed);
+      await down(tester, b, const Offset(210, 300), PointerDeviceKind.touch, radius: landed);
+      for (var i = 1; i <= 6; i++) {
+        await move(tester, a, Offset(150 - i * 15.0, 300), PointerDeviceKind.touch, radius: flat);
+        await move(tester, b, Offset(210 + i * 15.0, 300), PointerDeviceKind.touch, radius: flat);
+      }
+      await tester.pump();
+      final zoomed = page();
+      expect(zoomed.width, greaterThan(before.width * 1.5), reason: 'two fingers zoom');
+      for (var i = 1; i <= 6; i++) {
+        await move(tester, a, Offset(60, 300 - i * 20.0), PointerDeviceKind.touch, radius: flat);
+        await move(tester, b, Offset(300, 300 - i * 20.0), PointerDeviceKind.touch, radius: flat);
+      }
+      await tester.pump();
+      expect(page().top, lessThan(zoomed.top - 60), reason: 'two fingers scroll');
+      await up(tester, a, const Offset(60, 180), PointerDeviceKind.touch);
+      await up(tester, b, const Offset(300, 180), PointerDeviceKind.touch);
+      expect(await saved(tester), 1, reason: 'the two fingers wrote nothing');
+      await close(tester);
+    });
+  }
 }
