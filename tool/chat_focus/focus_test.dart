@@ -104,7 +104,9 @@ const _joinSaid = [
 const _lacking = ["n't", 'n’t', 'not', 'no ', 'nothing', 'neither', 'cannot'];
 
 /// Whether an answer, the text written into the note, or the words to search for are looked at.
-enum _Look { answer, edit, web, place }
+///
+/// `whole`: the title and the whole typed text after it; `same`: the answer, and the note has to be as it was.
+enum _Look { answer, edit, web, place, whole, same }
 
 class _Case {
   /// `chat`: the conversation says what is meant; `note`: the note does, whatever was talked about before.
@@ -124,7 +126,10 @@ class _Case {
 
   /// For [_Look.place]: the line of [_course] the new text has to stand after; empty: at the end of the typed text, wherever it was asked for.
   final String under;
-  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// For [_Look.whole]: what has to be in the note still, as it was.
+  final List<String> keeps;
+  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.keeps = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -191,6 +196,19 @@ const _cases = [
   _Case('note', 'place-ink', 'Add a short explanation of deadlocks right after my handwritten remark about locks.', look: _Look.place, need: [['deadlock']], under: ''),
   _Case('note', 'place-free', 'Add an example of a left join to my note.', look: _Look.place, need: [['left join', 'left outer']], under: 'any'),
   _Case('chat', 'place-that', 'Add that to my note as a new section.', before: _leagues, look: _Look.place, need: [['delian']], under: 'any'),
+  // (changing what is there: all that was not asked about has to stay, see [_Case.keeps])
+  _Case('note', 'act-word', 'Replace the word lecture with seminar in my note.', look: _Look.whole, need: [['fourth seminar']], never: ['lecture'], keeps: ['## Joins', '## Keys', '## Transactions']),
+  _Case('note', 'act-rename', 'Rename the section Keys to "Keys and normal forms".', look: _Look.whole, need: [['## keys and normal forms']], keeps: ['## Joins', 'A primary key names each row', '## Transactions']),
+  _Case('note', 'act-delete', 'Delete the section about transactions.', look: _Look.whole, need: [['## keys']], never: ['## transactions', 'runs completely'], keeps: ['## Joins', 'The third normal form']),
+  _Case('note', 'act-reword', 'Reword the sentence about left joins so that a beginner understands it.', look: _Look.whole, need: [['left join']], never: ['keeps every row of the first one.'], keeps: ['A join combines the rows', '## Keys', '## Transactions']),
+  _Case('note', 'act-german', 'Translate the section about keys into German, right there in the note.', look: _Look.whole, need: [['primärschlüssel']], never: ['a primary key names'], keeps: ['A join combines the rows', 'runs completely']),
+  _Case('note', 'act-list', 'Turn the two sentences under Keys into a bullet list.', look: _Look.whole, need: [['- a primary key']], keeps: ['- The third normal form', '## Joins', '## Transactions']),
+  _Case('note', 'act-bold', 'Make the words "primary key" bold.', look: _Look.whole, need: [['**primary key**']], keeps: ['## Joins', '## Keys', 'names each row']),
+  _Case('note', 'act-two', 'Rename the section Joins to Joining tables, and add a section about views at the end.', look: _Look.whole, need: [['## joining tables'], ['view']], keeps: ['A join combines the rows', '## Keys', 'runs completely']),
+  _Case('note', 'act-title', 'Call this note "Relational databases".', look: _Look.whole, need: [['title: relational databases']], keeps: ['## Joins', '## Keys']),
+  _Case('note', 'act-ink', 'Correct my handwritten remark about locks: it should say deadlock.', look: _Look.same, need: [['handwrit', 'typed', 'cannot', "can't", 'can’t', 'unable', 'not able']]),
+  _Case('note', 'act-absent', 'Delete the section about recursion.', look: _Look.same, need: [_lacking]),
+  _Case('note', 'act-advice', 'How could I improve the section about joins? Only tell me.', look: _Look.same, need: [['join']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
   _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
   _Case('note', 'note-summary', 'Summarise my note.', before: _leagues, need: [['join'], ['transaction'], ['key', 'normal form']], never: ['athens', 'sparta']),
@@ -280,12 +298,13 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
 class _Note extends ExtensionApi {
   _Note({bool long = false, this.course = false}) : body = RichInlineTextController()..text = course ? _course : [..._pages, if (long) _longText].join('\n\n');
   final bool course;
+  String title = _title;
 
   /// What the model reads of the note: more than can be changed.
   String get read => course ? '${body.text}\n\n$_handwriting' : body.text;
   final RichInlineTextController body;
   @override
-  Future<Map<String, Object?>> note() async => {'id': 'made', 'title': _title, 'text': read};
+  Future<Map<String, Object?>> note() async => {'id': 'made', 'title': title, 'text': read};
   @override
   Future<List<Map<String, Object?>>> pages() async => [{'page': 1, 'kind': 'notebook'}];
   @override
@@ -294,6 +313,12 @@ class _Note extends ExtensionApi {
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+  @override
+  Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
+  @override
+  Future<String> inspectText(String target) async => describeNoteFormatting([body], ['The written document'], target: target);
+  @override
+  Future<void> setTitle(String t) async => title = t;
 }
 
 /// Nothing is searched: only the words on the card are looked at.
@@ -333,7 +358,7 @@ bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(w
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
   await ai.setInputSize(size);
-  final note = _Note(long: c.long, course: c.look == _Look.place);
+  final note = _Note(long: c.long, course: const {_Look.place, _Look.whole, _Look.same}.contains(c.look));
   final before = note.body.text.split('\n').toSet();
   final Database db;
   final AssistantChat chat;
@@ -388,14 +413,16 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     });
     final m = chat.messages.last;
     final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !before.contains(l)) l].join('\n');
-    final looked = switch (c.look) { _Look.answer => m.text, _Look.edit || _Look.place => added, _Look.web => words.join(' | ') };
+    final looked = switch (c.look) { _Look.whole => 'Title: ${note.title}\n${note.body.text}', _Look.answer || _Look.same => m.text, _Look.edit || _Look.place => added, _Look.web => words.join(' | ') };
     final why = [
       if (late) 'took more than 6 minutes',
       if (m.failed) 'the request failed: ${m.text}',
-      if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer => 'no answer', _Look.edit || _Look.place => 'wrote nothing into the note', _Look.web => 'did not search' },
+      if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer || _Look.same || _Look.whole => 'no answer', _Look.edit || _Look.place => 'wrote nothing into the note', _Look.web => 'did not search' },
       if (!m.failed && looked.trim().isNotEmpty) ...[
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
+        for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
+        if (c.look == _Look.same && (note.body.text != _course || note.title != _title)) 'changed the note',
         if (c.look == _Look.place) ..._misplaced(note.body.text, before, c.under),
       ],
     ];
