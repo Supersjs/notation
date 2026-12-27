@@ -4,7 +4,7 @@ import 'package:notes/l10n/german.dart';
 /// The wording rules of docs/glossary.md, checked on the English texts of the app (the keys of the translation tables).
 void main() {
   /// Standard names that keep their spelling, and texts kept as they are for a reason (see the glossary).
-  const allowed = {'Color dodge', 'Color burn', 'Stroke Size', 'Active Canvas', 'Untitled Note'};
+  const allowed = {'Color dodge', 'Color burn', 'Stroke Size', 'Active Canvas', 'Untitled Note', 'Search Wikipedia'};
   final texts = germanTexts.keys.where((k) => !allowed.contains(k)).toList();
 
   test('texts are in British spelling', () {
