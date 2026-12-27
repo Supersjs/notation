@@ -45,6 +45,8 @@ extension _EditorHistory on _FixedPageNoteEditorState {
     await _saveNow();
     final plan = await history.restorePlan(version, _snapshot());
     await _applyChanges(plan.changes, pages: plan.pages);
+    // (the pages are what they were then: what is kept by page number too)
+    if (plan.changes.isNotEmpty || plan.pages != null) await PageMoveStore(widget.repository.database).reverseSince(widget.noteId, version.at);
   }
 
   /// Puts changes into the note (a restored version, a merged branch). In a live session the others get them like any other change.

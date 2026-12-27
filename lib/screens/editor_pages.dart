@@ -55,6 +55,20 @@ extension _EditorPages on _FixedPageNoteEditorState {
     );
   }
 
+  /// Writes down that page `i` went to page `to(i)`, so that what is kept by page number (cards, evidence, study plans) follows its
+  /// page (see `PageMove`). Gives what takes that back and does it again, for the step to take back. To be called before the pages
+  /// change. [live]: somebody changed them in a live session; only the person's own study data moves, here.
+  VoidCallback _keepPageMove(int? Function(int page) to, {bool live = false}) {
+    final store = PageMoveStore(widget.repository.database);
+    var last = PageMoveStore.newId();
+    unawaited(store.record(widget.noteId, _pageCount, to, id: last, live: live));
+    return () {
+      final id = PageMoveStore.newId();
+      unawaited(store.reverse(widget.noteId, last, id: id));
+      last = id;
+    };
+  }
+
   /// Gives everything on page `i` the page `to(i)` (null: it goes away), as one step to take back.
   ///
   /// [onUndo] and [onRedo] do what else goes with the step (the PDF is swapped for the one with the pages the other way).
@@ -69,6 +83,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
       return out;
     }
 
+    // (undoing takes the move back, redoing takes that back)
+    final turnMove = _keepPageMove(to);
     setState(() {
       _clearSelection();
       _activeSelectedBox = null;
@@ -87,11 +103,13 @@ extension _EditorPages on _FixedPageNoteEditorState {
         () {
           _setPageContents(before);
           _applyBookmarks(marksBefore);
+          turnMove();
           onUndo?.call();
         },
         () {
           _setPageContents(after);
           _applyBookmarks(marksAfter);
+          turnMove();
           onRedo?.call();
         },
       ));
@@ -655,6 +673,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final table = _pdfTable;
     if (!mounted || table == null || _pdfEditBusy || !change.fits(table)) return;
     _endPdfInlineEdit(apply: true);
+    Object? key(PdfPageRef r) => r.isBlank ? null : r;
+    _keepPageMove(pageMapBetween([for (final r in table.layout) key(r)], [for (final r in change.layout) key(r)]), live: true);
     await _applyTable(table.withLayout(change.layout), announce: false);
   }
 
@@ -678,6 +698,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
         return;
       }
       _pdfShaped.addAll([oldPath, moved.path]);
+      final to = {for (var n = 0; n < arrangement.order.length; n++) if (arrangement.order[n] != null) arrangement.order[n]!: n};
+      _keepPageMove((i) => i < arrangement.from ? to[i] : i + arrangement.order.length - arrangement.from, live: true);
       _discardEditedPdfs(keep: null);
       _closePdfEditor();
       _showPdf(moved.path, moved.sha256, doc);
@@ -709,6 +731,16 @@ extension _EditorPages on _FixedPageNoteEditorState {
       if (pdf.isTable) {
         final table = await keepSharedTable(pdf, dir, stem);
         written.addAll([for (final f in table.files) f.path]);
+        // (pages of the files that are the same ones are known by their file and number)
+        final before = _pdfTable;
+        final was = <Object?>[
+          if (before != null)
+            for (final r in before.layout) r.isBlank ? null : '${before.files[r.file].sha256}:${r.page}'
+          else if (_pdfSha256 != null)
+            for (var i = 0; i < _totalPages; i++) '$_pdfSha256:$i',
+        ];
+        final now = <Object?>[for (final r in table.layout) r.isBlank ? null : '${table.files[r.file].sha256}:${r.page}'];
+        if (was.any((k) => k != null && now.contains(k))) _keepPageMove(pageMapBetween(was, now), live: true);
         _discardEditedPdfs(keep: null);
         // (the blank pages of the table are the written pages the note has)
         _nativePages = {..._nativePages, for (var i = 0; i < table.layout.length; i++) if (table.layout[i].isBlank) i};
