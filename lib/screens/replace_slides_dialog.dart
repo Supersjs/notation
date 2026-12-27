@@ -85,7 +85,8 @@ class _ReplaceSlidesDialogState extends State<ReplaceSlidesDialog> {
     ...widget.rows.where((r) => !_proposedCheck(r)),
   ];
 
-  bool _proposedCheck(ReplaceRow r) => r.mine && (r.match.sure != SlideSure.same || r.lostHighlights);
+  // (a slide that is plainly gone is kept and says so; there is nothing to check about it)
+  bool _proposedCheck(ReplaceRow r) => r.mine && (r.proposed == null ? r.match.sure == SlideSure.unsure : r.match.sure != SlideSure.same || r.lostHighlights);
 
   bool _check(ReplaceRow r) => !_chosen.contains(r.slide) && _proposedCheck(r);
 
