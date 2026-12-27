@@ -6994,4 +6994,11 @@ const frenchTexts = <String, String>{
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'Les tâches complètes demandent un service d’IA capable d’utiliser des outils et de recevoir beaucoup de texte.',
   'A job that was started': 'Une tâche qui a été lancée',
   'Ask, or say what to make': 'Demandez, ou dites quoi créer',
+  'Deadlines': 'Échéances',
+  'Show the deadlines': 'Afficher les échéances',
+  'Hide the deadlines': 'Masquer les échéances',
+  'Open the course': 'Ouvrir le cours',
+  'Counts {w} %': 'Compte pour {w} %',
+  'Does not count towards the grade': 'Ne compte pas dans la note',
+  'yesterday': 'hier',
 };

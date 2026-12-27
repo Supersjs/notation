@@ -1366,6 +1366,10 @@ Copying only a part that runs across the edge of a span does not mark the copy. 
 * The events of the server are kept in the database (`event_cache`): the calendar shows them at once, asks the server again when it
   is opened, and shows what was kept when the server cannot be reached.
 * **Timetable layer**: the weekly slots of the courses (see *Class timetable* under *Courses, practice exams and study plans*) are shown in the calendar view as a read-only layer called *Timetable*, with a switch (*Hide the timetable* / *Show the timetable*) that is a setting of this device. The layer writes nothing to a calendar; *Add to my calendar* in the timetable does, as repeating events.
+* **Deadlines layer**: every graded part of a course that has a date and no grade yet is shown as *Course · part*, read-only, with its own
+  switch (a setting of this device). Tapping one says how much it counts and opens the course. A part that is already on the calendar
+  as a task or an event of the same name on that day is not shown a second time; practice exams are results, not deadlines.
+  `lib/review/deadlines.dart`, `lib/screens/deadline_sheet.dart`.
 
 ## The graph
 

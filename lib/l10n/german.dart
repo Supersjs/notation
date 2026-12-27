@@ -7020,4 +7020,11 @@ const germanTexts = <String, String>{
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'Ganze Aufträge brauchen einen KI-Dienst, der Werkzeuge nutzen kann und viel Text annimmt.',
   'A job that was started': 'Ein Auftrag, der gestartet wurde',
   'Ask, or say what to make': 'Frag, oder sag, was erstellt werden soll',
+  'Deadlines': 'Fristen',
+  'Show the deadlines': 'Die Fristen einblenden',
+  'Hide the deadlines': 'Die Fristen ausblenden',
+  'Open the course': 'Den Kurs öffnen',
+  'Counts {w} %': 'Zählt {w} %',
+  'Does not count towards the grade': 'Zählt nicht zur Note',
+  'yesterday': 'gestern',
 };

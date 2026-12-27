@@ -121,7 +121,10 @@ class FolderView extends StatefulWidget {
   /// Publishes a note as a web page; null: the menu does not offer it.
   final NotePublisher? publisher;
 
-  const FolderView({super.key, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask, this.onAskCourse, this.planner, this.onOpenNoteAt});
+  /// A folder asked to be shown (a course opened from the calendar or the dashboard); it is set back to null when it was.
+  final ValueNotifier<String?>? openFolder;
+
+  const FolderView({super.key, this.openFolder, this.exporter, this.publisher, required this.repository, required this.onOpenNote, this.noteFiles, this.templates, this.collab, this.previews, this.sync, this.tags, this.reminders, this.showFavourites, this.courses, this.cards, this.exams, this.examTools = const ExamTools(), this.mastery, this.events, this.onAddTask, this.onAskCourse, this.planner, this.onOpenNoteAt});
 
   @override
   State<FolderView> createState() => _FolderViewState();
@@ -293,11 +296,24 @@ class _FolderViewState extends State<FolderView> {
     }
   }
 
+  void _wantFolder() {
+    final id = widget.openFolder?.value;
+    if (id == null) return;
+    widget.openFolder!.value = null;
+    if (mounted && _reloadGen > 0) {
+      _selectScope(id);
+    } else {
+      _scope = id;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     widget.showFavourites?.addListener(_wantFavourites);
     _wantFavourites();
+    widget.openFolder?.addListener(_wantFolder);
+    _wantFolder();
     _reload().then((_) => _loadSort());
     _live.start(runNow: false);
   }
@@ -308,6 +324,7 @@ class _FolderViewState extends State<FolderView> {
     _removeLongPressMenuPreview();
     _longPressDragMoved.dispose();
     widget.showFavourites?.removeListener(_wantFavourites);
+    widget.openFolder?.removeListener(_wantFolder);
     super.dispose();
   }
 

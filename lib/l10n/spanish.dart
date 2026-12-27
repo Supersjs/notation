@@ -6994,4 +6994,11 @@ const spanishTexts = <String, String>{
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'Los trabajos completos necesitan un servicio de IA que use herramientas y admita mucho texto.',
   'A job that was started': 'Un trabajo que se inició',
   'Ask, or say what to make': 'Pregunta, o di qué crear',
+  'Deadlines': 'Fechas límite',
+  'Show the deadlines': 'Mostrar las fechas límite',
+  'Hide the deadlines': 'Ocultar las fechas límite',
+  'Open the course': 'Abrir el curso',
+  'Counts {w} %': 'Cuenta un {w} %',
+  'Does not count towards the grade': 'No cuenta para la nota',
+  'yesterday': 'ayer',
 };
