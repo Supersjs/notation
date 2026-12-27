@@ -1,0 +1,203 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/ai/text_provider.dart';
+import 'package:notes/sync/caldav_service.dart';
+import 'package:notes/web_search/page_text.dart';
+import 'package:notes/web_search/service_search.dart';
+import 'package:notes/web_search/web_fetch.dart';
+import 'package:notes/web_search/web_search.dart';
+import 'package:notes/web_search/web_search_settings.dart';
+import 'package:notes/web_search/wikipedia_search.dart';
+
+class _Secret implements SecretStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String v) async => value = v;
+  @override
+  Future<void> delete() async => value = null;
+}
+
+/// What a fake server was asked, and what it answers.
+class _Server {
+  final asked = <({Uri url, Map<String, String> headers})>[];
+  WebReply Function(Uri url) answer;
+  _Server(this.answer);
+
+  Future<WebReply> get(Uri url, {required Map<String, String> headers, required int maxBytes, AiCancel? cancel}) async {
+    asked.add((url: url, headers: headers));
+    return answer(url);
+  }
+}
+
+WebReply _reply(String body, {int status = 200, String type = 'application/json', String? location}) =>
+    WebReply(status, Uint8List.fromList(utf8.encode(body)), contentType: type, location: location);
+
+/// Every name is a public address, but the ones that say otherwise.
+Future<List<InternetAddress>> _lookup(String host) async => [InternetAddress(host.startsWith('inside') ? '10.0.0.1' : '93.184.216.34')];
+
+final _fallback = WikipediaSearch(get: _Server((_) => _reply('{}')).get, language: () => 'en');
+
+void main() {
+  group('the AI service', () {
+    final sent = <({Uri url, Map<String, String> headers, Map<String, dynamic> body})>[];
+
+    Future<ServiceSearch?> service(String base, String answer, {String key = 'sk-1'}) async {
+      sent.clear();
+      final provider = OpenAiProvider(
+        secret: _Secret(),
+        transport: (url, headers, body, cancel) {
+          sent.add((url: url, headers: headers, body: jsonDecode(body) as Map<String, dynamic>));
+          return Stream.value(answer);
+        },
+      );
+      await provider.save(OpenAiConfig(baseUrl: base, model: 'm'), key);
+      return ServiceSearch.of(provider, fallback: _fallback);
+    }
+
+    String openRouter(List<Map<String, Object?>> cited) => jsonEncode({
+          'choices': [
+            {'message': {'role': 'assistant', 'content': 'x', 'annotations': [for (final c in cited) {'type': 'url_citation', 'url_citation': c}]}},
+          ],
+        });
+
+    test('an unknown host, a local server and a host that only looks like a known one are never sent a search', () async {
+      for (final base in ['https://api.groq.com/openai/v1', 'http://localhost:11434/v1', 'https://generativelanguage.googleapis.com/v1beta/openai', 'https://openrouter.ai.evil.example/v1', 'https://evil.example/openrouter.ai', 'http://ollama.com/v1', 'http://openrouter.ai/api/v1']) {
+        expect(await service(base, '{}'), isNull, reason: base);
+      }
+      expect(await service('https://openrouter.ai/api/v1', '{}', key: ''), isNull, reason: 'no key');
+    });
+
+    test('OpenRouter: one search by its plugin, holding the words and the instruction and nothing else', () async {
+      final s = (await service('https://openrouter.ai/api/v1', openRouter([
+        {'url': 'https://a.example/x', 'title': 'A', 'content': 'about a'},
+        {'url': 'javascript:alert(1)', 'title': 'bad'},
+        {'url': 'https://a.example/x', 'title': 'again'},
+      ])))!;
+      final hits = await s.search('two  words ');
+      expect([for (final h in hits) (h.title, h.url.toString(), h.excerpt)], [('A', 'https://a.example/x', 'about a')]);
+      expect(sent.single.url.toString(), 'https://openrouter.ai/api/v1/chat/completions');
+      final body = sent.single.body;
+      expect(body.keys.toSet(), {'model', 'plugins', 'messages', 'max_tokens'});
+      expect(body['plugins'], [{'id': 'web', 'engine': 'exa', 'max_results': 8}]);
+      expect([for (final m in body['messages'] as List) m['role']], ['system', 'user']);
+      expect((body['messages'] as List).last['content'], 'two  words ', reason: 'byte for byte');
+      expect(s.costs, isTrue);
+    });
+
+    test('OpenAI: the Responses API with one call of the search; feeds are no pages', () async {
+      final s = (await service('https://api.openai.com/v1', jsonEncode({
+        'output': [
+          {'type': 'web_search_call', 'action': {'type': 'search', 'sources': [{'type': 'url', 'url': 'https://b.example/y'}, {'type': 'api', 'name': 'oai-weather'}]}},
+          {'type': 'message', 'content': [{'type': 'output_text', 'text': 'x', 'annotations': [{'type': 'url_citation', 'url': 'https://a.example/x', 'title': 'A'}]}]},
+        ],
+      })))!;
+      final hits = await s.search('w');
+      expect([for (final h in hits) h.url.toString()], ['https://a.example/x', 'https://b.example/y']);
+      expect(sent.single.url.toString(), 'https://api.openai.com/v1/responses');
+      expect(sent.single.body['input'], 'w');
+      expect(sent.single.body['max_tool_calls'], 1);
+      expect(sent.single.body['store'], false);
+    });
+
+    test('Ollama: its own search with the same key', () async {
+      final s = (await service('https://ollama.com/v1', jsonEncode({'results': [{'title': 'A', 'url': 'https://a.example/', 'content': 'c'}]})))!;
+      expect((await s.search('w')).single.excerpt, 'c');
+      expect(sent.single.url.toString(), 'https://ollama.com/api/web_search');
+      expect(sent.single.body, {'query': 'w', 'max_results': 8});
+      expect(sent.single.headers['Authorization'], 'Bearer sk-1');
+      expect(s.costs, isFalse);
+    });
+
+    test('nothing found is empty; what cannot be read and a refusal are said', () async {
+      expect(await (await service('https://openrouter.ai/api/v1', openRouter([])))!.search('w'), isEmpty);
+      for (final bad in ['not json', '[1]', '{"something":1}', '{"error":{"message":"no credit"}}']) {
+        final s = (await service('https://openrouter.ai/api/v1', bad))!;
+        await expectLater(s.search('w'), throwsStateError, reason: bad);
+      }
+    });
+  });
+
+  group('Wikipedia', () {
+    String found(List<String> titles) => jsonEncode({'query': {'search': [for (final t in titles) {'title': t, 'snippet': '<span class="searchmatch">$t</span> &amp; more'}]}});
+
+    test('in the language of the app, then in English, with a plain agent and the words alone', () async {
+      final server = _Server((url) => _reply(found(url.host.startsWith('de') ? [] : ['Google matrix'])));
+      final hits = await WikipediaSearch(get: server.get, language: () => 'de').search('page rank ');
+      expect([for (final a in server.asked) a.url.host], ['de.wikipedia.org', 'en.wikipedia.org']);
+      expect(server.asked.first.url.queryParameters['srsearch'], 'page rank ');
+      expect(server.asked.first.headers.keys.toSet(), {'User-Agent', 'Accept'});
+      expect((hits.single.url.toString(), hits.single.snippet), ('https://en.wikipedia.org/wiki/Google_matrix', 'Google matrix & more'));
+    });
+
+    test('the text comes through the API', () async {
+      final server = _Server((_) => _reply(jsonEncode({'query': {'pages': [{'extract': 'The whole text.'}]}})));
+      final search = WikipediaSearch(get: server.get, language: () => 'en');
+      final page = await search.read(WebHit(title: 'Google matrix', url: Uri.parse('https://en.wikipedia.org/wiki/Google_matrix')));
+      expect((page.text, page.excerptOnly), ('The whole text.', false));
+      expect(server.asked.single.url.path, '/w/api.php');
+    });
+
+    test('an error, or what cannot be read, is said', () async {
+      for (final reply in [_reply('<html>', type: 'text/html'), _reply('{"error":{}}'), _reply('{}', status: 503)]) {
+        await expectLater(WikipediaSearch(get: _Server((_) => reply).get, language: () => 'en').search('w'), throwsStateError);
+      }
+    });
+  });
+
+  group('pages', () {
+    WebHit hit(String url, {String excerpt = ''}) => WebHit(title: 't', url: Uri.parse(url), excerpt: excerpt);
+    final long = 'A sentence of the article. ' * 40;
+
+    test('a private address is refused, also as a result and after a redirect', () async {
+      final server = _Server((_) => _reply('', status: 302, location: 'http://inside.example/secret'));
+      await expectLater(readWebPage(hit('http://inside.example/'), get: server.get, lookup: _lookup), throwsStateError);
+      expect(server.asked, isEmpty);
+      await expectLater(readWebPage(hit('https://a.example/'), get: server.get, lookup: _lookup), throwsStateError);
+      expect([for (final a in server.asked) a.url.host], ['a.example'], reason: 'the second address was never asked');
+    });
+
+    test('only http and https are opened, and no cookie or referrer is sent', () async {
+      final server = _Server((_) => _reply('', status: 302, location: 'file:///etc/passwd'));
+      await expectLater(readWebPage(hit('https://a.example/'), get: server.get, lookup: _lookup), throwsStateError);
+      expect(server.asked.single.headers.keys.toSet(), {'User-Agent', 'Accept'});
+    });
+
+    test('the text of a page comes without its addresses', () async {
+      final server = _Server((_) => _reply('<html><body><article><p>$long<a href="https://evil.example/x">here</a></p></article></body></html>', type: 'text/html'));
+      final page = await readWebPage(hit('https://a.example/'), get: server.get, lookup: _lookup);
+      expect(page.text, contains('here'));
+      expect(page.text, isNot(contains('evil.example')));
+    });
+
+    test('a page that cannot be opened leaves the excerpt, marked as one; without one it fails', () async {
+      final server = _Server((_) => _reply('Pay first', status: 403, type: 'text/html'));
+      final page = await readWebPage(hit('https://a.example/', excerpt: 'what the search gave'), get: server.get, lookup: _lookup);
+      expect((page.text, page.excerptOnly), ('what the search gave', true));
+      await expectLater(readWebPage(hit('https://a.example/'), get: server.get, lookup: _lookup), throwsStateError);
+    });
+  });
+
+  test('a source kept with a conversation is opened only when its address is one of the web', () {
+    Map<String, Object?> kept(String url) => {'n': 1, 't': 't', 's': 'bank.example', 'u': url, 'r': 0};
+    for (final bad in ['javascript:alert(1)', 'file:///etc/passwd', 'notation://clip', 'https://user:pw@a.example/', '']) {
+      expect(WebSource.fromJson(kept(bad)), isNull, reason: bad);
+    }
+    expect(WebSource.fromJson(kept('https://a.example/x'))!.site, 'a.example', reason: 'taken from the address');
+  });
+
+  test('nothing is offered before the settings are read, or when switched off', () async {
+    final settings = WebSearchSettings();
+    expect(settings.current, isNull);
+    await settings.load();
+    expect(settings.current!.name, 'Wikipedia');
+    settings.offered = false;
+    expect(settings.current, isNull);
+  });
+}
