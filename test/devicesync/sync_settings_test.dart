@@ -20,6 +20,57 @@ import 'harness.dart';
 void main() {
   setUpAll(AppDatabase.initFfi);
 
+  testWidgets('a device that a removed one had let in is shown as waiting, and Keep or Remove answers', (tester) async {
+    late Directory root;
+    late Device a;
+    late DeviceSyncService service;
+    late DeviceIdentity one, two;
+    await tester.runAsync(() async {
+      root = await Directory.systemTemp.createTemp('syncheld_');
+      a = await Device.create('Laptop', root);
+      service = DeviceSyncService(settings: a.settings, keys: MemorySyncKeys(), library: a.library, profile: a.profile, serverOf: () => 'wss://signal.example',
+          openRoom: (srv, secret) async => throw StateError('no room'), makeLinker: (room, me) => throw StateError('no line'));
+      await service.load();
+      await service.ensureProfile();
+      final gone = await DeviceIdentity.create(), other = await DeviceIdentity.create();
+      one = await DeviceIdentity.create();
+      two = await DeviceIdentity.create();
+      final phone = PairedDevice(id: gone.id, name: 'Phone', publicKey: gone.publicKey, addedAt: 1);
+      final tablet = PairedDevice(id: other.id, name: 'Tablet', publicKey: other.publicKey, addedAt: 1);
+      await service.book.add(phone);
+      await service.book.add(tablet);
+      for (final (d, name) in [(one, 'First'), (two, 'Second')]) {
+        await service.book.add(await PairedDevice(id: d.id, name: name, publicKey: d.publicKey, addedAt: 2).approvedWith(gone));
+      }
+      await service.book.merge([phone.removed(5), tablet], from: other.id, self: service.deviceId);
+    });
+    addTearDown(() async {
+      service.dispose();
+      await a.db.close();
+      await deleteTree(root);
+    });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SyncPeers(service: service)))));
+    expect(find.byKey(ValueKey('sync-held-${one.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey('sync-peer-${one.id}')), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(ValueKey('sync-held-keep-${one.id}')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(find.byKey(ValueKey('sync-held-${one.id}')), findsNothing);
+    expect(find.byKey(ValueKey('sync-peer-${one.id}')), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(ValueKey('sync-held-remove-${two.id}')));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(find.byKey(ValueKey('sync-held-${two.id}')), findsNothing);
+    expect(service.book.find(two.id), isNull);
+    expect(service.book.published.any((d) => d.id == two.id && d.takenOut), isTrue, reason: 'the others are told');
+  });
+
   testWidgets('settings: add a device shows the link, then the profile lists devices and the automatic sync is off until chosen', (tester) async {
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1;

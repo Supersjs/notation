@@ -28,7 +28,7 @@ class SecretRotation {
   /// The removed devices (taken out within the time the old secret is kept) that were not told yet.
   Set<String> toTell() {
     final since = DateTime.now().millisecondsSinceEpoch - RotationState.keepFor.inMilliseconds;
-    return {for (final d in book.all) if (!d.active && (d.removedAt ?? 0) > since) d.id};
+    return {for (final d in book.all) if (d.takenOut && (d.removedAt ?? 0) > since) d.id};
   }
 
   /// How many devices have not been given the new secret yet (0: all have it).
@@ -98,7 +98,7 @@ class SecretRotation {
     await hub.keys.setProfileSecret(bytes);
     previous = old;
     hub.secret = SyncSecret(bytes);
-    // the devices that have it: this one and the one that gave it; the others may not
+    // the devices that have it: this one and the one that gave it; the others may not (one that is held is not owed it, see [DeviceBook.held])
     final owed = {for (final d in book.active) if (d.id != hub.ids.identity?.id && d.id != from) d.id};
     state = RotationState(owed, DateTime.now().millisecondsSinceEpoch, toTell());
     await save();

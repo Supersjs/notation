@@ -475,7 +475,7 @@ class CloudSignIn extends ChangeNotifier {
     }
     for (final e in lists.entries) {
       if (removed.contains(e.key)) continue; // (a removed device is not asked who else is in)
-      await book.merge(e.value);
+      await book.merge(e.value, from: e.key, self: sync.deviceId);
     }
   }
 }

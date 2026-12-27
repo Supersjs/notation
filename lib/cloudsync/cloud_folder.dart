@@ -88,8 +88,17 @@ class CloudAccountMissing extends CloudFolderException {
   const CloudAccountMissing(super.message);
 }
 
+/// [path] as it is, unless it has a `.` or `..` part: a service (or the HTTP client in front of it) resolves those, so the request would
+/// go to a file outside the folder. The app never makes such a path; one that has them came from somebody else's file.
+String checkedCloudPath(String path) {
+  if (path.split(RegExp(r'[/\\]')).any((s) => s == '.' || s == '..')) throw const CloudFolderException('The path leads out of the folder.');
+  return path;
+}
+
 /// A folder that tries again when the service is busy or the connection hiccups (a big sync is many small requests, and a service
 /// that answers "slow down" or a connection that drops for a second should not end it). Gives up after the [delays] have passed.
+/// Everything the app does in a cloud folder goes through one of these, so a path that leads out of the folder is refused here
+/// ([checkedCloudPath]), whatever the service.
 class RetryingFolder implements CloudFolder, ConditionalFolder {
   static final Random _defaultRandom = Random();
   static const _maxRetryAfter = Duration(seconds: 60);
@@ -147,19 +156,19 @@ class RetryingFolder implements CloudFolder, ConditionalFolder {
   }
 
   @override
-  Future<List<String>> list(String dir) => _try(() => inner.list(dir));
+  Future<List<String>> list(String dir) => _try(() => inner.list(checkedCloudPath(dir)));
 
   @override
-  Future<Uint8List?> read(String path) => _try(() => inner.read(path));
+  Future<Uint8List?> read(String path) => _try(() => inner.read(checkedCloudPath(path)));
 
   @override
-  Future<void> write(String path, Uint8List bytes) => _try(() => inner.write(path, bytes));
+  Future<void> write(String path, Uint8List bytes) => _try(() => inner.write(checkedCloudPath(path), bytes));
 
   /// A conflict is no hiccup: it is not tried again.
   @override
   Future<void> writeIfMatch(String path, Uint8List bytes, String etag) {
     final i = inner;
-    return _try(() => i is ConditionalFolder ? (i as ConditionalFolder).writeIfMatch(path, bytes, etag) : i.write(path, bytes));
+    return _try(() => i is ConditionalFolder ? (i as ConditionalFolder).writeIfMatch(checkedCloudPath(path), bytes, etag) : i.write(checkedCloudPath(path), bytes));
   }
 
   /// A conflict is no hiccup: it is not tried again. Where the inner folder cannot remove conditionally, nothing is removed.
@@ -167,18 +176,18 @@ class RetryingFolder implements CloudFolder, ConditionalFolder {
   Future<void> deleteIfMatch(String path, String etag) {
     final i = inner;
     if (i is! ConditionalFolder) throw const CloudFolderException('The service cannot remove a folder that is still the one that was seen.');
-    return _try(() => (i as ConditionalFolder).deleteIfMatch(path, etag));
+    return _try(() => (i as ConditionalFolder).deleteIfMatch(checkedCloudPath(path), etag));
   }
 
   @override
-  Future<void> delete(String path) => _try(() => inner.delete(path));
+  Future<void> delete(String path) => _try(() => inner.delete(checkedCloudPath(path)));
 
   @override
-  Future<void> move(String from, String to) => _try(() => inner.move(from, to));
+  Future<void> move(String from, String to) => _try(() => inner.move(checkedCloudPath(from), checkedCloudPath(to)));
 
   @override
   Future<Map<String, String>?> stamps(String dir) =>
-      _try(() => inner.stamps(dir));
+      _try(() => inner.stamps(checkedCloudPath(dir)));
 }
 
 /// The directory at the top of a synced folder that holds the files of the shared layout (see `FolderLayout.shared`).
