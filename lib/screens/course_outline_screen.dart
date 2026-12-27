@@ -450,6 +450,7 @@ class _CourseOutlineReviewState extends State<CourseOutlineReview> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.verbatim([_span(s), tr(s.kind.label), if (s.room.isNotEmpty) s.room].join(' · ')),
         if (there != null) _muted(slotThere(widget.table, s) ? tr('Already in the timetable') : tr('Changes the slot in the timetable')),
+        for (final d in s.doubts) _muted(_doubtText(d), color: Theme.of(context).colorScheme.tertiary),
         _from(s.source),
       ]),
     );
@@ -674,6 +675,7 @@ class _SlotRowDialogState extends State<_SlotRowDialog> {
                       ..kind = _kind
                       ..room = _room.text.trim()
                       ..chosen = true;
+                    widget.slot.doubts.clear();
                     Navigator.pop(context);
                   },
             child: const Text('Done'),

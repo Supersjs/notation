@@ -67,9 +67,11 @@ class OutlineSlot {
   String room;
   SlotKind kind;
   final OutlineSource source;
+  final Set<OutlineDoubt> doubts;
   bool chosen;
 
-  OutlineSlot({required this.weekday, required this.startMinutes, required this.endMinutes, this.room = '', this.kind = SlotKind.lecture, required this.source, this.chosen = true});
+  OutlineSlot({required this.weekday, required this.startMinutes, required this.endMinutes, this.room = '', this.kind = SlotKind.lecture, required this.source, Set<OutlineDoubt>? doubts, this.chosen = true})
+      : doubts = doubts ?? {};
 }
 
 class OutlineReading {
@@ -399,17 +401,22 @@ List<String> _clausesOf(String line) {
   return out;
 }
 
-/// [name] as it is compared: without case, accents, plural and the word "exam" where other words say which it is.
-Set<String> _tokens(String name) {
-  var s = name.toLowerCase().replaceAll(RegExp(r'mid[\s-]term'), 'midterm');
+/// The words of [text] as names are compared: without case, accents and plural.
+List<String> _wordsOf(String text) {
+  var s = text.toLowerCase().replaceAll(RegExp(r'mid[\s-]term'), 'midterm');
   const accents = {'à': 'a', 'á': 'a', 'â': 'a', 'ä': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'í': 'i', 'ì': 'i', 'î': 'i', 'ó': 'o', 'ò': 'o', 'ô': 'o', 'ö': 'o', 'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ñ': 'n', 'ç': 'c', 'ß': 'ss'};
   s = s.split('').map((c) => accents[c] ?? c).join();
-  const generic = {'exam', 'examination', 'examen', 'esame', 'prufung', 'klausur'};
   const skip = {'the', 'de', 'di', 'of'};
-  final words = [
+  return [
     for (var w in s.split(RegExp(r'[^a-z0-9]+')))
       if (w.isNotEmpty && !skip.contains(w)) w.length > 3 && w.endsWith('s') ? w.substring(0, w.length - 1) : w,
   ];
+}
+
+/// [name] as it is compared: its words, without the word "exam" where other words say which it is.
+Set<String> _tokens(String name) {
+  const generic = {'exam', 'examination', 'examen', 'esame', 'prufung', 'klausur'};
+  final words = _wordsOf(name);
   final telling = {for (final w in words) if (!generic.contains(w)) w};
   return telling.isEmpty ? {'exam'} : telling;
 }
@@ -451,6 +458,7 @@ void _addPart(List<OutlinePart> parts, OutlinePart found) {
     same.doubts.addAll(found.doubts);
   }
   same.weight ??= found.weight;
+  if (found.doubts.contains(OutlineDoubt.check)) same.doubts.add(OutlineDoubt.check);
   if (same.every.isEmpty) same.every = found.every;
 }
 
@@ -482,24 +490,38 @@ final _roomCode = _re(r'(?<![\p{L}\d])(\p{Lu}{1,4}(?:\s\p{Lu})?\s?\d{1,3}(?:\.\d
 
 String _roomIn(String text) => (_roomAfterWord.firstMatch(text) ?? _roomCode.firstMatch(text))?[1]?.replaceFirst(RegExp(r'[.\-/]+$'), '') ?? '';
 
-List<OutlineSlot> _slotsIn(String line, String heading, OutlineSource source) {
-  if (_notASlot.hasMatch(line) || (_kindOf(line) == 'exam' || _kindOf(line) == 'quiz')) return const [];
-  final ranges = _timeRange.allMatches(line).toList();
-  if (ranges.isEmpty) return const [];
+/// The weekdays a line names, where they stand, in their order.
+List<(int, int, int)> _daysIn(String line) {
   final days = <(int, int, int)>[]; // start, end, weekday
   for (final (day, re) in _days) {
     for (final m in re.allMatches(line)) {
       if (!days.any((d) => m.start < d.$2 && m.end > d.$1)) days.add((m.start, m.end, day));
     }
   }
-  if (days.isEmpty) return const [];
-  days.sort((a, b) => a.$1.compareTo(b.$1));
-  int? minutes(String h, String? m, String? half) {
+  return days..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
+/// From when to when a match of [_timeRange] is, in minutes of the day.
+(int, int) _minutesOf(RegExpMatch r) {
+  int minutes(String h, String? m, String? half) {
     var hour = int.parse(h);
     if (half?.toLowerCase() == 'pm' && hour < 12) hour += 12;
     return hour * 60 + int.parse(m ?? '0');
   }
 
+  var start = minutes(r[1]!, r[2], r[3]);
+  final end = minutes(r[4]!, r[5], r[6]);
+  // ("2-4 pm")
+  if (r[3] == null && r[6]?.toLowerCase() == 'pm' && start + 12 * 60 <= end) start += 12 * 60;
+  return (start, end);
+}
+
+List<OutlineSlot> _slotsIn(String line, String heading, OutlineSource source) {
+  if (_notASlot.hasMatch(line) || (_kindOf(line) == 'exam' || _kindOf(line) == 'quiz')) return const [];
+  final ranges = _timeRange.allMatches(line).toList();
+  if (ranges.isEmpty) return const [];
+  final days = _daysIn(line);
+  if (days.isEmpty) return const [];
   // (days stand before their time, "Tue and Thu 10-12, Fri 14-16"; or after it, "10-12 on Tuesdays")
   final daysFirst = days.first.$1 < ranges.first.start;
   final out = <OutlineSlot>[];
@@ -507,10 +529,7 @@ List<OutlineSlot> _slotsIn(String line, String heading, OutlineSource source) {
     final from = daysFirst ? (i == 0 ? 0 : ranges[i - 1].end) : r.end;
     final to = daysFirst ? r.start : (i + 1 < ranges.length ? ranges[i + 1].start : line.length);
     final segment = line.substring(daysFirst ? from : r.start, daysFirst ? (i + 1 < ranges.length ? (days.where((d) => d.$1 >= r.end).firstOrNull?.$1 ?? line.length) : line.length) : to);
-    var start = minutes(r[1]!, r[2], r[3])!;
-    final end = minutes(r[4]!, r[5], r[6])!;
-    // ("2-4 pm")
-    if (r[3] == null && r[6]?.toLowerCase() == 'pm' && start + 12 * 60 <= end) start += 12 * 60;
+    final (start, end) = _minutesOf(r);
     if (start < 6 * 60 || end <= start) continue;
     final words = ranges.length == 1 ? '$heading $line' : '$heading $segment';
     final kind = _labWords.hasMatch(words) ? SlotKind.lab : (_exerciseWords.hasMatch(words) ? SlotKind.exercise : SlotKind.lecture);
@@ -635,6 +654,27 @@ OutlineReading checkAnswer(String answer, List<String> pages, {required DateTime
     return OutlineSource(quote.replaceAll(RegExp(r'^["“«„\s]+|["”»\s]+$'), ''), pages.length > 1 ? page + 1 : 0);
   }
 
+  // (a quoted line with the one before and the one after it: where the name of its part may stand)
+  String around(OutlineSource source) {
+    final q = _plain(source.line);
+    for (final page in pages) {
+      final lines = [for (final l in page.split('\n')) if (_plain(l).isNotEmpty) _plain(l)];
+      final at = lines.join(' ').indexOf(q);
+      if (at < 0) continue;
+      var from = 0, offset = 0;
+      for (final (i, l) in lines.indexed) {
+        if (offset <= at) from = i;
+        offset += l.length + 1;
+      }
+      var to = from;
+      for (var end = lines.take(from + 1).join(' ').length; end < at + q.length && to + 1 < lines.length; to++) {
+        end += lines[to + 1].length + 1;
+      }
+      return lines.sublist(from > 0 ? from - 1 : 0, to + 2 > lines.length ? lines.length : to + 2).join(' ');
+    }
+    return q;
+  }
+
   bool there(String value) => value.isNotEmpty && value.length <= 80 && all.contains(_plain(value));
   int? time(String s) {
     final m = RegExp(r'^([01]?\d|2[0-3])[:.h]([0-5]\d)$').firstMatch(s);
@@ -680,6 +720,9 @@ OutlineReading checkAnswer(String answer, List<String> pages, {required DateTime
           if (!quoted(date.day)) doubts.add(OutlineDoubt.check);
           if (!quote.contains('${date.year}') && !hasTerm) doubts.add(OutlineDoubt.yearGuessed);
         }
+        // (a shortened name is fine; one whose words are not there may be a translation, or made up)
+        final words = _wordsOf(around(source));
+        if (!_tokens(value).every((t) => words.any((w) => w.startsWith(t)))) doubts.add(OutlineDoubt.check);
         final real = weight != null && weight >= 0 && weight <= 100 ? weight : null;
         if (real != null && !quoted(real)) doubts.add(OutlineDoubt.check);
         _addPart(reading.parts,
@@ -689,7 +732,8 @@ OutlineReading checkAnswer(String answer, List<String> pages, {required DateTime
         final start = time(cells[2]), end = time(cells[3]);
         if (day < 1 || start == null || end == null || end <= start || reading.slots.length >= 20) continue;
         final room = cells[4];
-        reading.slots.add(OutlineSlot(weekday: day, startMinutes: start, endMinutes: end, room: there(room) ? room : '', kind: SlotKind.byName(cells[5].toLowerCase()), source: source));
+        final shown = _daysIn(source.line).any((d) => d.$3 == day) && _timeRange.allMatches(source.line).map(_minutesOf).contains((start, end));
+        reading.slots.add(OutlineSlot(weekday: day, startMinutes: start, endMinutes: end, room: there(room) ? room : '', kind: SlotKind.byName(cells[5].toLowerCase()), source: source, doubts: {if (!shown) OutlineDoubt.check}));
     }
   }
   if (reading.parts.any((p) => p.weight != null)) {

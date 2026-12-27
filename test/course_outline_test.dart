@@ -162,6 +162,29 @@ void main() {
     expect(slots(r), [(2, 615, 720, 'B1', SlotKind.lecture)]);
   });
 
+  test('a name that is not in its line or the ones beside it is marked, a shortened one is not', () {
+    const outline = 'Autumn 2026\nMidterm exam | 30 % | 12 November\nRoom B1\nHand-in\nFinal written examination\nworth 60 %, 20 January';
+    final r = checkAnswer(
+        'PART | Oral defence | exam | 30 | 2026-11-12 | Midterm exam | 30 % | 12 November\n'
+        'PART | Final exam | exam | 60 | 2027-01-20 | worth 60 %, 20 January\n',
+        [outline],
+        today: today);
+    expect([for (final p in r.parts) p.name], ['Oral defence', 'Final exam']);
+    expect(part(r, 'Oral defence').doubts, {OutlineDoubt.check});
+    expect(part(r, 'Final exam').doubts, isEmpty);
+  });
+
+  test('a slot whose day or times are not in its line is marked', () {
+    const outline = 'Lecture Tue 10:15-12:00\nTutorial Friday 2-4 pm';
+    final r = checkAnswer(
+        'SLOT | Tuesday | 11:15 | 12:00 | | lecture | Lecture Tue 10:15-12:00\n'
+        'SLOT | Friday | 14:00 | 16:00 | | exercise | Tutorial Friday 2-4 pm\n'
+        'SLOT | Monday | 14:00 | 16:00 | | exercise | Tutorial Friday 2-4 pm\n',
+        [outline],
+        today: today);
+    expect([for (final s in r.slots) s.doubts.contains(OutlineDoubt.check)], [true, false, true]);
+  });
+
   test('a part that is there is changed, never doubled, and keeps its id and grade', () {
     final course = Course(folderId: 'f', parts: [
       Assessment(id: 'mid', name: 'Midterm', weight: 30, due: DateTime(2027, 1, 20, 9), grade: 5),
