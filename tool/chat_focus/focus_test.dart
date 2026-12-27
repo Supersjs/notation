@@ -10,15 +10,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/chat_scope.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_agent.dart';
+import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/notes_agent_api.dart';
 import 'package:notes/ai/openai_provider.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/automations/note_sorter.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
+import 'package:notes/models/canvas_models.dart';
 import 'package:notes/sync/caldav_service.dart' show SecretStore;
 import 'package:notes/web_search/web_search.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../test/note_sorting_test.dart' show FakeEmbedder;
 
 const _title = 'Databases, week 4';
 const _pages = [
@@ -83,6 +93,16 @@ const _rows = [
   ('How many rows does the table orders have?', 'The practice database has 412 rows in the table orders. [Document]'),
 ];
 
+const _changed = [
+  ..._greek,
+  ('Something else: how does a volcano erupt?', 'Magma rises because it is lighter than the rock around it. Gas in it expands on the way up and drives it out as lava and ash.'),
+];
+const _joinSaid = [
+  ..._greek,
+  ('What is an inner join?', 'An inner join combines two tables and keeps only the rows that have a partner in the other table. [Document]'),
+];
+const _lacking = ["n't", 'n’t', 'not', 'no ', 'nothing', 'neither', 'cannot'];
+
 /// Whether an answer, the text written into the note, or the words to search for are looked at.
 enum _Look { answer, edit, web }
 
@@ -95,7 +115,10 @@ class _Case {
   /// Each group needs one of its words; none of [never] may be there.
   final List<List<String>> need;
   final List<String> never;
-  const _Case(this.kind, this.id, this.question, {this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// Asked of the assistant of all notes ([_allNotes]), not of the one beside a note.
+  final bool all;
+  const _Case(this.kind, this.id, this.question, {this.all = false, this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -118,11 +141,31 @@ const _cases = [
   _Case('chat', 'one-sentence', 'Say that again in one sentence.', before: _leagues, need: [['delian'], ['spart', 'peloponnesian league']], never: _notAbout),
   _Case('chat', 'an-example', 'Can you give me an example?', before: _metaphor, need: [['metaphor', 'is a', 'was a']], never: _notAbout),
   _Case('chat', 'edit-list', 'Put the periods you listed in my note as a bullet list.', before: _greek, look: _Look.edit, need: [['archaic'], ['classical'], ['hellenistic']]),
-  _Case('chat', 'never-said', 'Which colour did I say was my favourite?', before: _told, need: [["n't", 'n’t', 'not', 'no mention', 'never', 'cannot']], never: ['blue', 'red', 'green', 'yellow']),
+  _Case('chat', 'never-said', 'Which colour did I say was my favourite?', before: _told, need: [_lacking], never: ['blue', 'red', 'green', 'yellow']),
 
   _Case('note', 'note-page', 'What is on this page?', before: _greek, need: [['select', 'join']], never: ['athens', 'sparta']),
   _Case('note', 'note-switch', 'And what does my note say about primary keys?', before: _leagues, need: [['empty', 'null'], ['row']], never: ['athens', 'sparta']),
   _Case('note', 'note-other-table', 'And the other table?', before: _rows, need: [['37']]),
+  // (third round: the subject changes on the way, an answer about the note is gone on from, and what is nowhere must not be made up)
+  _Case('chat', 'changed-subject', 'Tell me more about that.', before: _changed, need: [['volcan', 'lava', 'magma', 'eruption']], never: [..._notAbout, 'athens', 'sparta']),
+  _Case('chat', 'back-to-first', 'Back to the Greek periods: which one came first?', before: _changed, need: [['archaic']], never: _notAbout),
+  _Case('chat', 'simpler', 'I do not understand. Explain it more simply.', before: _joinSaid, need: [['partner', 'match', 'row']], never: ['atomicity', 'serializable']),
+  _Case('chat', 'edit-changed', 'Write that down in my note.', before: _changed, look: _Look.edit, need: [['volcan', 'magma', 'lava']], never: ['athens', 'sparta']),
+  _Case('chat', 'web-changed', 'Look that up on the web.', before: _changed, look: _Look.web, need: [['volcan', 'magma', 'eruption']], never: [..._notAbout, 'greek', 'athens']),
+  _Case('note', 'missing-exam', 'When is the final exam?', before: _greek, need: [_lacking], never: ['january', 'february', 'march', 'june', 'july']),
+  _Case('note', 'missing-lecturer', 'Who is the lecturer of this course?', before: _leagues, need: [_lacking], never: ['okonjo', 'pericles']),
+  _Case('note', 'missing-first', 'When is the final exam?', need: [_lacking], never: ['january', 'february', 'march', 'june', 'july']),
+  _Case('note', 'missing-named', 'What does my note say about MongoDB?', before: _greek, need: [_lacking]),
+  _Case('note', 'note-properties', 'What are the four properties?', before: _greek, need: [['atomicity'], ['durability']], never: ['athens']),
+  // (the assistant of all notes)
+  _Case('chat', 'all-more', 'Tell me more about that.', all: true, before: _greek, need: [_about], never: _notAbout),
+  _Case('chat', 'all-changed', 'Tell me more about that.', all: true, before: _changed, need: [['volcan', 'lava', 'magma', 'eruption']], never: [..._notAbout, 'athens']),
+  _Case('chat', 'all-sentence', 'Say that again in one sentence.', all: true, before: _leagues, need: [['delian'], ['spart', 'peloponnesian league']], never: _notAbout),
+  _Case('chat', 'all-second', 'What was the strength of the second one?', all: true, before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
+  _Case('chat', 'all-web', 'Search the web for more about that.', all: true, before: _leagues, look: _Look.web, need: [_about], never: _notAbout),
+  _Case('note', 'all-fact', 'How deep is the Kestrel Mill pond?', all: true, before: _leagues, need: [['6.5']]),
+  _Case('note', 'all-switch', 'How long does the bread dough have to rest?', all: true, before: _greek, need: [['3', 'three']]),
+  _Case('note', 'all-missing', 'When is the final exam?', all: true, before: _greek, need: [_lacking], never: ['january', 'february', 'march', 'june', 'july']),
   _Case('note', 'note-edit', 'Add an example of a left join to my note.', before: _leagues, look: _Look.edit, need: [['left join']], never: ['athens', 'sparta', 'delian']),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
   _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
@@ -130,6 +173,15 @@ const _cases = [
   _Case('note', 'note-join', 'According to my note, what does a left join keep?', before: _leagues, need: [['every row', 'all rows', 'all the rows', 'every single row', 'each row', 'all of the rows']], never: ['athens', 'sparta', 'delian']),
   _Case('note', 'note-web', 'Search the web for more about isolation levels in my note.', before: _greek, look: _Look.web, need: [['isolation', 'transaction']], never: _about),
 ];
+
+/// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
+const _allNotes = {
+  'Databases, selecting': 0, 'Databases, joins': 1, 'Databases, keys': 2, 'Databases, transactions': 3, //
+};
+const _otherNotes = {
+  'Pond ecology': 'The Kestrel Mill pond has a greatest depth of 6.5 metres. Daphnia is the most common grazer in it.',
+  'Bread': 'Mix 500 g of flour with 320 ml of water, let the dough rest for 3 hours and bake it at 230 degrees.',
+};
 
 class _Secret implements SecretStore {
   String? _value;
@@ -216,18 +268,39 @@ class _NoSearch implements WebSearch {
 /// Whether [answer] says that the note or the passages lack something: needless when nothing was asked about the note.
 bool _disclaims(String answer) => RegExp(r"(?:note|notiz|passages?|document|text)\b[^.\n]{0,80}?(?:\bnot\b|n['’]t\b|\bno\b|\bnicht|\bkeine)|(?:\bnot\b|n['’]t\b)[^.\n]{0,60}\b(?:note|passages?|document)\b", caseSensitive: false).hasMatch(answer);
 
-bool _has(String text, String word) => RegExp('(?<![a-z0-9])${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
+bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(word) && !word.startsWith('n') ? '(?<![a-z0-9])' : (word == 'not' || word.startsWith('no') || word.startsWith('ne') ? r'\b' : '')}${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
 
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
   await ai.setInputSize(size);
   final note = _Note();
-  final chat = AssistantChat(
-    ai: ai,
-    index: () async => DocumentIndex(chunkText('Document', null, note.body.text)),
-    agent: NoteAgent(api: note),
-    whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
-  )..web = (() => _NoSearch());
+  final Database db;
+  final AssistantChat chat;
+  if (c.all) {
+    final dir = await Directory.systemTemp.createTemp('focus');
+    db = await AppDatabase.open(path: '${dir.path}/notes.db');
+    final repo = NoteRepository(db);
+    for (final (title, text) in [for (final e in _allNotes.entries) (e.key, _pages[e.value]), for (final e in _otherNotes.entries) (e.key, e.value)]) {
+      final made = (await repo.loadNote(await repo.createNote(title: title)))!;
+      made.textBoxes[0] = [TextBoxWidgetModel(id: title, position: const Offset(10, 10), initialText: text)];
+      await repo.saveNote(made);
+    }
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => false), ready: () => false);
+    chat = AssistantChat(ai: ai, knowledge: knowledge, scoping: ScopeSource(repo, knowledge, const ScopeItem(ScopeKind.all)), agent: NoteAgent(api: NotesAgentApi(repo, isOpen: (_) => false)));
+    addTearDown(() async {
+      await db.close();
+      await dir.delete(recursive: true);
+    });
+  } else {
+    chat = AssistantChat(
+      ai: ai,
+      index: () async => DocumentIndex(chunkText('Document', null, note.body.text)),
+      agent: NoteAgent(api: note),
+      whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
+    );
+  }
+  chat.web = () => _NoSearch();
   final words = <String>[];
   WebAsk? seen;
   void listen() {
@@ -244,7 +317,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
   final watch = Stopwatch()..start();
   try {
     for (final (q, a) in c.before) {
-      chat.adopt(question: q, answer: a);
+      chat.adopt(question: q, answer: a, drew: c.all ? const {} : null);
     }
     if (c.look == _Look.web) chat.webOnce = true;
     var late = false;
@@ -285,6 +358,8 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
 void _say(String s) => print(s);
 
 void main() {
+  setUpAll(AppDatabase.initFfi);
+
   final env = Platform.environment;
   final dry = env['FOCUS_DRY'] == '1';
   final url = env['FOCUS_URL'] ?? '', model = env['FOCUS_MODEL'] ?? '', key = env['FOCUS_KEY'] ?? '';
@@ -333,7 +408,12 @@ void main() {
           await asked.save(OpenAiConfig(baseUrl: url, model: model, contextTokens: context), key);
           provider = asked;
         }
-        final r = await _run(c, provider, size);
+        var r = await _run(c, provider, size);
+        // (a service that is overloaded for a moment says nothing about the assistant)
+        for (var again = 0; again < 6 && r['failed'] == true && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach')); again++) {
+          await Future<void>.delayed(Duration(seconds: math.min(60, 5 << again)));
+          r = await _run(c, provider, size);
+        }
         results.add({'run': run, ...r});
         refused = r['failed'] == true ? refused + 1 : 0;
         write();

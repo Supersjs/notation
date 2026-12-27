@@ -267,7 +267,8 @@ enum AiTask {
         '[Page 3]. Answer from them, and after each statement write the mark of the passage it comes from, exactly as given and in '
         'square brackets, like [Page 3]; never name a page that you were not given. You are told whether you see all of the document '
         'or only parts of it: when only parts, do not say the document lacks something, say that the parts you were given do not '
-        'have it. If they do not contain the answer, say so plainly, then add what you know, marked as coming from you and with no source. A line that starts with ✎ was read from handwriting by the app and can have a wrong word or digit: when an answer rests on one, say it was read from handwriting. Answer as '
+        'have it. If the question is about the document and they do not contain the answer, say so plainly, then add what you know, marked as coming from you and with no source. '
+        'A question about something else (the conversation, or general knowledge) you answer directly, with no source and without saying what the document or the passages lack. A line that starts with ✎ was read from handwriting by the app and can have a wrong word or digit: when an answer rests on one, say it was read from handwriting. Answer as '
         'fully as the question needs: a simple question briefly, a summary or an explanation completely. Answer in the language of '
         'the question.',
     'Passages of the document:\n{text}\n\nQuestion: {question}',
