@@ -58,6 +58,9 @@ const maxWebHits = 8;
 /// How many pages are read for one search.
 const maxWebPages = 3;
 
+/// "Search freely for this question": how many searches it covers, the approved one included, and how many pages in all.
+const maxFreeSearches = 5, maxFreePages = 8;
+
 /// [text] as an address that may be shown and opened: `http` or `https` with a server, without a name and password in it; else null.
 Uri? webAddress(Object? text) {
   final url = Uri.tryParse('${text ?? ''}'.trim());
@@ -128,13 +131,17 @@ class WebAsk {
   /// The AI service could not search: this card offers Wikipedia instead.
   final bool fallback;
 
-  /// Sends [words], as they are (an empty field sends nothing).
-  final void Function(String words) searchWeb;
+  /// Whether "Search freely for this question" is offered: once for a question.
+  final bool canSearchFreely;
+
+  /// Sends [words], as they are (an empty field sends nothing). [freely]: further searches for this answer need no card, within the
+  /// limits of the app ([maxFreeSearches]).
+  final void Function(String words, {bool freely}) searchWeb;
 
   /// No search.
   final void Function() skipWeb;
 
-  const WebAsk({required this.words, required this.goesTo, required this.searchWeb, required this.skipWeb, this.costs = false, this.nothingFound = false, this.problem, this.fallback = false});
+  const WebAsk({required this.words, required this.goesTo, required this.searchWeb, required this.skipWeb, this.costs = false, this.nothingFound = false, this.problem, this.fallback = false, this.canSearchFreely = false});
 }
 
 enum WebReadState { waiting, reading, read, failed }
@@ -143,7 +150,10 @@ enum WebReadState { waiting, reading, read, failed }
 class WebProgress {
   final String words;
   final List<({WebHit hit, WebReadState state})> pages;
-  const WebProgress(this.words, [this.pages = const []]);
+
+  /// The searches made before it for the same answer, oldest first.
+  final List<WebProgress> earlier;
+  const WebProgress(this.words, [this.pages = const [], this.earlier = const []]);
 }
 
 final _webMarks = RegExp(r'\[\s*W\s*\d+(?:\s*[,;]\s*W?\s*\d+)*\s*\]', caseSensitive: false);
