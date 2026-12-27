@@ -1295,6 +1295,12 @@ An empty chat offers ready-made jobs: *Prepare for an exam* (with an exam in a s
 
 The conversation then holds a checklist that follows the job: open or start what was made, try a failed step again, stop, go on, or take it all back with *Undo all* (what you have used since stays, and it says so). Study sessions are only proposed; they reach your calendar when you approve them. A job goes on when you leave the note, and a line at the bottom says when it is done. After the app is closed it waits until you tap *Go on*. (`lib/jobs/`, `lib/screens/job_start.dart`, `job_card.dart`, `job_notice.dart`)
 
+## Web, for one question
+
+Beside the Tutor switch, **Web** lets the next question be looked up (with an AI service that can use tools and takes a lot of text). It is off by default and switches itself off when the question is sent. When the assistant wants to search, a card shows the search words and where they go; you can change them, and nothing is sent until you tap **Search** (or press Enter in that field). **Search freely for this question** lets the assistant pick the later words itself, up to five searches in all, for that one answer. While it reads, the pages are listed; only pages from the list are opened. The answer keeps *From your notes* and *From the web* apart, each web source with its server and *Open page*, which shows where it leads first. The line above the answer keeps the exact words of every search. Once web pages were read, every change is asked about, one at a time, until you start a new conversation. Pictures in answers are never loaded from the web.
+
+*Settings → AI and models → Web search*: your AI service, else Wikipedia; or Wikipedia only; and whether the button is offered at all. (`lib/web_search/`, `lib/screens/web_view.dart`, `web_settings.dart`)
+
 ## An AI agent on your computer can use your notes
 
 On Linux, macOS and Windows, *Settings > Extensions > Connect an AI agent* lets a program such as Claude Code find, read and write your notes, folders, tags and tasks
