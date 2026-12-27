@@ -102,7 +102,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
   }
 
   /// The tap or click that makes a text box ends a moment later: that end must not let go of the new box again.
-  bool get _boxJustMade => DateTime.now().difference(_boxMadeAt) < const Duration(milliseconds: 600);
+  bool get _boxJustMade => _boxes.justMade;
 
   void _addTextBoxAt(
     int pageIndex,
@@ -137,7 +137,7 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
       _textBoxesPerPage.putIfAbsent(pageIndex, () => []).add(newBox);
       // a comment's box is beside the page, in its own card: it has no tools above it to select it for
       _activeSelectedBox = _inGutter(newBox) ? null : newBox;
-      _boxMadeAt = DateTime.now();
+      _boxes.boxMade();
       newBox.focusNode.requestFocus();
       // a long text (an answer of the AI) that reaches past the end of the page goes on on the next page(s), not out of sight
       if (runOnPages) _runOnWhilePastPageEnd(newBox);

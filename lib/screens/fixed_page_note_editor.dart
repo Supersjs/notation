@@ -2025,8 +2025,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, Offset> _touches = {};
   double _pinchStartDistance = 1, _pinchStartZoom = 1;
   double _panZoomStartZoom = 1;
-  DateTime get _boxMadeAt => _boxes.madeAt;
-  set _boxMadeAt(DateTime v) => _boxes.madeAt = v;
   bool _zoomLaidOutSoon = false;
 
   Offset _areaDownAt = Offset.zero;

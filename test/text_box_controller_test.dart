@@ -25,7 +25,7 @@ void main() {
     final c = TextBoxController();
     expect(c.justMade, isFalse);
     expect(c.justGrew, isFalse);
-    c.madeAt = DateTime.now();
+    c.boxMade();
     c.grewAt = DateTime.now();
     expect(c.justMade, isTrue);
     expect(c.justGrew, isTrue);
