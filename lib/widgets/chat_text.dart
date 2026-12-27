@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../editor/rich_text_controller.dart';
 import '../markdown/chat_markdown.dart';
 import '../markdown/markdown_view.dart';
+import '../markdown/remote_image.dart';
 
 /// An answer of the assistant as the app draws a note: Markdown (bold, lists, headings, tables) and formulas, which models write as
 /// `$x$`, `$$x$$`, `\(x\)` or `\[x\]`. The text can be selected and copied.
@@ -51,7 +52,8 @@ class _ChatTextState extends State<ChatText> {
         contextMenuBuilder: (context, region) => widget.menu == null || _selected.trim().isEmpty
             ? AdaptiveTextSelectionToolbar.selectableRegion(selectableRegionState: region)
             : AdaptiveTextSelectionToolbar.buttonItems(anchors: region.contextMenuAnchors, buttonItems: widget.menu!(_selected, region.hideToolbar)),
-        child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink),
+        // (no picture of an answer is loaded from the web)
+        child: NoRemotePictures(child: MarkdownView(controller: _controller, fontSize: widget.fontSize, textColor: widget.color, onLink: widget.onLink)),
       );
 }
 

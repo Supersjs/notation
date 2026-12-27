@@ -28,7 +28,9 @@ import '../ai/note_lookup.dart';
 import '../ai/openai_provider.dart' show OpenAiProvider;
 import '../ai/text_provider.dart';
 import '../ink/ink_recognizer.dart' show DownloadableModel;
+import '../web_search/web_search.dart';
 import '../widgets/chat_text.dart';
+import '../widgets/open_link.dart';
 import '../ai/selection_reading.dart';
 import 'add_to_note.dart';
 import 'assistant_asking.dart';
@@ -38,6 +40,7 @@ import 'job_card.dart';
 import 'job_desk.dart';
 import 'job_start.dart';
 import 'made_open.dart';
+import 'web_view.dart';
 import 'openai_model_switcher.dart';
 import 'tutor_question.dart';
 
@@ -176,6 +179,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
   /// What the tutor knows is shown in place of the conversation.
   bool _knows = false;
 
+  /// The card with the search words and what stands in its field, kept here so that it stays while the list is drawn again.
+  WebAsk? _webFor;
+  final _webWords = TextEditingController();
+
+  /// The question being changed switched Web on, and giving up switches it off again.
+  bool _webForEdit = false;
+
   /// The question being changed, and its field; null: none is.
   ChatMessage? _editing;
   TextEditingController? _editInput;
@@ -259,6 +269,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     _ownQuote.dispose();
     _editInput?.dispose();
     _editFocus.dispose();
+    _webWords.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -304,6 +315,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
   bool _replaceable(AssistantChat chat) => chat.canReplace;
 
   void _edit(ChatMessage question) {
+    // (a question that had Web on does not get it again by itself: the button is shown on, to see and to switch off)
+    final web = question.askedWeb && widget.chat.canUseWeb && !widget.chat.webOnce;
+    if (web) widget.chat.webOnce = true;
+    _webForEdit = _webForEdit || web;
     setState(() {
       _dropEdit();
       _editing = question;
@@ -313,6 +328,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _editing != null) _editFocus.requestFocus();
     });
+  }
+
+  void _cancelEdit() {
+    if (_webForEdit) widget.chat.webOnce = false;
+    _webForEdit = false;
+    setState(_dropEdit);
   }
 
   void _dropEdit() {
@@ -326,6 +347,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void _sendEdit() {
     final question = _editing, text = _editInput?.text;
     if (question == null || text == null || (text.trim().isEmpty && question.images.isEmpty)) return;
+    _webForEdit = false;
     setState(_dropEdit);
     unawaited(widget.chat.editLast(text));
   }
@@ -558,10 +580,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   /// Under the field: whether the assistant may change things when asked, or only answers.
-  Widget _lock(BuildContext context, AssistantChat chat) {
+  Widget _lock(BuildContext context, AssistantChat chat, {bool short = false}) {
     final scheme = Theme.of(context).colorScheme;
     final may = chat.mayEdit;
     final label = may ? (_allNotes ? tr('May edit your notes') : tr('May edit this note')) : tr('Only answers');
+    if (short) {
+      return IconButton(
+        key: const ValueKey('assistant-may-edit'),
+        tooltip: label,
+        isSelected: may,
+        icon: Icon(may ? Symbols.lock_open : Symbols.lock, size: 20, color: scheme.onSurfaceVariant),
+        onPressed: chat.busy ? null : () => chat.mayEdit = !may,
+      );
+    }
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: Tooltip(
@@ -678,22 +709,33 @@ class _AssistantPanelState extends State<AssistantPanel> {
     // (the steps say what is being done while one of them runs or asks; the status line says it otherwise)
     final status = chat.busy &&
         !(chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.running || s.state == AgentStepState.asking) ?? false);
+    final ask = chat.webAsk;
+    if (!identical(ask, _webFor)) {
+      _webFor = ask;
+      if (ask != null) _webWords.text = visibleWords(ask.words);
+    }
+    final progress = chat.busy ? chat.webProgress : null;
+    final under = <Widget>[
+      if (progress != null) WebProgressView(progress: progress, name: chat.messages.lastOrNull?.webBy ?? tr('the web')),
+      if (ask != null)
+        WebWordsCard(key: ObjectKey(ask), ask: ask, field: _webWords)
+      else if (status)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: 4, start: 4),
+          child: Row(children: [
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(chat.status, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
+          ]),
+        ),
+    ];
     final list = ListView.builder(
       key: const ValueKey('assistant-messages'),
       controller: _scroll,
       padding: const EdgeInsets.all(12),
-      itemCount: chat.messages.length + (status ? 1 : 0),
+      itemCount: chat.messages.length + under.length,
       itemBuilder: (context, i) {
-        if (i == chat.messages.length) {
-          return Padding(
-            padding: const EdgeInsetsDirectional.only(top: 4, start: 4),
-            child: Row(children: [
-              const SizedBox(width: 14, height: 14, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(chat.status, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant))),
-            ]),
-          );
-        }
+        if (i >= chat.messages.length) return under[i - chat.messages.length];
         final bubble = _bubble(context, chat.messages[i], i);
         // the newest message comes in with a fade and a small rise (older ones are only built again when scrolled to)
         return i == chat.messages.length - 1 ? Appear(key: ValueKey('appear-$i'), child: bubble) : bubble;
@@ -811,7 +853,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     final scheme = Theme.of(context).colorScheme;
     if (m.fromUser) {
       if (identical(m, _editing)) {
-        return QuestionEditor(key: ValueKey('assistant-editing-$i'), question: m, controller: _editInput!, focusNode: _editFocus, onCancel: () => setState(_dropEdit), onSend: _sendEdit);
+        return QuestionEditor(key: ValueKey('assistant-editing-$i'), question: m, controller: _editInput!, focusNode: _editFocus, onCancel: _cancelEdit, onSend: _sendEdit);
       }
       final editable = i == widget.chat.messages.length - 2 && _replaceable(widget.chat);
       final question = Container(
@@ -880,7 +922,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (m.steps.isNotEmpty)
+          if (m.steps.isNotEmpty || (done && m.webSearches.isNotEmpty))
             AssistantSteps(
               chat: widget.chat,
               message: m,
@@ -894,11 +936,18 @@ class _AssistantPanelState extends State<AssistantPanel> {
             m.failed
                 ? SelectableText(m.text, style: TextStyle(color: scheme.onErrorContainer))
                 : ChatText(
-                    done && (m.check?.cited ?? false) ? m.check!.linked : m.text,
+                    m.web.isEmpty
+                        ? (done && (m.check?.cited ?? false) ? m.check!.linked : m.text)
+                        : webLinked(done && (m.check?.cited ?? false) ? m.check!.linked : m.text, m.web),
                     key: ValueKey('assistant-text-$i'),
                     menu: _answerMenu,
                     color: scheme.onSurface,
                     onLink: (link) {
+                      if (link.startsWith('web:')) {
+                        final source = m.web.where((s) => 'web:${s.number}' == link).firstOrNull;
+                        if (source != null) unawaited(confirmOpenLink(context, source.url));
+                        return;
+                      }
                       final n = link.startsWith('cite:') ? int.tryParse(link.substring(5)) : null;
                       final sources = m.check?.sources;
                       if (n != null && sources != null && n >= 1 && n <= sources.length) _openSource(sources[n - 1].mark, sources[n - 1].quote);
@@ -917,6 +966,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
             ),
           if (done && m.check != null) ..._sourcesOf(context, m, i, scheme),
+          if (done && m.web.isNotEmpty) WebSourceList(sources: m.web, index: i),
           if (done && !m.failed && !(m.check?.cited ?? false) && m.pages.isNotEmpty && widget.onJumpToPage != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -1113,7 +1163,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text.verbatim('${tr('Sources')}:', style: small.copyWith(fontWeight: FontWeight.w500)),
+            Text.verbatim(m.web.isEmpty ? '${tr('Sources')}:' : tr('From your notes'), style: small.copyWith(fontWeight: FontWeight.w500)),
             for (var n = 0; n < (_allSources.contains(i) ? check.sources.length : math.min(check.sources.length, 4)); n++)
               _sourceRow(check.sources[n], i, n, scheme, small, label, open),
             if (check.sources.length > 4 && !_allSources.contains(i))
@@ -1134,7 +1184,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
           ]),
         )
-      else if (m.known.isNotEmpty)
+      else if (m.known.isNotEmpty && m.web.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(tr('This answer names no passage of your notes: it may come from the model, not from them.'), key: ValueKey('assistant-uncited-$i'), style: small),
@@ -1307,23 +1357,36 @@ class _AssistantPanelState extends State<AssistantPanel> {
         else
           IconButton.filled(key: const ValueKey('assistant-send'), tooltip: tr('Ask'), icon: const Icon(Symbols.arrow_upward), onPressed: _send),
         ]),
-        if (chat.canTutor)
+        if (chat.webOnce)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 4),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text('For this question only. You see the search words before they are sent.', key: const ValueKey('assistant-web-note'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+          ),
+        if (chat.canTutor || chat.canUseWeb)
           // (the two go under each other where there is no room beside one another)
           SizedBox(
             width: double.infinity,
             child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: _tutorSwitch(context, chat)),
-                // (also while a conversation goes on)
-                if (chat.tutor && widget.tutorKnows != null)
-                  IconButton(
-                    key: const ValueKey('assistant-tutor-knows-button'),
-                    tooltip: tr('What the tutor knows about you'),
-                    icon: const Icon(Symbols.person_search, size: 20),
-                    onPressed: () => setState(() => _knows = true),
-                  ),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: Paper.gapM, children: [
+                if (chat.canTutor)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(child: _tutorSwitch(context, chat)),
+                    // (also while a conversation goes on)
+                    if (chat.tutor && widget.tutorKnows != null)
+                      IconButton(
+                        key: const ValueKey('assistant-tutor-knows-button'),
+                        tooltip: tr('What the tutor knows about you'),
+                        icon: const Icon(Symbols.person_search, size: 20),
+                        onPressed: () => setState(() => _knows = true),
+                      ),
+                  ]),
+                if (chat.canUseWeb) WebButton(on: chat.webOnce, onTap: chat.busy ? null : () => chat.webOnce = !chat.webOnce),
               ]),
-              if (chat.agent != null) _lock(context, chat),
+              // (on a phone with Web beside it there is room for the lock's sign only)
+              if (chat.agent != null) _lock(context, chat, short: chat.canUseWeb && MediaQuery.sizeOf(context).width < 600),
             ]),
           )
         else if (chat.agent != null)

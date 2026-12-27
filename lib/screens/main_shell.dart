@@ -1603,6 +1603,18 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           icon: Symbols.extension,
           run: () => runExtensionCommand(context, _app.extensions!, c, _commandApi(c)),
         ),
+      if (_app.ai != null)
+        PaletteEntry(
+          id: 'setting.web',
+          kind: PaletteKind.setting,
+          title: tr('Web search'),
+          subtitle: tr('Settings'),
+          icon: Symbols.language,
+          run: () {
+            SettingsScreen.jumpTo.value = 'AI and models';
+            return _go(index: 5);
+          },
+        ),
       for (final t in SettingsScreen.tabLabels)
         PaletteEntry(
           id: 'setting.${t.label}',
