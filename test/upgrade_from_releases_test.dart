@@ -26,7 +26,7 @@ void main() {
       int.parse(RegExp(r'schema_(\d+)\.json$').firstMatch(f.path)!.group(1)!): f,
   };
 
-  test('there is a schema for every release', () => expect(schemas.keys, containsAll([78, 87, 88])));
+  test('there is a schema for every release', () => expect(schemas.keys, containsAll([78, 87, 88, 89])));
 
   for (final version in schemas.keys.toList()..sort()) {
     test('a database of schema $version upgrades with everything in it', () async {
@@ -53,10 +53,10 @@ void main() {
       expect((await db.query('notes')).single['title'], 'Kept');
       if (hadHistory) expect((await db.query('note_versions')).single['label'], 'mine');
 
-      // the other devices are asked once for all they have: the earlier version may have left out what it could not read
+      // the other devices are asked once for all they have: a version before schema 89 may have left out what it could not read
       if (hadPeers) {
         final peer = (await db.query('sync_peers')).single;
-        expect((peer['seen_at'], peer['acked_hlc'], peer['got_hlc']), (5, 7, 0));
+        expect((peer['seen_at'], peer['acked_hlc'], peer['got_hlc']), (5, 7, version < 89 ? 0 : 8));
       }
       // and the clock of the notes is the one of now, not the trigger the earlier version made
       final clock = await db.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'notes_hlc_tick'");
