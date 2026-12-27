@@ -9,10 +9,12 @@ import '../data/card_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/course.dart';
+import '../review/course_outline.dart';
 import '../review/course_plans.dart';
 import '../review/deadlines.dart';
 import '../review/study_progress.dart';
 import '../style/paper_tokens.dart';
+import 'course_outline_screen.dart';
 import 'course_plan_actions.dart';
 import '../review/grades.dart';
 import '../review/mastery_service.dart';
@@ -353,16 +355,25 @@ class _CourseHeaderState extends State<CourseHeader> {
 
 /// The details of a course: the term, the credits, how it is graded, its graded parts, its lectures in the calendar. Saved when closed
 /// with Save.
-Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course, {Future<void> Function(String title, DateTime due)? onAddTask}) async {
-  final saved = await showDialog<Course>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask));
-  if (saved != null) await courses.save(saved);
+/// The details of [course]; [outline] is what reading a course outline needs (as the app's services give it when it is left out).
+Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course,
+    {Future<void> Function(String title, DateTime due)? onAddTask, CourseOutlineHost? outline}) async {
+  final host = outline ?? CourseOutlineHost.of(context, courses);
+  final saved = await showDialog<_Saved>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask, outline: host));
+  if (saved == null) return;
+  await courses.save(saved.course);
+  if (saved.read case final read? when context.mounted) await afterOutline(context, host!, saved.course, read);
 }
+
+typedef _Saved = ({Course course, OutlineReading? read});
 
 class _CourseDialog extends StatefulWidget {
   final Course course;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
-  const _CourseDialog({required this.course, this.onAddTask});
+  final CourseOutlineHost? outline;
+
+  const _CourseDialog({required this.course, this.onAddTask, this.outline});
 
   @override
   State<_CourseDialog> createState() => _CourseDialogState();
@@ -399,6 +410,13 @@ class _CourseDialogState extends State<_CourseDialog> {
         eventPattern: _events.text.trim(),
       );
 
+  /// What the outline says is confirmed on its own screen, which saves; leaving it changes nothing here.
+  Future<void> _readOutline() async {
+    final read = await readCourseOutline(context, widget.outline!, _course);
+    if (read == null || !mounted) return;
+    Navigator.pop<_Saved>(context, (course: read.course, read: read.reading));
+  }
+
   Future<void> _editPart([Assessment? part]) async {
     final edited = await showDialog<Assessment>(context: context, builder: (_) => _PartDialog(part: part, scale: _scale));
     if (edited == null) return;
@@ -425,6 +443,11 @@ class _CourseDialogState extends State<_CourseDialog> {
       content: SizedBox(
         width: 520,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (widget.outline != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(key: const ValueKey('course-outline'), icon: const Icon(Symbols.document_scanner), label: const Text('Read a course outline'), onPressed: _readOutline),
+            ),
           _field(_term, 'Term', key: const ValueKey('course-term'), hint: 'Autumn 2026'),
           Row(children: [
             Expanded(child: _field(_credits, 'Credits', key: const ValueKey('course-credits'), keyboard: const TextInputType.numberWithOptions(decimal: true))),
@@ -485,7 +508,7 @@ class _CourseDialogState extends State<_CourseDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop(context, _course), child: const Text('Save')),
+        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop<_Saved>(context, (course: _course, read: null)), child: const Text('Save')),
       ],
     );
   }

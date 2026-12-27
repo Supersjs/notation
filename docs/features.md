@@ -1578,6 +1578,16 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   In the hub's **Exams** tab a plan of a course shows the course's latest practice exam (or starts one), and a practice exam names the plan
   of the course's next exam.
   `lib/review/course_plans.dart`, `lib/screens/course_plan_actions.dart`.
+* **Read a course outline** (in the course details, so also when a folder is made a course): from a note of the course, a PDF or
+  pasted text to the term, teacher, room, credits, graded parts (kind, weight, date) and weekly times. A table shows every row with the
+  line it came from; each can be corrected, switched off or removed, and nothing is saved before *Save*. It reads by rules in English,
+  German, French, Spanish and Italian. A date without a year takes the year of the term; a guessed year, an unclear "03/04" or a range
+  says so in its row. With AI on and a model ready, the model reads it instead (after asking, if the text would leave the device); a row
+  is kept only if the line it names is in the outline, and if it fails the rules are used and the screen says so. The instruction is
+  editable in the AI settings. A part with the same or nearly the same name is offered as a change, so its grade and the study plan
+  linked to it stay. Weights that do not add up to 100 % are pointed out. Weekly times go into the timetable without doubling. An exam
+  with a date and no plan is offered one, once. A scan has no text to read: paste it instead.
+  `lib/review/course_outline.dart`, `lib/screens/course_outline_screen.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.
