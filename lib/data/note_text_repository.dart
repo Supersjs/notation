@@ -212,25 +212,80 @@ class NoteTextRepository {
     return [for (final r in rows) if (r['text'] is String) r['text'] as String];
   }
 
+  static String _escapeLike(String s) => s.replaceAll(r'\', r'\\').replaceAll('%', r'\%').replaceAll('_', r'\_');
+
   /// Queries `note_fts` with sanitized prefix-quoted tokens; returns `null` when FTS5 cannot be used or [query] has no tokens.
-  Future<List<SearchSource>?> searchFts(String query, {int limit = 500}) async {
+  /// Optional filter arguments push note/place/tag predicates into SQLite before `LIMIT` is applied.
+  Future<List<SearchSource>?> searchFts(
+    String query, {
+    int limit = 500,
+    Set<String>? folderIds,
+    bool favoritesOnly = false,
+    bool? isPdf,
+    int? sinceMs,
+    Set<SearchPlace>? places,
+    Set<String>? tags,
+  }) async {
     _hasFts ??= await _hasFtsTable(_db);
     if (!_hasFts!) return null;
     final tokens = [
       for (final m in _ftsToken.allMatches(query)) '"${m.group(0)!.replaceAll('"', '""')}"*',
     ];
     if (tokens.isEmpty) return null;
+    if (folderIds != null && folderIds.isEmpty) return const [];
+    if (places != null && places.isEmpty) return const [];
+    final filterPlaces = places != null && places.length < SearchPlace.values.length ? places : null;
+    final paramCount = 2 + (folderIds?.length ?? 0) + (filterPlaces?.length ?? 0) + (tags?.length ?? 0) * 2 + (sinceMs == null ? 0 : 1);
+    if (paramCount > 900) return null;
     await ensureFtsPopulated();
     final ftsQuery = tokens.join(' ');
+    final whereParts = <String>[
+      'note_fts MATCH ?',
+      'n.deleted_at IS NULL',
+      'n.lock_mode = 0',
+    ];
+    final args = <Object?>[ftsQuery];
+    if (folderIds != null) {
+      final list = folderIds.toList();
+      whereParts.add('n.folder_id IN (${List.filled(list.length, '?').join(',')})');
+      args.addAll(list);
+    }
+    if (favoritesOnly) {
+      whereParts.add('n.favorite = 1');
+    }
+    if (isPdf == true) {
+      whereParts.add('n.pdf_path IS NOT NULL');
+    } else if (isPdf == false) {
+      whereParts.add('n.pdf_path IS NULL');
+    }
+    if (sinceMs != null) {
+      whereParts.add('n.updated_at >= ?');
+      args.add(sinceMs);
+    }
+    if (filterPlaces != null) {
+      final list = [for (final p in filterPlaces) p.name];
+      whereParts.add('note_fts.place IN (${List.filled(list.length, '?').join(',')})');
+      args.addAll(list);
+    }
+    if (tags != null && tags.isNotEmpty) {
+      final tagClauses = <String>[];
+      for (final tag in tags) {
+        tagClauses.add("(t.tag = ? OR t.tag LIKE ? ESCAPE '\\')");
+        args.add(tag);
+        args.add('${_escapeLike(tag)}/%');
+      }
+      whereParts.add('EXISTS (SELECT 1 FROM note_tags t WHERE t.note_id = n.id AND (${tagClauses.join(' OR ')}))');
+    }
+    args.add(limit);
     try {
       final rows = await _db.rawQuery('''
-        SELECT note_id, place, page, text
+        SELECT note_fts.note_id, note_fts.place, note_fts.page, note_fts.text
         FROM note_fts
-        WHERE note_fts MATCH ?
-          AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)
+        JOIN notes n ON n.id = note_fts.note_id
+        WHERE ${whereParts.join(' AND ')}
         ORDER BY bm25(note_fts)
         LIMIT ?
-      ''', [ftsQuery, limit]);
+      ''', args);
       final placeByName = {for (final p in SearchPlace.values) p.name: p};
       final out = <SearchSource>[];
       for (final r in rows) {

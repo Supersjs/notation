@@ -237,4 +237,34 @@ void main() {
     final chunked = await repo.noteIdsInFolders(manyFolders);
     expect(chunked.length, 50);
   });
+
+  test('listNotesByIds handles empty, subset, missing/deleted, duplicates, and >400 chunking', () async {
+    final seeded = await seedLibrary();
+
+    expect(await repo.listNotesByIds(const []), isEmpty);
+
+    final subsetIds = [seeded.allIds[0], seeded.allIds[1], seeded.allIds[0], 'missing-id', 'trash-0'];
+    final subset = await repo.listNotesByIds(subsetIds);
+    expect(subset.map((n) => n.id).toSet(), {seeded.allIds[0], seeded.allIds[1]});
+    expect(subset, hasLength(2));
+
+    // >400 IDs across multiple SQLite chunks
+    final bigIds = <String>[];
+    await db.transaction((txn) async {
+      for (var i = 0; i < 520; i++) {
+        final id = 'byid-${i.toString().padLeft(4, '0')}';
+        bigIds.add(id);
+        await txn.insert('notes', {
+          'id': id,
+          'title': 'ById $i',
+          'created_at': 1000 + i,
+          'updated_at': 1000 + i,
+          'deleted_at': i == 510 ? 2000 : null,
+        });
+      }
+    });
+    final fetched = await repo.listNotesByIds([...bigIds, 'nonexistent', bigIds[0]]);
+    expect(fetched, hasLength(519));
+    expect(fetched.map((n) => n.id).toSet(), bigIds.toSet()..remove('byid-0510'));
+  });
 }

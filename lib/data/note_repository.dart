@@ -158,29 +158,32 @@ class NoteRepository {
   Future<bool> noteExists(String id) async =>
       (await _db.query('notes', columns: ['id'], where: 'id = ? AND deleted_at IS NULL', whereArgs: [id])).isNotEmpty;
 
-  Future<List<NoteSummary>> listNotes() async {
-    // a note without a banner of its own shows the one of its folder
-    final rows = await _db.rawQuery('''
+  static const _noteSummarySelect = '''
       SELECT n.id, n.title, n.updated_at, n.created_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
              CASE WHEN n.lock_mode = 0 THEN COALESCE(n.theme_image, f.theme_image) ELSE NULL END AS theme_image
         FROM notes n LEFT JOIN folders f ON f.id = n.folder_id
-       WHERE n.deleted_at IS NULL
-       ORDER BY n.updated_at DESC
-    ''');
-    return [
-      for (final r in rows)
-        NoteSummary(
-          id: r['id'] as String,
-          title: r['title'] as String,
-          updatedAt: DateTime.fromMillisecondsSinceEpoch(r['updated_at'] as int),
-          created: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
-          isPdf: r['pdf_path'] != null,
-          folderId: r['folder_id'] as String?,
-          themeImage: r['theme_image'] as String?,
-          favorite: (r['favorite'] as int) == 1,
-          lockMode: r['lock_mode'] as int,
-        ),
-    ];
+    ''';
+
+  Future<List<NoteSummary>> listNotes() async {
+    // a note without a banner of its own shows the one of its folder
+    final rows = await _db.rawQuery('$_noteSummarySelect WHERE n.deleted_at IS NULL ORDER BY n.updated_at DESC');
+    return [for (final r in rows) _summaryFromRow(r)];
+  }
+
+  /// Non-deleted notes matching [ids], batched in chunks of 400 to stay within SQLite's parameter limit.
+  Future<List<NoteSummary>> listNotesByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final unique = ids.toSet().toList();
+    final out = <NoteSummary>[];
+    for (var i = 0; i < unique.length; i += 400) {
+      final part = unique.sublist(i, min(i + 400, unique.length));
+      final marks = List.filled(part.length, '?').join(',');
+      final rows = await _db.rawQuery('$_noteSummarySelect WHERE n.deleted_at IS NULL AND n.id IN ($marks)', part);
+      for (final r in rows) {
+        out.add(_summaryFromRow(r));
+      }
+    }
+    return out;
   }
 
   static NoteSummary _summaryFromRow(Map<String, Object?> r) => NoteSummary(
