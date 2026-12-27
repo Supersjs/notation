@@ -524,7 +524,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         const SizedBox(width: 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text.verbatim(widget.title ?? tr('Ask about this document'), style: Theme.of(context).textTheme.titleSmall),
+            Text.verbatim(widget.title ?? tr('Ask about this document'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
             Text(name, key: const ValueKey('assistant-model'), maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ]),
@@ -1372,7 +1372,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
         else
           IconButton.filled(key: const ValueKey('assistant-send'), tooltip: tr('Ask'), icon: const Icon(Symbols.arrow_upward), onPressed: _send),
         ]),
-        if (chat.webOnce)
+        // (not while an answer runs: the words are on the card then, and on a small phone with large text there is no room to spare)
+        if (chat.webOnce && !chat.busy)
           Padding(
             padding: const EdgeInsetsDirectional.only(top: 4),
             child: Align(

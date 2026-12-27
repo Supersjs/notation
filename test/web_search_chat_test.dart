@@ -377,7 +377,8 @@ void main() {
     final c = chat(granted: const {ExtensionPermission.notesReadAll});
     model.replies.addAll([_call('web_search', {'words': 'first'}), _call('notes_search', {'query': 'diary'}), _call('web_search', {'words': 'short'}), _said('Done.')]);
     final done = (await freely(c)).answer;
-    expect((c.webAsk!.words, search.searched), ('short', ['first']));
+    expect(c.webAsk!.words, 'short');
+    expect(search.searched, ['first']);
     c.skipWeb();
     await done;
   });
@@ -395,7 +396,8 @@ void main() {
     final other = chat();
     model.replies.addAll([_call('web_search', {'words': 'first'}), _call('web_search', {'words': 'second'}), _said('Nothing.')]);
     await (await freely(other)).answer;
-    expect((other.webAsk, search.searched), (null, ['first', 'second']));
+    expect(other.webAsk, isNull);
+    expect(search.searched, ['first', 'second']);
   });
 
   test('"Search freely" ends with a failure of the service, and Stop', () async {
@@ -409,12 +411,15 @@ void main() {
     c.stop();
     await done;
 
+    // (each time without the replies that a stopped question did not get to)
+    model.replies.clear();
     search = _Search()..slow = Completer();
     c = chat();
     model.replies.addAll([_call('web_search', {'words': 'first'}), _call('web_read', {'number': [1]})]);
     done = (await freely(c)).answer;
     c.stop();
     await done;
+    model.replies.clear();
     model.replies.addAll([_call('web_search', {'words': 'next'}), _said('Done.')]);
     c.webOnce = true;
     done = c.ask('Look it up');

@@ -17,8 +17,10 @@ import '../widgets/settings_link.dart';
 /// [words] as the field shows them: on one line, and without the characters that cannot be seen (control, zero width, direction and tag
 /// characters), in which a model could put what the person would send without reading it.
 String visibleWords(String words) => words
+    // (line breaks first: they would go with the control characters and join two words)
     .replaceAll(RegExp(r'[\s\u2028\u2029]+'), ' ')
     .replaceAll(RegExp(r'[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\u{e0000}-\u{e0fff}]', unicode: true), '')
+    .replaceAll(RegExp(' {2,}'), ' ')
     .trim();
 
 /// The switch of Web for one question, beside the tutor.
@@ -284,7 +286,7 @@ class WebSourceList extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final small = TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize, color: scheme.onSurfaceVariant);
+    final small = (theme.textTheme.bodySmall ?? const TextStyle()).copyWith(color: scheme.onSurfaceVariant);
     return Padding(
       key: ValueKey('web-sources-$index'),
       padding: const EdgeInsets.only(top: 8),

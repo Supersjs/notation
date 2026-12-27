@@ -344,6 +344,8 @@ void main() {
     await tester.pump();
     expect(copied, ['Ranks (en.wikipedia.org).']);
     await _tap(tester, 'assistant-add-1');
+    // (the menu grows as it opens)
+    await tester.pumpAndSettle();
     await tester.tap(_key('add-target-document'));
     await tester.pumpAndSettle();
     expect(added, ['Ranks ([en.wikipedia.org](https://en.wikipedia.org/wiki/PageRank)).']);
