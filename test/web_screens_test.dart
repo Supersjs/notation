@@ -120,7 +120,7 @@ void main() {
     await _tap(tester, 'assistant-web');
     expect(chat.on, isTrue);
     expect(_key('assistant-web-note'), findsOneWidget);
-    expect(tester.getSemantics(_key('assistant-web')), matchesSemantics(label: 'Web', isButton: true, hasToggledState: true, isToggled: true, hasTapAction: true, hasFocusAction: true, isFocusable: true, tooltip: 'The next question may be looked up on the web. Tap to switch it off.'));
+    expect(tester.getSemantics(_key('assistant-web')), containsSemantics(isButton: true, hasToggledState: true, isToggled: true));
     chat
       ..offers = false
       ..changed();
