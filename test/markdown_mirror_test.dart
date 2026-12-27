@@ -176,6 +176,42 @@ void main() {
     expect(File('${out.path}/attachments/$top/picture-1.png').existsSync(), isTrue);
   });
 
+  test('internal links become relative encoded .md links (falling back to wikilinks) and inline document images are copied', () async {
+    final imagesDir = await Directory('${dir.path}/images').create(recursive: true);
+    File('${imagesDir.path}/doc-fig.png').writeAsBytesSync([7, 8, 9, 10]);
+    final localMirror = MarkdownMirror(repo, NoteExportService(repo, supportDirectory: () async => dir));
+
+    final aFolder = await repo.createFolder('Course A');
+    final bFolder = await repo.createFolder('Course B');
+    final target = await notebook('Linear Algebra', 'matrices', folder: bFolder);
+    final outside = await notebook('Outside Note', 'outside');
+    final id = await repo.createNote(title: 'Overview', folderId: aFolder);
+    final note = (await repo.loadNote(id))!;
+    note.documentText = 'Read [LA](note:$target#^sec1), [Out](note:$outside), [Dead](note:nope), ![fig](image:doc-fig.png).';
+    await repo.saveNote(note);
+
+    final r = await localMirror.run(out, folderId: aFolder);
+    expect(r.failed, isEmpty, reason: r.failed.join('; '));
+    // Re-run over all folders so target is in the mirror plan too.
+    final rAll = await localMirror.run(out, verify: true);
+    expect(rAll.failed, isEmpty, reason: rAll.failed.join('; '));
+
+    final md = File('${out.path}/Course A/Overview.md').readAsStringSync();
+    expect(md, contains('[LA](../Course%20B/Linear%20Algebra.md#^sec1)'));
+    expect(md, contains('[Out](../Outside%20Note.md)'));
+    expect(md, contains('[[Dead]]'));
+    expect(md, contains('![fig](../attachments/$id/doc-fig.png)'));
+    expect(File('${out.path}/attachments/$id/doc-fig.png').readAsBytesSync(), [7, 8, 9, 10]);
+
+    // When target is outside the scoped mirror, links fall back to [[Title]].
+    final scoped = Directory('${dir.path}/scoped');
+    await localMirror.run(scoped, folderId: aFolder);
+    final scopedMd = File('${scoped.path}/Overview.md').readAsStringSync();
+    expect(scopedMd, contains('[[Linear Algebra]]'));
+    expect(scopedMd, contains('[[Outside Note]]'));
+    expect(scopedMd, contains('![fig](attachments/$id/doc-fig.png)'));
+  });
+
   test('only the notes of one folder, with the tree starting there', () async {
     final a = await repo.createFolder('A');
     final sub = await repo.createFolder('Sub', parentId: a);

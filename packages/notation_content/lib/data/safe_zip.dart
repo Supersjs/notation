@@ -56,7 +56,8 @@ const int defaultMaxZipTotalBytes = 256 << 20;
 
 /// Reads the directory of a zip (what each file says it is) and verifies actual decompressed byte lengths, refusing one that has
 /// too many files, a file that unpacks to more than [maxEntryBytes], files that together unpack to more than [maxTotalBytes], or
-/// a file whose declared size does not match its actual decompressed byte length.
+/// a file whose declared size does not match its actual decompressed byte length. Entries matching [skip] are neither decompressed
+/// nor counted against [maxEntryBytes] or [maxTotalBytes].
 ///
 /// Throws [ArchiveTooBigException] or [FormatException]; whatever else is wrong with the bytes is thrown as the archive package throws it.
 Archive decodeZipLimited(
@@ -65,19 +66,20 @@ Archive decodeZipLimited(
   int maxEntryBytes = defaultMaxZipEntryBytes,
   int maxTotalBytes = defaultMaxZipTotalBytes,
   bool strict = false,
+  bool Function(String name)? skip,
 }) {
   final archive = ZipDecoder().decodeBytes(bytes);
   if (archive.files.length > maxEntries) throw const ArchiveTooBigException('The archive has too many files.');
   var declaredTotal = 0;
   for (final f in archive.files) {
-    if (!f.isFile) continue;
+    if (!f.isFile || (skip != null && skip(f.name))) continue;
     if (f.size < 0 || f.size > maxEntryBytes) throw const ArchiveTooBigException('A file in the archive is too big.');
     declaredTotal += f.size;
     if (declaredTotal > maxTotalBytes) throw const ArchiveTooBigException('The archive is too big.');
   }
   var actualTotal = 0;
   for (final f in archive.files) {
-    if (!f.isFile) continue;
+    if (!f.isFile || (skip != null && skip(f.name))) continue;
     final counter = _CountingOutputStream(
       maxEntryBytes: maxEntryBytes,
       maxRemainingBytes: maxTotalBytes - actualTotal,

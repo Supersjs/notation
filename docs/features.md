@@ -41,7 +41,7 @@ folder of plain `.md` files in step with your notes, one way (notes to folder; n
 your folders, pictures and PDFs go to `attachments/<note>/` with relative links, handwriting appears as the text the reader made of
 it. A manifest (`.notation-mirror.json`) lists what the app wrote, so a run writes only changed notes, renames files when a title or
 folder changed, and removes files of deleted, trashed or locked notes; a file the app did not write is never changed or removed.
-It runs when you leave a note and every few hours, one note at a time in the background. Current export limits: internal links (`[label](note:<id>)`) stay as `note:<id>`, inline images inside the written document (`image:...`) are not bundled into `attachments/`, and drawings, PDF annotations (PDFs are copied unannotated), audio/transcripts, properties and tags are not written into the `.md` files.
+It runs when you leave a note and every few hours, one note at a time in the background. Current export limits: drawings, PDF annotations (PDFs are copied unannotated), and audio/transcripts are not written into the `.md` files.
 
 ## Live collaboration
 
