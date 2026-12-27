@@ -17,7 +17,7 @@ import 'page_move_repository.dart';
 import 'picture_refs.dart';
 import 'repo_changes.dart';
 import 'settings_repository.dart';
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import '../review/study_plan.dart';
 import '../util/whole_number.dart';
 

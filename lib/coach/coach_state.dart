@@ -11,7 +11,7 @@ import 'dart:math' as math;
 import '../automations/note_sorter.dart';
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import 'coach_lesson.dart';
 
 const _maxAnswer = 4000, _maxQuestions = 12;

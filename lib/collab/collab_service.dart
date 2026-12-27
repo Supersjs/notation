@@ -10,7 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/note_data.dart';
 import '../data/page_move_repository.dart';
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import '../data/safe_names.dart';
 import '../models/canvas_models.dart';
 import '../pdf/pdf_pages.dart';

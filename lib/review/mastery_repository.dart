@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/page_move_repository.dart';
 import '../util/whole_number.dart';
-import 'page_moves.dart';
+import '../core/new_id.dart';
+import '../core/page_moves.dart';
 
 /// One piece of evidence that something is known: a graded quiz answer or a marked exam question, at a place in a note.
 class MasteryEntry {
@@ -29,11 +29,8 @@ class MasteryEntry {
 
   static const quiz = 'quiz', mock = 'mock';
 
-  static final _random = Random.secure();
-
-  /// A new random id (never one made from the contents or a hash: two devices must not make the same by chance, and a hash would differ
-  /// from run to run): the time and 64 random bits.
-  static String newId() => '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-${List.generate(8, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+  /// A new random id (see [newTimedId]).
+  static String newId() => newTimedId();
 
   /// A new entry with a random id.
   factory MasteryEntry.now(String noteId, double score, {int? page, String kind = quiz, String? ref, DateTime? at}) =>

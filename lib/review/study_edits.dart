@@ -7,7 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 
-import 'page_moves.dart';
+import '../core/page_moves.dart';
 import 'study_generate.dart';
 import 'study_material.dart';
 import 'study_planner.dart';

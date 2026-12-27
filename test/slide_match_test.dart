@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/pdf/slide_match.dart';
 import 'package:notes/pdf/slide_replace.dart';
-import 'package:notes/review/page_moves.dart';
+import 'package:notes/core/page_moves.dart';
 
 // (words without digits, none shared between slides: lines that differ only in their numbers count as one footer)
 String _w(int i, String stem) => '$stem${String.fromCharCodes([97 + i % 26, 97 + i ~/ 26 % 26])}';

@@ -6,7 +6,7 @@ import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';
 import '../data/settings_repository.dart';
-import 'page_moves.dart';
+import '../core/page_moves.dart';
 
 /// How a question was marked after the exam.
 enum Mark {

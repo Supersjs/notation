@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import '../util/whole_number.dart';
 import 'learning_repository.dart';
 import 'locked_study.dart';

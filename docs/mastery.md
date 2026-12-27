@@ -29,7 +29,7 @@ rollup counts each piece of evidence once, however many of its places it matches
 
 **Pages that move.** Rows keep the page they were written with (evidence is never changed). Each change of the pages of a note is added to
 `page_moves` (database schema 90, synced as a union like the log, `PageMoveSync`), and the repositories give every card, log row, cited place
-and quiz question on the page it is on now (`lib/review/page_moves.dart`). A study plan's parts keep where they were and are worked out from
+and quiz question on the page it is on now (`lib/core/page_moves.dart`). A study plan's parts keep where they were and are worked out from
 that. While a page is deleted its evidence counts for the note as a whole; Undo and going back to an earlier version bring it back to its
 page. An app of an older version keeps showing the old page. In a live session a notebook's page changes are told to the others
 (`renumber`), so that their own study data follows too. The coach's notes on a page, a part split by hand and the question a practice

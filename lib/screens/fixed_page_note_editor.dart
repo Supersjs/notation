@@ -141,7 +141,7 @@ import '../data/audio_repository.dart';
 import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
 import '../data/page_move_repository.dart';
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
 import '../graph/echo_prefs.dart';

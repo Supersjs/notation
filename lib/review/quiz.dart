@@ -5,7 +5,7 @@ import '../data/card_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';
 import '../data/picture_refs.dart';
-import 'page_moves.dart';
+import '../core/page_moves.dart';
 
 /// The kinds of questions of a saved quiz.
 enum QuizType {

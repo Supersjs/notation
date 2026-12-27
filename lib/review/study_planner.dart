@@ -18,7 +18,7 @@ import '../l10n/language.dart';
 import '../sync/caldav_remote.dart';
 import 'mastery.dart';
 import 'mastery_service.dart';
-import 'page_moves.dart';
+import '../core/page_moves.dart';
 import 'routine.dart';
 import 'study_calendar.dart';
 import 'study_edits.dart';

@@ -8,7 +8,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/page_move_repository.dart';
-import 'package:notes/review/page_moves.dart';
+import 'package:notes/core/page_moves.dart';
 import 'package:notes/review/study_edits.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';

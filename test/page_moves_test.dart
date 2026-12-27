@@ -1,6 +1,6 @@
-// Where what is kept by page number is after pages of a note were moved (lib/review/page_moves.dart): pure.
+// Where what is kept by page number is after pages of a note were moved (lib/core/page_moves.dart): pure.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notes/review/page_moves.dart';
+import 'package:notes/core/page_moves.dart';
 import 'package:notes/review/study_material.dart';
 
 /// A move of a note of [count] pages at time [at].
@@ -93,7 +93,8 @@ void main() {
   test('a move survives JSON, and what is not one is refused', () {
     final m = _delete('a', 10, 2);
     final back = PageMove.fromJson('a', 'n', 10, m.dataJson())!;
-    expect((back.to, back.delta), (m.to, m.delta));
+    expect(back.to, m.to);
+    expect(back.delta, m.delta);
     expect(PageMove.fromJson('u', 'n', 10, _undo('u', 10, 'a').dataJson())!.undoes, 'a');
     for (final bad in [null, const {}, const {'to': [-1], 'd': 0}, const {'to': [0], 'd': 'x'}, const {'u': 3}]) {
       expect(PageMove.fromJson('a', 'n', 1, bad), isNull, reason: '$bad');

@@ -55,7 +55,7 @@ void main() {
   Future<(int, int?)> where(Device d, String note, String ink) async {
     final n = (await d.repo.loadNote(note))!;
     final page = n.strokes.entries.singleWhere((e) => e.value.any((s) => s.id == ink)).key;
-    return (page, (await MasteryRepository(d.db).all()).single.page);
+    return (page, (await MasteryRepository(d.db).all()).where((e) => e.noteId == note).single.page);
   }
 
   for (final merged in [true, false]) {
@@ -72,9 +72,10 @@ void main() {
         await meet(a, b);
         expect(await where(b, note, ink.id), (1, 1));
         if (!merged) {
-          // (nothing to merge with: the newer note replaces the older whole)
+          // (marks without a base, as an older version of the app left them: nothing to merge from, so the newer note replaces the
+          // older one whole, which is kept as a copy)
           for (final d in [a, b]) {
-            await d.db.update('sync_digest', {'base': null});
+            expect(await d.db.update('sync_marks', {'base': null}, where: "kind = 'note'"), greaterThan(0));
           }
         }
 
@@ -95,8 +96,17 @@ void main() {
         }
         // (merged: A's pages stay; replaced: B's, the newer, and the move is taken back)
         final expected = merged ? (2, 2) : (1, 1);
-        expect(await where(a, note, ink.id), expected);
-        expect(await where(b, note, ink.id), expected);
+        for (final d in [a, b]) {
+          expect((await d.db.query('notes', where: 'deleted_at IS NULL')).length, merged ? 1 : 2, reason: 'a copy is kept only of what was replaced');
+          final moves = await d.db.query('page_moves');
+          expect(moves.where((r) => (r['data'] as String).startsWith('{"x"')).length, merged ? 0 : 1);
+          if (!merged) {
+            // (B's pages: its second line on the first page, and no page in front)
+            final n = (await d.repo.loadNote(note))!;
+            expect(n.strokes[0], hasLength(2));
+          }
+          expect(await where(d, note, ink.id), expected);
+        }
       });
     }
   }

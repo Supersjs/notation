@@ -6,8 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../review/mastery_repository.dart' show MasteryEntry;
-import '../review/page_moves.dart';
+import '../core/new_id.dart';
+import '../core/page_moves.dart';
 import '../util/whole_number.dart';
 import 'cited_places_repository.dart';
 
@@ -19,7 +19,7 @@ class PageMoveStore {
   PageMoveStore(this._db);
 
   /// A new id for a move, to be able to take it back before it is written.
-  static String newId() => MasteryEntry.newId();
+  static String newId() => newTimedId();
 
   static final _feeds = Expando<StreamController<void>>();
   static final _writes = Expando<Future<void>>();

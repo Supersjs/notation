@@ -4,7 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/page_move_repository.dart';
-import '../review/page_moves.dart';
+import '../core/page_moves.dart';
 import '../util/whole_number.dart';
 
 /// The changes of the pages of notes (`page_moves`) between devices, the rows of one note at a time, as the evidence log travels (see

@@ -17,6 +17,7 @@ import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_progress.dart';
+import 'package:notes/review/study_schedule.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_study_calendar.dart';
@@ -85,7 +86,15 @@ void main() {
       expect(plan().units.last.fromPage, from);
     }
 
+    // parts are learnt in finished sessions: readiness is what was covered times what is remembered
+    for (var i = 0; i < 10; i++) {
+      final s = plan().sessions.where((s) => s.report == null && !s.gone && s.session.items.any((x) => x.kind == WorkKind.learn)).firstOrNull;
+      if (s == null) break;
+      await planner.finish(id, s.key, SessionReport(spent: s.session.minutes, done: {for (var k = 0; k < s.session.items.length; k++) k}));
+    }
+
     final before = await look();
+    expect(before.$1, greaterThan(0));
     expect(before.$4, [(0, 1), (2, 4)]);
     // the corrected file has two new slides in front of the eight
     String slide(int i) => 'title${String.fromCharCode(97 + i)} part${String.fromCharCode(97 + i)}\nbody${String.fromCharCode(97 + i)} more${String.fromCharCode(97 + i)} words${String.fromCharCode(97 + i)}';
@@ -97,12 +106,17 @@ void main() {
     await follows(4);
     final after = await look();
     expect(after.$4, [(2, 3), (4, 6)]);
-    expect((after.$1, after.$2, after.$3), (before.$1, before.$2, before.$3));
+    expect(after.$1, before.$1);
+    expect(after.$2, before.$2);
+    expect(after.$3, before.$3);
 
     await a.moves.reverse(n, 'front');
     await follows(2);
     final back = await look();
-    expect((back.$1, back.$2, back.$3, back.$4), (before.$1, before.$2, before.$3, before.$4));
+    expect(back.$1, before.$1);
+    expect(back.$2, before.$2);
+    expect(back.$3, before.$3);
+    expect(back.$4, before.$4);
 
   });
 }
