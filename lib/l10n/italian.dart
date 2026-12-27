@@ -6923,6 +6923,7 @@ const italianTexts = <String, String>{
   'The page could not be opened ({status}).': 'Impossibile aprire la pagina ({status}).',
   'The page has no text that can be read.': 'La pagina non ha testo leggibile.',
   'Wikipedia answered {status}.': 'Wikipedia ha risposto {status}.',
+  'Wikipedia was asked too often. Try again in a minute.': 'Wikipedia ha ricevuto troppe richieste. Riprova tra un minuto.',
   'Wikipedia sent an answer that cannot be read.': 'Wikipedia ha inviato una risposta illeggibile.',
   '{name} sent an answer that cannot be read.': '{name} ha inviato una risposta illeggibile.',
   '{name} could not search: {detail}': '{name} non ha potuto cercare: {detail}',

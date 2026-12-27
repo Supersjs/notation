@@ -6923,6 +6923,7 @@ const frenchTexts = <String, String>{
   'The page could not be opened ({status}).': 'La page n\'a pas pu être ouverte ({status}).',
   'The page has no text that can be read.': 'La page n\'a pas de texte lisible.',
   'Wikipedia answered {status}.': 'Wikipédia a répondu {status}.',
+  'Wikipedia was asked too often. Try again in a minute.': 'Wikipédia a reçu trop de demandes. Réessayez dans une minute.',
   'Wikipedia sent an answer that cannot be read.': 'Wikipédia a envoyé une réponse illisible.',
   '{name} sent an answer that cannot be read.': '{name} a envoyé une réponse illisible.',
   '{name} could not search: {detail}': '{name} n\'a pas pu chercher : {detail}',

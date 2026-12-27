@@ -6923,6 +6923,7 @@ const spanishTexts = <String, String>{
   'The page could not be opened ({status}).': 'No se pudo abrir la página ({status}).',
   'The page has no text that can be read.': 'La página no tiene texto que se pueda leer.',
   'Wikipedia answered {status}.': 'Wikipedia respondió {status}.',
+  'Wikipedia was asked too often. Try again in a minute.': 'Wikipedia recibió demasiadas consultas. Inténtalo de nuevo en un minuto.',
   'Wikipedia sent an answer that cannot be read.': 'Wikipedia envió una respuesta ilegible.',
   '{name} sent an answer that cannot be read.': '{name} envió una respuesta ilegible.',
   '{name} could not search: {detail}': '{name} no pudo buscar: {detail}',

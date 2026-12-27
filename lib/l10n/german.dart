@@ -6949,6 +6949,7 @@ const germanTexts = <String, String>{
   'The page could not be opened ({status}).': 'Die Seite konnte nicht geöffnet werden ({status}).',
   'The page has no text that can be read.': 'Die Seite hat keinen lesbaren Text.',
   'Wikipedia answered {status}.': 'Wikipedia antwortete mit {status}.',
+  'Wikipedia was asked too often. Try again in a minute.': 'Wikipedia wurde zu oft gefragt. Versuche es in einer Minute noch einmal.',
   'Wikipedia sent an answer that cannot be read.': 'Wikipedia hat eine unlesbare Antwort geschickt.',
   '{name} sent an answer that cannot be read.': '{name} hat eine unlesbare Antwort geschickt.',
   '{name} could not search: {detail}': '{name} konnte nicht suchen: {detail}',

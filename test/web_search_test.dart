@@ -177,6 +177,33 @@ void main() {
         await expectLater(WikipediaSearch(get: _Server((_) => reply).get, language: () => 'en').search('w'), throwsStateError);
       }
     });
+
+    test('asked too often, it waits as long as it is told and asks again', () async {
+      var slept = Duration.zero;
+      WikipediaSearch search(_Server server) => WikipediaSearch(get: server.get, language: () => 'en', sleep: (d) async => slept += d);
+      WebReply busy(int? seconds) => WebReply(429, Uint8List(0), retryAfter: seconds == null ? null : Duration(seconds: seconds));
+
+      var left = 1;
+      final once = _Server((_) => left-- > 0 ? busy(11) : _reply(found(['Osmosis'])));
+      expect((await search(once).search('w')).single.title, 'Osmosis');
+      expect((once.asked.length, slept.inSeconds), (2, 12));
+
+      // (not for ever, and not for longer than is worth it)
+      final always = _Server((_) => busy(null));
+      await expectLater(search(always).search('w'), throwsStateError);
+      expect(always.asked, hasLength(3));
+      final long = _Server((_) => busy(3600));
+      await expectLater(search(long).search('w'), throwsStateError);
+      expect(long.asked, hasLength(1));
+    });
+
+    test('Stop ends the wait', () async {
+      final cancel = AiCancel();
+      final server = _Server((_) => WebReply(429, Uint8List(0), retryAfter: const Duration(seconds: 11)));
+      final search = WikipediaSearch(get: server.get, language: () => 'en', sleep: (_) async => cancel.cancel());
+      await expectLater(search.search('w', cancel: cancel), throwsA(isA<WebStopped>()));
+      expect(server.asked, hasLength(1));
+    });
   });
 
   group('pages', () {

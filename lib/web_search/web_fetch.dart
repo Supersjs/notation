@@ -22,9 +22,12 @@ class WebReply {
 
   /// Where it sends on to.
   final String? location;
+
+  /// How long it asks to be left alone (`Retry-After`, in seconds), when it says so.
+  final Duration? retryAfter;
   final Uint8List bytes;
 
-  const WebReply(this.status, this.bytes, {this.contentType = '', this.location});
+  const WebReply(this.status, this.bytes, {this.contentType = '', this.location, this.retryAfter});
 
   String get text {
     final charset = RegExp(r'charset=([\w-]+)', caseSensitive: false).firstMatch(contentType)?.group(1)?.toLowerCase();
@@ -71,8 +74,11 @@ Future<WebReply> webGet(Uri url, {required Map<String, String> headers, required
       bytes.add(chunk);
       if (bytes.length > maxBytes) throw StateError(tr('The page is too big.'));
     }
+    final wait = int.tryParse(response.headers.value('retry-after')?.trim() ?? '');
     return WebReply(response.statusCode ?? 0, bytes.takeBytes(),
-        contentType: response.headers.value('content-type') ?? '', location: response.headers.value('location'));
+        contentType: response.headers.value('content-type') ?? '',
+        location: response.headers.value('location'),
+        retryAfter: wait == null || wait < 0 ? null : Duration(seconds: wait));
   } on DioException catch (e) {
     throw StateError(tr('Could not reach {host}: {error}', {'host': url.host, 'error': e.message ?? e.error ?? e.type.name}));
   } finally {
