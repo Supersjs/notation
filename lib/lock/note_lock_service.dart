@@ -239,6 +239,9 @@ class NoteLockService extends ChangeNotifier {
     }
   }
 
+  /// The names of the person's other devices that may run a version of the app that cannot read a lock made here (set where the sync is made).
+  List<String> Function() devicesWithoutLocks = () => const [];
+
   /// The data key of each locked note that is open, kept in memory only.
   final Map<String, Uint8List> _keys = {};
 

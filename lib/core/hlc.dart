@@ -1,3 +1,5 @@
+import 'dart:math' show Random;
+
 import 'package:flutter/foundation.dart';
 
 /// A hybrid logical clock for ordering the versions of notes, folders, graphs and settings between devices.
@@ -61,6 +63,14 @@ class Hlc {
     final fresh = fromMs(t);
     return built + 1 > fresh ? built + 1 : fresh;
   }
+
+  /// How many versions the random part of a note's version has (see [tickApart]); a time and it stay within one millisecond.
+  static const apart = 1024;
+  static final _random = Random();
+
+  /// [tick] for a note, with a random part: two devices that change (or merge) the same note in the same millisecond do not give it the same
+  /// version, which the sync would take for the same note. What the row clock of the notes does too (the trigger `notes_hlc_tick`).
+  static int tickApart(int? previous, {int? now}) => tick(previous, now: now) + _random.nextInt(apart);
 
   /// The version a thing has after the version [remote] was taken for it, when it had [local]: the later of the two.
   static int receive(int? local, int remote) => (local ?? 0) > remote ? local! : remote;

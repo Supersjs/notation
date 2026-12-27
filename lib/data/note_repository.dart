@@ -670,6 +670,12 @@ class NoteRepository {
     return max(row['deleted_at'] as int, version);
   }
 
+  /// The time of a deletion made now of a note that is not in the trash: a note changed in this very millisecond was changed before it.
+  static int _afterLastChange(Map<String, Object?>? row) {
+    final now = _now();
+    return row?['hlc'] != null && Hlc.ms(wholeNumber(row!['hlc'])) == now ? now + 1 : now;
+  }
+
   /// How far back a deletion may be dated (see [_deletionOf]): the sync forgets deletions after `SyncPeers.forgetAfter`, and the other
   /// devices have to hear of this one before.
   static const _oldestDeletion = Duration(days: 60);
@@ -750,7 +756,7 @@ class NoteRepository {
     final result = await _db.transaction((txn) async {
       final rows = await txn.query('notes', columns: ['theme_image', 'deleted_at', 'hlc'], where: 'id = ?', whereArgs: [id]);
       final trashed = rows.isNotEmpty && rows.single['deleted_at'] != null;
-      final at = deletedAt ?? (trashed ? max(_deletionOf(rows.single), _now() - _oldestDeletion.inMilliseconds) : null);
+      final at = deletedAt ?? (trashed ? max(_deletionOf(rows.single), _now() - _oldestDeletion.inMilliseconds) : _afterLastChange(rows.firstOrNull));
       String? dataSha;
       final lockCols = await txn.rawQuery('PRAGMA table_info(note_locks)');
       if (lockCols.any((c) => c['name'] == 'data_sha')) {

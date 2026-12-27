@@ -344,6 +344,12 @@ void main() {
         await d.book.add(PairedDevice(id: them['id'] as String, name: them['name'] as String, publicKey: base64.decode(them['key'] as String), addedAt: 1));
       }
       await settle('first sync');
+      if (File('lib/devicesync/sync_library.dart').readAsStringSync().contains('peerLocks')) {
+        // (0.2.2 leaves out the note that was locked here; 0.3.0 has it. Through a folder neither says what it reads.)
+        final known = ((d.library as dynamic).peerLocks.value as Map)[them['id']];
+        final right = mixed ? (way == 'direct' ? known == false : known is int && known > 0) : (known == true || (way != 'direct' && known == 0));
+        check(right, 'this device knows whether the other one reads its locks (it says: $known)');
+      }
 
       Future<int> lockOf(String id) async => ((await d.db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [id])).firstOrNull?['lock_mode'] as int?) ?? -1;
       checkOrKnown(await lockOf(ids['fresh'] as String) == 2, 'a note the other side had locked before the first sync is here, locked', limited: cannotRead);
@@ -454,6 +460,7 @@ void main() {
   // Then both devices have this version (the earlier one was updated, with the database it had) and sync again: what the earlier version
   // could not take has to come in now.
   test('after the update of both: $way', () async {
+    // (compiled by the earlier versions too, which never run this part)
     final dir = Directory('${base!}/$way');
     final problems = <String>[];
     void say(String s) => debugPrint('XV ${Platform.environment['XV_PAIR'] ?? ''} $way updated: $s');
@@ -499,15 +506,11 @@ void main() {
     await sync();
     Future<int> lockedOn(Device d) async => (await d.db.query('notes', columns: ['id'], where: 'lock_mode != 0')).length;
     final early = [await lockedOn(a), await lockedOn(b)];
-    if (early.any((n) => n < 4)) {
-      // (devices that sync directly tell each other only what is new, and all of it once a day: `SyncPeers.fullEvery`)
-      say('KNOWN   right after the update not every lock has come in (a has ${early[0]} of 4, b ${early[1]}): the direct sync brings the rest within a day');
-      check(way == 'direct', 'through the folder they come in at once');
-      for (final d in [a, b]) {
-        await d.db.update('sync_peers', {'full_at': 0});
-      }
-      await sync();
-      await sync();
+    // (devices that sync directly tell each other only what is new; the update makes them ask for all of it once, see migration 88)
+    check(early.every((n) => n >= 4), 'every lock comes in at the first sync after the update (a has ${early[0]} of 4, b ${early[1]})');
+    for (final (d, other) in [(a, b), (b, a)]) {
+      final known = (d.library as dynamic).peerLocks.value as Map;
+      check(known[other.identity.id] == true, '${d.name} knows that ${other.name} reads its locks ($known)');
     }
     for (final maker in ['a', 'b']) {
       final ids = read('ids.$maker') as Map;
