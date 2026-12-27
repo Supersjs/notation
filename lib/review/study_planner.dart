@@ -1037,7 +1037,7 @@ class StudyPlanner extends ChangeNotifier {
       final moves = await _pageMoves.all();
       final came = moves.isEmpty ? theirs : onPagesNow(_stamped(theirs, mine, moves), moves);
       final here = mine == null || moves.isEmpty ? mine : onPagesNow(mine, moves);
-      var e = _credit(here == null ? came : _merge(here, came), tasks);
+      var e = _credit(here == null ? came : _merge(here, came, moves), tasks);
       if (mine != null && _atOnce(mine, theirs)) e = await _reviveEvents(e, mine, theirs);
       await _followRunning(mine, e);
       _plans = [...[for (final p in _plans) if (p.id != id) p], e]..sort((a, b) => a.id.compareTo(b.id));
@@ -1059,14 +1059,14 @@ class StudyPlanner extends ChangeNotifier {
   /// [mine] and [theirs] (two versions of one plan) put together. The newer approval wins (on the same approval, the version that came);
   /// the reports of sessions only one of them has are kept, and so are the times kept free on either. When the two were approved at the
   /// same time, the sessions of the one that lost lose their events too.
-  StudyPlanEntry _merge(StudyPlanEntry mine, StudyPlanEntry theirs) {
+  StudyPlanEntry _merge(StudyPlanEntry mine, StudyPlanEntry theirs, [Map<String, PageMoves> moves = const {}]) {
     // (a plan from before plans synced has no approval: it counts as the first)
     String of(String? approval) => approval ?? '';
     final keepMine = of(mine.approval) != of(theirs.approval) && mine.approvedAfter != null && mine.approvedAfter == of(theirs.approval);
     final (win, lose) = keepMine ? (mine, theirs) : (theirs, mine);
     final reports = {for (final s in lose.sessions) if (s.report != null && s.taskId != null) s.taskId!: s.report!};
     // the parts changed on the side that lost are changed here too
-    var e = replayEdits(win, lose);
+    var e = replayEdits(win, lose, moves: moves);
     if (reports.isNotEmpty) {
       final items = {for (final s in lose.sessions) if (s.taskId != null) s.taskId!: s.session.items};
       SessionReport on(BookedSession s) {
