@@ -7003,4 +7003,13 @@ const italianTexts = <String, String>{
   'yesterday': 'ieri',
   'Due next': 'Prossime scadenze',
   'no grade yet': 'ancora senza voto',
+  'Make a study plan': 'Crea un piano di studio',
+  'Open the study plan': 'Apri il piano di studio',
+  'There is a plan for that day': 'C’è già un piano per quel giorno',
+  'The study plan "{name}" is for the same day. Use it for this exam?': 'Il piano di studio «{name}» è per lo stesso giorno. Usarlo per questo esame?',
+  'Make a new one': 'Creane uno nuovo',
+  'Use this plan': 'Usa questo piano',
+  'The exam moved to {day}. Change the study plan too?': 'L’esame è stato spostato al {day}. Cambiare anche il piano di studio?',
+  'Keep the plan': 'Lascia il piano',
+  'Readiness {r} %': 'Preparazione {r} %',
 };

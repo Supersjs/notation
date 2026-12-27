@@ -62,6 +62,7 @@ import '../widgets/paper.dart';
 import '../widgets/update_notice.dart';
 import '../review/course.dart';
 import 'due_next.dart';
+import 'course_plan_actions.dart';
 
 /// The first screen: recent and starred notes, tasks, and the buttons that make a note (blank, from a PDF, a template,
 /// a recording) or ask the assistant about all notes.
@@ -532,7 +533,14 @@ class _DashboardViewState extends State<DashboardView> {
                           if (widget.automations != null) AskCard(service: widget.automations!, repository: widget.repository, onOpenNote: widget.onOpenNote),
                           if (widget.planner != null || widget.cards != null)
                             LearnTodayRow(planner: widget.planner, cards: widget.cards, repository: widget.repository, onOpenNoteAt: widget.onOpenNoteAt, onOpenHub: widget.onOpenLearning),
-                          if (widget.courses != null) DueNextList(courses: widget.courses!, repository: widget.repository, onOpenCourse: widget.onOpenCourse),
+                          if (widget.courses != null) DueNextList(
+                              courses: widget.courses!,
+                              repository: widget.repository,
+                              onOpenCourse: widget.onOpenCourse,
+                              planning: widget.planner == null
+                                  ? null
+                                  : CoursePlanning(planner: widget.planner!, courses: widget.courses!, repository: widget.repository, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt),
+                            ),
                           if (notes.isEmpty)
                             _emptyState(context)
                           else ...[

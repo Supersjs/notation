@@ -9,6 +9,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/grades.dart';
+import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/calendar_view.dart';
 import 'package:notes/screens/dashboard_view.dart';
 import 'package:notes/screens/due_next.dart';
@@ -39,11 +40,14 @@ void main() {
         folder = await repo.createFolder('Algebra');
         await courses.save(Course(folderId: folder, parts: [Assessment(id: 'final', name: 'Final', weight: 60, due: today)]));
         if (task) await tasks.createTask('Final', dueDate: today);
+        final planner = StudyPlanner(repo.settings, CardRepository(db), tasks);
+        await planner.load();
         app = AppServices(
           repository: repo,
           tasks: tasks,
           cards: CardRepository(db),
           courses: courses,
+          planner: planner,
           caldav: CalDavService(repo.settings, tasks),
           device: DeviceCalendarService(repo.settings),
           style: StyleService.inMemory(),
@@ -81,6 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('deadline-sheet')), findsOneWidget);
     expect(find.text('Counts 60 %'), findsOneWidget);
+    expect(find.byKey(const ValueKey('deadline-make-plan')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('deadline-open-course')));
     await tester.pumpAndSettle();
     expect(opened, folder);
@@ -114,7 +119,7 @@ void main() {
       ));
       await settle(tester);
       // (the month grid of a phone has dots; the day's list under it has the title)
-      await tester.scrollUntilVisible(find.text('Algebra · Final'), 100, scrollable: find.byType(Scrollable).last);
+      await tester.scrollUntilVisible(find.text('Algebra · Final'), 100, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
       await tester.tap(find.text('Algebra · Final'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('deadline-open-course')), findsOneWidget);

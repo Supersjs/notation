@@ -7003,4 +7003,13 @@ const spanishTexts = <String, String>{
   'yesterday': 'ayer',
   'Due next': 'Próximas entregas',
   'no grade yet': 'aún sin nota',
+  'Make a study plan': 'Crear un plan de estudio',
+  'Open the study plan': 'Abrir el plan de estudio',
+  'There is a plan for that day': 'Ya hay un plan para ese día',
+  'The study plan "{name}" is for the same day. Use it for this exam?': 'El plan de estudio «{name}» es para el mismo día. ¿Usarlo para este examen?',
+  'Make a new one': 'Crear uno nuevo',
+  'Use this plan': 'Usar este plan',
+  'The exam moved to {day}. Change the study plan too?': 'El examen se ha movido al {day}. ¿Cambiar también el plan de estudio?',
+  'Keep the plan': 'Dejar el plan',
+  'Readiness {r} %': 'Preparación {r} %',
 };

@@ -58,6 +58,7 @@ import '../style/touch_size.dart';
 import '../data/card_repository.dart';
 import '../review/course.dart';
 import '../review/study_planner.dart';
+import 'course_plan_actions.dart';
 import 'study_now.dart';
 import 'study_session_screen.dart' show OpenNoteAt;
 import '../review/mastery_service.dart';
@@ -1499,6 +1500,9 @@ class _FolderViewState extends State<FolderView> {
           exams: widget.exams,
           examTools: widget.examTools,
           mastery: widget.mastery,
+          planning: widget.planner == null
+              ? null
+              : CoursePlanning(planner: widget.planner!, courses: widget.courses!, repository: _repo, cards: widget.cards, onOpenNoteAt: widget.onOpenNoteAt),
           name: _folder(_scope)?.name ?? '',
           events: widget.events,
           onAddTask: widget.onAddTask,

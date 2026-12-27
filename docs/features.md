@@ -1367,7 +1367,7 @@ Copying only a part that runs across the edge of a span does not mark the copy. 
   is opened, and shows what was kept when the server cannot be reached.
 * **Timetable layer**: the weekly slots of the courses (see *Class timetable* under *Courses, practice exams and study plans*) are shown in the calendar view as a read-only layer called *Timetable*, with a switch (*Hide the timetable* / *Show the timetable*) that is a setting of this device. The layer writes nothing to a calendar; *Add to my calendar* in the timetable does, as repeating events.
 * **Deadlines layer**: every graded part of a course that has a date and no grade yet is shown as *Course · part*, read-only, with its own
-  switch (a setting of this device). Tapping one says how much it counts and opens the course. A part that is already on the calendar
+  switch (a setting of this device). Tapping one says how much it counts, opens the course and, for an exam, makes or opens its study plan. A part that is already on the calendar
   as a task or an event of the same name on that day is not shown a second time; practice exams are results, not deadlines.
   `lib/review/deadlines.dart`, `lib/screens/deadline_sheet.dart`.
 * **Due next** (dashboard): the next four deadlines of all courses with the days left. A part that is past and has no grade stays for two
@@ -1571,6 +1571,11 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   removed when nothing shows them any more, and are not given away with a shared deck. An older version of the app ignores them; one
   that changes a practice exam drops the pictures it named.
   `lib/widgets/writing_pad.dart`, `lib/ink/pad_reading.dart`, `lib/screens/written_answer.dart`, `lib/data/picture_refs.dart`.
+* **A course's exams and their plans**: *Make a study plan* (in the course header under *Next up*, and in the sheet of a deadline) opens the
+  usual setup with the name, the exam day and the course's notes filled in. The plan is linked to the course and to that graded part when it
+  is approved; then the action is *Open the study plan* and the header shows its readiness. A plan made by hand for the same day is offered
+  instead of a second one. When the exam's day changes, you are asked whether to move the plan; nothing changes unasked.
+  `lib/review/course_plans.dart`, `lib/screens/course_plan_actions.dart`.
 * **Study plans**: for an exam, the sessions from today up to it are planned from the material (in parts), the cards and the hours you give. The plan is shown first and only put on a *Study* calendar and in the to-dos once you approve it. Sessions
   that were missed, clash with a new event or whose to-do was deleted are noticed, and the plan is proposed again. A session has a screen with a checklist and a clock; at its end you say what you did and how it went, which counts towards the plan's pace.
   The plan page shows how ready you are, whether you are on track and what to focus on.

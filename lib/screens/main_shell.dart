@@ -1971,7 +1971,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           ),
         );
       case 2:
-        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app, onOpenCourse: _openCourse);
+        return CalendarView(local: _app.events, reminders: _app.reminders, mirror: _app.mirror, repository: _app.tasks, caldav: _app.caldav, device: _app.device, ics: _app.ics, style: _app.style, app: _app, onOpenCourse: _openCourse, onOpenNoteAt: (id, page) => _openAtPage(id, page));
       case 10:
         if (!_learnOn) return const SizedBox.shrink();
         return LearningHub(

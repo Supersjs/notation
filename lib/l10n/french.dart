@@ -7003,4 +7003,13 @@ const frenchTexts = <String, String>{
   'yesterday': 'hier',
   'Due next': 'Prochaines échéances',
   'no grade yet': 'pas encore de note',
+  'Make a study plan': 'Faire un plan de révision',
+  'Open the study plan': 'Ouvrir le plan de révision',
+  'There is a plan for that day': 'Il y a déjà un plan pour ce jour',
+  'The study plan "{name}" is for the same day. Use it for this exam?': 'Le plan de révision « {name} » est prévu pour le même jour. L’utiliser pour cet examen ?',
+  'Make a new one': 'En faire un nouveau',
+  'Use this plan': 'Utiliser ce plan',
+  'The exam moved to {day}. Change the study plan too?': 'L’examen a été déplacé au {day}. Changer aussi le plan de révision ?',
+  'Keep the plan': 'Garder le plan',
+  'Readiness {r} %': 'Préparation {r} %',
 };

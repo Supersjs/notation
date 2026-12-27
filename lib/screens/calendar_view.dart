@@ -28,7 +28,9 @@ import '../features/feature.dart';
 import '../review/course.dart';
 import '../review/deadlines.dart';
 import '../review/timetable.dart';
+import 'course_plan_actions.dart';
 import 'deadline_sheet.dart';
+import 'study_session_screen.dart' show OpenNoteAt;
 import 'timetable_screen.dart';
 import 'calendar_customize_screen.dart';
 import 'caldav_settings_screen.dart';
@@ -72,7 +74,10 @@ class CalendarView extends StatefulWidget {
   /// Opens a course (its folder) from a deadline; null: not offered.
   final void Function(String folderId)? onOpenCourse;
 
-  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.app, this.onOpenCourse});
+  /// Opens a note at a page (an item of a study plan opened from a deadline); null: not offered.
+  final OpenNoteAt? onOpenNoteAt;
+
+  const CalendarView({super.key, required this.repository, this.local, this.caldav, this.device, this.ics, this.style, this.mirror, this.reminders, this.app, this.onOpenCourse, this.onOpenNoteAt});
 
   @override
   State<CalendarView> createState() => _CalendarViewState();
@@ -317,6 +322,18 @@ class _CalendarViewState extends State<CalendarView> {
     return learning ? app.courses : null;
   }
 
+  /// What the sheet of a deadline needs for study plans; null: there are none.
+  CoursePlanning? get _planning {
+    final app = widget.app, courses = _courses;
+    if (app == null || courses == null || app.planner == null) return null;
+    return CoursePlanning(
+        planner: app.planner!,
+        courses: courses,
+        repository: app.repository,
+        cards: app.cards,
+        onOpenNoteAt: widget.onOpenNoteAt);
+  }
+
   /// The names of the folders, for the names of the courses (a course whose folder is gone shows nothing).
   Map<String, String> _folderNames = const {};
 
@@ -377,7 +394,7 @@ class _CalendarViewState extends State<CalendarView> {
     final folderId = e.calendarKey.substring(deadlineKeyPrefix.length);
     final deadline = deadlinesOf([?_courses?.of(folderId)]).where((d) => d.part.id == e.uid).firstOrNull;
     if (deadline == null) return;
-    await showDeadlineSheet(context, deadline: deadline, courseName: _folderNames[folderId] ?? '', onOpenCourse: widget.onOpenCourse);
+    await showDeadlineSheet(context, deadline: deadline, courseName: _folderNames[folderId] ?? '', onOpenCourse: widget.onOpenCourse, planning: _planning);
   }
 
   /// The slots of the courses' timetables in [from, to) as events of the read-only "Timetable" layer.

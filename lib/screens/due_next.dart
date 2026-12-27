@@ -11,6 +11,7 @@ import '../l10n/text.dart';
 import '../review/course.dart';
 import '../review/deadlines.dart';
 import '../style/paper_tokens.dart';
+import 'course_plan_actions.dart';
 import 'deadline_sheet.dart';
 
 /// On the dashboard: the next few deadlines of all courses, soonest first, with the days left. Nothing is shown when there are none.
@@ -20,9 +21,12 @@ class DueNextList extends StatefulWidget {
 
   /// Opens a course from the sheet of a deadline; null: not offered.
   final void Function(String folderId)? onOpenCourse;
+
+  /// The study plans; null: none are offered.
+  final CoursePlanning? planning;
   final DateTime Function()? clock;
 
-  const DueNextList({super.key, required this.courses, required this.repository, this.onOpenCourse, this.clock});
+  const DueNextList({super.key, required this.courses, required this.repository, this.onOpenCourse, this.planning, this.clock});
 
   @override
   State<DueNextList> createState() => _DueNextListState();
@@ -84,7 +88,7 @@ class _DueNextListState extends State<DueNextList> {
             leading: const Icon(Symbols.flag),
             title: Text.verbatim('${_names[d.course.folderId]} · ${d.part.name}', maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text.verbatim(daysUntil(d.due, _now()) < 0 ? '${dueWords(daysUntil(d.due, _now()))} · ${tr('no grade yet')}' : dueWords(daysUntil(d.due, _now()))),
-            onTap: () => showDeadlineSheet(context, deadline: d, courseName: _names[d.course.folderId]!, onOpenCourse: widget.onOpenCourse, clock: widget.clock),
+            onTap: () => showDeadlineSheet(context, deadline: d, courseName: _names[d.course.folderId]!, onOpenCourse: widget.onOpenCourse, planning: widget.planning, clock: widget.clock),
           ),
       ]),
     );

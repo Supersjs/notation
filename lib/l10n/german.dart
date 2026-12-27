@@ -7029,4 +7029,13 @@ const germanTexts = <String, String>{
   'yesterday': 'gestern',
   'Due next': 'Als Nächstes fällig',
   'no grade yet': 'noch keine Note',
+  'Make a study plan': 'Einen Lernplan erstellen',
+  'Open the study plan': 'Den Lernplan öffnen',
+  'There is a plan for that day': 'Für diesen Tag gibt es schon einen Plan',
+  'The study plan "{name}" is for the same day. Use it for this exam?': 'Der Lernplan «{name}» ist für denselben Tag. Ihn für diese Prüfung verwenden?',
+  'Make a new one': 'Einen neuen erstellen',
+  'Use this plan': 'Diesen Plan verwenden',
+  'The exam moved to {day}. Change the study plan too?': 'Die Prüfung wurde auf den {day} verschoben. Auch den Lernplan ändern?',
+  'Keep the plan': 'Den Plan so lassen',
+  'Readiness {r} %': 'Bereit zu {r} %',
 };
