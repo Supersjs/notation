@@ -704,6 +704,12 @@ class AssistantChat extends ChangeNotifier {
   static const _historyMessages = 10;
   static const _historyLength = 700;
 
+  /// With a roomy model, how much the answers before the last two may take in all: they are given whole as far as that goes.
+  static const _olderRoom = 12000;
+
+  /// Something was said before the question being answered: the model is told that the question goes on from it.
+  bool _followsChat = false;
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
@@ -912,6 +918,7 @@ class AssistantChat extends ChangeNotifier {
         _within = {...await _scope!.notes(scoping.notes), for (final r in refs) r.id};
       }
       final history = plain ? <AiTurn>[] : _history(upTo: earlier, includeLastUserImages: images.isEmpty);
+      _followsChat = history.isNotEmpty;
       _mention = await _mentions(refs, q);
       _mentioned = [for (final r in refs) if (r.title.isNotEmpty) r.title];
       _mentionedIds = {for (final r in refs) r.id};
@@ -1127,7 +1134,7 @@ class AssistantChat extends ChangeNotifier {
 
   /// The earlier questions with their answers (of the first [upTo] messages), newest last; a question whose answer failed or was
   /// stopped is left out. The newest answers are given whole as far as a quarter of the room of the model allows ("the second point
-  /// of your list" must find it), older ones shortened; at most [_historyMessages] turns.
+  /// of your list" must find it), older ones as far as [_olderRoom] goes with a roomy model, else shortened; at most [_historyMessages] turns.
   List<AiTurn> _history({int? upTo, bool includeLastUserImages = false}) {
     final end = upTo ?? messages.length;
     final pairs = <(String, String, List<AiImage>)>[];
@@ -1146,16 +1153,20 @@ class AssistantChat extends ChangeNotifier {
       pairs.add((q.text, did.isEmpty ? told : '$told\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;
+    final roomy = ai.contextChars >= _roomyChars && ai.inputSize != AiInputSize.compact;
     final turns = <AiTurn>[];
     // (the share of the history that is kept follows the setting for how much text is sent; the last exchange stays whole, the ones
     // before it shrink to their first lines: a follow-up refers to what was just said, not to what was said ten turns ago)
-    final recent = pairs.reversed.take((_historyMessages * ai.inputSize.share).round().clamp(2, _historyMessages ~/ 2)).toList();
+    final recent = pairs.reversed.take(roomy ? _historyMessages : (_historyMessages * ai.inputSize.share).round().clamp(2, _historyMessages ~/ 2)).toList();
+    var older = math.min(_olderRoom, room);
     for (var i = 0; i < recent.length; i++) {
       final (q0, a, imgs) = recent[i];
       final old = i >= 2;
       final q = old && q0.length > 300 ? '${q0.substring(0, 300)}...' : q0;
-      final long = old ? math.min(a.length, (_historyLength * ai.inputSize.share).round().clamp(250, 700)) : math.max(_historyLength, math.min(a.length, room - q.length));
-      final said = a.length > long ? '${a.substring(0, long)}...' : a;
+      final least = (_historyLength * ai.inputSize.share).round().clamp(250, 700);
+      final long = old ? math.min(a.length, roomy ? math.max(least, older) : least) : math.max(_historyLength, math.min(a.length, room - q.length));
+      final said = a.length > long ? '${a.substring(0, long)}... ${AiTexts.answerCut.fill()}' : a;
+      if (old) older -= said.length;
       room -= q.length + said.length;
       final carried = i == 0 && includeLastUserImages && imgs.isNotEmpty ? imgs.take(2).toList() : const <AiImage>[];
       turns.insertAll(0, [AiTurn(true, q, images: carried), AiTurn(false, said)]);

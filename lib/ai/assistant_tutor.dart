@@ -228,8 +228,8 @@ extension AssistantTutor on AssistantChat {
     }
   }
 
-  /// [passages] with what is known of the student after them.
-  String _withStudent(String passages) => _studentText.isEmpty ? passages : '$passages\n\n$_studentText';
+  /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was.
+  String _withStudent(String passages) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill()].join('\n\n');
 
   /// For a model that is given no tools: the tutor and how to ask, after the standing instructions.
   AiPrompt _tutorPrompt(AiPrompt prompt) => !_tutoring

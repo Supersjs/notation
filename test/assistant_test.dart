@@ -10,6 +10,7 @@ import 'package:notes/ai/origin.dart' show plainCitations;
 import 'package:notes/ai/ai_image_util.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/ai_texts.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_agent.dart';
@@ -296,10 +297,10 @@ void main() {
       // all of it fits, and goes first in the conversation
       expect(big.prompts.single.history.first.text, contains('Filler text about nothing in particular on page 2.'));
 
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 13; i++) {
         await c.ask('question $i');
       }
-      expect(big.prompts.last.history.length, lessThanOrEqualTo(12)); // the note, its answer and what was said
+      expect(big.prompts.last.history.length, lessThanOrEqualTo(22)); // the note, its answer and what was said
       expect(big.prompts.last.history.first.fromUser, isTrue);
     });
 
@@ -456,6 +457,24 @@ void main() {
       expect(c.messages.first.refs.single.id, 'n1');
       await c.ask('And without a note');
       expect(provider.prompts.last.user, isNot(contains('Acids donate protons.')), reason: 'only for the question that names it');
+    });
+
+    test('a conversation that goes on: the model is told so, and an answer that is cut says so', () async {
+      final provider = _Provider(chars: 48000, answer: 'word ' * 1000);
+      final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
+      await c.ask('First?');
+      expect(provider.prompts.last.user, isNot(contains(AiTexts.chatAbove.standard)));
+      for (final q in ['Second?', 'Third?', 'Fourth?', 'Fifth?', 'Sixth?']) {
+        await c.ask(q);
+      }
+      expect(provider.prompts.last.user, contains(AiTexts.chatAbove.standard));
+      expect(provider.prompts.last.user, endsWith('Question: Sixth?'));
+      final said = [for (final t in provider.prompts.last.history.skip(2)) if (!t.fromUser) t.text];
+      expect(said, hasLength(5));
+      expect(said.last.length, greaterThan(4900));
+      expect(said.first, endsWith(AiTexts.answerCut.standard));
+      // (what is given in all stays within bounds)
+      expect(said.fold<int>(0, (sum, s) => sum + s.length), lessThan(24000));
     });
 
     test('the newest answer is given whole in the history, older ones shortened', () async {

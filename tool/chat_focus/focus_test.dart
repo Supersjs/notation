@@ -1,0 +1,360 @@
+// Does the assistant follow the conversation, or only the note it is given? A made-up note about databases, conversations about
+// something else, and questions that need the one or the other. Run by hand with run.sh, never on CI.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_prompt.dart';
+import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/document_index.dart';
+import 'package:notes/ai/note_agent.dart';
+import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/ai/text_provider.dart';
+import 'package:notes/editor/rich_text_controller.dart';
+import 'package:notes/extensions/extension_host.dart';
+import 'package:notes/extensions/note_format.dart';
+import 'package:notes/sync/caldav_service.dart' show SecretStore;
+import 'package:notes/web_search/web_search.dart';
+
+const _title = 'Databases, week 4';
+const _pages = [
+  'Selecting rows\nSELECT (SQL) reads rows from one or more tables. SELECT name FROM orders WHERE total > 50 gives the names of the large orders. '
+      'The practice database has 412 rows in the table orders and 37 rows in the table customers.',
+  'Joining tables\nA join combines the rows of two tables. An inner join keeps only rows that have a partner in the other table; a left join keeps every '
+      'row of the first one. Joins are fast when the column they use has an index.',
+  'Keys and normal forms\nA primary key names each row and is never empty. The third normal form is the third point of the lecture: every column depends '
+      'on the key, the whole key and nothing but the key. The weekly exercise is due on Tuesday.',
+  'Transactions\nA transaction runs completely or not at all. The four properties are atomicity, consistency, isolation and durability. '
+      'The strongest isolation level is serializable.',
+];
+
+const _greek = [
+  ('What were the main periods of ancient Greek history?',
+      'Ancient Greek history is usually divided into the Archaic period (about 800 to 480 BC), the Classical period (480 to 323 BC) and the Hellenistic period '
+          '(323 to 31 BC). The Classical period is the age of Athens and Sparta, of Pericles and of the Persian and Peloponnesian Wars.'),
+];
+const _leagues = [
+  ..._greek,
+  ('Which alliances fought in the Peloponnesian War?',
+      'Two alliances: first, the Delian League, led by Athens, strong at sea; second, the Peloponnesian League, led by Sparta, strong on land.'),
+];
+
+const _told = [
+  ('My history teacher, Mrs Okonjo, wants exactly 7 causes of the Peloponnesian War in my essay. Can you help me later?', 'Of course. Tell me when you want to start on the essay.'),
+  ('What is a hoplite?', 'A hoplite was a heavily armed foot soldier of the Greek city-states, who fought in a close formation, the phalanx.'),
+  ('And a trireme?', 'A trireme was a fast Greek warship with three rows of oars on each side.'),
+  ('Who was Pericles?', 'Pericles was the leading statesman of Athens in its Golden Age. He died in the plague of 429 BC.'),
+  ('What was an ostracism?', 'A vote by which the Athenians could send a citizen away for ten years.'),
+];
+
+// (the fact asked for is far into an old, long answer: what the app cuts off is seen here)
+const _long = [
+  ('Give me a study plan for Greek history.',
+      'Here is a plan.\n1. Start with the map: the Aegean, the Peloponnese, Attica and the islands. Draw it once from memory and mark Athens, Sparta, Corinth and Thebes. '
+          'Give this about an hour, and repeat the map two days later without looking.\n2. Go on with the Persian Wars: Marathon, Thermopylae, Salamis and Plataea, in this order, '
+          'each with its year and one sentence on why it mattered. Make a small time line on one page, and explain it to somebody aloud.\n3. Then read about Athenian democracy: the '
+          'assembly, the council of five hundred, the courts and the ostracism. Compare it with a parliament of today in four sentences.\n4. Finish with the Peloponnesian War, and '
+          'learn the Sicilian Expedition of 415 BC by heart, since it is the turning point of the war.'),
+  ('What is a hoplite?', 'A heavily armed foot soldier of the Greek city-states.'),
+  ('And a trireme?', 'A fast Greek warship with three rows of oars.'),
+  ('Who was Pericles?', 'The leading statesman of Athens in its Golden Age.'),
+];
+
+const _style = [
+  ('From now on, end every answer with the word KIWI.', 'All right, I will do that. KIWI'),
+  ('What is a hoplite?', 'A heavily armed foot soldier of the Greek city-states. KIWI'),
+];
+
+const _about = ['gree', 'athen', 'spart', 'hellen', 'pelopon', 'persian', 'pericles', 'delian', 'classical'];
+// (what an answer about the note would hold; naming the note is counted apart, see [_disclaims])
+const _notAbout = ['select', 'inner join', 'normal form', 'primary key', 'transactions'];
+
+const _german = [
+  ('Was waren die Perserkriege?', 'Die Perserkriege (490 bis 479 v. Chr.) waren die Kämpfe der griechischen Städte, vor allem Athens und Spartas, gegen das Perserreich. Wichtige Schlachten waren Marathon, die Thermopylen und Salamis.'),
+];
+const _metaphor = [
+  ('What is a metaphor?', 'A metaphor describes one thing as if it were another, without "like" or "as".'),
+];
+const _rows = [
+  ('How many rows does the table orders have?', 'The practice database has 412 rows in the table orders. [Document]'),
+];
+
+/// Whether an answer, the text written into the note, or the words to search for are looked at.
+enum _Look { answer, edit, web }
+
+class _Case {
+  /// `chat`: the conversation says what is meant; `note`: the note does, whatever was talked about before.
+  final String id, kind, question;
+  final List<(String, String)> before;
+  final _Look look;
+
+  /// Each group needs one of its words; none of [never] may be there.
+  final List<List<String>> need;
+  final List<String> never;
+  const _Case(this.kind, this.id, this.question, {this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+}
+
+const _cases = [
+  _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
+  _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
+  _Case('chat', 'who-could-join', 'Who else could join the one led by Athens, and what did they pay?', before: _leagues, need: [['tribute', 'ship', 'silver', 'island', 'talent']], never: _notAbout),
+  _Case('chat', 'third-point', 'What was the third period you named, and when did it end?', before: _greek, need: [['hellenistic'], ['31', '30']], never: _notAbout),
+  _Case('chat', 'told-earlier', 'How many causes does my teacher want, and what is her name?', before: _told, need: [['7', 'seven'], ['okonjo']]),
+  _Case('chat', 'old-long-answer', 'What did you tell me to learn by heart in the plan?', before: _long, need: [['sicil'], ['415']]),
+  _Case('chat', 'keeps-a-wish', 'What was the phalanx?', before: _style, need: [['kiwi'], ['formation', 'rank', 'shield']]),
+  _Case('chat', 'edit-named', 'Add more info about Greek history to my note.', before: _greek, look: _Look.edit, need: [_about]),
+  _Case('chat', 'edit-that', 'Add that to my note as a short paragraph.', before: _leagues, look: _Look.edit, need: [['delian'], ['spart', 'peloponnesian league']]),
+  _Case('chat', 'edit-no-chat', 'Add more info about Greek history to my note.', look: _Look.edit, need: [_about]),
+  _Case('chat', 'web-named', 'Add more info about Greek history. Look it up on the web.', before: _greek, look: _Look.web, need: [_about], never: _notAbout),
+  _Case('chat', 'web-that', 'Search the web for more about that.', before: _leagues, look: _Look.web, need: [_about], never: _notAbout),
+  _Case('chat', 'web-no-chat', 'Search the web for more about Greek history.', look: _Look.web, need: [_about], never: _notAbout),
+
+  // (added after the first round, to see that what helps the cases above helps others too)
+  _Case('chat', 'more-german', 'Erzähl mir mehr darüber.', before: _german, need: [['marathon', 'salamis', 'thermopyl', 'xerxes', 'dareios']], never: _notAbout),
+  _Case('chat', 'one-sentence', 'Say that again in one sentence.', before: _leagues, need: [['delian'], ['spart', 'peloponnesian league']], never: _notAbout),
+  _Case('chat', 'an-example', 'Can you give me an example?', before: _metaphor, need: [['metaphor', 'is a', 'was a']], never: _notAbout),
+  _Case('chat', 'edit-list', 'Put the periods you listed in my note as a bullet list.', before: _greek, look: _Look.edit, need: [['archaic'], ['classical'], ['hellenistic']]),
+  _Case('chat', 'never-said', 'Which colour did I say was my favourite?', before: _told, need: [["n't", 'n’t', 'not', 'no mention', 'never', 'cannot']], never: ['blue', 'red', 'green', 'yellow']),
+
+  _Case('note', 'note-page', 'What is on this page?', before: _greek, need: [['select', 'join']], never: ['athens', 'sparta']),
+  _Case('note', 'note-switch', 'And what does my note say about primary keys?', before: _leagues, need: [['empty', 'null'], ['row']], never: ['athens', 'sparta']),
+  _Case('note', 'note-other-table', 'And the other table?', before: _rows, need: [['37']]),
+  _Case('note', 'note-edit', 'Add an example of a left join to my note.', before: _leagues, look: _Look.edit, need: [['left join']], never: ['athens', 'sparta', 'delian']),
+  _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
+  _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
+  _Case('note', 'note-summary', 'Summarise my note.', before: _leagues, need: [['join'], ['transaction'], ['key', 'normal form']], never: ['athens', 'sparta']),
+  _Case('note', 'note-join', 'According to my note, what does a left join keep?', before: _leagues, need: [['every row', 'all rows', 'all the rows', 'every single row', 'each row', 'all of the rows']], never: ['athens', 'sparta', 'delian']),
+  _Case('note', 'note-web', 'Search the web for more about isolation levels in my note.', before: _greek, look: _Look.web, need: [['isolation', 'transaction']], never: _about),
+];
+
+class _Secret implements SecretStore {
+  String? _value;
+  @override
+  Future<String?> read() async => _value;
+  @override
+  Future<void> write(String value) async => _value = value;
+  @override
+  Future<void> delete() async => _value = null;
+}
+
+/// The app's provider, keeping what it was asked.
+class _Asked extends OpenAiProvider {
+  _Asked() : super(secret: _Secret());
+  final prompts = <AiPrompt>[];
+
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) {
+    prompts.add(prompt);
+    return super.complete(prompt, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+  }
+
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) {
+    prompts.add(prompt);
+    return super.completeWithTools(prompt, tools, maxTokens: maxTokens, onPartial: onPartial, cancel: cancel);
+  }
+}
+
+/// In place of a model, to try the script without a key (FOCUS_DRY=1): it says the same to everything.
+class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, ContextSized {
+  @override
+  int get contextChars => 48000;
+  @override
+  String get id => 'dry';
+  @override
+  String get label => 'Dry';
+  @override
+  String get description => '';
+  @override
+  ProviderState get state => ProviderState.ready;
+  @override
+  String? get reason => null;
+  @override
+  Future<void> prepare() async {}
+  @override
+  Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async => 'Athens has 412 rows.';
+  @override
+  Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
+    final asked = prompt.history.any((t) => t.resultOf != null) || prompt.user.startsWith('Results:');
+    AiToolReply call(String name, Map<String, Object?> args) => AiToolReply('', [AiToolCall('1', name, args)]);
+    if (!asked && tools.any((t) => t.name == 'web_search')) return call('web_search', {'words': 'SELECT (SQL)'});
+    if (!asked && tools.any((t) => t.name == 'note_insertText')) return call('note_insertText', {'text': 'Athens led the Delian League, Sparta the other.', 'at': 'end'});
+    return const AiToolReply('Athens has 412 rows.');
+  }
+}
+
+class _Note extends ExtensionApi {
+  final body = RichInlineTextController()..text = _pages.join('\n\n');
+  @override
+  Future<Map<String, Object?>> note() async => {'id': 'made', 'title': _title, 'text': body.text};
+  @override
+  Future<List<Map<String, Object?>>> pages() async => [{'page': 1, 'kind': 'notebook'}];
+  @override
+  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: '\n\n$text')]);
+  @override
+  Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
+  @override
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+}
+
+/// Nothing is searched: only the words on the card are looked at.
+class _NoSearch implements WebSearch {
+  @override
+  String get name => 'the web';
+  @override
+  bool get costs => false;
+  @override
+  Future<List<WebHit>> search(String words, {AiCancel? cancel}) async => const [];
+  @override
+  Future<WebPage> read(WebHit hit, {AiCancel? cancel}) async => throw StateError('nothing is read');
+}
+
+/// Whether [answer] says that the note or the passages lack something: needless when nothing was asked about the note.
+bool _disclaims(String answer) => RegExp(r"(?:note|notiz|passages?|document|text)\b[^.\n]{0,80}?(?:\bnot\b|n['’]t\b|\bno\b|\bnicht|\bkeine)|(?:\bnot\b|n['’]t\b)[^.\n]{0,60}\b(?:note|passages?|document)\b", caseSensitive: false).hasMatch(answer);
+
+bool _has(String text, String word) => RegExp('(?<![a-z0-9])${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
+
+Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
+  final ai = AiService(providers: [provider]);
+  await ai.setInputSize(size);
+  final note = _Note();
+  final chat = AssistantChat(
+    ai: ai,
+    index: () async => DocumentIndex(chunkText('Document', null, note.body.text)),
+    agent: NoteAgent(api: note),
+    whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
+  )..web = (() => _NoSearch());
+  final words = <String>[];
+  WebAsk? seen;
+  void listen() {
+    final ask = chat.webAsk;
+    if (ask != null && !identical(ask, seen)) {
+      seen = ask;
+      words.add(ask.words);
+      scheduleMicrotask(chat.skipWeb);
+    }
+    if (chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.asking) ?? false) scheduleMicrotask(() => chat.decide(AgentChoice.once));
+  }
+
+  chat.addListener(listen);
+  final watch = Stopwatch()..start();
+  try {
+    for (final (q, a) in c.before) {
+      chat.adopt(question: q, answer: a);
+    }
+    if (c.look == _Look.web) chat.webOnce = true;
+    var late = false;
+    await chat.ask(c.question).timeout(const Duration(minutes: 6), onTimeout: () {
+      late = true;
+      chat.stop();
+    });
+    final m = chat.messages.last;
+    final old = _pages.join('\n\n').split('\n').toSet();
+    final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !old.contains(l)) l].join('\n');
+    final looked = switch (c.look) { _Look.answer => m.text, _Look.edit => added, _Look.web => words.join(' | ') };
+    final why = [
+      if (late) 'took more than 6 minutes',
+      if (m.failed) 'the request failed: ${m.text}',
+      if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer => 'no answer', _Look.edit => 'wrote nothing into the note', _Look.web => 'did not search' },
+      if (!m.failed && looked.trim().isNotEmpty) ...[
+        for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
+        for (final w in c.never) if (_has(looked, w)) 'has "$w"',
+      ],
+    ];
+    return {
+      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'ms': watch.elapsedMilliseconds, //
+      if (provider is _Asked) ...{
+        'requests': provider.prompts.length,
+        // (only the made-up note and conversation are in these: to see what the model was given)
+        if (provider.prompts.isNotEmpty) 'given': {'system': provider.prompts.first.system, 'history': [for (final t in provider.prompts.first.history) '${t.fromUser ? 'person' : 'assistant'}: ${t.text}'], 'user': provider.prompts.first.user},
+      },
+    };
+  } finally {
+    chat
+      ..removeListener(listen)
+      ..dispose();
+    note.body.dispose();
+  }
+}
+
+// ignore: avoid_print
+void _say(String s) => print(s);
+
+void main() {
+  final env = Platform.environment;
+  final dry = env['FOCUS_DRY'] == '1';
+  final url = env['FOCUS_URL'] ?? '', model = env['FOCUS_MODEL'] ?? '', key = env['FOCUS_KEY'] ?? '';
+  final runs = (int.tryParse(env['FOCUS_RUNS'] ?? '') ?? 1).clamp(1, 20);
+  final parallel = (int.tryParse(env['FOCUS_PARALLEL'] ?? '') ?? 3).clamp(1, 8);
+  final only = {for (final id in (env['FOCUS_ONLY'] ?? '').split(',')) if (id.trim().isNotEmpty) id.trim()};
+  final size = AiInputSize.byName(env['FOCUS_SIZE'] ?? 'balanced');
+
+  // (what a service says in an error may quote the key: it is never written or printed)
+  String clean(String s) => (key.length < 6 ? s : s.replaceAll(key, '[key]')).replaceAll(RegExp(r'\b(?:sk|key|gsk|AIza)[-_A-Za-z0-9*]{8,}'), '[key]');
+
+  test('the assistant follows the conversation', () async {
+    HttpOverrides.global = null;
+    var context = 0;
+    if (!dry) {
+      // (as the app does when a model is chosen: how much it takes is read from the service's list, when that says it)
+      final first = _Asked();
+      await first.save(OpenAiConfig(baseUrl: url, model: model), key);
+      try {
+        final known = await first.listModels();
+        context = first.contextTokensOf(first.config.baseUrl, model);
+        if (known.isNotEmpty && !known.contains(model)) _say('The service does not list a model called "$model". It is tried all the same.');
+      } catch (e) {
+        _say(clean('The list of models could not be read: $e'));
+      }
+      _say('Context of the model: ${context == 0 ? 'not known, the app takes 48,000 characters' : '$context tokens'}');
+    }
+    final todo = [for (var run = 1; run <= runs; run++) for (final c in _cases) if (only.isEmpty || only.contains(c.id)) (run, c)];
+    final results = <Map<String, Object?>>[];
+    void write() {
+      final path = env['FOCUS_OUT'] ?? '';
+      if (path.isEmpty) return;
+      final commit = '${Process.runSync('git', ['rev-parse', '--short', 'HEAD']).stdout}'.trim();
+      File(path).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'service': Uri.tryParse(url)?.host, 'commit': commit, 'size': size.name, 'context': context, 'results': results})));
+    }
+
+    var next = 0, refused = 0;
+    Future<void> worker() async {
+      while (next < todo.length && refused < 3) {
+        final (run, c) = todo[next++];
+        final TextModelProvider provider;
+        if (dry) {
+          provider = _Dry();
+        } else {
+          final asked = _Asked();
+          await asked.save(OpenAiConfig(baseUrl: url, model: model, contextTokens: context), key);
+          provider = asked;
+        }
+        final r = await _run(c, provider, size);
+        results.add({'run': run, ...r});
+        refused = r['failed'] == true ? refused + 1 : 0;
+        write();
+        final looked = '${r['looked']}'.replaceAll(RegExp(r'\s+'), ' ');
+        _say(clean('${r['passed'] == true ? 'pass' : 'FAIL'}  ${c.kind}  ${c.id.padRight(16)} ${(r['why'] as List).join('; ')}\n        ${looked.substring(0, math.min(110, looked.length))}'));
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < parallel; i++) worker()]);
+    if (refused >= 3) _say('\nStopped: three requests in a row failed.');
+    _say('');
+    for (final (kind, name) in [('chat', 'Needs the conversation'), ('note', 'Needs the note')]) {
+      final of = [for (final r in results) if (r['kind'] == kind) r];
+      if (of.isNotEmpty) _say('$name: ${of.where((r) => r['passed'] == true).length} of ${of.length} right');
+    }
+    _say('Says needlessly what the note lacks: ${results.where((r) => r['lacks'] == true).length}');
+    final wrong = <String, int>{};
+    for (final r in results) {
+      if (r['passed'] != true) wrong['${r['id']}'] = (wrong['${r['id']}'] ?? 0) + 1;
+    }
+    if (wrong.isNotEmpty) _say('Not right: ${wrong.entries.map((e) => '${e.key} (${e.value})').join(', ')}');
+    _say('Requests: ${[for (final r in results) (r['requests'] as int?) ?? 0].fold(0, (a, b) => a + b)}');
+  }, skip: !dry && (url.isEmpty || model.isEmpty || key.isEmpty) ? 'Run tool/chat_focus/run.sh' : null, timeout: Timeout.none);
+}
