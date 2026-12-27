@@ -309,6 +309,7 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
     } catch (_) {
       // forgotten times are only shown as never
     }
+    await _library.loadPeerLocks();
     await book.load();
     await rotation.load();
     ids.diagSelf('start');

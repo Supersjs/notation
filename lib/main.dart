@@ -483,6 +483,7 @@ Future<void> _start() async {
       nativeSharesRef?.load();
     },
   );
+  locks.devicesWithoutLocks = () => [for (final p in sync.peers) if (sync.library.peerLocks.value[p.id] case final Object reads when reads != true) p.name];
   // the devices signed in to the same Notation server account find each other there (see ServerDeviceDirectory)
   final serverDevices = ServerDeviceDirectory(settings: settings, folder: () => notationServer.folderFor(''), available: () => notationServer.available);
   Future<void> exchangeServerDevices() => serverDevices.exchangeFor(sync, cloudSync!);

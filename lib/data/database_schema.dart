@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 88;
+const int schemaVersion = 89;
 
 const List<String> createStatements = [
   _createFolders,
@@ -1035,10 +1035,12 @@ const String _createHlcNewNotes = '''
     UPDATE notes SET hlc = NEW.updated_at * 2048 WHERE rowid = NEW.rowid;
   END
 ''';
+/// (The random part, `Hlc.apart`: two devices that change a note in the same millisecond must not give it the same version, or the sync takes
+/// the two for the same note and each keeps its own. Folders and graphs of the same version are told apart by what they hold.)
 const String _createHlcTickNotes = '''
   CREATE TRIGGER IF NOT EXISTS notes_hlc_tick AFTER UPDATE OF updated_at ON notes WHEN NEW.hlc IS OLD.hlc
   BEGIN
-    UPDATE notes SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 2048 + 2047) + 1, NEW.updated_at * 2048) WHERE rowid = NEW.rowid;
+    UPDATE notes SET hlc = max(min(COALESCE(OLD.hlc, 0), (NEW.updated_at + 86400000) * 2048 + 2047) + 1, NEW.updated_at * 2048) + (random() & 1023) WHERE rowid = NEW.rowid;
   END
 ''';
 const String _createHlcNewFolders = '''
@@ -1151,6 +1153,14 @@ const List<String> _citedPlaceExtras = [
 
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // the version of a note that is changed has a random part; and every other device is asked once for all it has (`got_hlc` 0: nothing of it was
+  // taken in), as an earlier version of the app left out what it could not read (the locks made with Argon2id, for 0.2.2) and was not told again
+  88: [
+    _createSyncPeers,
+    'UPDATE sync_peers SET got_hlc = 0',
+    'DROP TRIGGER IF EXISTS notes_hlc_tick',
+    _createHlcTickNotes,
+  ],
   // the versions of a note are a graph: each names what it was made from, and there are tags and stashes
   87: [
     // (87 was the last version without it. What 85 makes is made here too, for a database that a build of this work left at 86)

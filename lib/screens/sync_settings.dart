@@ -339,7 +339,7 @@ class _SyncPeersState extends State<SyncPeers> {
     final scheme = Theme.of(context).colorScheme;
     final muted = TextStyle(color: scheme.onSurfaceVariant, fontSize: 13);
     return ListenableBuilder(
-      listenable: s,
+      listenable: Listenable.merge([s, s.library.peerLocks]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (s.peers.isEmpty)
               Text('No other device yet. Add one with a link.', key: const ValueKey('sync-no-peers'), style: muted)
@@ -360,6 +360,10 @@ class _SyncPeersState extends State<SyncPeers> {
                     if (p.syncing) tr('Syncing...') else if (p.online) tr('Online') else if (s.connected) tr('Not online') else tr('Online status not known'),
                     if (p.lastSync != null) tr('synced {when}', {'when': agoText(p.lastSync!)}),
                     if (p.problem != null) p.problem!,
+                    if (s.library.peerLocks.value[p.id] case final Object locks when locks == false)
+                      tr('This device cannot read notes that are locked here: a note it has already stays readable there. Update Notation on it.')
+                    else if (s.library.peerLocks.value[p.id] case final int n when n > 0)
+                      tr('Notes locked here that are not locked on this device yet: {n}. Open Notation on it, and update it if it is older than 0.3.0.', {'n': n}),
                   ].join(' - ')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     if (s.cloud?.signIn.pending.containsKey(p.id) ?? false) ...[
