@@ -183,7 +183,7 @@ Future<LockMode?> lockNoteDialog(
   if (!context.mounted) return null;
   final choice = await showDialog<({LockMode mode, String secret, bool device})>(
     context: context,
-    builder: (_) => _LockSetupDialog(device: device),
+    builder: (_) => _LockSetupDialog(device: device, behind: locks.devicesWithoutLocks()),
   );
   if (choice == null) return null;
   if (choice.mode == LockMode.encrypted) {
@@ -204,7 +204,10 @@ class _LockSetupDialog extends StatefulWidget {
 
   /// Set when a passcode note is made an encrypted one (the title and the button say so).
   final bool upgrade;
-  const _LockSetupDialog({required this.device, this.only, this.upgrade = false});
+
+  /// Devices of the person that may not read the lock (see [NoteLockService.devicesWithoutLocks]).
+  final List<String> behind;
+  const _LockSetupDialog({required this.device, this.behind = const [], this.only, this.upgrade = false});
 
   @override
   State<_LockSetupDialog> createState() => _LockSetupDialogState();
@@ -268,6 +271,15 @@ class _LockSetupDialogState extends State<_LockSetupDialog> {
               ),
             if (widget.upgrade)
               Text('Encrypts the whole note, its title too, with a passphrase. Nothing of it is stored in plain, except while it is open. If you forget the passphrase, the note is lost for good.', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            if (widget.behind.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text.verbatim(
+                  tr('Update Notation first on: {devices}. Versions before 0.3.0 cannot read this lock, and the note would stay readable there.', {'devices': widget.behind.join(', ')}),
+                  key: const ValueKey('lock-old-devices'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             const SizedBox(height: 8),
             if (!encrypted && !widget.upgrade)
               Padding(

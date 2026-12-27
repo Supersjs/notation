@@ -14,6 +14,7 @@ import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/ai/student_context.dart';
 import 'package:notes/ai/study_makers.dart';
 import 'package:notes/ai/text_provider.dart';
+import 'package:notes/ai/tutor.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
@@ -172,7 +173,7 @@ void main() {
   }
 
   AssistantChat beside({void Function(String?)? save, String? Function()? load}) => AssistantChat(
-      ai: desk.ai, index: () async => DocumentIndex(chunkText('Page 1', 0, 'A cell is the smallest unit of life.')), makers: makers, openNote: cell, settings: repo.settings, saveChat: save == null ? null : (json) async => save(json), loadChat: load == null ? null : () async => load())
+      ai: desk.ai, index: () async => DocumentIndex(chunkText('Page 1', 0, 'A cell is the smallest unit of life.')), makers: makers, openNote: cell, tutorDesk: TutorDesk(noteId: cell, load: () async => false, save: (_) async {}, log: (_) async => false), settings: repo.settings, saveChat: save == null ? null : (json) async => save(json), loadChat: load == null ? null : () async => load())
     ..jobs = runner;
 
   Future<void> panel(WidgetTester tester, AssistantChat chat) async {
