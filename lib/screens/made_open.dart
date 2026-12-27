@@ -23,14 +23,17 @@ import 'review_view.dart';
 import 'study_plan_screen.dart';
 
 /// Opens [made]. [jobId] and [step]: the step of a job it belongs to, which is done once its proposed sessions are approved.
+/// Gives back whether proposed sessions were approved.
 /// [openNote] is used in place of the desk's way to a note (a dialog that has to close first).
-Future<void> openMade(BuildContext context, JobDesk desk, Made made, {String? jobId, int? step, void Function(String noteId, int? page)? openNote}) async {
+Future<bool> openMade(BuildContext context, JobDesk desk, Made made, {String? jobId, int? step, void Function(String noteId, int? page)? openNote}) async {
+  var approved = false;
   try {
-    final why = await _open(context, desk, made, jobId: jobId, step: step, openNote: openNote ?? desk.openNote);
+    final why = await _open(context, desk, made, jobId: jobId, step: step, openNote: openNote ?? desk.openNote, onApproved: () => approved = true);
     if (why != null && context.mounted) await _say(context, why);
   } catch (e) {
     if (context.mounted) await _say(context, userMessage(e));
   }
+  return approved;
 }
 
 Future<void> _say(BuildContext context, String text) => showDialog<void>(
@@ -43,7 +46,7 @@ Future<void> _say(BuildContext context, String text) => showDialog<void>(
     );
 
 /// Null when it was opened; else why it was not.
-Future<String?> _open(BuildContext context, JobDesk desk, Made made, {String? jobId, int? step, void Function(String noteId, int? page)? openNote}) async {
+Future<String?> _open(BuildContext context, JobDesk desk, Made made, {String? jobId, int? step, void Function(String noteId, int? page)? openNote, required VoidCallback onApproved}) async {
   final locked = tr('A note it is about is locked or was deleted.');
   final deleted = tr('It was deleted.');
   if ((await desk.makers.readable(made.noteIds)).length != made.noteIds.length) return locked;
@@ -89,6 +92,7 @@ Future<String?> _open(BuildContext context, JobDesk desk, Made made, {String? jo
       if (!context.mounted) return null;
       final approved = await Navigator.push<bool>(context, MaterialPageRoute<bool>(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal, unsaved: made.id == null, clock: desk.now)));
       // (only the approval screen's own button writes, and only then is the step done)
+      if (approved == true) onApproved();
       if (approved == true && jobId != null && step != null) await desk.runner.approved(jobId, step);
   }
   return null;

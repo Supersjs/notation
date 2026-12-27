@@ -234,6 +234,11 @@ class JobRunner extends ChangeNotifier {
         if (s.state == JobStepState.waiting || s.state == JobStepState.failed) s.state = JobStepState.skipped;
         continue;
       }
+      // (what was approved is in the study plan, and perhaps in a calendar: a job writes there only through the approval, never back)
+      if (made.kind == MadeKind.sessions && s.state == JobStepState.done) {
+        left.add((name: stepName(s), why: tr('You approved them, so they stay in your study plan.')));
+        continue;
+      }
       try {
         if (await makers.undo(made)) {
           undone++;

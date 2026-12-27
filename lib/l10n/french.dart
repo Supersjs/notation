@@ -6841,6 +6841,7 @@ const frenchTexts = <String, String>{
   'A note it is about is locked or was deleted.': 'Une note concernée est verrouillée ou a été supprimée.',
   'Undone.': 'Annulé.',
   'It was changed or used since, so it stays.': 'Il a été modifié ou utilisé depuis, il reste donc.',
+  'You approved them, so they stay in your study plan.': 'Tu les as approuvées, elles restent donc dans ton plan d’étude.',
   'Study job': 'Tâche d\'étude',
   'Prepare for an exam': 'Préparer un examen',
   'Catch up on a lecture': 'Rattraper un cours',

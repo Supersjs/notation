@@ -6841,6 +6841,7 @@ const spanishTexts = <String, String>{
   'A note it is about is locked or was deleted.': 'Una nota implicada está bloqueada o se ha eliminado.',
   'Undone.': 'Deshecho.',
   'It was changed or used since, so it stays.': 'Se ha cambiado o usado desde entonces, así que se queda.',
+  'You approved them, so they stay in your study plan.': 'Las aprobaste, así que se quedan en tu plan de estudio.',
   'Study job': 'Tarea de estudio',
   'Prepare for an exam': 'Preparar un examen',
   'Catch up on a lecture': 'Ponerse al día con una clase',

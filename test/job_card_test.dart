@@ -158,12 +158,34 @@ void main() {
   testWidgets('a single thing an answer made can be opened and taken back', (tester) async {
     final made = ChatMade(const Made(kind: MadeKind.quiz, id: 'q', title: 'Cells', count: 8, noteIds: {'a'}, madeIds: ['r@1']));
     final undone = <ChatMade>[];
-    final asked = <Made>[];
+    final asked = <ChatMade>[];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: MadeRows(made: [made], onOpen: asked.add, onUndo: undone.add))));
     expect(find.text('8 questions'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('made-open-0')));
     await tester.tap(find.byKey(const ValueKey('made-undo-0')));
-    expect(asked.single.id, 'q');
+    expect(asked, [made]);
     expect(undone, [made]);
+  });
+
+  testWidgets('proposed sessions that were approved are not offered again, also after the conversation was kept', (tester) async {
+    final made = ChatMade(const Made(kind: MadeKind.sessions, title: 'Biology', count: 4, noteIds: {'a'}, madeIds: ['day:2027-01-10']));
+    Future<void> rows(ChatMade m) => tester.pumpWidget(MaterialApp(home: Scaffold(body: MadeRows(made: [m], onOpen: (_) {}, onUndo: (_) {}))));
+    await rows(made);
+    expect(find.byKey(const ValueKey('made-open-0')), findsOneWidget);
+    made.approved = true;
+    await rows(ChatMade.fromJson(made.toJson())!);
+    expect(find.text('Study sessions approved'), findsOneWidget);
+    expect(find.text('Not in your calendar yet'), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+  });
+
+  test('undo all leaves approved sessions and says so', () async {
+    await runner.start(_job('j', const [MakerKind.quiz, MakerKind.sessions]));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await runner.approved('j', 1);
+    final undone = await runner.undo('j');
+    expect(undone.undone, 1);
+    expect(undone.left.single.why, 'You approved them, so they stay in your study plan.');
+    expect(runner.job('j')!.steps.last.state, JobStepState.done);
   });
 }

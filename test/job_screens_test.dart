@@ -373,6 +373,9 @@ void main() {
     await real(tester, 15);
     expect(await tester.runAsync(() => desk.quizzes.load(job.steps[3].made?.id ?? '')), isNull);
     expect(await tester.runAsync(desk.exams.all), isEmpty);
+    // (what was approved stays, and it is said)
+    expect(job.steps.last.state, JobStepState.done);
+    expect(find.textContaining('You approved them'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

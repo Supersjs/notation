@@ -1118,17 +1118,20 @@ class ChatMade {
   final Made made;
   bool undone;
 
+  /// Whether the study sessions it proposed were approved by the person: they are in the plan then, and are not proposed again.
+  bool approved;
+
   /// Why "Undo" did not take it all back.
   String undoRefused = '';
 
-  ChatMade(this.made, {this.undone = false});
+  ChatMade(this.made, {this.undone = false, this.approved = false});
 
-  Map<String, Object?> toJson() => {'m': made.toJson(), if (undone) 'u': true};
+  Map<String, Object?> toJson() => {'m': made.toJson(), if (undone) 'u': true, if (approved) 'a': true};
 
   static ChatMade? fromJson(Object? j) {
     if (j is! Map) return null;
     final made = Made.fromJson(j['m']);
-    return made == null ? null : ChatMade(made, undone: j['u'] == true);
+    return made == null ? null : ChatMade(made, undone: j['u'] == true, approved: j['a'] == true);
   }
 }
 

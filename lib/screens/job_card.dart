@@ -49,7 +49,7 @@ String? madeDetail(MakerKind kind, Made made, {List<String> names = const [], in
       MakerKind.weak => made.count == 0 ? tr('Nothing weak found') : (names.isEmpty ? null : names.join(', ')),
       MakerKind.cards => made.count == 0 ? tr('The cards were there already') : tr('First ones are due today'),
       MakerKind.quiz => trCount(made.count, '{n} question', '{n} questions'),
-      MakerKind.exam => '${trCount(made.count, '{n} question', '{n} questions')}, ${tr('{n} min', {'n': minutes ?? (made.count * 2).clamp(1, 180)})}',
+      MakerKind.exam => '${trCount(made.count, '{n} question', '{n} questions')}${minutes == null ? '' : ', ${tr('{n} min', {'n': minutes})}'}',
       MakerKind.guide || MakerKind.summary => made.madeIds.isEmpty ? tr('There was one already; it was kept') : null,
       MakerKind.sessions => tr('Not in your calendar yet'),
     };
@@ -61,7 +61,8 @@ MakerKind makerOf(Made made) => switch (made.kind) {
       MadeKind.quiz => MakerKind.quiz,
       MadeKind.exam => MakerKind.exam,
       MadeKind.cards => MakerKind.cards,
-      MadeKind.text => made.title.startsWith(tr('Summary')) ? MakerKind.summary : MakerKind.guide,
+      // (its own mark says which; the title does for one that was there already)
+      MadeKind.text => made.madeIds.any((m) => m.startsWith('ai:summary@')) || (!made.madeIds.any((m) => m.startsWith('ai:')) && made.title.startsWith(tr('Summary'))) ? MakerKind.summary : MakerKind.guide,
       MadeKind.weak => MakerKind.weak,
       MadeKind.sessions => MakerKind.sessions,
     };
@@ -328,7 +329,7 @@ class _JobCardState extends State<JobCard> {
 /// The things an answer made one at a time, each to open and to take back.
 class MadeRows extends StatelessWidget {
   final List<ChatMade> made;
-  final void Function(Made made) onOpen;
+  final void Function(ChatMade made) onOpen;
   final void Function(ChatMade made) onUndo;
 
   const MadeRows({super.key, required this.made, required this.onOpen, required this.onUndo});
@@ -344,17 +345,20 @@ class MadeRows extends StatelessWidget {
           icon: m.undone ? Symbols.remove : Symbols.check_circle,
           color: m.undone ? scheme.onSurfaceVariant : doneColor(context),
           state: m.undone ? tr('Undone') : tr('Done'),
-          name: madeName(makerOf(m.made), made: m.made),
+          name: m.approved ? tr('Study sessions approved') : madeName(makerOf(m.made), made: m.made),
           detail: m.undone
               ? tr('Undone.')
               : m.undoRefused.isNotEmpty
                   ? m.undoRefused
-                  : madeDetail(makerOf(m.made), m.made),
+                  : m.approved
+                      ? null
+                      : madeDetail(makerOf(m.made), m.made),
           quiet: m.undone,
-          actions: m.undone
+          // (approved sessions are in the plan: proposing them again could make a second one)
+          actions: m.undone || m.approved
               ? const []
               : [
-                  jobAction(openWord(makerOf(m.made)), () => onOpen(m.made), key: ValueKey('made-open-$i')),
+                  jobAction(openWord(makerOf(m.made)), () => onOpen(m), key: ValueKey('made-open-$i')),
                   if (m.made.madeIds.isNotEmpty) jobAction(tr('Undo'), () => onUndo(m), key: ValueKey('made-undo-$i')),
                 ],
         ),

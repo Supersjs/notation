@@ -517,7 +517,7 @@ class AssistantChat extends ChangeNotifier {
   /// Takes back study material an answer made (see [ChatMade]): what was used since stays.
   Future<void> undoResult(ChatMade result) async {
     final makers = this.makers;
-    if (makers == null || result.undone) return;
+    if (makers == null || result.undone || result.approved) return;
     result.undoRefused = '';
     try {
       if (await makers.undo(result.made)) {
@@ -529,6 +529,13 @@ class AssistantChat extends ChangeNotifier {
     } catch (e) {
       result.undoRefused = userMessage(e);
     }
+    if (!_busy) _keepChat();
+    notifyListeners();
+  }
+
+  /// The person approved the sessions of [result] on the approval screen.
+  void resultApproved(ChatMade result) {
+    result.approved = true;
     if (!_busy) _keepChat();
     notifyListeners();
   }

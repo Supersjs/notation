@@ -6867,6 +6867,7 @@ const germanTexts = <String, String>{
   'A note it is about is locked or was deleted.': 'Eine zugehörige Notiz ist gesperrt oder wurde gelöscht.',
   'Undone.': 'Rückgängig gemacht.',
   'It was changed or used since, so it stays.': 'Es wurde seither geändert oder benutzt, darum bleibt es.',
+  'You approved them, so they stay in your study plan.': 'Du hast sie bestätigt, darum bleiben sie in deinem Lernplan.',
   'Study job': 'Lernauftrag',
   'Prepare for an exam': 'Auf eine Prüfung vorbereiten',
   'Catch up on a lecture': 'Eine Vorlesung nachholen',

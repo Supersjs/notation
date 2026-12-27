@@ -786,7 +786,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
       if (m.made.isNotEmpty && m.job == null)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: MadeRows(made: m.made, onOpen: (made) => unawaited(openMade(this.context, desk, made)), onUndo: (made) => unawaited(widget.chat.undoResult(made))),
+          child: MadeRows(
+              made: m.made,
+              onOpen: (made) => unawaited(() async {
+                    final chat = widget.chat;
+                    if (await openMade(this.context, desk, made.made)) chat.resultApproved(made);
+                  }()),
+              onUndo: (made) => unawaited(widget.chat.undoResult(made))),
         ),
     ];
   }

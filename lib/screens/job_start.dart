@@ -166,6 +166,9 @@ class JobStart extends StatefulWidget {
 
 class _JobStartState extends State<JobStart> {
   JobFacts? _facts;
+
+  /// Whether what is known could not be read: the usual starters stand there then.
+  bool _failed = false;
   int _run = 0;
   String? _scope;
   StreamSubscription<void>? _locks;
@@ -214,9 +217,15 @@ class _JobStartState extends State<JobStart> {
     final run = ++_run;
     try {
       final facts = await readJobFacts(widget.desk, noteId: _noteId, within: await widget.chat.jobSources());
-      if (mounted && run == _run) setState(() => _facts = facts);
+      if (mounted && run == _run) {
+        setState(() {
+          _facts = facts;
+          _failed = false;
+        });
+      }
     } catch (e) {
       debugPrint('what the ready-made jobs go by could not be read: $e');
+      if (mounted && run == _run) setState(() => _failed = true);
     }
   }
 
@@ -250,7 +259,7 @@ class _JobStartState extends State<JobStart> {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text.verbatim(widget.intro, style: TextStyle(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 12),
-      if (rows.isNotEmpty) ...[Divider(height: 1, color: scheme.outlineVariant), ...rows] else if (facts != null) widget.otherwise,
+      if (rows.isNotEmpty) ...[Divider(height: 1, color: scheme.outlineVariant), ...rows] else if (facts != null || _failed) widget.otherwise,
       ...widget.after,
     ]);
   }
@@ -289,12 +298,9 @@ class _JobStartState extends State<JobStart> {
     );
   }
 
-  /// The notes of the job that may be read.
-  Set<String> _readable(JobFacts facts) => _chosen.where((id) => facts.all[id]?.locked == false && (facts.open.contains(id) || !_restricted)).toSet();
-
-  /// Whether the chat's sources hold the jobs: beside a note that is only about that note, an exam's topics may reach further (the person
-  /// sees them before anything starts).
-  bool get _restricted => _noteId == null || (widget.chat.scope?.onlyHere == false);
+  /// The notes of the job that may be read. (Beside a note that is only about that note, an exam's topics may reach further: the person
+  /// sees them before anything starts.)
+  Set<String> _readable(JobFacts facts) => _chosen.where((id) => facts.all[id]?.locked == false && facts.open.contains(id)).toSet();
 
   Widget _plan(BuildContext context, JobFacts facts, JobKind kind) {
     final theme = Theme.of(context);
@@ -397,7 +403,7 @@ class _JobStartState extends State<JobStart> {
     final kind = _kind;
     final choices = [
       for (final n in facts.all.values)
-        if (!n.locked && (facts.open.contains(n.id) || !_restricted)) n,
+        if (!n.locked && facts.open.contains(n.id)) n,
     ];
     final picked = await showDialog<Object>(
       context: context,
@@ -425,8 +431,9 @@ class _JobStartState extends State<JobStart> {
       final planned = readyJob(kind, facts, open, desk.now(), sessions: desk.planner != null);
       final steps = [for (final s in planned?.steps ?? const <JobStep>[]) if (!off.contains(s.call.kind)) s];
       if (planned == null || steps.isEmpty) throw StateError(tr('None of these notes can be read: they are locked or gone.'));
-      // (an exam's name may come from any note of its topics)
-      final job = StudyJob(id: planned.id, title: planned.title, kind: kind, steps: steps, startedAt: planned.startedAt, chatNoteId: _noteId, drew: open);
+      // (an exam's name may come from any note of its topics, also one that was not chosen)
+      final named = kind == JobKind.exam ? await desk.makers.readable({...?facts.exam?.notes}) : const <String>{};
+      final job = StudyJob(id: planned.id, title: planned.title, kind: kind, steps: steps, startedAt: planned.startedAt, chatNoteId: _noteId, drew: {...open, ...named});
       if (!await desk.runner.start(job)) throw StateError(tr('The job could not be started.'));
       chat.addJob(job);
     } catch (e) {

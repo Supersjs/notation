@@ -6841,6 +6841,7 @@ const italianTexts = <String, String>{
   'A note it is about is locked or was deleted.': 'Una nota interessata è bloccata o è stata eliminata.',
   'Undone.': 'Annullato.',
   'It was changed or used since, so it stays.': 'Da allora è stato modificato o usato, quindi resta.',
+  'You approved them, so they stay in your study plan.': 'Le hai approvate, quindi restano nel tuo piano di studio.',
   'Study job': 'Attività di studio',
   'Prepare for an exam': 'Preparati a un esame',
   'Catch up on a lecture': 'Recupera una lezione',
