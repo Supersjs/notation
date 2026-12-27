@@ -69,6 +69,8 @@ bool syncedSetting(String key) =>
     key.startsWith('study_plan:') ||
     // the courses, one key each (see CourseRepository)
     key.startsWith('course:') ||
+    // which graded part a study plan is for (see CourseRepository)
+    key.startsWith('planpart:') ||
     key.startsWith('mock_exam:') ||
     // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
     key.startsWith('focus:') ||
