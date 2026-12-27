@@ -359,6 +359,7 @@ void main() {
       'evil.example/q',
       'mail anna@example',
       'card 12345678',
+      'plain\u{e0061}\u{e0062}', // (characters nobody sees)
       _note,
     ]) {
       search = _Search();

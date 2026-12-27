@@ -80,7 +80,7 @@ bool _mayGoUnseen(String words) =>
     words.runes.length <= 100 &&
     words.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length <= 12 &&
     // (a line break, or a character that cannot be seen)
-    !RegExp('[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]').hasMatch(words) &&
+    !RegExp(r'[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\u{e0000}-\u{e0fff}]', unicode: true).hasMatch(words) &&
     !words.contains('@') &&
     !RegExp(r'://|\bwww\.|[\p{L}\p{N}-]+\.\p{L}{2,}(?![\p{L}\p{N}])|\d{1,3}(\.\d{1,3}){3}', caseSensitive: false, unicode: true).hasMatch(words) &&
     !RegExp(r'\p{Nd}{6,}', unicode: true).hasMatch(words);
