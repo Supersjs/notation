@@ -31,7 +31,8 @@ rollup counts each piece of evidence once, however many of its places it matches
 `page_moves` (database schema 90, synced as a union like the log, `PageMoveSync`), and the repositories give every card, log row, cited place
 and quiz question on the page it is on now (`lib/review/page_moves.dart`). A study plan's parts keep where they were and are worked out from
 that. While a page is deleted its evidence counts for the note as a whole; Undo and going back to an earlier version bring it back to its
-page. An app of an older version keeps showing the old page.
+page. An app of an older version keeps showing the old page. Where a sync takes in another device's version over pages moved here and those
+moves do not survive, they are voided (`keepMovesInStep`), so that the study data stays with the pages there are.
 
 A card counts for its source note whichever deck it was moved to; a card written into a deck made by hand has no note and counts
 nowhere. A suspended card is left out of the reviews, but what was answered on it stays evidence. It is never counted as due (the total

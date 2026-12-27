@@ -854,28 +854,6 @@ class FolderSync {
         _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
-    // the changes of pages, the same way (see PageMoveSync)
-    for (final noteId in plan.moveNotes) {
-      if (stop?.call() ?? false) return taken;
-      final file = theirs.moveFiles[noteId];
-      try {
-        final raw = file == null ? null : await _readShared(theirs, file);
-        if (raw == null) {
-          _incomplete = true; // not up there (yet): the next run
-          continue;
-        }
-        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
-        final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
-        if (rows is! List) continue;
-        await library.moves.applyRows(noteId, rows);
-        if (theirs.rooted && theirs.manifest.moves?[noteId] != null) _adopted['v:$noteId'] = {'v': theirs.manifest.moves![noteId], 'f': file, 'h': await _hashOf(raw)};
-        taken++;
-      } catch (err, st) {
-        if (err is CloudAccountMissing) rethrow;
-        _trace('taking in the changes of pages of $noteId', err, st);
-        _problems.add('${tr('Flashcards')}: ${_why(err)}');
-      }
-    }
     // the study content: the groups that differ, merged row by row (see LearningSync)
     for (final grp in plan.learnGroups) {
       if (stop?.call() ?? false) return taken;
@@ -932,6 +910,29 @@ class FolderSync {
       } catch (err, st) {
         _trace('taking in ${info.id}', err, st);
         _problems.add('${_titleOf(info)}: ${_why(err)}'); // (the other notes are still taken in)
+      }
+    }
+    // the changes of pages, the same way (see PageMoveSync); after the notes, so that a note taken in is compared with the
+    // moves that were here (see keepMovesInStep)
+    for (final noteId in plan.moveNotes) {
+      if (stop?.call() ?? false) return taken;
+      final file = theirs.moveFiles[noteId];
+      try {
+        final raw = file == null ? null : await _readShared(theirs, file);
+        if (raw == null) {
+          _incomplete = true; // not up there (yet): the next run
+          continue;
+        }
+        final plain = await _unwrap(raw, _refPath(theirs, file!), sealed: theirs.sealed);
+        final rows = jsonDecode(utf8.decode(theirs.sealed ? await unpackMessage(plain) : plain));
+        if (rows is! List) continue;
+        await library.moves.applyRows(noteId, rows);
+        if (theirs.rooted && theirs.manifest.moves?[noteId] != null) _adopted['v:$noteId'] = {'v': theirs.manifest.moves![noteId], 'f': file, 'h': await _hashOf(raw)};
+        taken++;
+      } catch (err, st) {
+        if (err is CloudAccountMissing) rethrow;
+        _trace('taking in the changes of pages of $noteId', err, st);
+        _problems.add('${tr('Flashcards')}: ${_why(err)}');
       }
     }
     for (final s in theirs.manifest.settings) {

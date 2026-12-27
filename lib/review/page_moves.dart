@@ -23,11 +23,14 @@ class PageMove {
   /// The move this one takes back (undo, or redo of an undo): its map is that one's, turned round.
   final String? undoes;
 
+  /// The move this one says never happened, for anything: the pages it gave did not survive a sync (see [PageMoves.lost]).
+  final String? voids;
+
   /// Made because somebody changed the pages in a live session: when it is the same as one made on another of the person's devices at about
   /// the same time, it is that one.
   final bool live;
 
-  const PageMove({required this.id, required this.noteId, required this.at, this.to = const [], this.delta = 0, this.undoes, this.live = false});
+  const PageMove({required this.id, required this.noteId, required this.at, this.to = const [], this.delta = 0, this.undoes, this.voids, this.live = false});
 
   /// The move that gives page `i` of [count] pages the page `page(i)`.
   factory PageMove.of({required String id, required String noteId, required int at, required int count, required int? Function(int page) page, bool live = false}) {
@@ -37,7 +40,7 @@ class PageMove {
   }
 
   /// Whether nothing moves.
-  bool get isIdentity => undoes == null && delta == 0 && [for (var i = 0; i < to.length; i++) to[i] == i].every((same) => same);
+  bool get isIdentity => undoes == null && voids == null && delta == 0 && [for (var i = 0; i < to.length; i++) to[i] == i].every((same) => same);
 
   int? forward(int page) => page < to.length ? to[page] : page + delta;
 
@@ -47,12 +50,13 @@ class PageMove {
     return page >= to.length + delta && page - delta >= to.length ? page - delta : null;
   }
 
-  Map<String, Object?> dataJson() => {if (undoes == null) 'to': to, if (undoes == null) 'd': delta, 'u': ?undoes, if (live) 'l': 1};
+  Map<String, Object?> dataJson() => voids != null ? {'x': voids} : {if (undoes == null) 'to': to, if (undoes == null) 'd': delta, 'u': ?undoes, if (live) 'l': 1};
 
   /// Null: not a move.
   static PageMove? fromJson(String id, String noteId, int at, Object? data) {
     if (data is! Map) return null;
-    final undoes = data['u'], to = data['to'], delta = data['d'];
+    final undoes = data['u'], to = data['to'], delta = data['d'], voids = data['x'];
+    if (voids != null) return voids is String && voids.isNotEmpty ? PageMove(id: id, noteId: noteId, at: at, voids: voids) : null;
     if (undoes != null) return undoes is String && undoes.isNotEmpty ? PageMove(id: id, noteId: noteId, at: at, undoes: undoes, live: data['l'] == 1) : null;
     if (to is! List || delta is! int || delta < -to.length || delta > 100000) return null;
     if (to.any((p) => p != null && (p is! int || p < 0))) return null;
@@ -75,7 +79,9 @@ class PageMoves {
   const PageMoves._(this._moves, this._byId);
 
   factory PageMoves(Iterable<PageMove> moves) {
-    final all = moves.toList()
+    final given = moves.toList();
+    final voided = {for (final m in given) ?m.voids};
+    final all = [for (final m in given) if (m.voids == null && !voided.contains(m.id)) m]
       ..sort((a, b) {
         final c = a.at.compareTo(b.at);
         return c != 0 ? c : a.id.compareTo(b.id);
@@ -170,6 +176,31 @@ class PageMoves {
       start = i;
     }
     return best;
+  }
+
+  /// The moves a note does not have any more, after a sync put other pages in place of the ones it had here: the last ones, as
+  /// many as have to be taken back for what was on page `here[thing]` to be on the page `now[thing]` it is on now. [hereCount] and
+  /// [nowCount] are the pages the note had and has. None when nothing speaks for taking any back.
+  List<PageMove> lost({required Map<String, int> here, required Map<String, int> now, required int hereCount, required int nowCount}) {
+    final made = inForceSince(0);
+    var best = 0, most = -1;
+    for (var k = 0; k <= made.length; k++) {
+      final back = made.sublist(made.length - k).reversed.map(_step).toList();
+      var score = 0;
+      for (final e in here.entries) {
+        final there = now[e.key];
+        if (there == null) continue;
+        int? page = e.value;
+        for (final s in back) {
+          if (page == null) break;
+          page = s.backward(page);
+        }
+        if (page == there) score += 2;
+      }
+      if (hereCount - back.fold<int>(0, (n, s) => n + s.delta) == nowCount) score++;
+      if (score > most) (best, most) = (k, score);
+    }
+    return made.sublist(made.length - best);
   }
 
   /// The moves made after [time] that are still in force (not taken back since), oldest first: taking them back, the last one first,

@@ -9,7 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../data/knowledge_repository.dart' show SavedGraph;
 import '../data/brush_library.dart';
-import '../data/note_data.dart' show inkLooksFromJson;
+import '../data/note_data.dart';
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
 import '../data/note_repository.dart';
@@ -18,6 +18,8 @@ import '../lock/lock_crypto.dart' show sameBytes;
 import '../data/safe_names.dart';
 import '../lock/note_lock_service.dart' show NoteLockService;
 import 'hlc.dart';
+import 'page_move_merge.dart';
+import '../data/page_move_repository.dart';
 import 'note_merge.dart';
 import 'sealed_lock.dart';
 import 'sync_peers.dart';
@@ -1293,6 +1295,7 @@ class SyncLibrary {
       var content = bytes;
       var version = info.version;
       var agreed = 0; // when this and [peer] last agreed (ms), 0: never
+      NoteData? replaced; // the note as it was here, when it was changed here and pages of it were moved
       if (existing.isEmpty) {
         // (version 0, one that can never be agreed on: a note whose content did not come in - the app was closed in between - is asked for again by the next sync; its real version is written last)
         await _db.insert('notes', {'id': info.id, 'title': '', 'created_at': info.created, 'updated_at': 0});
@@ -1306,6 +1309,9 @@ class SyncLibrary {
         // same anyway (worked on together, and saved at different times)
         final changedHere = !stub && (b == null || here > b.version) && !info.knows(here) && (lockedHere || (!await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version)));
         final line = await _lineageOf(info.id);
+        if (changedHere && !lockedHere && !(await PageMoveStore(_db).of(info.id)).isEmpty) {
+          if (await files.exportBytes(info.id, recordings: false) case final was?) replaced = decodeNoteFile(was).note;
+        }
         if (changedHere && lockedHere) {
           await _keepLockedCopy(info.id, here, existing.single['folder_id'] as String?, line?.anc ?? const []);
         } else if (changedHere) {
@@ -1349,6 +1355,8 @@ class SyncLibrary {
       }
       if (existing.isNotEmpty && !lockedHere) await _st.beforeContent?.call(info.id);
       await files.restoreInto(info.id, content);
+      // (pages moved here may not be moved in what came: what is studied from them must not be moved then either)
+      if (replaced != null) await keepMovesInStep(_db, info.id, info.version, replaced, decodeNoteFile(content).note);
       await afterContent?.call(info.id);
       if (lockedHere) {
         await notes.locks.removeLock(info.id);

@@ -100,6 +100,24 @@ void main() {
     }
   });
 
+  test('a voided move never happened, for anything, also what was written after it', () {
+    final moves = PageMoves([_insert('a', 10, 0), const PageMove(id: 'x', noteId: 'n', at: 30, voids: 'a'), _undo('u', 20, 'a')]);
+    expect([moves.current(2, 0), moves.current(2, 15), moves.current(2, 40)], [2, 2, 2]);
+    expect(PageMove.fromJson('x', 'n', 1, const {'x': 'a'})!.voids, 'a');
+    expect(const PageMove(id: 'x', noteId: 'n', at: 1, voids: 'a').dataJson(), {'x': 'a'});
+  });
+
+  test('the moves a note does not have any more are told from where its things are now', () {
+    final moves = PageMoves([_insert('a', 10, 0), _insert('b', 20, 0, count: 7)]);
+    List<String> lost(Map<String, int> now, int count) => [for (final m in moves.lost(here: {'s': 3, 't': 5}, now: now, hereCount: 8, nowCount: count)) m.id];
+    expect(lost({'s': 3, 't': 5}, 8), isEmpty);
+    expect(lost({'s': 2, 't': 4}, 7), ['b']);
+    expect(lost({'s': 1, 't': 3}, 6), ['a', 'b']);
+    // (nothing on the pages: by how many pages there are)
+    expect([for (final m in moves.lost(here: {}, now: {}, hereCount: 8, nowCount: 6)) m.id], ['a', 'b']);
+    expect(moves.lost(here: {}, now: {}, hereCount: 8, nowCount: 8), isEmpty);
+  });
+
   test('pages of two orders are matched by what they are, blank ones in turn', () {
     final to = pageMapBetween(['a', null, 'b'], ['b', 'new', 'a', null]);
     expect([to(0), to(1), to(2), to(3)], [2, 3, 0, 4]);

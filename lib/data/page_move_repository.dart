@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -121,6 +122,19 @@ class PageMoveStore {
       if (moves.isEmpty) return;
       for (final m in moves.reversed) {
         await _insert(PageMove(id: newId(), noteId: noteId, at: 0, undoes: m.id), await _time(noteId));
+      }
+      announce(_db);
+    });
+  }
+
+  /// Says that the moves [moves] of [noteId] never happened, because the pages they gave were replaced by those of the version
+  /// [version] of the note. The ids are made of the two, so that two devices that find the same say it once.
+  Future<void> voidMoves(String noteId, List<PageMove> moves, int version) {
+    if (moves.isEmpty) return settled;
+    return _inTurn(() async {
+      for (final m in moves) {
+        final id = sha1.convert(utf8.encode('${m.id}\n$version')).toString();
+        await _insert(PageMove(id: id, noteId: noteId, at: 0, voids: m.id), await _time(noteId));
       }
       announce(_db);
     });
