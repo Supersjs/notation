@@ -115,6 +115,34 @@ void main() {
       expect(s.costs, isFalse);
     });
 
+    test('a service chosen during the pause between requests gets neither the request nor gives its key', () async {
+      sent.clear();
+      late OpenAiProvider provider;
+      String? other;
+      provider = OpenAiProvider(
+        secret: _Secret(),
+        secretFor: (_) => _Secret(),
+        sleep: (_) async {
+          if (other != null) await provider.selectProfile(other);
+        },
+        transport: (url, headers, body, cancel) {
+          sent.add((url: url, headers: headers, body: jsonDecode(body) as Map<String, dynamic>));
+          return Stream.value(openRouter([]));
+        },
+      );
+      await provider.save(const OpenAiConfig(baseUrl: 'https://openrouter.ai/api/v1', model: 'm', pauseSeconds: 5), 'sk-router');
+      final first = provider.activeProfile.id;
+      final search = ServiceSearch.of(provider, fallback: _fallback)!;
+      final added = await provider.addProfile('other');
+      await provider.save(const OpenAiConfig(baseUrl: 'https://api.openai.com/v1', model: 'm'), 'sk-openai');
+      await provider.selectProfile(first);
+      await search.search('one');
+      other = added.id;
+      await expectLater(search.search('two'), throwsStateError);
+      expect(sent, hasLength(1));
+      expect(sent.single.headers['Authorization'], 'Bearer sk-router');
+    });
+
     test('nothing found is empty; what cannot be read and a refusal are said', () async {
       expect(await (await service('https://openrouter.ai/api/v1', openRouter([])))!.search('w'), isEmpty);
       for (final bad in ['not json', '[1]', '{"something":1}', '{"error":{"message":"no credit"}}']) {

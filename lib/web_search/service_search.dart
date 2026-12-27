@@ -110,7 +110,7 @@ class ServiceSearch implements WebSearchWithFallback {
         ),
       SearchHost.ollama => (Uri.https(chat.host, '/api/web_search'), {'query': words, 'max_results': maxWebHits}),
     };
-    final said = await _provider.postJson(url, body, cancel: cancel);
+    final said = await _provider.postJson(url, body, profile: _profile, cancel: cancel);
     if (cancel?.cancelled ?? false) throw const WebStopped();
     final Map json;
     try {

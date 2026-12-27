@@ -397,6 +397,10 @@ class AssistantChat extends ChangeNotifier {
   WebAsk? _webAsk;
   WebProgress? _webProgress;
 
+  /// How long one search or one page is waited for.
+  @visibleForTesting
+  Duration webWait = const Duration(seconds: 60);
+
   /// The card with the search words, while it waits for the person.
   WebAsk? get webAsk => _webAsk;
 
@@ -851,14 +855,15 @@ class AssistantChat extends ChangeNotifier {
     await _ask1(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, about: about);
   }
 
-  Future<void> _ask1(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, Set<String>? about}) async {
+  Future<void> _ask1(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, Set<String>? about, bool webAgain = false}) async {
     final before = messages.length;
-    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, carried: about);
+    await _askOnce(question, refs: refs, images: images, quote: quote, plain: plain, answerOnly: answerOnly, carried: about, webAgain: webAgain);
     if (messages.length == before + 2) await _verifyMeaning(messages.last);
   }
 
   /// [goingOn]: it asks for the rest of an earlier answer; [carried]: the notes that one drew on, which this one draws on too.
-  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, bool goingOn = false, Set<String>? carried}) async {
+  /// [webAgain]: a question that had Web is asked again, and has it again.
+  Future<void> _askOnce(String question, {List<NoteRef> refs = const [], List<AiImage> images = const [], SelectionReading? quote, bool plain = false, bool answerOnly = false, bool goingOn = false, Set<String>? carried, bool webAgain = false}) async {
     final raw = question.trim();
     if ((raw.isEmpty && images.isEmpty) || _busy) return;
     stopMarking();
@@ -867,7 +872,7 @@ class AssistantChat extends ChangeNotifier {
     final q = quote == null || quote.isEmpty ? shown : '${quote.asContext}\n\n$shown';
     final earlier = messages.length;
     // (Web is for one question: it is off again as soon as this one is sent. A [plain] one has none and leaves it)
-    final search = !plain && _webOnce && canUseWeb ? web!() : null;
+    final search = !plain && (_webOnce || webAgain) && canUseWeb ? web!() : null;
     if (!plain) _webOnce = false;
     messages.add(ChatMessage(true, shown)
       ..askedWeb = search != null
@@ -1135,7 +1140,8 @@ class AssistantChat extends ChangeNotifier {
       final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => s.action.summary).join('; ');
       // (a job started from the app has no words of a model: a turn is never empty, some services refuse that)
       final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text else if (a.job != null) AiTexts.jobStarted.fill()].join('\n');
-      pairs.add((q.text, did.isEmpty ? said : '$said\n(Actions taken: $did)', q.images));
+      final told = _webRead ? _webUnmarked(said) : said;
+      pairs.add((q.text, did.isEmpty ? told : '$told\n(Actions taken: $did)', q.images));
     }
     var room = ai.contextChars ~/ 4;
     final turns = <AiTurn>[];
@@ -1177,7 +1183,7 @@ class AssistantChat extends ChangeNotifier {
     try {
       final prompt = AiPrompt(
         system: sent.system,
-        history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, before)],
+        history: [...sent.history, AiTurn(true, sent.user, images: sent.images), AiTurn(false, _webRead ? _webUnmarked(before) : before)],
         user: AiTexts.continueAnswer.fill(),
       );
       String more;
@@ -1236,12 +1242,13 @@ class AssistantChat extends ChangeNotifier {
   /// Whether the last question and its answer may be taken away, to ask it again or ask another in its place.
   bool get canReplace => _replaceable != null;
 
-  /// Asks the last question again (the answer to it is dropped).
+  /// Asks the last question again (the answer to it is dropped). One that had Web has it again, when there is Web still; its search
+  /// gets its card like any other.
   Future<void> retry() async {
     final question = _replaceable;
     if (question == null) return;
     messages.removeRange(messages.length - 2, messages.length);
-    await _ask1(question.text, refs: question.refs, images: question.images, quote: question.quote, answerOnly: question.answerOnly);
+    await _ask1(question.text, refs: question.refs, images: question.images, quote: question.quote, answerOnly: question.answerOnly, webAgain: question.askedWeb);
   }
 
   /// Asks [text] instead of the last question, with its pictures, its quote and those of its notes that [text] still names.

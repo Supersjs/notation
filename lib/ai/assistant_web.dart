@@ -8,9 +8,6 @@ part of 'assistant_chat.dart';
 
 const _webSearchName = 'web.search', _webReadName = 'web.read';
 
-/// How long one search or one page is waited for.
-const _webWait = Duration(seconds: 60);
-
 /// A result the model was told of, by its number.
 class _WebFound {
   final int number;
@@ -209,7 +206,7 @@ extension _Web on AssistantChat {
       _notify();
       final List<WebHit> hits;
       try {
-        hits = await untilStopped(search.search(sent, cancel: cancel), cancel, limit: _webWait, onLimit: () => StateError(tr('{name} took too long.', {'name': search.name})));
+        hits = await untilStopped(search.search(sent, cancel: cancel), cancel, limit: webWait, onLimit: () => StateError(tr('{name} took too long.', {'name': search.name})));
       } catch (e) {
         if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
         problem = userMessage(e);
@@ -288,7 +285,7 @@ extension _Web on AssistantChat {
       status = tr('Reading {site}...', {'site': item.hit.site});
       _notify();
       try {
-        final page = await untilStopped(item.by.read(item.hit, cancel: cancel), cancel, limit: _webWait, onLimit: () => StateError(tr('The page took too long.')));
+        final page = await untilStopped(item.by.read(item.hit, cancel: cancel), cancel, limit: webWait, onLimit: () => StateError(tr('The page took too long.')));
         if (cancel?.cancelled ?? true) break;
         item
           ..readAt = page.readAt
@@ -346,4 +343,7 @@ extension _Web on AssistantChat {
     // (a mark that was taken out takes the space before it along)
     return out.replaceAll(RegExp('[ \t]*$gone'), '');
   }
+
+  /// [said] without the citations of web pages. An earlier answer is given along so: its numbers are not those of a later search.
+  String _webUnmarked(String said) => _webRenumbered(said, const {});
 }
