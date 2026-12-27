@@ -258,16 +258,22 @@ class _CourseHeaderState extends State<CourseHeader> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Symbols.school, color: scheme.primary),
-            const SizedBox(width: 8),
-            Expanded(child: Text.verbatim(facts.isEmpty ? tr('Course') : facts.join(' · '), style: theme.textTheme.titleSmall)),
-            TextButton(
-              key: const ValueKey('course-details'),
-              onPressed: () => showCourseDialog(context, widget.courses, c, onAddTask: widget.onAddTask),
-              child: const Text('Course details'),
-            ),
-          ]),
+          // (the button goes on a line of its own, and breaks its words, where large text leaves no room beside the facts)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Symbols.school, color: scheme.primary),
+                const SizedBox(width: 8),
+                Flexible(child: Text.verbatim(facts.isEmpty ? tr('Course') : facts.join(' · '), style: theme.textTheme.titleSmall)),
+              ]),
+              TextButton(
+                key: const ValueKey('course-details'),
+                onPressed: () => showCourseDialog(context, widget.courses, c, onAddTask: widget.onAddTask),
+                child: const Text('Course details'),
+              ),
+            ]),
+          ),
           if (widget.shared case final label?)
             Padding(
               padding: const EdgeInsets.only(top: 4),

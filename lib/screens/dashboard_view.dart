@@ -632,12 +632,16 @@ class _DashboardViewState extends State<DashboardView> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Symbols.add, color: on),
             const SizedBox(width: 8),
-            Text('New note', style: TextStyle(color: on, fontWeight: FontWeight.w500)),
+            Flexible(child: Text('New note', style: TextStyle(color: on, fontWeight: FontWeight.w500))),
           ]),
         ),
       ),
     );
-    return Row(mainAxisSize: MainAxisSize.min, children: [more, const SizedBox(width: 8), pdf, const SizedBox(width: 12), primary]);
+    // (on a narrow phone with large text the label breaks: the buttons stay inside the margins)
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [more, const SizedBox(width: 8), pdf, const SizedBox(width: 12), Flexible(child: primary)]),
+    );
   }
 
   /// What the page says while there are no notes: where to start, with the one thing to do first made plain. (A call to act, so a

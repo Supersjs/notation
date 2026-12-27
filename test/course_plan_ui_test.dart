@@ -15,6 +15,7 @@ import 'package:notes/review/mastery_service.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/review/study_progress.dart';
+import 'package:notes/review/study_schedule.dart';
 import 'package:notes/screens/folder_view.dart';
 
 import 'fake_study_calendar.dart';
@@ -123,24 +124,37 @@ void main() {
     expect(courses.links[plan.id]!.part, 'final');
     expect(plan.exam, examDay);
 
-    // the first session is done; then the answers on the note go badly
+    // the first session that learns something is done (the first days may hold only the due cards, which cover no part)
+    final learning = plan.sessions.firstWhere((s) => s.session.items.any((i) => i.kind == WorkKind.learn));
     await tester.runAsync(() async {
-      await tasks.setDone(plan.sessions.first.taskId!, true);
+      await tasks.setDone(learning.taskId!, true);
       await planner.refresh();
     });
     await real(tester);
-    final before = readiness(tester);
-    await tester.runAsync(() async {
-      for (var page = 0; page < 20; page++) {
-        await log.add(MasteryEntry.now(noteId, 0, page: page, kind: MasteryEntry.mock));
-      }
-      await mastery.refresh();
-    });
-    await real(tester);
-    final progress = PlanProgress.of(planner.plans.single, DateTime.now(), index: mastery.index);
-    expect(progress.recallAtExam, isNotNull);
-    expect(readiness(tester), 'Readiness ${(progress.readiness * 100).round()} %');
-    expect(readiness(tester), isNot(before));
+    int percent() => int.parse(RegExp(r'\d+').firstMatch(readiness(tester))![0]!);
+    final covered = percent();
+    expect(covered, greaterThan(0));
+
+    Future<int> answered(double score) async {
+      await tester.runAsync(() async {
+        for (var page = 0; page < 20; page++) {
+          await log.add(MasteryEntry.now(noteId, score, page: page, kind: MasteryEntry.mock));
+        }
+        await mastery.refresh();
+      });
+      await real(tester);
+      final progress = PlanProgress.of(planner.plans.single, DateTime.now(), index: mastery.index);
+      expect(progress.recallAtExam, isNotNull);
+      expect(percent(), (progress.readiness * 100).round());
+      return percent();
+    }
+
+    // answers on the note tell how much of what was covered will still be there: well answered is readier than badly answered, and
+    // neither is more than was covered
+    final well = await answered(1);
+    final badly = await answered(0);
+    expect(well, lessThanOrEqualTo(covered));
+    expect(well, greaterThan(badly));
 
     // the plan is deleted: no dead link
     await tester.runAsync(() => planner.remove(plan.id));
@@ -189,7 +203,9 @@ void main() {
         await courses.save(courses.of(folder)!.copyWith(parts: [Assessment(id: 'final', name: 'Final', weight: 60, due: DateTime(examDay.year, examDay.month, examDay.day + 3))]));
       });
       await real(tester);
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('course-plan-keep-final')), 200, scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first);
+      await until(tester, find.byKey(const ValueKey('course-plan-keep-final')));
+      await tester.ensureVisible(find.byKey(const ValueKey('course-plan-keep-final')));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   }

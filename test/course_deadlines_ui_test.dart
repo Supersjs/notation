@@ -82,7 +82,7 @@ void main() {
     await settle(tester);
 
     await tester.tap(find.text('Algebra · Final').last);
-    await tester.pumpAndSettle();
+    await settle(tester); // (the sheet waits for the plans, which were read in real time)
     expect(find.byKey(const ValueKey('deadline-sheet')), findsOneWidget);
     expect(find.text('Counts 60 %'), findsOneWidget);
     expect(find.byKey(const ValueKey('deadline-make-plan')), findsOneWidget);
@@ -121,7 +121,7 @@ void main() {
       // (the month grid of a phone has dots; the day's list under it has the title)
       await tester.scrollUntilVisible(find.text('Algebra · Final'), 100, scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
       await tester.tap(find.text('Algebra · Final'));
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(find.byKey(const ValueKey('deadline-open-course')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

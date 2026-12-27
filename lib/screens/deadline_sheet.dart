@@ -17,7 +17,13 @@ enum _DeadlineAction { openCourse, makePlan, openPlan, movePlan, keepPlan }
 /// what can be done about it. [onOpenCourse] null: the course cannot be opened from here. [planning] null: no study plans.
 Future<void> showDeadlineSheet(BuildContext context,
     {required Deadline deadline, required String courseName, void Function(String folderId)? onOpenCourse, CoursePlanning? planning, DateTime Function()? clock}) async {
-  await planning?.planner.ensureLoaded();
+  // (read when the app starts, so there is nothing to wait for; plans that cannot be read do not keep the sheet shut)
+  try {
+    await planning?.planner.ensureLoaded();
+  } catch (e) {
+    debugPrint('reading the study plans for a deadline failed: $e');
+    planning = null;
+  }
   if (!context.mounted) return;
   final course = deadline.course, part = deadline.part;
   final plan = planning == null ? null : linkedPlan(course, part, planning.courses.links, planning.planner.plans);
