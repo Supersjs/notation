@@ -588,7 +588,10 @@ Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, Document
       case MdBlockType.pageBreak:
         body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       case MdBlockType.math:
-        body.write('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${runXml(t(b.runs.single.text), italic: true)}</w:p>');
+        final lines = b.runs.single.text.split('\n');
+        body.write('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+            '${[for (final line in lines) runXml(t(line), italic: true)].join('<w:r><w:br/></w:r>')}'
+            '</w:p>');
       case MdBlockType.code:
         for (final line in b.code.split('\n')) {
           body.write('<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>${runXml(t(line))}</w:p>');

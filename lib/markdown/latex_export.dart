@@ -250,7 +250,8 @@ LatexDocument documentLatex(
       case MdBlockType.pageBreak:
         body.writeln('\\newpage\n');
       case MdBlockType.math:
-        body.writeln('\\[\n${b.runs.single.text}\n\\]\n');
+        final tex = b.runs.single.text;
+        body.writeln(tex.isEmpty ? '\\[\\]\n' : '\\[\n$tex\n\\]\n');
       case MdBlockType.code:
         usesCode2 = true;
         final language = _listingsLanguage(b.lang);

@@ -150,7 +150,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
       MdBlockType.heading => height * headingScale(b.level),
       MdBlockType.table => height * 1.6 * ('\n'.allMatches(_c.text.substring(b.start, b.end)).length),
       MdBlockType.code => height * 0.95 * ('\n'.allMatches(b.code).length + 1) + height,
-      MdBlockType.math => height * 2.5,
+      MdBlockType.math => height * (1.5 + ('\n'.allMatches(b.runs.single.text).length + 1)),
       _ => height * math.max(1, (length / perLine).ceil()),
     };
   }

@@ -18,10 +18,10 @@ String all(MdBlock b) => [
 void main() {
   const lines = [
     'A line of plain text', '', '# Heading', '## Another', '- item', '- [ ] task', '- [x] done', '1. first', '> quote', '---', '```', '```dart', 'code in it', '~~~',
-    '| a | b |', '|---|---|', '| 1 | 2 |', r'$$x^2$$', '**bold** and *italic* and `code`', '[link](note:abc)', '[^1]: a note', '{align=center}Centred', 'Figure: a cat {#fig:cat}',
+    '| a | b |', '|---|---|', '| 1 | 2 |', r'$$x^2$$', r'$$', '**bold** and *italic* and `code`', '[link](note:abc)', '[^1]: a note', '{align=center}Centred', 'Figure: a cat {#fig:cat}',
     '[toc]', '[pagebreak]', '[bibliography]', '{@fig:cat} and [@smith2020]', '{++in++}{--out--}{>>said<<}', '   ', '|not a table',
   ];
-  const typed = ['a', ' ', '\n', '\n\n', '`', '```', '```\n', '|', '| x |', '|---|', '#', '# ', '- ', '**', '~~~\n', '\$\$', '[', '{', 'word\nword'];
+  const typed = ['a', ' ', '\n', '\n\n', '`', '```', '```\n', '|', '| x |', '|---|', '#', '# ', '- ', '**', '~~~\n', '\$\$', '\$\$\n', '[', '{', 'word\nword'];
 
   test('a change gives what reading all of the text gives, whatever the change is', () {
     final r = Random(11);
