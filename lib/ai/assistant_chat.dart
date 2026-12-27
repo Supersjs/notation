@@ -704,7 +704,8 @@ class AssistantChat extends ChangeNotifier {
   static const _historyMessages = 10;
   static const _historyLength = 700;
 
-  /// With a roomy model, how much the answers before the last two may take in all: they are given whole as far as that goes.
+  /// With a roomy model, how much the answers before the last two may take in all: they are given whole as far as that goes
+  /// (an eighth of what the model is given, when that is less: the note needs the room).
   static const _olderRoom = 12000;
 
   /// Something was said before the question being answered: the model is told that the question goes on from it.
@@ -1158,7 +1159,7 @@ class AssistantChat extends ChangeNotifier {
     // (the share of the history that is kept follows the setting for how much text is sent; the last exchange stays whole, the ones
     // before it shrink to their first lines: a follow-up refers to what was just said, not to what was said ten turns ago)
     final recent = pairs.reversed.take(roomy ? _historyMessages : (_historyMessages * ai.inputSize.share).round().clamp(2, _historyMessages ~/ 2)).toList();
-    var older = math.min(_olderRoom, room);
+    var older = math.min(_olderRoom, ai.contextChars ~/ 8);
     for (var i = 0; i < recent.length; i++) {
       final (q0, a, imgs) = recent[i];
       final old = i >= 2;

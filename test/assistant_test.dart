@@ -460,7 +460,7 @@ void main() {
     });
 
     test('a conversation that goes on: the model is told so, and an answer that is cut says so', () async {
-      final provider = _Provider(chars: 48000, answer: 'word ' * 1000);
+      final provider = _Provider(chars: 200000, answer: 'word ' * 1000);
       final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
       await c.ask('First?');
       expect(provider.prompts.last.user, isNot(contains(AiTexts.chatAbove.standard)));

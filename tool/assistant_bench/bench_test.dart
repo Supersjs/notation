@@ -213,7 +213,7 @@ void main() {
       test('${c.id} ($run)', () async {
         var r = await _run(c, provider, ai);
         // (a service that is overloaded for a moment says nothing about the assistant)
-        for (var again = 0; again < 6 && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach|overloaded')); again++) {
+        for (var again = 0; again < 6 && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach|overloaded|in a minute')); again++) {
           await Future<void>.delayed(Duration(seconds: math.min(60, 5 << again)));
           r = await _run(c, provider, ai);
         }
