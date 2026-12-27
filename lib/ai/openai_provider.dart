@@ -692,7 +692,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (hasReasoningText(delta)) sawThinking = true;
         final piece = delta?['content'];
         if (piece is String && piece.isNotEmpty) {
-          if (piece.contains('<think>')) sawThinking = true;
+          if (piece.contains(_thoughtOpens)) sawThinking = true;
           text.write(piece);
           final shown = _withoutThinking(text.toString());
           if (shown.isNotEmpty) onPartial?.call(shown);
@@ -727,7 +727,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (hasReasoningText(message)) sawThinking = true;
         final content = message['content'];
         if (content is String) {
-          if (content.contains('<think>')) sawThinking = true;
+          if (content.contains(_thoughtOpens)) sawThinking = true;
           text.write(content);
         }
         if (message['tool_calls'] is List) collect(message['tool_calls'] as List);
@@ -758,10 +758,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     return AiToolCall(callId, name, const {}, error: 'The arguments were not a JSON object.', extra: extra);
   }
 
-  /// Models that think aloud put it in `<think>` tags; it is not part of the answer.
+  /// Models that think aloud put it in `<think>` tags (Gemma: `<thought>`); it is not part of the answer.
+  static final _thoughtOpens = RegExp('<(?:think|thought)>');
+  static final _thoughtWhole = RegExp(r'<(think|thought)>.*?</\1>', dotAll: true);
+
   static String _withoutThinking(String s) {
-    var out = s.replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '');
-    final open = out.indexOf('<think>');
+    var out = s.replaceAll(_thoughtWhole, '');
+    final open = out.indexOf(_thoughtOpens);
     if (open >= 0) out = out.substring(0, open); // still thinking
     return out.trimLeft();
   }

@@ -177,6 +177,14 @@ void main() {
     expect(sent.single.headers.containsKey('Authorization'), isFalse); // no key, none sent
   });
 
+  test('the thoughts of Gemma are left out too, also while they come', () async {
+    final p = make((_, _) => Stream.fromIterable(sse(['<thought>The user asks', ' for x.</thought>', 'Answer', ' here']).split('\n\n').map((e) => '$e\n\n')));
+    await p.save(const OpenAiConfig(model: 'gemma'), '');
+    final partials = <String>[];
+    expect(await p.complete(prompt, onPartial: partials.add), 'Answer here');
+    expect(partials.where((t) => t.contains('user') || t.contains('thought')), isEmpty);
+  });
+
   test('a server that does not stream still works', () async {
     final p = make((_, _) => Stream.value(jsonEncode({'choices': [{'message': {'content': 'All at once.'}}]})));
     await p.save(const OpenAiConfig(model: 'm'), 'k');
