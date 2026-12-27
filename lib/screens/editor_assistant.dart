@@ -641,7 +641,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi implements UndoApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
@@ -649,6 +649,13 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
 
   @override
   bool get writesAreAi => true;
+
+  @override
+  Future<String> undoAssistant() async {
+    if (!_editor.mounted) throw ExtensionError('The note was closed.');
+    if (!_editor._agentCanUndo) throw ExtensionError('The note is shown for reading only: nothing can be changed in it now.');
+    return toldUndone(_editor._undoLastAgentTurn());
+  }
 
   @override
   Future<Map<String, Object?>> note() async {

@@ -3589,6 +3589,7 @@ const frenchTexts = <String, String>{
   'It has not run yet.': 'Il n’a pas encore tourné.',
   '(no note)': '(aucune note)',
   'Taken back': 'Annulé',
+  'Take back the last change': 'Annuler la dernière modification',
   'Take back': 'Annuler',
   'https:// or webcal://': 'https:// ou webcal://',
   '1 event': '1 événement',

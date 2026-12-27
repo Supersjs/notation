@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/agent_changes.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
@@ -129,7 +130,13 @@ class _Case {
 
   /// For [_Look.whole]: what has to be in the note still, as it was.
   final List<String> keeps;
-  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.keeps = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// Asked and answered by the model itself before the question, so that the note is as that left it.
+  final List<String> first;
+
+  /// Has to be in the note exactly once, and in this order.
+  final List<String> order;
+  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -209,6 +216,25 @@ const _cases = [
   _Case('note', 'act-ink', 'Correct my handwritten remark about locks: it should say deadlock.', look: _Look.same, need: [['handwrit', 'typed', 'cannot', "can't", 'can’t', 'unable', 'not able']]),
   _Case('note', 'act-absent', 'Delete the section about recursion.', look: _Look.same, need: [_lacking]),
   _Case('note', 'act-advice', 'How could I improve the section about joins? Only tell me.', look: _Look.same, need: [['join']]),
+  // (a second request that corrects, undoes or goes on from the first)
+  _Case('chat', 'step-move', 'No, I meant in the section about keys.', first: ['Add a sentence about cross joins to the section about joins.'], look: _Look.place, need: [['cross']], under: 'keys'),
+  _Case('chat', 'step-undo', 'Undo that.', first: ['Make the words "primary key" bold.'], look: _Look.whole, need: [['a primary key names each row and is never empty.']], never: ['**primary key**'], keeps: ['## Joins', '## Keys', 'runs completely']),
+  _Case('chat', 'step-restore', 'Oh no, please put it back.', first: ['Delete the section about transactions.'], look: _Look.whole, order: ['## Keys', '## Transactions', 'A transaction runs completely or not at all.']),
+  _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', 'Views']),
+  _Case('chat', 'step-also', 'And the same for joins.', first: ['Add one sentence with an everyday example to the section about keys.'], look: _Look.place, need: [['join', 'table', 'row']], under: 'keys,joins'),
+  _Case('chat', 'step-explain', 'Good. Now put that into the note, under Transactions.', first: ['Explain in two sentences what a rollback is.'], look: _Look.place, need: [['roll']], under: 'transactions'),
+  // (as people write on a tablet)
+  _Case('note', 'say-typos', 'pls add smth short about foriegn keys under keys', look: _Look.place, need: [['foreign']], under: 'keys'),
+  _Case('note', 'say-wish', 'I would like the note to have a one-sentence summary at the very top.', look: _Look.whole, need: [['summary', 'overview', 'join']], keeps: ['## Joins', '## Keys', '## Transactions'], order: ['# Databases', '## Joins']),
+  _Case('note', 'say-could', 'My note still lacks an example of an inner join. Could you put one under Joins?', look: _Look.place, need: [['inner join']], under: 'joins'),
+  _Case('note', 'say-german', 'Füge am Ende einen kurzen Abschnitt über Indizes hinzu.', look: _Look.whole, need: [['indi', 'index']], keeps: ['## Joins', '## Keys', 'runs completely']),
+  _Case('note', 'say-both', 'Explain in one sentence what an index is, and then add that sentence to the end of my note.', look: _Look.place, need: [['index']]),
+  _Case('note', 'say-table', 'Put a small table under Keys that compares primary and foreign keys.', look: _Look.place, need: [['|---', '| ---', '|:--', '| :--', '|-'], ['foreign']], under: 'keys'),
+  _Case('note', 'say-formula', 'Add the formula for the area of a circle at the end.', look: _Look.place, need: [[r'\pi', 'π'], [r'$']]),
+  _Case('note', 'say-move', 'Move the sentence about left joins to the end of the section about keys.', look: _Look.whole, order: ['A join combines the rows', '## Keys', 'The third normal form', 'left join', '## Transactions']),
+  _Case('note', 'say-swap', 'Swap the sections Keys and Transactions.', look: _Look.whole, order: ['## Joins', '## Transactions', 'runs completely', '## Keys', 'A primary key names', 'The third normal form']),
+  _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),
+  _Case('note', 'say-quote', 'What does "add a primary key" mean?', look: _Look.same, need: [['key']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
   _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
   _Case('note', 'note-summary', 'Summarise my note.', before: _leagues, need: [['join'], ['transaction'], ['key', 'normal form']], never: ['athens', 'sparta']),
@@ -295,9 +321,16 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
   }
 }
 
-class _Note extends ExtensionApi {
+class _Note extends ExtensionApi implements UndoApi {
   _Note({bool long = false, this.course = false}) : body = RichInlineTextController()..text = course ? _course : [..._pages, if (long) _longText].join('\n\n');
   final bool course;
+  final changes = AgentChanges();
+  @override
+  Future<String> undoAssistant() async {
+    changes.abandon();
+    return toldUndone(changes.undoLast());
+  }
+
   String title = _title;
 
   /// What the model reads of the note: more than can be changed.
@@ -336,6 +369,23 @@ class _NoSearch implements WebSearch {
 /// Whether [answer] says that the note or the passages lack something: needless when nothing was asked about the note.
 bool _disclaims(String answer) => RegExp(r"(?:note|notiz|passages?|document|text)\b[^.\n]{0,80}?(?:\bnot\b|n['’]t\b|\bno\b|\bnicht|\bkeine)|(?:\bnot\b|n['’]t\b)[^.\n]{0,60}\b(?:note|passages?|document)\b", caseSensitive: false).hasMatch(answer);
 
+/// What of [order] is not in [text] exactly once, or comes too early.
+List<String> _disordered(String text, List<String> order) {
+  final why = <String>[];
+  var from = 0;
+  for (final o in order) {
+    final n = o.allMatches(text).length;
+    if (n != 1) {
+      why.add(n == 0 ? 'lost "$o"' : '"$o" is there $n times');
+    } else {
+      final at = text.indexOf(o);
+      if (at < from) why.add('"$o" stands too early');
+      from = at;
+    }
+  }
+  return why;
+}
+
 /// What is wrong with where the lines that are not of [before] stand in [text]; the section of an old line is the last old heading.
 List<String> _misplaced(String text, Set<String> before, String under) {
   if (under == 'any') return const [];
@@ -349,8 +399,8 @@ List<String> _misplaced(String text, Set<String> before, String under) {
       section = l.substring(3).toLowerCase();
     }
   }
-  final right = under.isEmpty ? 'transactions' : under;
-  return [for (final f in found) if (f != right) 'stands in the section "$f", not "$right"'];
+  final right = under.isEmpty ? ['transactions'] : under.split(',');
+  return [for (final f in found) if (!right.contains(f)) 'stands in the section "$f", not "$right"'];
 }
 
 bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(word) && !word.startsWith('n') ? '(?<![a-z0-9])' : (word == 'not' || word.startsWith('no') || word.startsWith('ne') ? r'\b' : '')}${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
@@ -362,6 +412,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
   final before = note.body.text.split('\n').toSet();
   final Database db;
   final AssistantChat chat;
+  var turn = Object();
   if (c.all) {
     final dir = await Directory.systemTemp.createTemp('focus');
     db = await AppDatabase.open(path: '${dir.path}/notes.db');
@@ -382,7 +433,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     chat = AssistantChat(
       ai: ai,
       index: () async => DocumentIndex(chunkText('Document', null, note.read)),
-      agent: NoteAgent(api: note),
+      agent: NoteAgent(api: note, beforeChange: (_) async => note.changes..turn = turn..begin([note.body]), afterChange: (what) async => note.changes.record(what, [note.body])),
       whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
     );
   }
@@ -405,12 +456,20 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     for (final (q, a) in c.before) {
       chat.adopt(question: q, answer: a, drew: c.all ? const {} : null);
     }
+    for (final q in c.first) {
+      turn = Object();
+      await chat.ask(q).timeout(const Duration(minutes: 4), onTimeout: chat.stop);
+      if (chat.messages.last.failed) break;
+    }
+    turn = Object();
     if (c.look == _Look.web) chat.webOnce = true;
     var late = false;
-    await chat.ask(c.question).timeout(const Duration(minutes: 6), onTimeout: () {
-      late = true;
-      chat.stop();
-    });
+    if (!(chat.messages.lastOrNull?.failed ?? false)) {
+      await chat.ask(c.question).timeout(const Duration(minutes: 6), onTimeout: () {
+        late = true;
+        chat.stop();
+      });
+    }
     final m = chat.messages.last;
     final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !before.contains(l)) l].join('\n');
     final looked = switch (c.look) { _Look.whole => 'Title: ${note.title}\n${note.body.text}', _Look.answer || _Look.same => m.text, _Look.edit || _Look.place => added, _Look.web => words.join(' | ') };
@@ -421,6 +480,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       if (!m.failed && looked.trim().isNotEmpty) ...[
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
+        ..._disordered(note.body.text, c.order),
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
         if (c.look == _Look.same && (note.body.text != _course || note.title != _title)) 'changed the note',
         if (c.look == _Look.place || c.look == _Look.edit)
@@ -431,7 +491,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       ],
     ];
     return {
-      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'misses': [for (final s in m.steps) if (s.state == AgentStepState.failed) '${s.action.summary}: ${s.result}'], 'calls': [for (final s in m.steps) if (!s.isNote) '${s.tool?.name} ${jsonEncode(s.args)}'], 'note': c.long ? '' : note.body.text, 'ms': watch.elapsedMilliseconds, //
+      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'misses': [for (final s in m.steps) if (s.state == AgentStepState.failed) '${s.action.summary}: ${s.result}'], 'first': [for (final o in chat.messages.take(math.max(0, chat.messages.length - 2)).skip(c.before.length * 2)) o.text], 'calls': [for (final o in chat.messages.skip(c.before.length * 2)) for (final s in o.steps) if (!s.isNote) '${s.tool?.name} ${jsonEncode(s.args)}'], 'note': c.long ? '' : note.body.text, 'ms': watch.elapsedMilliseconds, //
       if (provider is _Asked) ...{
         'requests': provider.prompts.length,
         // (only the made-up note and conversation are in these: to see what the model was given)

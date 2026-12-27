@@ -935,7 +935,7 @@ class AssistantChat extends ChangeNotifier {
           edit = last?.edit;
         } else if (asksForChange(raw)) {
           edit = TurnEdit.asked;
-        } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && goesOn(raw)) {
+        } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && (goesOn(raw) || last.acted && correctsChange(raw))) {
           edit = last.edit;
         }
       }
@@ -1136,6 +1136,12 @@ class AssistantChat extends ChangeNotifier {
   /// The earlier questions with their answers (of the first [upTo] messages), newest last; a question whose answer failed or was
   /// stopped is left out. The newest answers are given whole as far as a quarter of the room of the model allows ("the second point
   /// of your list" must find it), older ones as far as [_olderRoom] goes with a roomy model, else shortened; at most [_historyMessages] turns.
+  /// What [step] did to the note, with all of its words (as far as they are not very long).
+  static String _didExactly(AgentStep step) {
+    final said = jsonEncode({for (final e in step.args.entries) e.key: e.value is String && (e.value as String).length > 2000 ? '${(e.value as String).substring(0, 2000)}...' : e.value});
+    return step.args.isEmpty ? step.action.summary : '${step.tool!.name} $said';
+  }
+
   List<AiTurn> _history({int? upTo, bool includeLastUserImages = false}) {
     final end = upTo ?? messages.length;
     final pairs = <(String, String, List<AiImage>)>[];
@@ -1147,7 +1153,9 @@ class AssistantChat extends ChangeNotifier {
       final within = _within;
       if (within != null && !(a.drew ?? {scoping?.here ?? ''}).every(within.contains)) continue;
       // (for what follows, the assistant has to know what it changed)
-      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => s.action.summary).join('; ');
+      // (of the last answer also the words that went and came: "undo that" and "shorter" are about them)
+      final latest = i + 3 >= end;
+      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => latest && (s.tool?.changesNote ?? false) ? _didExactly(s) : s.action.summary).join('; ');
       // (a job started from the app has no words of a model: a turn is never empty, some services refuse that)
       final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text else if (a.job != null) AiTexts.jobStarted.fill()].join('\n');
       final told = _webRead ? _webUnmarked(said) : said;

@@ -15,7 +15,7 @@ void main() {
     'Summarise this and add it to the note', 'Read page 3, then correct the mistakes', 'I want you to reorganise the sections', 'Change the title to Cells', 'Yes, fix it',
     'Do this: add a table of contents', 'Remind me to hand in the sheet on Friday', 'Star this note', 'Draw a triangle', 'Write a conclusion', 'Now shorten it',
     'Below the line about primary keys, add a sentence on foreign keys.', 'At the end, write a short conclusion', 'In the section Keys, please replace the first sentence.', 'Call this note "Relational databases".',
-    'Translate the section about keys into German, right there in the note.', 'Can you translate this page in place?', 'After the second heading, insert another example',
+    'Translate the section about keys into German, right there in the note.', 'Can you translate this page in place?', 'Undo that.', 'Oh no, please put it back.', 'Swap the two sections', 'Mach das rückgängig', 'Annule ça', 'Deshazlo', 'Annulla', 'After the second heading, insert another example',
     // German
     'Unter der Zeile über Schlüssel, füge einen Satz hinzu', 'Nenne diese Notiz "Datenbanken"', 'Übersetze den Abschnitt direkt in der Notiz', 'Mach eine Tabelle daraus', 'Füge eine Zusammenfassung hinzu', 'Korrigiere die Rechtschreibung', 'Kannst du die Fehler korrigieren?', 'Bitte die Überschriften fett machen',
     'Die Überschriften fett machen', 'Schreib eine Einleitung', 'Lösche die letzte Seite', 'Ändere den Titel', 'Könntest du das bitte umformulieren und kürzen?', 'Lege eine Notiz an',
@@ -54,6 +54,15 @@ void main() {
 
   test('a question, a wish to know, a quoted word or a bare "yes" does not', () {
     expect([for (final m in doesNotAsk) if (asksForChange(m)) m], isEmpty);
+  });
+
+  test('a short correction right after a change', () {
+    for (final m in ['Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
+      expect(correctsChange(m), isFalse, reason: m);
+    }
   });
 
   test('what only says to go on', () {

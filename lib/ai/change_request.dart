@@ -21,6 +21,28 @@ bool goesOn(String request) {
   return words.every(_goWords.contains) && words.any(_goStarts.contains);
 }
 
+/// Whether [request] is a short correction of what was just changed ("shorter please", "no, under Keys", "and the same for joins"). It is
+/// only asked right after an answer that changed the note because the person wanted it.
+bool correctsChange(String request) {
+  if (request.contains('?')) return false;
+  final words = _words(_plain(request));
+  if (words.isEmpty || words.length > 14) return false;
+  if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
+  final at = words.indexWhere((w) => !_pleasant.contains(w));
+  return at >= 0 && _corrects.contains(words[at]);
+}
+
+const _pleasant = {'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
+const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
+const _corrects = {
+  'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
+  'under', 'below', 'above', 'after', 'before', 'at', 'in', 'further', 'higher', 'lower', //
+  'nein', 'nicht', 'doch', 'kurzer', 'kuerzer', 'langer', 'laenger', 'einfacher', 'kleiner', 'grosser', 'groesser', 'lieber', 'stattdessen', 'aber', 'und', 'auch', 'ohne', 'mit', 'unter', 'uber', 'ueber', 'nach', 'vor', 'am', 'im', 'weiter', //
+  'non', 'pas', 'plus', 'moins', 'plutot', 'mais', 'et', 'aussi', 'sans', 'avec', 'sous', 'apres', 'avant', 'dans', 'au', //
+  'mas', 'menos', 'mejor', 'pero', 'y', 'tambien', 'sin', 'con', 'bajo', 'debajo', 'despues', 'antes', 'en', 'al', //
+  'piu', 'meno', 'meglio', 'invece', 'ma', 'anche', 'senza', 'sotto', 'sopra', 'dopo', 'prima', 'nel', 'nella', 'alla',
+};
+
 const _goStarts = {
   'yes', 'ok', 'okay', 'sure', 'go', 'continue', 'do', 'proceed', 'carry', 'please', 'ja', 'weiter', 'mach', 'tu', 'genau', 'oui', 'continuez', //
   'vas', 'allez', 'fais', 'si', 'continua', 'sigue', 'adelante', 'hazlo', 'vai', 'fallo',
@@ -111,22 +133,22 @@ const _verbs = {
   'add', 'append', 'insert', 'write', 'create', 'make', 'fix', 'correct', 'tidy', 'clean', 'rewrite', 'reword', 'rephrase', 'improve', //
   'shorten', 'lengthen', 'delete', 'remove', 'erase', 'replace', 'rename', 'retitle', 'turn', 'convert', 'put', 'move', 'reorder', 'rearrange', //
   'organise', 'organize', 'reorganise', 'reorganize', 'restructure', 'format', 'reformat', 'underline', 'capitalise', 'capitalize', 'italicise', 'italicize', 'indent', //
-  'proofread', 'trash', 'schedule', 'simplify', 'condense', 'extend', 'paste', 'highlight', 'bold',
+  'undo', 'revert', 'restore', 'swap', 'proofread', 'trash', 'schedule', 'simplify', 'condense', 'extend', 'paste', 'highlight', 'bold',
   // German
   'fuge', 'fuege', 'erganze', 'ergaenze', 'schreib', 'schreibe', 'erstelle', 'erstell', 'erzeuge', 'losche', 'loesche', 'entferne', 'ersetze', //
   'korrigiere', 'korrigier', 'verbessere', 'formatiere', 'gliedere', 'sortiere', 'benenne', 'verschiebe', 'zeichne', 'markiere', 'unterstreiche', //
-  'wandle', 'uberarbeite', 'ueberarbeite', 'aufraumen', 'aufraeumen', 'raum', 'raume', 'ubernimm', 'uebernimm', 'vereinfache',
+  'wandle', 'uberarbeite', 'ueberarbeite', 'aufraumen', 'aufraeumen', 'raum', 'raume', 'ubernimm', 'uebernimm', 'vereinfache', 'vertausche',
   // French
-  'ajoute', 'ajoutez', 'corrige', 'corrigez', 'ameliore', 'ameliorez', 'reformule', 'reformulez', 'reecris', 'reecrivez', 'supprime', 'supprimez', //
+  'annule', 'annulez', 'ajoute', 'ajoutez', 'corrige', 'corrigez', 'ameliore', 'ameliorez', 'reformule', 'reformulez', 'reecris', 'reecrivez', 'supprime', 'supprimez', //
   'efface', 'enleve', 'enlevez', 'remplace', 'remplacez', 'mets', 'mettez', 'cree', 'creez', 'ecris', 'ecrivez', 'range', 'rangez', 'trie', 'triez', //
   'deplace', 'deplacez', 'renomme', 'renommez', 'raccourcis', 'dessine', 'dessinez', 'transforme', 'transformez', 'convertis', 'modifie', 'modifiez', //
   'insere', 'inserez', 'souligne', 'surligne', 'nettoie', 'nettoyez', 'fais', 'faites', 'organisez', 'changez',
   // Spanish
-  'anade', 'agrega', 'arregla', 'mejora', 'reescribe', 'borra', 'elimina', 'quita', 'reemplaza', 'sustituye', 'pon', 'haz', 'crea', //
+  'deshaz', 'deshace', 'anade', 'agrega', 'arregla', 'mejora', 'reescribe', 'borra', 'elimina', 'quita', 'reemplaza', 'sustituye', 'pon', 'haz', 'crea', //
   'escribe', 'ordena', 'organiza', 'mueve', 'renombra', 'acorta', 'dibuja', 'convierte', 'cambia', 'modifica', 'inserta', 'subraya', 'resalta', //
   'formatea', 'limpia',
   // Italian
-  'aggiungi', 'correggi', 'migliora', 'riscrivi', 'cancella', 'rimuovi', 'togli', 'sostituisci', 'metti', 'fai', 'scrivi', 'riordina', 'sposta', //
+  'annulla', 'ripristina', 'aggiungi', 'correggi', 'migliora', 'riscrivi', 'cancella', 'rimuovi', 'togli', 'sostituisci', 'metti', 'fai', 'scrivi', 'riordina', 'sposta', //
   'rinomina', 'accorcia', 'disegna', 'trasforma', 'converti', 'inserisci', 'sottolinea', 'evidenzia', 'formatta', 'pulisci',
 };
 
@@ -134,7 +156,7 @@ const _verbs = {
 const _withObject = {
   'change', 'edit', 'update', 'set', 'number', 'sort', 'file', 'tag', 'mark', 'order', 'split', 'merge', 'draw', 'star', //
   'complete', 'finish', 'adjust', 'expand', 'tick', 'andere', 'aendere', 'kurze', 'kuerze', 'ordne', 'lege', 'leg', 'setz', 'setze', 'trage', 'hake', //
-  'mach', 'mache', 'fa', 'sistema',
+  'mach', 'mache', 'nimm', 'stelle', 'fa', 'sistema',
 };
 const _objects = {
   'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'them', 'all', 'my', 'each', 'every', 'up', 'some', //
@@ -149,7 +171,7 @@ const _infinitives = {
   'machen', 'hinzufugen', 'hinzufuegen', 'einfugen', 'einfuegen', 'erganzen', 'ergaenzen', 'schreiben', 'erstellen', 'loschen', 'loeschen', //
   'entfernen', 'andern', 'aendern', 'ersetzen', 'korrigieren', 'verbessern', 'formatieren', 'gliedern', 'sortieren', 'ordnen', 'umbenennen', //
   'verschieben', 'kurzen', 'kuerzen', 'zeichnen', 'markieren', 'unterstreichen', 'setzen', 'umwandeln', 'uberarbeiten', 'ueberarbeiten', //
-  'aufraumen', 'aufraeumen', 'anlegen', 'eintragen', 'vereinfachen',
+  'ruckgangig', 'rueckgaengig', 'aufraumen', 'aufraeumen', 'anlegen', 'eintragen', 'vereinfachen',
   'ajouter', 'corriger', 'ameliorer', 'reformuler', 'reecrire', 'supprimer', 'effacer', 'enlever', 'remplacer', 'mettre', 'creer', 'ecrire', //
   'ranger', 'organiser', 'trier', 'deplacer', 'renommer', 'raccourcir', 'dessiner', 'transformer', 'convertir', 'changer', 'modifier', 'inserer', //
   'souligner', 'surligner', 'formater', 'nettoyer', 'rendre', 'faire', //

@@ -68,7 +68,9 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
           if (c is AgentOtherChange && c.target is TextBoxWidgetModel && _agentBoxText[c.target as TextBoxWidgetModel] == (c.target as TextBoxWidgetModel).text) c.target as TextBoxWidgetModel,
       },
     );
-    _agentChanges.begin(_agentTexts());
+    _agentChanges
+      ..turn = _assistant?.turnCancel
+      ..begin(_agentTexts());
   }
 
   void _endAgentStep(String summary) {
@@ -239,6 +241,13 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
         _showAdded(tr('This cannot be taken back on its own. Use the undo button of the note.'));
       case AgentUndo.done:
     }
+  }
+
+  /// Takes back what the last request to the assistant changed. (This is a step of the assistant too, but none to be marked.)
+  ({int undone, int stay, int mixed}) _undoLastAgentTurn() {
+    _agentSeen = null;
+    _agentChanges.abandon();
+    return _agentTake(_agentChanges.undoLast);
   }
 
   void _undoAllAgentChanges() {

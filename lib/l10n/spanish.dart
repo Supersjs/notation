@@ -3589,6 +3589,7 @@ const spanishTexts = <String, String>{
   'It has not run yet.': 'Todavía no se ha ejecutado.',
   '(no note)': '(ninguna nota)',
   'Taken back': 'Retirado',
+  'Take back the last change': 'Deshacer el último cambio',
   'Take back': 'Retirar',
   'https:// or webcal://': 'https:// o webcal://',
   '1 event': '1 evento',

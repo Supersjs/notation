@@ -219,6 +219,21 @@ abstract class WorkCheckApi {
   Future<String> checkWork(int? page);
 }
 
+/// What can take back what the assistant changed in the open note ("undo that").
+abstract class UndoApi {
+  /// Takes back what the last request that changed something did, and says what came of it.
+  Future<String> undoAssistant();
+}
+
+/// What the model is told came of [UndoApi.undoAssistant].
+String toldUndone(({int undone, int stay, int mixed}) r) {
+  const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
+  if (r.undone == 0 && r.stay == 0 && r.mixed == 0) return 'Nothing was taken back: the app has no open change of that request any more (the user kept it or took it back). $byHand';
+  final left = r.stay + r.mixed;
+  if (left == 0) return 'Done: everything the last request changed in the note is as it was before.';
+  return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
+}
+
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
 /// is what the model reads, and text that was put in a note (a PDF, a page copied from somewhere) must not be able to send it elsewhere.
 final agentTools = <AgentTool>[
@@ -306,6 +321,17 @@ final agentTools = <AgentTool>[
     run: (api, args) async {
       final n = await _told(() => api.replaceText(_text(args, 'find'), args['replacement'] as String, all: args['all'] == true));
       return 'Done: replaced in $n ${n == 1 ? 'place' : 'places'}.';
+    },
+  ),
+  AgentTool(
+    name: 'note.undo',
+    usage: 'note.undo {} : takes back everything your last request that changed the open note did, exactly. Use it when the user wants that undone or back as it was; '
+        'to take back only a part of it, or to move it, change the text yourself.',
+    permission: ExtensionPermission.noteWrite,
+    describe: (args) => AgentAction(tr('Take back the last change')),
+    run: (api, args) async {
+      if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
+      return (api as UndoApi).undoAssistant();
     },
   ),
   AgentTool(
@@ -1050,7 +1076,7 @@ final agentTools = <AgentTool>[
 /// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
 /// own rules.
 const agentFreeInNote = {
-  'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'note.insertText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
   'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
   'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
 };
@@ -1351,7 +1377,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
 };
 

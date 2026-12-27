@@ -20,6 +20,38 @@ AgentTextChange _only(AgentChanges changes) => changes.open.single as AgentTextC
 void _type(RichInlineTextController c, String words) => c.value = TextEditingValue(text: words);
 
 void main() {
+  test('the last request is taken back as one, then the one before it; what two requests had a part in is not', () {
+    final body = RichInlineTextController()..text = 'One.\nTwo.\nThree.';
+    final changes = AgentChanges();
+    void step(Object turn, String find, String to) {
+      changes
+        ..turn = turn
+        ..begin([body]);
+      body.text = body.text.replaceFirst(find, to);
+      changes.record('x', [body]);
+    }
+
+    final first = Object(), second = Object(), third = Object();
+    step(first, 'One.', 'Uno.');
+    step(second, 'Two.', 'Dos.');
+    step(second, 'Three.', 'Tres.');
+    // (taking back is a step itself, and is not recorded)
+    changes.begin([body]);
+    changes.abandon();
+    final last = changes.undoLast();
+    expect((last.undone > 0, last.stay, last.mixed), (true, 0, 0));
+    expect(body.text, 'Uno.\nTwo.\nThree.');
+    expect(changes.undoLast().undone, 1);
+    expect(body.text, 'One.\nTwo.\nThree.');
+    expect(changes.undoLast(), (undone: 0, stay: 0, mixed: 0));
+    step(third, 'One.', 'Eins.');
+    step(Object(), 'Eins.', 'Un.');
+    expect(changes.undoLast(), (undone: 0, stay: 0, mixed: 1));
+    expect(body.text, 'Un.\nTwo.\nThree.');
+    changes.dispose();
+    body.dispose();
+  });
+
   test('a reworded sentence is one place, with the sentence before and after', () {
     final changes = AgentChanges(), c = _text(_start);
     _step(changes, c, 'old', 'new');
