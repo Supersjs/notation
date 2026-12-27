@@ -302,6 +302,77 @@ void main() {
     }
   });
 
+  group('a browser that is here for a while only gets no cloud accounts, and gives none', () {
+    _Accounts ofPhone() => _Accounts({'s3': const AccountBundle('s3', 100, {'secret': 'topsecret'})});
+    _Accounts ofBrowser() => _Accounts({'s3': const AccountBundle('s3', 900, {'secret': 'of somebody else'}), 'dropbox': const AccountBundle('dropbox', 900, {'refresh': 'theirs'})});
+
+    void nothingWentOver(_Accounts phone, _Accounts browser) {
+      expect(phone.have.keys, ['s3']);
+      expect(phone.have['s3']!.data, {'secret': 'topsecret'});
+      expect(browser.have['s3']!.data, {'secret': 'of somebody else'});
+    }
+
+    /// The tablet (as the browser) is let in by the laptop through the code of a browser.
+    Future<void> letIn(_Accounts phone, _Accounts browser) async {
+      final (c1, c2) = await pipe();
+      final x = a.session(c1, secret, room, offer: PairingOffer((n, code) async => true, handOver: (server: 'wss://signal.example', secret: secret)), accounts: phone);
+      final y = b.session(c2, secret, room, join: PairingJoin((code) async => true, (id, name) async {}, received: (server, s) {}), accounts: browser);
+      final r = await Future.wait([x.run(), y.run()]);
+      expect(r[0].ok && r[1].ok, isTrue, reason: '${r[0].problem} ${r[1].problem}');
+    }
+
+    Future<void> sync(SyncSession Function(PeerChannel) x, SyncSession Function(PeerChannel) y) async {
+      final (c1, c2) = await pipe();
+      final r = await Future.wait([x(c1).run(), y(c2).run()]);
+      expect(r[0].ok && r[1].ok, isTrue, reason: '${r[0].problem} ${r[1].problem}');
+    }
+
+    test('in the meeting that lets it in, and later, also from a device that only heard of it', () async {
+      final phone = ofPhone(), browser = ofBrowser();
+      await letIn(phone, browser);
+      nothingWentOver(phone, browser);
+      expect(a.book.find(b.identity.id)!.visitor, isTrue);
+
+      // later, also when the browser does not say what it is
+      await sync((c) => a.session(c, secret, room, accounts: phone), (c) => b.session(c, secret, room, accounts: browser));
+      nothingWentOver(phone, browser);
+
+      // a third device of the person learns it from the list
+      final c = await Device.create('Desktop', root, profileId: 'cccccccccccccccc');
+      addTearDown(c.db.close);
+      for (final d in [a, c]) {
+        for (final o in [a, c]) {
+          await d.book.add(PairedDevice(id: o.identity.id, name: o.name, publicKey: o.identity.publicKey, addedAt: 1));
+        }
+      }
+      final desktop = _Accounts({});
+      await sync((ch) => a.session(ch, secret, room, accounts: phone), (ch) => c.session(ch, secret, room, accounts: desktop));
+      expect(desktop.have['s3']!.data, {'secret': 'topsecret'}, reason: 'a device of the person still gets them');
+      expect(c.book.find(b.identity.id)!.visitor, isTrue);
+      await b.book.add(PairedDevice(id: c.identity.id, name: c.name, publicKey: c.identity.publicKey, addedAt: 1));
+      await sync((ch) => c.session(ch, secret, room, accounts: desktop), (ch) => b.session(ch, secret, room, accounts: browser));
+      nothingWentOver(phone, browser);
+      expect(desktop.have.keys, ['s3']);
+    });
+
+    test('also when only one side knows that it is one', () async {
+      // (the laptop let it in with an older version, which did not mark it on the list)
+      for (final d in [a, b]) {
+        for (final o in [a, b]) {
+          await d.book.add(PairedDevice(id: o.identity.id, name: o.name, publicKey: o.identity.publicKey, addedAt: 1));
+        }
+      }
+      var phone = ofPhone(), browser = ofBrowser();
+      await sync((c) => a.session(c, secret, room, accounts: phone, isVisitor: (id) => id == b.identity.id), (c) => b.session(c, secret, room, accounts: browser));
+      nothingWentOver(phone, browser);
+
+      phone = ofPhone();
+      browser = ofBrowser();
+      await sync((c) => a.session(c, secret, room, accounts: phone), (c) => b.session(c, secret, room, accounts: browser, visiting: true));
+      nothingWentOver(phone, browser);
+    });
+  });
+
   test('a device that sits in the middle of the connection (it makes the two ends see different certificates) gets nothing', () async {
     await a.note('Private', 'secret notes');
     await meet(a, b, pairing: true); // paired before

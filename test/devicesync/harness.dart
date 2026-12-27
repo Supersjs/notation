@@ -116,7 +116,7 @@ class Device {
 
   Future<String> text(String id) async => (await repo.loadNote(id))!.documentText;
 
-  SyncSession session(PeerChannel channel, SyncSecret secret, String room, {PairingOffer? offer, PairingJoin? join, Duration step = const Duration(seconds: 60), String? liveNote, Future<Uint8List?> Function(String, String)? liveSecretFor, SyncedAccounts? accounts, bool lazyNotes = false, bool splitFiles = true, Future<bool> Function(int count, String from)? confirmBulkDelete, Uint8List? Function(String peerId)? rotationFor, Future<void> Function(String peerId)? rotationDelivered, Future<void> Function(Uint8List secret, String peerId)? onRotation}) => SyncSession(
+  SyncSession session(PeerChannel channel, SyncSecret secret, String room, {PairingOffer? offer, PairingJoin? join, Duration step = const Duration(seconds: 60), String? liveNote, Future<Uint8List?> Function(String, String)? liveSecretFor, SyncedAccounts? accounts, bool visiting = false, bool Function(String peerId)? isVisitor, bool lazyNotes = false, bool splitFiles = true, Future<bool> Function(int count, String from)? confirmBulkDelete, Uint8List? Function(String peerId)? rotationFor, Future<void> Function(String peerId)? rotationDelivered, Future<void> Function(Uint8List secret, String peerId)? onRotation}) => SyncSession(
         channel: channel,
         secret: secret,
         roomName: room,
@@ -131,6 +131,8 @@ class Device {
         liveNote: liveNote,
         liveSecretFor: liveSecretFor,
         accounts: accounts,
+        visiting: visiting,
+        isVisitor: isVisitor,
         lazyNotes: lazyNotes,
         splitFiles: splitFiles,
         history: history,
