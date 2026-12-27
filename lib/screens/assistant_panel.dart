@@ -235,8 +235,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
   ValueNotifier<SelectionReading?> get _quote => widget.quote ?? _ownQuote;
 
   /// The menu of words selected in an answer: the actions every selection has.
-  List<ContextMenuButtonItem> _answerMenu(String selected, VoidCallback hide) {
-    final reading = SelectionReading(kind: SelectionKind.answer, text: selected.trim(), noteId: widget.chat.scoping?.here ?? '');
+  List<ContextMenuButtonItem> _answerMenu(String selected, VoidCallback hide, [List<WebSource> web = const []]) {
+    final reading = SelectionReading(kind: SelectionKind.answer, text: webSelected(selected, web).trim(), noteId: widget.chat.scoping?.here ?? '');
     VoidCallback run(VoidCallback f) => () {
           hide();
           f();
@@ -955,7 +955,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ? (done && (m.check?.cited ?? false) ? m.check!.linked : m.text)
                         : webLinked(done && (m.check?.cited ?? false) ? m.check!.linked : m.text, m.web),
                     key: ValueKey('assistant-text-$i'),
-                    menu: _answerMenu,
+                    menu: m.web.isEmpty ? _answerMenu : (selected, hide) => _answerMenu(selected, hide, m.web),
                     color: scheme.onSurface,
                     onLink: (link) {
                       if (link.startsWith('web:')) {
@@ -1039,12 +1039,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   tooltip: tr('Copy'),
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Symbols.content_copy, size: 16),
-                  onPressed: () => Clipboard.setData(ClipboardData(text: m.text)),
+                  onPressed: () => Clipboard.setData(ClipboardData(text: webWritten(m.text, m.web, links: false))),
                 ),
                 if (widget.onAddToNote != null)
                   AddToNoteMenu(
                     buttonKey: ValueKey('assistant-add-$i'),
-                    onSelected: (target) => widget.onAddToNote!(m.text, target),
+                    onSelected: (target) => widget.onAddToNote!(webWritten(m.text, m.web), target),
                   ),
               ],
               // (asked again, an answer that acted on the note would act again: only answers that changed nothing)

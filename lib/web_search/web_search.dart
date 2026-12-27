@@ -165,14 +165,50 @@ String replaceWebMarks(String text, String Function(List<int> numbers) change) =
 
 /// [text] with each citation of one of [sources] as a small link (`web:1`), for the chat.
 String webLinked(String text, List<WebSource> sources) {
-  const sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';
   final known = {for (final s in sources) s.number};
   return replaceWebMarks(text, (numbers) {
     final links = [
       for (final n in numbers)
-        if (known.contains(n)) '[ᵂ${'$n'.split('').map((d) => sup[int.parse(d)]).join()}](web:$n)',
+        if (known.contains(n)) '[ᵂ${'$n'.split('').map((d) => _superscripts[int.parse(d)]).join()}](web:$n)',
     ];
     return links.join('\u2009');
+  });
+}
+
+const _superscripts = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/// [text] of an answer as it leaves the chat, where its list of sources does not come along: each citation of the web says its page's
+/// server, as a link ([links]) or, for plain text (a card, the clipboard), as words. Only the address makes them: a page's title is a
+/// stranger's text. A citation of no source goes. A text without web sources is left as it is.
+String webWritten(String text, List<WebSource> sources, {bool links = true}) {
+  if (sources.isEmpty) return text;
+  final known = {for (final s in sources) s.number: ?_written(s, links)};
+  const gone = '\u0002';
+  final out = replaceWebMarks(text, (numbers) {
+    final named = {for (final n in numbers) ?known[n]};
+    return named.isEmpty ? gone : '(${named.join(', ')})';
+  });
+  return out.replaceAll(RegExp('[ \t]*$gone'), '');
+}
+
+String? _written(WebSource source, bool links) {
+  final url = webAddress(source.url);
+  if (url == null) return null;
+  final site = WebHit(title: '', url: url).site;
+  if (!links) return site;
+  // (nothing in the address may end the link or start something else in it)
+  final address = '$url'.replaceAllMapped(RegExp(r'[\s()$<>\\]'), (m) => '%${m[0]!.codeUnitAt(0).toRadixString(16).padLeft(2, '0').toUpperCase()}');
+  return '[$site]($address)';
+}
+
+/// Words selected in a shown answer, with the small numbers of [webLinked] said as their servers.
+String webSelected(String selected, List<WebSource> sources) {
+  if (sources.isEmpty) return selected;
+  return selected.replaceAllMapped(RegExp('ᵂ([$_superscripts]+)'), (m) {
+    final n = int.tryParse([for (final d in m[1]!.split('')) _superscripts.indexOf(d)].join());
+    final source = sources.where((s) => s.number == n).firstOrNull;
+    final site = source == null ? null : _written(source, false);
+    return site == null ? '' : ' ($site)';
   });
 }
 
