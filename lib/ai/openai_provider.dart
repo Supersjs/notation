@@ -193,6 +193,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   final Set<String> _noVision = {};
   final Set<String> _thinking = {};
 
+  /// Models that refuse to be told how much to think (Gemma at Google AI Studio).
+  final Set<String> _noEffort = {};
+
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
     final r = reason.toLowerCase();
@@ -260,6 +263,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _keys[id] = key.trim();
     _noVision.remove('${clean.baseUrl}|${clean.model}');
     _thinking.remove('${clean.baseUrl}|${clean.model}');
+    _noEffort.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -547,6 +551,10 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       try {
         return await _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
       } on _Refused catch (e) {
+        if (e.status == 400 && RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(e.message) && _noEffort.add(_modelStamp)) {
+          attempt--; // asked again without it: not one of the tries after a 429
+          continue;
+        }
         if (e.status != 429 || attempt >= _retries) rethrow;
         final wait = e.retryAfter ?? Duration(seconds: 5 << attempt); // 5, 10, 20 s when the service does not say
         if (wait > _longestWait) rethrow;
@@ -609,7 +617,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       'model': config.model,
       'stream': true,
       limitName: withThinkingRoom ? maxTokens + _geminiThinking : maxTokens,
-      if (gemini) 'reasoning_effort': 'low',
+      if (gemini && !_noEffort.contains(_modelStamp)) 'reasoning_effort': 'low',
       'messages': _messages(prompt),
       if (tools.isNotEmpty)
         'tools': [
