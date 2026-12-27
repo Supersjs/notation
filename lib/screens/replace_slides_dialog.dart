@@ -105,7 +105,7 @@ class _ReplaceSlidesDialogState extends State<ReplaceSlidesDialog> {
       if (_added.isNotEmpty) tr('{n} new', {'n': _added.length}),
       if (check > 0) tr('{n} to check', {'n': check}),
       if (kept > 0) tr('{n} kept', {'n': kept}),
-      if (gone > 0) tr('{n} taken out', {'n': gone}),
+      if (gone > 0) trCount(gone, '1 old slide without your writing goes', '{n} old slides without your writing go'),
     ].join(' · ');
   }
 
@@ -117,7 +117,7 @@ class _ReplaceSlidesDialogState extends State<ReplaceSlidesDialog> {
         return (tr('Slide {n} is a step of new slide {m}', {'n': n, 'm': r.match.to! + 1}), tr('It stays, marked “old slide”, unless you choose where your writing goes.'));
       }
       if (_chosen.contains(r.slide)) return (tr('Slide {n} stays as it is', {'n': n}), tr('It stays, marked “old slide”.'));
-      return (tr('Slide {n} is gone from the new file', {'n': n}), tr('You wrote on it, so it stays, marked “old slide”.'));
+      return (tr('Slide {n} is gone from the new file', {'n': n}), tr('Something of yours is on it, so it stays, marked “old slide”.'));
     }
     final title = to == r.slide ? tr('Slide {n} stays slide {m}', {'n': n, 'm': to + 1}) : tr('Slide {n} is now slide {m}', {'n': n, 'm': to + 1});
     if (_chosen.contains(r.slide)) return (title, tr('You chose this slide.'));

@@ -71,8 +71,8 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
       final slides = table != null ? [for (var i = 0; i < before.length; i++) i] : slideOf.values.toList();
       final matching = matchSlides([for (final i in slides) before[i]], after);
       final matched = <int, SlideMatch>{for (final (n, i) in slides.indexed) i: matching.old[n]};
-      final stuff = await _pagesWithMine();
       final shown = {for (final e in slideOf.entries) e.value: e.key};
+      final stuff = await _pagesWithMine({for (final e in shown.entries) e.value: before[e.key].text});
 
       // where the marks of each page go on each slide they could go to
       final oldWords = <int, PdfPageWords>{}, newWords = <int, PdfPageWords>{};
@@ -157,21 +157,33 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
     }
   }
 
-  /// The pages of the note with something of the person's on them.
-  Future<Set<int>> _pagesWithMine() async {
+  /// The pages of the note with something of the person's on them, or that record their learning. [texts]: what each page says.
+  Future<Set<int>> _pagesWithMine(Map<int, String> texts) async {
     final db = widget.repository.database;
-    final cards = await (widget.cards ?? CardRepository(db)).all(source: widget.noteId);
-    final shown = await (widget.masteryLog ?? MasteryRepository(db)).inNotes({widget.noteId});
+    final records = await pagesWithRecords(widget.repository, widget.noteId,
+        cards: widget.cards ?? CardRepository(db), mastery: widget.masteryLog ?? MasteryRepository(db), texts: texts);
     final document = _documentAt;
-    return {
+    final out = {
+      // (recordings keep their marks by stroke and text box, so they are with these)
       for (final m in [_strokesPerPage, _textBoxesPerPage, _imagesPerPage, _highlightsPerPage])
         for (final e in m.entries)
           if (e.value.isNotEmpty) e.key,
       for (final b in _bookmarks.value) b.page,
-      for (final c in cards) ?c.card.page,
-      for (final e in shown) ?e.page,
+      ...records,
       if (document != null && _documentController.text.trim().isNotEmpty) document,
     };
+    // (fields of a form that were filled in; a page whose fields cannot be read is kept)
+    if (_forms.values.isNotEmpty) {
+      for (final k in texts.keys) {
+        if (out.contains(k)) continue;
+        try {
+          if ((await _readPageForms(k)).fields.any((f) => _forms.values.containsKey(f.key))) out.add(k);
+        } catch (_) {
+          out.add(k);
+        }
+      }
+    }
+    return out;
   }
 
   /// The bookmarks after [plan]: the old slides that stay say so.

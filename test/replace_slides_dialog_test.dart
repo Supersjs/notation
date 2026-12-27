@@ -37,7 +37,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('1 slide matches · 1 new · 1 to check · 1 kept · 1 taken out'), findsOneWidget);
+      expect(find.text('1 slide matches · 1 new · 1 to check · 1 kept · 1 old slide without your writing goes'), findsOneWidget);
       // (what is to be checked comes first)
       final list = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-change-1')), 100, scrollable: list);

@@ -107,6 +107,29 @@ Future<Map<String, ({CoachPageState state, LearningItem item})>> _rowsNow(Learni
   return out;
 }
 
+/// The pages of [noteId] on which the coach kept something of the person's: a page they had in front, asked about or answered. (What was
+/// only taught ahead is made again.) [texts]: the text of each page, for the old rows that go by it and do not say their pages.
+Future<Set<int>> coachPagesOfPerson(LearningRepository repo, String noteId, Map<int, String> texts) async {
+  final group = LearningRepository.coachGroup(noteId);
+  final moves = await PageMoveStore(repo.database).of(noteId);
+  final out = <int>{};
+  for (final item in await repo.list(group, kind: 'page')) {
+    final slot = item.id.substring(group.length + 1);
+    final row = _rowNow(slot, item, moves);
+    final s = row.state;
+    final key = row.key;
+    if (key == null || !(s.visited || s.questions.isNotEmpty || s.picked != null || s.more.isNotEmpty)) continue;
+    final on = _pagesOf(key, s);
+    if (on.isNotEmpty) {
+      out.addAll(on);
+      continue;
+    }
+    final base = key.split(RegExp('[:~]')).first;
+    out.addAll([for (final e in texts.entries) if (coachPageKey(e.value, e.key) == base) e.key]);
+  }
+  return out;
+}
+
 /// The page the `place` row [item] names, where it is now.
 int? _placeNow(LearningItem item, PageMoves moves) =>
     item.data['page'] is int ? moves.current(item.data['page'] as int, LearningRepository.pagesSince(item.data, item.updatedAt)) : null;

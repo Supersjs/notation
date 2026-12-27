@@ -327,6 +327,7 @@ import '../review/study_planner.dart' show StudyPlanEntry, StudyPlanner;
 import '../import/pptx_convert.dart' show pptxToPdf;
 import '../pdf/slide_highlights.dart';
 import '../pdf/slide_match.dart';
+import '../pdf/slide_mine.dart';
 import '../pdf/slide_read.dart';
 import '../pdf/slide_replace.dart';
 import 'replace_slides_dialog.dart';
