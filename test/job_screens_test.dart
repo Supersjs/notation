@@ -25,6 +25,7 @@ import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/assistant_panel.dart';
+import 'package:notes/screens/job_card.dart';
 import 'package:notes/screens/job_desk.dart';
 import 'package:notes/screens/job_notice.dart';
 import 'package:notes/screens/quiz_runner.dart';
@@ -279,7 +280,9 @@ void main() {
     await press(tester, 'job-ready-studySet');
     await press(tester, 'job-plan-start');
     await real(tester, 20);
-    expect(find.textContaining('Cell biology'), findsWidgets);
+    // (the checklist: what hides the question over it is the chat's seal, which this chat has not)
+    final onCard = find.descendant(of: find.byType(JobCard), matching: find.textContaining('Cell biology'));
+    expect(onCard, findsWidgets);
     await tester.runAsync(() => db.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [cell]));
     // (before the runner has looked: the tap asks afresh)
     await press(tester, 'job-open-1');
@@ -288,15 +291,16 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.runAsync(runner.check);
     await real(tester);
-    expect(find.textContaining('Cell biology'), findsNothing);
+    expect(onCard, findsNothing);
   });
 
   testWidgets('the notice: not while the checklist is shown, else it says so, opens and closes', (tester) async {
     await set(tester);
     late BuildContext at;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) {
+    final checklist = ValueNotifier<String?>(null);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ValueListenableBuilder<String?>(valueListenable: checklist, builder: (context, id, _) {
       at = context;
-      return const Text('Another note');
+      return id == null ? const Text('Another note') : SingleChildScrollView(child: JobCard(runner: runner, jobId: id, onOpen: (made, step) {}));
     }))));
     final notices = JobNotices(desk: desk, context: () => at);
     addTearDown(notices.dispose);
@@ -310,14 +314,19 @@ void main() {
     expect(find.byKey(const ValueKey('job-card-a')), findsOneWidget);
     expect(find.byKey(const ValueKey('job-notice')), findsNothing);
 
-    // (its checklist is in front: nothing more is said of it)
-    await tester.runAsync(() => runner.resume('a'));
-    await real(tester);
-    expect(find.byKey(const ValueKey('job-notice')), findsNothing);
     await tester.tapAt(const Offset(5, 5));
     await real(tester);
 
+    // (its checklist is in front: nothing is said of it)
+    checklist.value = 'b';
+    await real(tester);
     await tester.runAsync(() => runner.start(job('b')));
+    await real(tester, 12);
+    expect(find.byKey(const ValueKey('job-notice')), findsNothing);
+
+    checklist.value = null;
+    await real(tester);
+    await tester.runAsync(() => runner.start(job('c')));
     await real(tester, 12);
     await press(tester, 'job-notice-close');
     expect(find.byKey(const ValueKey('job-notice')), findsNothing);

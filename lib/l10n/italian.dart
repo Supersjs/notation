@@ -6918,4 +6918,5 @@ const italianTexts = <String, String>{
   'Ask about this note, or let me make something from it.': 'Chiedi di questa nota, o lascia che ne ricavi qualcosa.',
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'I lavori completi richiedono un servizio di IA che usi strumenti e accetti molto testo.',
   'A job that was started': 'Un lavoro che è stato avviato',
+  'Ask, or say what to make': 'Chiedi, o di’ cosa creare',
 };

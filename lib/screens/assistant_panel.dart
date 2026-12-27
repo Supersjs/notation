@@ -1275,7 +1275,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             maxLines: 4,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => _send(),
-            decoration: InputDecoration(hintText: chat.tutor ? tr('Answer, or ask something') : chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
+            decoration: InputDecoration(hintText: chat.tutor ? tr('Answer, or ask something') : chat.messages.isEmpty && widget.desk != null && chat.mayEdit && chat.canRunJobs ? tr('Ask, or say what to make') : chat.agent != null && chat.mayEdit ? tr('Ask, or say what to change') : tr('Ask a question...'), border: OutlineInputBorder(), isDense: true),
           ),
         ),
         if (widget.ai.canSeeImages)
