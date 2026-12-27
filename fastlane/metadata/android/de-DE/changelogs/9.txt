@@ -1,0 +1,1 @@
+Behoben: Auf Handys ließ sich in Notizen mit dem Finger nicht zeichnen, scrollen oder zoomen, weil der Finger für einen aufliegenden Handballen gehalten wurde. Auch Quizantworten lassen sich wieder mit dem Finger schreiben. Von 0.2.2 oder älter: Aktualisiere alle Geräte, bevor du Notizen sperrst; ältere Versionen können sie nicht lesen. Frühe Beta: mach Sicherungen.

@@ -78,6 +78,11 @@
     <display_length compare="ge">360</display_length>
   </requires>
   <releases>
+    <release version="0.3.1" date="2026-12-27" type="development">
+      <description>
+        <p>Fixed: on phones, notes could not be drawn on, scrolled or zoomed with a finger, because the finger was taken for a resting palm. Writing quiz answers with a finger is fixed too.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-25" type="development">
       <description>
         <p>The history of a note has branches, a graph and merging. A margin beside the page, handwriting shown as text, quiz answers written by hand, recordings written down line by line, and Write in my hand. The assistant looks through all your notes, text it made is marked, and every AI instruction can be edited. For students: Coach goes through your slides with you, and study sessions follow routines. Backups are sealed more strongly: older versions cannot open them.</p>
