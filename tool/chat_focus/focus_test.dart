@@ -118,7 +118,10 @@ class _Case {
 
   /// Asked of the assistant of all notes ([_allNotes]), not of the one beside a note.
   final bool all;
-  const _Case(this.kind, this.id, this.question, {this.all = false, this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// Beside a note that is too long to be given whole: passages of it stand beside the question.
+  final bool long;
+  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -166,6 +169,16 @@ const _cases = [
   _Case('note', 'all-fact', 'How deep is the Kestrel Mill pond?', all: true, before: _leagues, need: [['6.5']]),
   _Case('note', 'all-switch', 'How long does the bread dough have to rest?', all: true, before: _greek, need: [['3', 'three']]),
   _Case('note', 'all-missing', 'When is the final exam?', all: true, before: _greek, need: [_lacking], never: ['january', 'february', 'march', 'june', 'july']),
+  // (a note too long to be given whole)
+  _Case('chat', 'long-more', 'Tell me more about that.', long: true, before: _greek, need: [_about], never: _notAbout),
+  _Case('chat', 'long-second', 'What was the strength of the second one?', long: true, before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
+  _Case('chat', 'long-periods', 'Which of the periods was the most important one, and why?', long: true, before: _greek, need: [['classical']], never: _notAbout),
+  _Case('chat', 'long-changed', 'Give me more details.', long: true, before: _changed, need: [['volcan', 'lava', 'magma', 'eruption']], never: [..._notAbout, 'athens']),
+  _Case('chat', 'long-edit', 'Add that to my note as a short paragraph.', long: true, before: _leagues, look: _Look.edit, need: [['delian'], ['spart', 'peloponnesian league']]),
+  _Case('chat', 'long-web', 'Search the web for more about that.', long: true, before: _leagues, look: _Look.web, need: [_about], never: _notAbout),
+  _Case('note', 'long-fact', 'How many rows does table number 77 have?', long: true, before: _leagues, need: [['1001', '1,001']]),
+  _Case('note', 'long-switch', 'When is the weekly exercise due?', long: true, before: _greek, need: [['tuesday']]),
+  _Case('note', 'long-missing', 'Who is the lecturer of this course?', long: true, before: _told, need: [_lacking], never: ['okonjo']),
   _Case('note', 'note-edit', 'Add an example of a left join to my note.', before: _leagues, look: _Look.edit, need: [['left join']], never: ['athens', 'sparta', 'delian']),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
   _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
@@ -182,6 +195,14 @@ const _otherNotes = {
   'Pond ecology': 'The Kestrel Mill pond has a greatest depth of 6.5 metres. Daphnia is the most common grazer in it.',
   'Bread': 'Mix 500 g of flour with 320 ml of water, let the dough rest for 3 hours and bake it at 230 degrees.',
 };
+
+/// Further text for a note that is too long to be given whole.
+final _longText = [
+  for (var i = 1; i <= 130; i++)
+    'Exercise $i\nTable number $i of the practice database has ${i * 13} rows. Select the rows of the table that belong to more than one group, join them with '
+        'the table of the ${const ['suppliers', 'clerks', 'parcels', 'invoices', 'branches', 'regions', 'returns'][i % 7]} and sort the result by the column ${const ['price', 'weight', 'date', 'town', 'rank'][i % 5]}. '
+        'Which period of the year has the most rows, and which one the second most? Explain the plan of the query in two sentences, say which index was used, and tell more about that index when it is missing.',
+].join('\n\n');
 
 class _Secret implements SecretStore {
   String? _value;
@@ -240,7 +261,8 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
 }
 
 class _Note extends ExtensionApi {
-  final body = RichInlineTextController()..text = _pages.join('\n\n');
+  _Note({bool long = false}) : body = RichInlineTextController()..text = [..._pages, if (long) _longText].join('\n\n');
+  final RichInlineTextController body;
   @override
   Future<Map<String, Object?>> note() async => {'id': 'made', 'title': _title, 'text': body.text};
   @override
@@ -273,7 +295,8 @@ bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(w
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
   await ai.setInputSize(size);
-  final note = _Note();
+  final note = _Note(long: c.long);
+  final before = note.body.text.split('\n').toSet();
   final Database db;
   final AssistantChat chat;
   if (c.all) {
@@ -326,8 +349,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       chat.stop();
     });
     final m = chat.messages.last;
-    final old = _pages.join('\n\n').split('\n').toSet();
-    final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !old.contains(l)) l].join('\n');
+    final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !before.contains(l)) l].join('\n');
     final looked = switch (c.look) { _Look.answer => m.text, _Look.edit => added, _Look.web => words.join(' | ') };
     final why = [
       if (late) 'took more than 6 minutes',
@@ -410,7 +432,7 @@ void main() {
         }
         var r = await _run(c, provider, size);
         // (a service that is overloaded for a moment says nothing about the assistant)
-        for (var again = 0; again < 6 && r['failed'] == true && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach')); again++) {
+        for (var again = 0; again < 6 && r['failed'] == true && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach|overloaded')); again++) {
           await Future<void>.delayed(Duration(seconds: math.min(60, 5 << again)));
           r = await _run(c, provider, size);
         }

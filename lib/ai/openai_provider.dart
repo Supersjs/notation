@@ -10,6 +10,7 @@ import '../sync/caldav_service.dart' show SecretStore;
 import 'ai_prompt.dart';
 import 'text_provider.dart';
 import '../l10n/language.dart';
+import '../util/user_message.dart';
 
 /// Where a provider of the OpenAI kind is, and what it is asked for. The key is
 /// not part of this: it lives in the platform keystore.
@@ -397,7 +398,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     try {
       final r = await dio.getUri<String>(url, options: Options(headers: headers, responseType: ResponseType.plain, validateStatus: (_) => true));
       final status = r.statusCode ?? 0;
-      if (status < 200 || status >= 300) throw StateError(_explain(status, r.data ?? ''));
+      if (status < 200 || status >= 300) throw AiServiceError(_explain(status, r.data ?? ''), status: status, retryAfter: status == 429 ? _retryAfter(r.headers.value('retry-after'), r.data ?? '') : null);
       return r.data ?? '';
     } on DioException catch (e) {
       throw StateError(tr('Could not reach {host}: {error}', {'host': url.host, 'error': e.message ?? e.error ?? e.type.name}));
@@ -520,7 +521,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
             }
             return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
           }
-          throw StateError(e2.message);
+          throw AiServiceError(e2.message, status: e2.status, retryAfter: e2.retryAfter);
         }
       }
       // (a model that cannot take tools says so: the caller then asks for the calls as text instead)
@@ -534,7 +535,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         }
         return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
       }
-      throw StateError(e.message);
+      throw AiServiceError(e.message, status: e.status, retryAfter: e.retryAfter);
     }
   }
 
