@@ -19,6 +19,7 @@ import 'student_context.dart';
 import 'study_makers.dart';
 import 'note_lookup.dart';
 import 'scoped_api.dart';
+import 'search_subject.dart';
 import 'retrieval_gate.dart';
 import 'search_passages.dart';
 import 'selection_reading.dart';
@@ -890,7 +891,7 @@ class AssistantChat extends ChangeNotifier {
     var previous = '';
     final locksBefore = _lockEvents;
     _webProgress = null;
-    final webTurn = _webTurn = search == null ? null : _WebTurn(search, answer, locksBefore);
+    final webTurn = _webTurn = search == null ? null : _WebTurn(search, answer, locksBefore, shown);
     try {
       // (before the history is taken: an earlier answer from a source that is switched off now is not given along. After [_busy] is set: a
       // second question must not get in while this waits.)
@@ -904,6 +905,7 @@ class AssistantChat extends ChangeNotifier {
       _tutoring = !plain && tutor;
       _studentText = _tutoring ? await _studentNote() : '';
       previous = messages.take(earlier).where((m) => m.fromUser && m.hidden == null).lastOrNull?.text ?? '';
+      webTurn?.about = rewriteQuery(shown, previous);
       final scoping = plain ? null : this.scoping;
       if (scoping != null && (!_scope!.onlyHere || messages.any((m) => m.drew != null))) {
         if (!_scope!.onlyHere) await scoping.save?.call();

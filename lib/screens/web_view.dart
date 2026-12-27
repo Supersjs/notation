@@ -152,6 +152,16 @@ class _WebWordsCardState extends State<WebWordsCard> {
                   suffixIcon: IconButton(key: const ValueKey('web-words-clear'), tooltip: tr('Clear'), icon: const Icon(Symbols.close, size: 18), onPressed: widget.field.clear),
                 ),
               ),
+              if (ask.instead case final instead? when value.text == visibleWords(ask.words))
+                Column(key: const ValueKey('web-instead'), crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('These words do not seem to fit your question.', style: theme.textTheme.bodySmall),
+                  // (only put in the field: sending them takes a tap of its own)
+                  TextButton(
+                    key: const ValueKey('web-use-instead'),
+                    onPressed: _answered ? null : () => widget.field.text = instead,
+                    child: Text.verbatim(tr('Use “{words}”', {'words': instead})),
+                  ),
+                ]),
               Text.verbatim(
                 [tr('Only these words go to {name}. Nothing of your note is sent there.', {'name': ask.goesTo}), if (ask.costs) tr('The service charges for a search.')].join(' '),
                 key: const ValueKey('web-goes-to'),

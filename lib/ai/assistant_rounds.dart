@@ -293,7 +293,7 @@ extension _Rounds on AssistantChat {
                 native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView),
                 if (openToo) AiTexts.besideNote.fill(),
               ].join('\n\n');
-    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (_webTurn != null) AiTexts.webOn.fill(), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
+    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (_webTurn case final web?) AiTexts.webOn.fill({'question': web.question.length > 600 ? '${web.question.substring(0, 600)}...' : web.question}), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     var budget = (ai.contextChars - used).clamp(1000, 1 << 30);

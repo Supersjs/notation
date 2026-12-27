@@ -9,6 +9,7 @@ import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_agent.dart';
+import 'package:notes/ai/search_subject.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/ai/tutor.dart';
 import 'package:notes/data/hidden_text.dart';
@@ -427,6 +428,48 @@ void main() {
     expect(c.webAsk, isNotNull);
     c.stop();
     await done;
+  });
+
+  test('words that have nothing to do with the question: the card offers those of the question', () async {
+    final c = chat()..webOnce = true;
+    model.replies.addAll([_call('web_search', {'words': 'SELECT (SQL)'}), _said('Ok.')]);
+    var done = c.ask('add more info about greek history');
+    await pumpEventQueue();
+    expect((c.webAsk!.words, c.webAsk!.instead), ('SELECT (SQL)', 'greek history'));
+    expect(model.prompts.last.system, contains('The question: add more info about greek history'));
+    expect(search.searched, isEmpty);
+    c.skipWeb();
+    await done;
+
+    // (words that fit, and a question that leans on the one before it)
+    for (final (question, words) in [('add more info about greek history', 'Ancient Greece timeline'), ('and more about that', 'Greek history')]) {
+      model.replies.addAll([_call('web_search', {'words': words}), _said('Ok.')]);
+      c.webOnce = true;
+      done = c.ask(question);
+      await pumpEventQueue();
+      expect((c.webAsk!.words, c.webAsk!.instead), (words, null), reason: question);
+      c.skipWeb();
+      await done;
+    }
+  });
+
+  test('"Search freely": words that fit neither the question nor what was found bring the card back', () async {
+    search.orders = 'The Peloponnesian War';
+    final c = chat();
+    model.replies.addAll([for (final w in ['Greek history', 'Peloponnesian War', 'SELECT (SQL)']) _call('web_search', {'words': w}), _said('Done.')]);
+    final done = (await freely(c, words: 'Greek history', question: 'Tell me about greek history')).answer;
+    expect(search.searched, ['Greek history', 'Peloponnesian War']);
+    expect((c.webAsk!.words, c.webAsk!.instead), ('SELECT (SQL)', 'greek history'));
+    c.skipWeb();
+    await done;
+  });
+
+  test('what a question is about', () {
+    expect(searchSubject('add more info about greek history'), 'greek history');
+    expect(searchSubject('Füge mehr Informationen über griechische Geschichte hinzu'), 'griechische Geschichte');
+    expect(searchSubject('Look it up on the web'), '');
+    expect(sharesWords('Ancient Greece', 'greek history'), isTrue);
+    expect(sharesWords('more info about SQL', 'add more info about greek history'), isFalse);
   });
 
   test('a service that takes too long brings the card back, with the words', () async {

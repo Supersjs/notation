@@ -134,6 +134,9 @@ class WebAsk {
   /// Whether "Search freely for this question" is offered: once for a question.
   final bool canSearchFreely;
 
+  /// Words of the question to use in place of [words], when those have nothing to do with it.
+  final String? instead;
+
   /// Sends [words], as they are (an empty field sends nothing). [freely]: further searches for this answer need no card, within the
   /// limits of the app ([maxFreeSearches]).
   final void Function(String words, {bool freely}) searchWeb;
@@ -141,7 +144,7 @@ class WebAsk {
   /// No search.
   final void Function() skipWeb;
 
-  const WebAsk({required this.words, required this.goesTo, required this.searchWeb, required this.skipWeb, this.costs = false, this.nothingFound = false, this.problem, this.fallback = false, this.canSearchFreely = false});
+  const WebAsk({required this.words, required this.goesTo, required this.searchWeb, required this.skipWeb, this.costs = false, this.nothingFound = false, this.problem, this.fallback = false, this.canSearchFreely = false, this.instead});
 }
 
 enum WebReadState { waiting, reading, read, failed }
