@@ -6917,4 +6917,5 @@ const spanishTexts = <String, String>{
   'Ask about your notes, or let me make something from them.': 'Pregunta sobre tus notas o deja que cree algo con ellas.',
   'Ask about this note, or let me make something from it.': 'Pregunta sobre esta nota o deja que cree algo con ella.',
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'Los trabajos completos necesitan un servicio de IA que use herramientas y admita mucho texto.',
+  'A job that was started': 'Un trabajo que se inició',
 };

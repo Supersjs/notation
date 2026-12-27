@@ -1289,6 +1289,12 @@ add tasks, use the clipboard. It uses the same API as the extensions (`note.form
 note's undo; new flashcards and a new note are made at once too. Everything else (the trash, other notes, folders, tags, tasks, reminders, calendar, extension tools) it asks about
 first (*Allow*, *Allow for this chat*, *Don't allow*), several things of one kind on one card. It can also look at how text is formatted (fonts, sizes, colours: `note.inspect`) and copy the formatting of one passage onto another (`like`), add text after or before a line, search and read your other notes, create notes in a folder, and tag and file the open one, add, delete and move its pages, look at, change and tick off your tasks, set reminders, make flashcards, read the calendar and add events, keep folders and the trash in order, and place text boxes, move pictures, draw shapes and set up the paper. `lib/ai/note_agent.dart`, `lib/extensions/note_format.dart`.
 
+## Whole jobs: several things made at once
+
+An empty chat offers ready-made jobs: *Prepare for an exam* (with an exam in a study plan ahead), *Catch up on a lecture*, *Turn this note into a study set* and *Weekly review*. They need an AI service that can use tools and takes a lot of text, and are not shown with the tutor on or while the chat only answers. Before one starts you see its steps (untick what you do not want), the notes it is made from (*Change*), where their text goes and how many locked notes are left out. Nothing is sent before *Start*.
+
+The conversation then holds a checklist that follows the job: open or start what was made, try a failed step again, stop, go on, or take it all back with *Undo all* (what you have used since stays, and it says so). Study sessions are only proposed; they reach your calendar when you approve them. A job goes on when you leave the note, and a line at the bottom says when it is done. After the app is closed it waits until you tap *Go on*. (`lib/jobs/`, `lib/screens/job_start.dart`, `job_card.dart`, `job_notice.dart`)
+
 ## An AI agent on your computer can use your notes
 
 On Linux, macOS and Windows, *Settings > Extensions > Connect an AI agent* lets a program such as Claude Code find, read and write your notes, folders, tags and tasks

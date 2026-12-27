@@ -6943,4 +6943,5 @@ const germanTexts = <String, String>{
   'Ask about your notes, or let me make something from them.': 'Frag zu deinen Notizen, oder lass mich etwas daraus erstellen.',
   'Ask about this note, or let me make something from it.': 'Frag zu dieser Notiz, oder lass mich etwas daraus erstellen.',
   'Whole jobs need an AI service that can use tools and takes a lot of text.': 'Ganze Aufträge brauchen einen KI-Dienst, der Werkzeuge nutzen kann und viel Text annimmt.',
+  'A job that was started': 'Ein Auftrag, der gestartet wurde',
 };
