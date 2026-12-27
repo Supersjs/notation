@@ -14,8 +14,8 @@ Turn on *Let an agent use my notes*. The settings then show a token and the addr
   `claude mcp add --transport http notation http://127.0.0.1:7332/mcp --header "Authorization: Bearer <token>"`
 * **Another client that takes a server as JSON:** *Copy the settings as JSON*.
   `{"mcpServers": {"notation": {"type": "http", "url": "http://127.0.0.1:7332/mcp", "headers": {"Authorization": "Bearer <token>"}}}}`
-* **A client that can only start a program** (Claude Desktop, say): `tool/notation_mcp.dart` is a bridge from stdin/stdout to the app. Compile it once
-  with `dart compile exe tool/notation_mcp.dart -o notation-mcp` and give the client that program, with the token in the environment:
+* **A client that can only start a program** (Claude Desktop, say): `tool/uninotes_mcp.dart` is a bridge from stdin/stdout to the app. Compile it once
+  with `dart compile exe tool/uninotes_mcp.dart -o notation-mcp` and give the client that program, with the token in the environment:
   `{"command": "/path/to/notation-mcp", "env": {"UNINOTES_MCP_TOKEN": "<token>"}}` (`UNINOTES_MCP_URL` if the port is not 7332).
 
 The app has to be running. *New token* lets out every agent that has the old one.
@@ -41,11 +41,12 @@ The app has to be running. *New token* lets out every agent that has the old one
 | `delete_page`, `delete_text_box`, `delete_image` | **destructive** | Take a page, a text box or a picture away. |
 | `add_flashcards` | write | Keeps flashcards of a note for review. |
 | `add_calendar_event`, `add_reminder` | write | Adding an event to a calendar that takes them; reminders (one can be about a note: `note_id`, tapping it opens the note). |
+| `export_note` | write | Exports a note to PDF, Markdown, PNG, SVG, OpenRaster or `.notation`, writing only into the export folder chosen in settings. |
 | `remove_reminder` | **destructive** | The reminder goes to the trash for 30 days (see below). |
 
 *Kind* is decided in one place, `mcpToolKinds` in `lib/mcp/mcp_notes.dart` (a test fails for a tool that is not in it). It says how a call is treated:
-reads are free, **writes** are limited to 30 a minute for each agent, and **destructive** calls (everything that removes or overwrites whole content) are
-limited to 5 a minute and, unless you allow them, wait for you.
+reads are free, **writes** are limited to 30 a minute for each agent (120 a minute across all agents), and **destructive** calls (everything that removes or overwrites whole content) are
+limited to 5 a minute for each agent (15 a minute across all agents) and, unless you allow them, wait for you.
 
 Most tools are the ones of the assistant beside a note (`agentTools` in `lib/ai/note_agent.dart`): same arguments, same checks, with the note's id added.
 A tool added there for a note shows up here by adding it to `McpNotes.tools` with `_viaAssistant` (for one about tasks, the calendar or reminders:
@@ -67,7 +68,7 @@ No answer in 2 minutes counts as Deny, and so does a call while the app has no w
 (`lib/mcp/mcp_approvals.dart`; the window's is `WindowMcpApprover`, tests pass a fake). *Allow deletions without asking* in the settings (off by default)
 skips the card.
 
-An agent that goes over its limit (30 changes or 5 destructive calls in a minute; a token bucket for each agent, filled evenly) gets a tool error that tells
+An agent that goes over its limit (30 changes or 5 destructive calls in a minute per agent, or 120 changes / 15 destructive calls in a minute across all agents combined; token buckets in `McpRateLimiter`) gets a tool error that tells
 it to slow down.
 
 **The trash for tasks and reminders:** a task or reminder deleted by an agent (and by the assistant, and by extensions: they share `LibraryApi`) is not
@@ -109,7 +110,10 @@ Streamable HTTP, one endpoint (`POST /mcp`), JSON replies. Both families of revi
 * `2026-07-28`: no handshake; every request carries `_meta` with the version, and the headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` that
   repeat it (a mismatch is a 400, `-32020`). `server/discover` tells the versions and the tools; a version it does not speak is `-32022`.
 
-`GET` and `DELETE` are 405: there is no stream to listen on and no session to end. Tools only (no resources or prompts).
+`GET` and `DELETE` are 405: there is no stream to listen on and no session to end. Besides tools, the server exposes resources and prompts (`McpResources` in `lib/mcp/mcp_notes.dart`):
+
+* **Resources:** a paginated list of non-locked, non-trashed notes at `notation://note/<id>`, plus the resource template `notation://note/{id}`. Reading a resource returns the same text as `read_note` and refuses locked notes.
+* **Prompts:** three built-in prompts taking `note_id`: `summarise_note`, `quiz_me_on_note` and `find_related_notes`.
 
 ## Testing it
 
@@ -122,7 +126,7 @@ Streamable HTTP, one endpoint (`POST /mcp`), JSON replies. Both families of revi
   `UNINOTES_MCP_DEV=1 flutter test test/mcp/dev_server_test.dart --timeout none` listens on `127.0.0.1:7333` (`UNINOTES_MCP_DEV_PORT` for another) with the token
   `notation-dev-token-0000000000000000`, until it is stopped. Then, for Claude Code:
   `claude mcp add --transport http notation-dev http://127.0.0.1:7333/mcp --header "Authorization: Bearer notation-dev-token-0000000000000000"`
-  (restart Claude Code or `/mcp` to see its tools), or with `curl` / `tool/notation_mcp.dart` / the MCP Inspector. Stop it by the PID that listens on the port
+  (restart Claude Code or `/mcp` to see its tools), or with `curl` / `tool/uninotes_mcp.dart` / the MCP Inspector. Stop it by the PID that listens on the port
   (`ss -ltnp | grep 7333`).
 
 ## In the code

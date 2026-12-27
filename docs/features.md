@@ -41,7 +41,7 @@ folder of plain `.md` files in step with your notes, one way (notes to folder; n
 your folders, pictures and PDFs go to `attachments/<note>/` with relative links, handwriting appears as the text the reader made of
 it. A manifest (`.notation-mirror.json`) lists what the app wrote, so a run writes only changed notes, renames files when a title or
 folder changed, and removes files of deleted, trashed or locked notes; a file the app did not write is never changed or removed.
-It runs when you leave a note and every few hours, one note at a time in the background.
+It runs when you leave a note and every few hours, one note at a time in the background. Current export limits: internal links (`[label](note:<id>)`) stay as `note:<id>`, inline images inside the written document (`image:...`) are not bundled into `attachments/`, and drawings, PDF annotations (PDFs are copied unannotated), audio/transcripts, properties and tags are not written into the `.md` files.
 
 ## Live collaboration
 
@@ -60,12 +60,8 @@ they ask; they get a copy of the note, and everything drawn or written shows up 
   suite (`SIGNALING_URL=ws://... flutter test test/collab/signaling_test.dart`). The app uses the
   built-in server (`lib/collab/defaults.dart`) unless you choose your own in Settings → Live collaboration
   (the settings can test an address before using it).
-- **Merging.** Every stroke, text box, picture and highlight has an id; a change replaces an element as a
-  whole and the later one wins (Lamport clock), a deletion beats a change made without knowing of it.
-  Text boxes and the written document are replaced as a whole: two people typing in the *same* box at
-  the same moment lose one of the edits.
-- **Limits of this version.** The host must stay online and keep the app running; the strokes of others
-  appear when they are finished, not while being drawn; undo is local and can undo only what it still finds.
+- **Merging.** Elements (strokes, pictures and highlights) merge per element: a change replaces the element and the later one wins (Lamport clock), and a deletion beats a change made without knowing of it within the same generation. Text box position, size and style merge per part. Text boxes and the written document merge **character by character** (RGA CRDT with anchored formatting) in protocol v2, falling back to whole-text replacement only with older protocol v1 apps.
+- **Limits of this version.** Pen strokes stream live while being drawn (`wet_ink.dart`), and warm host succession can hand a session over if a successor is connected, though a session ends when no host remains; every admitted guest can edit (there is no read-only viewer role and no removing a single guest without ending the session); presence shows only which page others are viewing (no live cursors or carets); undo is local and can undo only what it still finds.
 - Code: `lib/collab/` (replica = merging, session = protocol, signaling, WebRTC), UI in
   `lib/screens/collab_ui.dart` and `editor_collab.dart`.
 
@@ -943,7 +939,7 @@ Tools of their own group in *Settings → Tools* (`Feature.brushes`, `symmetry`,
   layers (`inkscape:groupmode="layer"`, `inkscape:label` = the name) with their opacity and blend mode, groups nest, hidden ones are left
   out; within a layer the pictures are at the bottom, then the lines, then the boxes. What cannot be shapes is a picture in the file
   (PNG, base64): text boxes and the written document (drawn as the editor draws them, formulas included), a PDF page under the lines,
-  a brush that blurs (`BrushShape.soft`) and a line with text along it. A clipped layer is not clipped (as in the PDF). The ruling of
+  a brush that blurs (`BrushShape.soft`) and a line with text along it. A clipped layer is clipped in SVG using an alpha `<mask>` built from the base layer's lines (PDF and OpenRaster do not clip it). The ruling of
   an infinite canvas is left out. `exportSvgTo` on the editor state is the hook for automations and tests.
 - **Pen response** (`StylusSettings.curve` / `tilt`, Settings → Pen and fingers): a pressure curve from soft to firm (a power curve, so a light or hard press can be tuned to the tablet), tilt that thickens the line when the pen is held flat (the pen's reported lean is added to the pressure), and a test pad with the curve drawn beside it. Both are folded into the pressure stored with a line, so exports (PDF, SVG) keep them.
 - **OpenRaster export** (`lib/export/ora_export.dart`, `lib/screens/editor_ora_export.dart`): the layers button beside SVG writes a .ora file for Krita, GIMP and others: one PNG per layer (name, opacity, visibility, blend mode, groups as groups), the paper (with a PDF page, the written document and highlights) as the bottom layer, the whole picture and a thumbnail. Sizes as for pictures. Text boxes and pictures are on the layer they belong to; a clipped layer is not clipped in the file.
@@ -1010,7 +1006,7 @@ The lock button of a note offers two ways, chosen per note. Both encrypt the not
   out of sight or closing, writes it into the block again (`seal`). There is no way back from a forgotten passphrase.
 
 Both can also be opened with the device's fingerprint, face or screen lock if the person allows it when locking: the note's data key
-(never the passcode or passphrase) is then kept in the platform keystore (`local_auth`, not run on a device yet). A note locked before
+(never the passcode or passphrase) is then kept in the platform keystore (`local_auth`, not run on a device yet). Hardware-enforced per-operation biometric key access (`biometricSecureStorage`) applies on Android and iOS; on desktop (macOS, Windows, Linux) the key is stored in the regular system keystore and biometrics act as an in-app unlock gate. A note locked before
 this way of storing keys is converted when it is next opened. A locked note cannot be shared or put in a live session until the lock is
 taken off. The bits in `lib/lock/` are tested against a real database and files; the screens in `test/lock/`.
 
@@ -1124,9 +1120,9 @@ session is on (`FolderSync.pullNote`; an open note is otherwise left alone by a 
   (five backticks to open, four to close) still closes the block. A block with no language is coloured when it is clearly code
   (brackets, semicolons, equal signs, and one of the common languages reads it well: `detectLanguage`); text stays plain. Naming the
   language is more reliable.
-- **Export of the document.** The document menu saves the written document as a PDF cut into pages, a Word document, a web page, Markdown, plain
+- **Export of the document.** The document menu saves the **written document only** (not canvas drawings, text boxes or PDF pages) as a PDF cut into pages, a Word document, a web page, Markdown, plain
   text or **LaTeX** (`lib/markdown/latex_export.dart`): an `article` with sections, lists, task boxes, quotes, tables, code (`listings`), formulas as they are
-  written, footnotes, links, citations as they read in the text with the list of sources at the end, the header and footer of the document, and a title. Pictures come
+  written, footnotes, links, citations as they read in the text with the list of sources at the end, the header and footer of the document, and a title. Word writes formulas as plain italic LaTeX rather than Word equations, and HTML writes raw LaTeX without a math renderer. Pictures come
   as `figures/1.png` ...: a ZIP of the `.tex` and `figures/` when there are any, else the plain file. Packages that not every TeX has (`ulem`, `adjustbox`, `enumitem`,
   `lastpage`, `listings`) are only asked for when the document needs them. Not carried over: the fonts and sizes picked for words (the class decides), named styles, paragraph indent and spacing.
 
@@ -1668,7 +1664,7 @@ Quick notes and clipped pages land in an *Inbox* folder, to be sorted later.
 
 * **Home-screen widgets and quick capture** (phones): on Android a 2x1 widget (New note, Quick capture), a 4x2 widget with today's open to-dos, a *New note* quick-settings tile, and the icon shortcuts New note, Quick note and Search; on iOS small and medium widgets (`ios/NotationWidgets`, added to Xcode by hand, see `docs/ios-widget.md`). Taps open `notation://widget/...` links (`lib/navigation_requests.dart`); `lib/home_widgets/widget_data.dart` hands the to-dos to the platform.
 * **Quick note** (the bolt on the dashboard, or the *Quick note* shortcut on the Android icon) and **Keep a web page** (the globe: the article
-  of a page, without menus and ads, with its source).
+  of a page, without menus and ads, with its source). It fetches the page HTML directly without browser login cookies or JavaScript execution (so paywalled or JS-rendered pages cannot be clipped) and strips images.
 * **Web clipper**: a bookmark in a browser with the bookmarklet shown under *Keep a web page* → *From your browser* sends the page and the text
   you selected to the app (`notation://clip?...`).
 * **Share to Notation** on Android: text, web addresses, pictures and PDFs from other apps.
