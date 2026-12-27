@@ -768,6 +768,7 @@ class NoteRepository {
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
+      await txn.delete('page_moves', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('settings', where: 'key IN (?, ?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id']);
