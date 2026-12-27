@@ -34,7 +34,11 @@ typedef AgentPreviewer = AgentPreview Function(List<RichInlineTextController> co
 
 AgentPreview _changed(List<RichInlineTextController> copies, void Function() change) {
   final before = [for (final c in copies) c.text];
-  change();
+  try {
+    change();
+  } on TextNotFound catch (e) {
+    throw _whatIsThere(e);
+  }
   return AgentPreview([for (var i = 0; i < copies.length; i++) ...lineDiff(before[i], copies[i].text)]);
 }
 
@@ -189,6 +193,25 @@ List<Map<String, Object?>> _strokeList(Map<String, Object?> args) {
 
 String _shortened(String text, [int max = 60]) => text.length > max ? '${text.substring(0, max)}...' : text;
 
+/// A refusal that tells the model more than the person is shown: the person sees [message].
+class ToldError extends ExtensionError {
+  final String forModel;
+  ToldError(super.message, this.forModel);
+}
+
+/// [e], with what is in the note, so that the next try does not have to guess.
+ExtensionError _whatIsThere(TextNotFound e, [String or = '']) => ToldError(e.message, e.lines.isEmpty
+    ? '${e.message} The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed like this.'
+    : '${e.message} Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it).$or\n${e.lines.map((l) => '- $l').join('\n')}');
+
+Future<T> _told<T>(Future<T> Function() change) async {
+  try {
+    return await change();
+  } on TextNotFound catch (e) {
+    throw _whatIsThere(e);
+  }
+}
+
 /// What can check the handwritten work of the open note ("Check my work").
 abstract class WorkCheckApi {
   /// The lines of [page] (from 1; null: the one in view) and whether each is right, as text.
@@ -221,12 +244,13 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'note.insertText',
-    usage: 'note.insertText {"text", "after"?, "before"?, "at"?} : adds text to the note, by default at the end. "after" / "before" is text copied from the note: '
-        'the new text goes on a line of its own after / before the line that has it. "at": "start" puts it at the start. Markdown works (see the document syntax).',
+    usage: 'note.insertText {"text", "after"?, "before"?, "at"?} : adds text to the note, by default at the end: leave "after" and "before" out unless a certain place is asked for or clearly fits better. '
+        'They are a few words copied from one line of the typed text of the note (a heading is best), never from handwriting, a PDF, another note or the conversation: '
+        'the new text goes on a line of its own after / before that line; a new section goes after the whole section of a heading. "at": "start" puts it at the start. Markdown works (see the document syntax).',
     parameters: _schema({
       'text': _string('The text to add. Markdown works: # headings, **bold**, - lists. Real line breaks are fine.'),
-      'after': _string('Text copied from the note: the new text goes on a line of its own after the line that has it.'),
-      'before': _string('Text copied from the note: the new text goes on a line of its own before the line that has it.'),
+      'after': _string('A few words copied from one line of the typed text of the note: the new text goes after that line. Leave it out to add at the end.'),
+      'before': _string('A few words copied from one line of the typed text of the note: the new text goes before that line. Leave it out to add at the end.'),
       'at': _string('Where else: the start of the note (the end is the default).', values: ['start', 'end']),
     }, required: ['text']),
     permission: ExtensionPermission.noteWrite,
@@ -241,7 +265,14 @@ final agentTools = <AgentTool>[
       final text = _text(args, 'text', lone: true);
       final after = args['after'], before = args['before'], at = args['at'];
       if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {
-        await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
+        try {
+          await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
+        } on TextNotFound catch (e) {
+          if (e.lines.isNotEmpty) throw _whatIsThere(e, ' Or leave "after" and "before" out: the text then goes at the end.');
+          // (handwriting or a PDF only: there is no line to go next to, so the text goes where text goes)
+          await api.insertText(text);
+          return 'Done: the text was added, but not at the place you named: that is not typed text (it is handwriting or a PDF), and nothing can go next to it. Say that it is not at that place.';
+        }
       } else {
         await api.insertText(text);
       }
@@ -268,7 +299,7 @@ final agentTools = <AgentTool>[
       );
     },
     run: (api, args) async {
-      final n = await api.replaceText(_text(args, 'find'), args['replacement'] as String, all: args['all'] == true);
+      final n = await _told(() => api.replaceText(_text(args, 'find'), args['replacement'] as String, all: args['all'] == true));
       return 'Done: replaced in $n ${n == 1 ? 'place' : 'places'}.';
     },
   ),
@@ -304,7 +335,7 @@ final agentTools = <AgentTool>[
       };
       return AgentAction('$where: ${f.describe()}');
     },
-    run: (api, args) => api.formatText(args),
+    run: (api, args) => _told(() => api.formatText(args)),
   ),
   AgentTool(
     name: 'pdf.read',

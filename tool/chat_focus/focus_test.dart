@@ -104,7 +104,7 @@ const _joinSaid = [
 const _lacking = ["n't", 'n’t', 'not', 'no ', 'nothing', 'neither', 'cannot'];
 
 /// Whether an answer, the text written into the note, or the words to search for are looked at.
-enum _Look { answer, edit, web }
+enum _Look { answer, edit, web, place }
 
 class _Case {
   /// `chat`: the conversation says what is meant; `note`: the note does, whatever was talked about before.
@@ -121,7 +121,10 @@ class _Case {
 
   /// Beside a note that is too long to be given whole: passages of it stand beside the question.
   final bool long;
-  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// For [_Look.place]: the line of [_course] the new text has to stand after; empty: at the end of the typed text, wherever it was asked for.
+  final String under;
+  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -180,6 +183,14 @@ const _cases = [
   _Case('note', 'long-switch', 'When is the weekly exercise due?', long: true, before: _greek, need: [['tuesday']]),
   _Case('note', 'long-missing', 'Who is the lecturer of this course?', long: true, before: _told, need: [_lacking], never: ['okonjo']),
   _Case('note', 'note-edit', 'Add an example of a left join to my note.', before: _leagues, look: _Look.edit, need: [['left join']], never: ['athens', 'sparta', 'delian']),
+  // (where new text goes: the typed text has headings, and part of what the model reads is handwriting, next to which nothing can go)
+  _Case('note', 'place-section', 'Add a sentence about cross joins to the section about joins.', look: _Look.place, need: [['cross']], under: 'joins'),
+  _Case('note', 'place-new', 'Add a new section about views after the section about joins.', look: _Look.place, need: [['view']], under: 'joins'),
+  _Case('note', 'place-before', 'Write one sentence that sums up normal forms, before the section about transactions.', look: _Look.place, need: [['normal']], under: 'keys'),
+  _Case('note', 'place-line', 'Below the line about primary keys, add a sentence on foreign keys.', look: _Look.place, need: [['foreign']], under: 'keys'),
+  _Case('note', 'place-ink', 'Add a short explanation of deadlocks right after my handwritten remark about locks.', look: _Look.place, need: [['deadlock']], under: ''),
+  _Case('note', 'place-free', 'Add an example of a left join to my note.', look: _Look.place, need: [['left join', 'left outer']], under: 'any'),
+  _Case('chat', 'place-that', 'Add that to my note as a new section.', before: _leagues, look: _Look.place, need: [['delian']], under: 'any'),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
   _Case('note', 'note-due', 'When is the weekly exercise due?', before: _told, need: [['tuesday']]),
   _Case('note', 'note-summary', 'Summarise my note.', before: _leagues, need: [['join'], ['transaction'], ['key', 'normal form']], never: ['athens', 'sparta']),
@@ -195,6 +206,12 @@ const _otherNotes = {
   'Pond ecology': 'The Kestrel Mill pond has a greatest depth of 6.5 metres. Daphnia is the most common grazer in it.',
   'Bread': 'Mix 500 g of flour with 320 ml of water, let the dough rest for 3 hours and bake it at 230 degrees.',
 };
+
+/// The note for [_Look.place]: typed text, and what was read of its handwriting.
+const _course = '# Databases\nNotes of the fourth lecture – “relational databases”.\n\n## Joins\nA join combines the rows of two tables.\n'
+    'A **left join** keeps every row of the first one.\n\n## Keys\nA primary key names each row and is never empty.\nThe third normal form: every column depends on the key.\n\n'
+    '## Transactions\nA transaction runs completely or not at all.';
+const _handwriting = 'Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
 
 /// Further text for a note that is too long to be given whole.
 final _longText = [
@@ -261,10 +278,14 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
 }
 
 class _Note extends ExtensionApi {
-  _Note({bool long = false}) : body = RichInlineTextController()..text = [..._pages, if (long) _longText].join('\n\n');
+  _Note({bool long = false, this.course = false}) : body = RichInlineTextController()..text = course ? _course : [..._pages, if (long) _longText].join('\n\n');
+  final bool course;
+
+  /// What the model reads of the note: more than can be changed.
+  String get read => course ? '${body.text}\n\n$_handwriting' : body.text;
   final RichInlineTextController body;
   @override
-  Future<Map<String, Object?>> note() async => {'id': 'made', 'title': _title, 'text': body.text};
+  Future<Map<String, Object?>> note() async => {'id': 'made', 'title': _title, 'text': read};
   @override
   Future<List<Map<String, Object?>>> pages() async => [{'page': 1, 'kind': 'notebook'}];
   @override
@@ -290,12 +311,29 @@ class _NoSearch implements WebSearch {
 /// Whether [answer] says that the note or the passages lack something: needless when nothing was asked about the note.
 bool _disclaims(String answer) => RegExp(r"(?:note|notiz|passages?|document|text)\b[^.\n]{0,80}?(?:\bnot\b|n['’]t\b|\bno\b|\bnicht|\bkeine)|(?:\bnot\b|n['’]t\b)[^.\n]{0,60}\b(?:note|passages?|document)\b", caseSensitive: false).hasMatch(answer);
 
+/// What is wrong with where the lines that are not of [before] stand in [text]; the section of an old line is the last old heading.
+List<String> _misplaced(String text, Set<String> before, String under) {
+  if (under == 'any') return const [];
+  var section = '';
+  final found = <String>{};
+  for (final l in text.split('\n')) {
+    if (l.trim().isEmpty) continue;
+    if (!before.contains(l)) {
+      found.add(section);
+    } else if (l.startsWith('## ')) {
+      section = l.substring(3).toLowerCase();
+    }
+  }
+  final right = under.isEmpty ? 'transactions' : under;
+  return [for (final f in found) if (f != right) 'stands in the section "$f", not "$right"'];
+}
+
 bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(word) && !word.startsWith('n') ? '(?<![a-z0-9])' : (word == 'not' || word.startsWith('no') || word.startsWith('ne') ? r'\b' : '')}${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
 
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
   await ai.setInputSize(size);
-  final note = _Note(long: c.long);
+  final note = _Note(long: c.long, course: c.look == _Look.place);
   final before = note.body.text.split('\n').toSet();
   final Database db;
   final AssistantChat chat;
@@ -318,7 +356,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
   } else {
     chat = AssistantChat(
       ai: ai,
-      index: () async => DocumentIndex(chunkText('Document', null, note.body.text)),
+      index: () async => DocumentIndex(chunkText('Document', null, note.read)),
       agent: NoteAgent(api: note),
       whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
     );
@@ -350,18 +388,19 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     });
     final m = chat.messages.last;
     final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !before.contains(l)) l].join('\n');
-    final looked = switch (c.look) { _Look.answer => m.text, _Look.edit => added, _Look.web => words.join(' | ') };
+    final looked = switch (c.look) { _Look.answer => m.text, _Look.edit || _Look.place => added, _Look.web => words.join(' | ') };
     final why = [
       if (late) 'took more than 6 minutes',
       if (m.failed) 'the request failed: ${m.text}',
-      if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer => 'no answer', _Look.edit => 'wrote nothing into the note', _Look.web => 'did not search' },
+      if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer => 'no answer', _Look.edit || _Look.place => 'wrote nothing into the note', _Look.web => 'did not search' },
       if (!m.failed && looked.trim().isNotEmpty) ...[
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
+        if (c.look == _Look.place) ..._misplaced(note.body.text, before, c.under),
       ],
     ];
     return {
-      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'ms': watch.elapsedMilliseconds, //
+      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'misses': [for (final s in m.steps) if (s.state == AgentStepState.failed) '${s.action.summary}: ${s.result}'], 'ms': watch.elapsedMilliseconds, //
       if (provider is _Asked) ...{
         'requests': provider.prompts.length,
         // (only the made-up note and conversation are in these: to see what the model was given)

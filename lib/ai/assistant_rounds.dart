@@ -671,7 +671,7 @@ extension _Rounds on AssistantChat {
         preview = _tried(ready, scratch);
       } on ExtensionError catch (e) {
         final said = _refuse(answer, ready.action.summary, '${call.name}: ${e.message}');
-        return () => said;
+        return () => e is ToldError ? 'Error: ${call.name}: ${e.forModel}' : said;
       } finally {
         for (final c in scratch) {
           c.dispose();
@@ -819,7 +819,7 @@ extension _Rounds on AssistantChat {
         ..state = AgentStepState.failed
         ..result = userMessage(e);
       turn.done.remove(key);
-      return () => 'Error in ${call.name}: ${step.result}';
+      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}';
     } finally {
       _notify();
     }

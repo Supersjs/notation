@@ -514,7 +514,7 @@ class McpNotes implements McpResources {
     try {
       out = await change(open);
     } on ExtensionError catch (e) {
-      throw McpToolError(e.message);
+      throw McpToolError(e is ToldError ? e.forModel : e.message);
     }
     if (open != null) await _saveOpen(open);
     await _keep(VersionReason.assistant, id, what);
@@ -597,7 +597,7 @@ class McpNotes implements McpResources {
         try {
           tool.describe(args); // (checks the arguments before anything is kept)
         } on ExtensionError catch (e) {
-          throw McpToolError(e.message);
+          throw McpToolError(e is ToldError ? e.forModel : e.message);
         }
         Future<String> go(NoteEditorHandle? open) =>
             tool.run(open == null ? StoredNoteApi(repository, id, cards: cards, bookmarks: bookmarks, authorship: authorship) : _editable(open).agentApi, args);
@@ -608,7 +608,7 @@ class McpNotes implements McpResources {
         try {
           return await go(open);
         } on ExtensionError catch (e) {
-          throw McpToolError(e.message);
+          throw McpToolError(e is ToldError ? e.forModel : e.message);
         }
       },
     );
@@ -649,7 +649,7 @@ class McpNotes implements McpResources {
           tool.describe(args);
           return await tool.run(McpLibraryApi(tasks: tasks, calendar: calendar, reminders: reminders, aboutNoteId: note), args);
         } on ExtensionError catch (e) {
-          throw McpToolError(e.message);
+          throw McpToolError(e is ToldError ? e.forModel : e.message);
         }
       },
     );
@@ -670,7 +670,7 @@ class McpNotes implements McpResources {
           final said = await tool.run(api, a);
           return api.created == null ? said : '$said Its id is ${api.created}.';
         } on ExtensionError catch (e) {
-          throw McpToolError(e.message);
+          throw McpToolError(e is ToldError ? e.forModel : e.message);
         }
       },
     );

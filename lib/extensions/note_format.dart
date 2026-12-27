@@ -354,6 +354,9 @@ TextRange? findInText(String text, String quote) {
   return at < 0 ? null : TextRange(start: places[at], end: places[at + needle.length - 1] + 1);
 }
 
+/// Quotation marks and dashes as a keyboard has them: who quotes a text often writes them another way than it does.
+const _plain = {'\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u00ab': '"', '\u00bb': '"', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-', '\u2014': '-', '\u2212': '-'};
+
 /// [text] as it reads, and for each of its characters where that is in [text].
 (String, List<int>) _reads(String text) {
   final out = StringBuffer();
@@ -363,7 +366,7 @@ TextRange? findInText(String text, String quote) {
   for (final line in text.split('\n')) {
     for (var i = at + lineMarkLength(line); i < at + line.length; i++) {
       final ch = text[i];
-      if (ch == '*' || ch == '~' || ch == '`') continue;
+      if (ch == '*' || ch == '~' || ch == '`' || ch == '\u200b' || ch == '\u00ad') continue;
       if (ch.trim().isEmpty) {
         if (!space) {
           out.write(' ');
@@ -372,7 +375,7 @@ TextRange? findInText(String text, String quote) {
         space = true;
         continue;
       }
-      final low = ch.toLowerCase();
+      final low = _plain[ch] ?? ch.toLowerCase();
       out.write(low.length == 1 ? low : ch);
       places.add(i);
       space = false;
@@ -426,7 +429,7 @@ String formatNoteText(List<RichInlineTextController> texts, NoteFormat f) {
         _apply(c, f, found.start, found.end);
         return _outcome(filled, before, '"${f.target}"');
       }
-      throw ExtensionError('This text is not in the note, or it is in a part that cannot be changed: "${f.target}".');
+      throw TextNotFound(f.target, texts);
   }
 }
 
@@ -459,7 +462,7 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
     c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, replacement), selection: TextSelection.collapsed(offset: found.start + replacement.length));
     return 1;
   }
-  throw ExtensionError('This text is not in the note, or it is in a part that cannot be changed: "$find".');
+  throw TextNotFound(find, texts);
 }
 
 /// How the text at [start, end) of [c] is formatted, as a format that gives other text the same: what the format painter copies.
@@ -591,8 +594,118 @@ String describeNoteFormatting(List<RichInlineTextController> texts, List<String>
   return s.length > limit ? '${s.substring(0, limit)}\n... (cut: ask for one part by its text)' : s;
 }
 
-/// Puts [text] into the first of [texts] that has the line [after] or [before] is on, on a line of its own after or before that line; or
-/// at the start of the first text ([atStart]). Fails with [ExtensionError] when the line is not there.
+/// A text that was named is not in what can be changed. [lines] are lines that are there (all of them, or the headings and as many
+/// others as there is room for), for who may read the note; the message does not have them.
+class TextNotFound extends ExtensionError {
+  final String quote;
+  final List<String> lines;
+  TextNotFound(this.quote, List<RichInlineTextController> texts)
+      : lines = _linesOf(texts),
+        super('This text is not in the note, or it is in a part that cannot be changed: "$quote".');
+
+  static List<String> _linesOf(List<RichInlineTextController> texts, {int most = 40}) {
+    final all = [
+      for (final c in texts)
+        for (final line in c.text.split('\n'))
+          if (line.trim().isNotEmpty) line.trim(),
+    ];
+    var kept = all;
+    if (all.length > most) {
+      final headings = {for (final (i, l) in all.indexed) if (_headingLevel(l) > 0) i}.take(most - 5).toSet();
+      final step = all.length / (most - headings.length);
+      final places = {...headings, for (var i = 0; i < most - headings.length - 1; i++) (i * step).floor(), all.length - 1}.toList()..sort();
+      kept = [for (final i in places) all[i]];
+    }
+    return [for (final l in kept) l.length > 70 ? l.substring(0, 70) : l];
+  }
+}
+
+final _heading = RegExp(r'^(#{1,6}) ');
+int _headingLevel(String line) => _heading.firstMatch(line.substring(paragraphFormatOf(line)?.$1 ?? 0))?.group(1)?.length ?? 0;
+
+/// Which of [texts] has the place that [quote] names, and where in it. Only a place to put something next to is looked for, so a quote
+/// that was shortened ("..."), goes over several lines or has a word wrong is taken too, when one line is clearly meant. The numbers
+/// in it have to be right: "Exercise 3" is never "Exercise 4". Of several lines the last is taken, or with [first] the first.
+(RichInlineTextController, TextRange)? _placeOf(List<RichInlineTextController> texts, String quote, {bool first = false}) {
+  (RichInlineTextController, TextRange)? find(String q) {
+    for (final c in texts) {
+      final found = findInText(c.text, q);
+      if (found != null) return (c, found);
+    }
+    return null;
+  }
+
+  final whole = find(quote);
+  if (whole != null) return whole;
+  final pieces = [
+    for (final piece in quote.split(RegExp(r'\n|\.{3}|\u2026')))
+      if (piece.replaceAll(RegExp(r'^[\s"\u201c\u201d\u201e\u00ab\u00bb]+|[\s"\u201c\u201d\u201e\u00ab\u00bb]+$'), '') case final p when _words(p).length > 1 || (p.length > 3 && !quote.trim().contains('\n'))) p,
+  ];
+  for (final piece in first ? pieces : pieces.reversed) {
+    final found = find(piece);
+    if (found != null) return found;
+  }
+  // the line with the most words in common
+  final wanted = _words(quote);
+  if (wanted.length < 3) return null;
+  final numbers = wanted.where(_isNumber).toSet();
+  (RichInlineTextController, TextRange)? best;
+  var most = 0.0, second = 0.0;
+  for (final c in texts) {
+    var at = 0;
+    for (final line in c.text.split('\n')) {
+      final words = _words(line);
+      final both = words.intersection(wanted).length;
+      final alike = words.isEmpty ? 0.0 : 2 * both / (words.length + wanted.length);
+      if (alike > second && words.where(_isNumber).toSet().containsAll(numbers)) {
+        if (alike > most) {
+          second = most;
+          most = alike;
+          best = (c, TextRange(start: at, end: at + line.length));
+        } else {
+          second = alike;
+        }
+      }
+      at += line.length + 1;
+    }
+  }
+  return most >= 0.7 && most - second >= 0.1 ? best : null;
+}
+
+Set<String> _words(String s) => {for (final m in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(s.toLowerCase())) m.group(0)!};
+bool _isNumber(String word) => RegExp(r'^\p{N}+$', unicode: true).hasMatch(word);
+
+/// Where [text] goes after the line that ends at [end]: right there, but a section of its own goes after the whole section of a
+/// heading (not between the heading and its text), and nothing goes into the middle of a table.
+int _endOfPlace(String t, int end, String text) {
+  final lineStart = end == 0 ? 0 : t.lastIndexOf('\n', end - 1) + 1;
+  final line = t.substring(lineStart, end);
+  final level = _headingLevel(line), own = _headingLevel(text.trimLeft().split('\n').first);
+  bool table(String l) => l.trimLeft().startsWith('|');
+  final bool Function(String) goesOn;
+  if (level > 0 && own > 0 && own <= level) {
+    goesOn = (l) => _headingLevel(l) == 0 || _headingLevel(l) > level;
+  } else if (table(line) && !table(text)) {
+    goesOn = table;
+  } else {
+    return end;
+  }
+  var at = end;
+  while (at < t.length) {
+    final nl = t.indexOf('\n', at + 1);
+    final next = nl < 0 ? t.length : nl;
+    if (!goesOn(t.substring(at + 1, next))) break;
+    at = next;
+  }
+  // (the empty lines before what follows stay there)
+  while (at > end && t.substring(t.lastIndexOf('\n', at - 1) + 1, at).trim().isEmpty) {
+    at = t.lastIndexOf('\n', at - 1);
+  }
+  return at;
+}
+
+/// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
+/// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.
 void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
   if (atStart) {
     final c = texts.first;
@@ -601,19 +714,16 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
   }
   final quote = after ?? before;
   if (quote == null) throw ExtensionError('Say where: "after", "before" or "at".');
-  for (final c in texts) {
-    final found = findInText(c.text, quote);
-    if (found == null) continue;
-    final t = c.text;
-    if (after != null) {
-      final nl = t.indexOf('\n', found.end);
-      final end = nl < 0 ? t.length : nl;
-      c.replaceRanges([(start: end, end: end, text: '\n$text')]);
-    } else {
-      final start = found.start == 0 ? 0 : t.lastIndexOf('\n', found.start - 1) + 1;
-      c.replaceRanges([(start: start, end: start, text: '$text\n')]);
-    }
-    return;
+  final place = _placeOf(texts, quote, first: after == null);
+  if (place == null) throw TextNotFound(quote, texts);
+  final (c, found) = place;
+  final t = c.text;
+  if (after != null) {
+    final nl = t.indexOf('\n', found.end);
+    final end = _endOfPlace(t, nl < 0 ? t.length : nl, text);
+    c.replaceRanges([(start: end, end: end, text: '\n$text')]);
+  } else {
+    final start = found.start == 0 ? 0 : t.lastIndexOf('\n', found.start - 1) + 1;
+    c.replaceRanges([(start: start, end: start, text: '$text\n')]);
   }
-  throw ExtensionError('This text is not in the note, or it is in a part that cannot be changed: "$quote".');
 }

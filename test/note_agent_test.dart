@@ -30,6 +30,8 @@ class _Note extends ExtensionApi {
   @override
   Future<void> insertText(String t) async => body.text = '${body.text}\n$t';
   @override
+  Future<void> insertTextAt(String t, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], t, after: after, before: before, atStart: atStart);
+  @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
   @override
   Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
@@ -208,6 +210,55 @@ void main() {
       insertNoteText([c], 'Zero', atStart: true);
       expect(c.text, startsWith('Zero\nFirst\n'));
       expect(() => insertNoteText([c], 'x', after: 'nowhere'), throwsA(isA<ExtensionError>()));
+    });
+
+    test('a place is found when it is quoted a little differently, never when another one could be meant', () {
+      String placed(String note, String after) {
+        final c = text(note);
+        insertNoteText([c], 'NEW', after: after);
+        return c.text;
+      }
+
+      const note = 'The “left join” keeps every row – of the first table.\nExercise 3 is due on Tuesday\nExercise 4 is due on Tuesday\nEnd';
+      const first = 'The “left join” keeps every row – of the first table.\nNEW\n';
+      expect(placed(note, 'The "left join" keeps every row - of the'), startsWith(first));
+      expect(placed(note, 'The left join keeps every row of the first table'), startsWith(first));
+      expect(placed(note, '"The “left join” keeps...'), startsWith(first));
+      expect(placed(note, 'Exercise 3 is due on Tuesday\nExercise 4 is due on Tuesday'), contains('Exercise 4 is due on Tuesday\nNEW\nEnd'));
+      expect(placed(note, 'Exercise 4 is due Tuesday'), contains('Exercise 4 is due on Tuesday\nNEW\nEnd'));
+      expect(() => placed(note, 'Exercise 5 is due Tuesday'), throwsA(isA<TextNotFound>().having((e) => e.lines, 'lines', contains('End'))));
+      expect(() => placed(note, 'Exercise is due Tuesday'), throwsA(isA<TextNotFound>())); // (3 or 4?)
+      expect(() => placed(note, 'The first table is due every row'), throwsA(isA<TextNotFound>()));
+    });
+
+    test('a new section goes after the whole section, other text right after the heading, and nothing into a table', () {
+      const note = '# Joins\nTwo tables.\n## Inner\nPartners.\n\n# Keys\nOne row.';
+      final section = text(note);
+      insertNoteText([section], '# Views\nA stored query.', after: 'Joins');
+      expect(section.text, '# Joins\nTwo tables.\n## Inner\nPartners.\n# Views\nA stored query.\n\n# Keys\nOne row.');
+      final line = text(note);
+      insertNoteText([line], 'In short.', after: 'Joins');
+      expect(line.text, startsWith('# Joins\nIn short.\nTwo tables.'));
+      final last = text(note);
+      insertNoteText([last], '# Views', after: '# Keys');
+      expect(last.text, endsWith('One row.\n# Views'));
+      final table = text('| a | b |\n|---|---|\n| 1 | 2 |\nEnd');
+      insertNoteText([table], 'Under it', after: 'a | b');
+      expect(table.text, '| a | b |\n|---|---|\n| 1 | 2 |\nUnder it\nEnd');
+    });
+
+    test('a place that is not there: the model is told which lines are, the person is not shown them', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
+      final note = _Note('# Joins\nTwo tables.');
+      await expectLater(
+        tool.run(note, {'text': 'x', 'after': 'photosynthesis'}),
+        throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('- # Joins')).having((e) => e.message, 'shown', isNot(contains('Joins')))),
+      );
+      expect(note.body.text, '# Joins\nTwo tables.');
+      // (a note of handwriting only has no line to go next to)
+      final ink = _Note('');
+      expect(await tool.run(ink, {'text': 'x', 'after': 'photosynthesis'}), contains('not at the place'));
+      expect(ink.body.text, contains('x'));
     });
 
     test('selection and clear', () {
