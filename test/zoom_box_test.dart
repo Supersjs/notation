@@ -15,6 +15,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'pdf_links_fixture.dart';
+import 'pick_mode.dart';
 
 void main() {
   group('the controller', () {
@@ -86,8 +87,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Draw'));
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle();
     }
 

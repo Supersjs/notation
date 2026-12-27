@@ -9,6 +9,7 @@ import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'pick_mode.dart';
 
 /// The editor of a new note on a screen of [size] (logical pixels).
 Future<NoteRepository> _open(WidgetTester tester, Size size, {Map<String, String> settings = const {}, bool draw = false}) async {
@@ -97,10 +98,11 @@ void main() {
       final bottom = find.byKey(const ValueKey('bottom-toolbar')).evaluate().isEmpty ? Size.zero : tester.getSize(find.byKey(const ValueKey('bottom-toolbar')));
       // ignore: avoid_print
       print('PROBE $name: appBar=${bar.width.round()}x${bar.height.round()} bottomBar=${bottom.height.round()} firstScrollable=${page.width.round()}x${page.height.round()} onScreenButtons=$buttons under44=${small.length} overflows=${overflows.length}');
-      // on a phone the bars are one line each that scroll sideways: the page keeps most of the screen
-      expect(bar.height, lessThanOrEqualTo(92), reason: 'the top bar is the title and one strip');
+      // on a phone the bars are one line each: the page keeps most of the screen
+      expect(bar.height, lessThanOrEqualTo(56), reason: 'the top bar is the title row, in every mode');
       expect(bottom.height, lessThanOrEqualTo(60), reason: 'the bottom toolbar is one strip');
-      expect(find.byKey(const ValueKey('top-strip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mode-menu')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('bottom-toolbar')), matching: find.byKey(const ValueKey('note-tools-plus'))), findsOneWidget);
       expect(overflows, isEmpty);
       // ignore: avoid_print
       print('PROBE $name small: ${small.toSet().toList().take(12)}');
@@ -109,6 +111,20 @@ void main() {
     });
   }
 
+  testWidgets('the top bar holds the same buttons in every mode', (tester) async {
+    await _open(tester, const Size(390, 844));
+    List<String> top() => [
+          for (final e in find.descendant(of: find.byType(AppBar), matching: find.byWidgetPredicate((w) => w is IconButton || w is PopupMenuButton)).evaluate()) '${e.widget.key} ${(e.widget as dynamic).tooltip}',
+        ];
+    final select = top();
+    for (final mode in ['Draw', 'Document', 'Select']) {
+      await pickMode(tester, mode);
+      await tester.pumpAndSettle();
+      expect(top(), select, reason: mode);
+      expect(find.byKey(const ValueKey('note-tools-plus')), findsOneWidget, reason: mode);
+    }
+  });
+
   group('draw tools on a phone', () {
     for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640)), ('landscape 844x390', Size(844, 390))]) {
       testWidgets('every tool is on the bar or in the sheet $name', (tester) async {
@@ -116,7 +132,6 @@ void main() {
         final upright = size.width < size.height;
         // one slim row on top, and the toolbar's sections behind the plus
         expect(tester.getSize(find.byType(AppBar)).height, lessThanOrEqualTo(56));
-        expect(find.byKey(const ValueKey('top-strip')), findsNothing);
         expect(find.byKey(const ValueKey('bottom-toolbar')), findsNothing);
         expect(find.byKey(const ValueKey('mode-menu')), findsOneWidget);
         expect(find.byKey(const ValueKey('undo-any')), findsOneWidget);
@@ -191,8 +206,7 @@ void main() {
     for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640)), ('landscape 844x390', Size(844, 390))]) {
       testWidgets('the format row stands above the keyboard $name', (tester) async {
         await _open(tester, size);
-        await tester.ensureVisible(find.text('Document'));
-        await tester.tap(find.text('Document'));
+        await pickMode(tester, 'Document');
         await tester.pumpAndSettle();
         final row = find.byKey(const ValueKey('doc-phone-row'));
         expect(row, findsOneWidget);
@@ -200,7 +214,6 @@ void main() {
         expect(find.byTooltip('Bold'), findsOneWidget);
         expect(tester.getSize(row).height, lessThanOrEqualTo(56));
         expect(tester.getSize(find.byType(AppBar)).height, lessThanOrEqualTo(56));
-        expect(find.byKey(const ValueKey('top-strip')), findsNothing);
         expect(find.byKey(const ValueKey('bottom-toolbar')), findsNothing);
         expect(find.byKey(const ValueKey('note-tools-plus')), findsOneWidget);
         expect(_smallButtons(tester, size, within: row), isEmpty);
@@ -230,8 +243,7 @@ void main() {
     for (final (name, size) in const [('phone 390x844', Size(390, 844)), ('small phone 360x640', Size(360, 640))]) {
       testWidgets('the text is shown at its real size on $name, and the page view is one tap away', (tester) async {
         await _open(tester, size);
-        await tester.ensureVisible(find.text('Document'));
-        await tester.tap(find.text('Document'));
+        await pickMode(tester, 'Document');
         await tester.pumpAndSettle();
         final view = find.byKey(const ValueKey('text-view'));
         expect(view, findsOneWidget);
@@ -254,8 +266,7 @@ void main() {
 
     testWidgets('the wide bar is as it was', (tester) async {
       await _open(tester, const Size(1000, 800));
-      await tester.ensureVisible(find.text('Document'));
-      await tester.tap(find.text('Document'));
+      await pickMode(tester, 'Document');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('doc-phone-row')), findsNothing);
       expect(find.byKey(const ValueKey('text-view')), findsNothing);

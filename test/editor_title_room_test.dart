@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('customize-toolbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('toolbar-profile-b')), findsOneWidget);
-    expect(find.byKey(const ValueKey('top-strip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bottom-strip')), findsOneWidget);
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });

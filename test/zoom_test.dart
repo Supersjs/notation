@@ -13,6 +13,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'pick_mode.dart';
 
 Future<List<int>> _png() async {
   final recorder = ui.PictureRecorder();
@@ -149,7 +150,7 @@ void main() {
 
     testWidgets('a pinch on a trackpad zooms with the pen tool too', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle();
       final normal = pageWidth(tester);
       final pad = TestPointer(2, PointerDeviceKind.trackpad);

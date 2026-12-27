@@ -3125,9 +3125,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     titlePainter.dispose();
     final buttons = _toolbarButtons(context);
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
-    // (on a phone the buttons are one line that scrolls sideways under the title)
+    // (on a phone the title row holds no tools, in any mode: they are below the page)
     final phone = _phoneBars;
-    final slim = _slimPhoneBars;
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
@@ -3174,12 +3173,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
           if (_openBesideButton() case final beside?) _focusGroup(2, beside),
-          if (slim) _focusGroup(2, _modeMenuButton()),
+          if (phone) _focusGroup(2, _modeMenuButton()),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
-        bottom: phone && buttons.isNotEmpty && !slim
-            ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
-            : null,
       )),
       // formatting bar for whatever Markdown is being edited right now
       bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, phone ? Theme(data: _fingerTheme(context), child: bars) : bars), null => null },
