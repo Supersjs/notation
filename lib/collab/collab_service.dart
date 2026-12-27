@@ -527,6 +527,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
       onPages: (arrangement) => _arrangePdfOf(note, arrangement),
       onPdf: (pdf) => _replacePdfOf(note, pdf),
       onLayout: (change) => _relayoutPdfOf(note, change),
+      onRenumber: (id, move) => _renumberPagesOf(note, id, move),
     );
     final session = await startHosting(noteId, binding, title: note.title, invite: invite);
     session.detach(note);
@@ -707,6 +708,9 @@ class CollabService extends ChangeNotifier implements LiveSource {
     File(path).delete().catchError((Object _) => File(path));
   }
 
+  /// Keeps where somebody moved the pages of the notebook [note] (nobody has it open).
+  Future<void> _renumberPagesOf(NoteData note, String id, Object? move) => PageMoveStore(_notes.database).take(note.id, id, move);
+
   /// Gives the PDFs of [note] (a note nobody has open) the order of pages somebody else gave theirs, when they are the same files.
   Future<void> _relayoutPdfOf(NoteData note, PdfLayoutChange change) async {
     final table = note.pdfs;
@@ -760,6 +764,7 @@ class CollabService extends ChangeNotifier implements LiveSource {
     session.onHeadlessPages = _arrangePdfOf;
     session.onHeadlessPdf = _replacePdfOf;
     session.onHeadlessLayout = _relayoutPdfOf;
+    session.onHeadlessRenumber = _renumberPagesOf;
     session.addListener(() {
       notifyListeners();
     });

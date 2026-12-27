@@ -104,6 +104,17 @@ class PageMoveStore {
     });
   }
 
+  /// Keeps a move somebody made in a live session, as they said it ([data], see [PageMove.dataJson]), under their id: when it is
+  /// another of the person's own devices, the same row comes by sync too and is kept once. Nothing for what is not a move.
+  Future<void> take(String noteId, String id, Object? data) {
+    final move = PageMove.fromJson(id, noteId, 0, data);
+    if (move == null || move.voids != null || move.to.length > 100000 || move.isIdentity) return settled;
+    return _inTurn(() async {
+      await _insert(move, await _time(noteId));
+      announce(_db);
+    });
+  }
+
   /// Keeps that the move [undoes] was taken back (or, of one that took back, done again), as the move [id]. Nothing when that one was
   /// never kept.
   Future<void> reverse(String noteId, String undoes, {String? id}) {

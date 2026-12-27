@@ -62,9 +62,16 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final store = PageMoveStore(widget.repository.database);
     var last = PageMoveStore.newId();
     unawaited(store.record(widget.noteId, _pageCount, to, id: last, live: live));
+    // (a notebook says nothing else of where its pages went; a PDF's arrangement goes to the others by itself)
+    void tell(PageMove move) {
+      if (!live && _isBlank && !move.isIdentity) _live?.announceRenumber(move.id, move.dataJson());
+    }
+
+    tell(PageMove.of(id: last, noteId: widget.noteId, at: 0, count: _pageCount, page: to));
     return () {
       final id = PageMoveStore.newId();
       unawaited(store.reverse(widget.noteId, last, id: id));
+      if (!live && _isBlank) _live?.announceRenumber(id, PageMove(id: id, noteId: widget.noteId, at: 0, undoes: last).dataJson());
       last = id;
     };
   }
@@ -666,6 +673,9 @@ extension _EditorPages on _FixedPageNoteEditorState {
   }
 
   /// Gives the PDFs the order of pages somebody else gave theirs in the live session (what is on the pages comes with their other changes).
+  /// Somebody moved pages of the notebook: the person's own cards and evidence follow them.
+  Future<void> _takeRemoteRenumber(String id, Object? move) => PageMoveStore(widget.repository.database).take(widget.noteId, id, move);
+
   Future<void> _takeRemoteLayout(PdfLayoutChange change) async {
     for (var i = 0; i < 100 && _pdfEditBusy && mounted; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));

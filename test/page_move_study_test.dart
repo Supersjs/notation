@@ -19,6 +19,7 @@ import 'package:notes/devicesync/page_move_sync.dart';
 import 'package:notes/devicesync/sync_library.dart';
 import 'package:notes/review/mastery.dart';
 import 'package:notes/review/mastery_repository.dart';
+import 'package:notes/review/page_moves.dart';
 import 'package:notes/review/quiz.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
@@ -139,6 +140,20 @@ void main() {
     final old = SyncManifest.fromJson(const {'folders': [], 'notes': [], 'settings': [], 'tombs': []});
     expect(old.moves, isNull);
     expect(old.toJson().containsKey('moves'), isFalse);
+  });
+
+  test('a move told in a live session is kept under its id, so that sync brings it once, and undo there undoes it here', () async {
+    final a = await _Device.open();
+    const n = 'n1';
+    await a.mastery.add(MasteryEntry.now(n, 1, page: 2, at: t0));
+    final move = PageMove.of(id: 'm', noteId: n, at: 0, count: 10, page: (i) => i == 2 ? null : (i > 2 ? i - 1 : i));
+    await a.moves.take(n, 'm', move.dataJson());
+    await a.moves.take(n, 'm', move.dataJson());
+    await a.moves.take(n, 'bad', const {'to': 'no'});
+    expect(await a.logPages(), [null]);
+    await a.moves.take(n, 'u', const {'u': 'm'});
+    expect(await a.logPages(), [2]);
+    expect((await a.db.query('page_moves')).length, 2);
   });
 
   test('the moves of a note go with it', () async {
