@@ -6,6 +6,16 @@ part of 'assistant_chat.dart';
 const _agentRounds = 8, _roomyRounds = 24;
 const _agentCalls = 5, _roomyCalls = 10;
 
+/// How many tokens a request was over the limit of the service, when it says so ("Limit 8000, Requested 8093").
+@visibleForTesting
+int? tokensOver(String error) {
+  final m = RegExp(r'Limit:? ([\d,]+), Requested:? ([\d,]+)', caseSensitive: false).firstMatch(error);
+  if (m == null) return null;
+  int of(int i) => int.parse(m[i]!.replaceAll(',', ''));
+  final over = of(2) - of(1);
+  return over > 0 ? over : null;
+}
+
 AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<AiImage> images) {
   if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) {
     return AiPrompt(system: system, user: user, history: List.of(turns), images: images);
@@ -286,7 +296,7 @@ extension _Rounds on AssistantChat {
     final canView = ai.canSeeImages && (!allNotes || openToo) && (pageImages != null || imageById != null);
     final follow = readOnly && !_tutoring && ai.contextChars >= _roomyChars;
     String bare(bool native) => readOnly
-        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
+        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView, mayStart: mayStart && native)
         : allNotes && !openToo
             ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill, hidden: hidden)
             : [
@@ -345,7 +355,8 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false;
+    var shrunk = false, lessRoom = false;
+    var room = math.max(1200, ai.answerTokens);
     void stopped() {
       // (what was shown already stays)
       if (answer.text.trim().isEmpty) answer.text = tr('(stopped)');
@@ -370,7 +381,7 @@ extension _Rounds on AssistantChat {
           final r = await ai.generateWithTools(
             AiPrompt(system: systemFor(true), user: user, history: turns, exact: true, images: userImages),
             [for (final t in usable()) t.spec],
-            maxTokens: math.max(1200, ai.answerTokens),
+            maxTokens: room,
             cancel: cancel,
             onPartial: (partial) {
               answer.text = follow ? _splitNext(partial).text : partial;
@@ -385,7 +396,7 @@ extension _Rounds on AssistantChat {
         } else {
           reply = await ai.generate(
             AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages),
-            maxTokens: math.max(1200, ai.answerTokens),
+            maxTokens: room,
             cancel: cancel,
             whole: false,
             onPartial: (partial) {
@@ -418,6 +429,15 @@ extension _Rounds on AssistantChat {
         round--;
         continue;
       } catch (e) {
+        // (a service that counts the room for the answer too, and is only a little over: less room for it, and nothing is left out)
+        final over = tokensOver('$e');
+        if (!lessRoom && over != null && room - over - 100 >= 1200 && AssistantChat._wasTooLarge(e, cancel)) {
+          lessRoom = true;
+          room -= over + 100;
+          answer.text = '';
+          round--;
+          continue;
+        }
         // (the request was too large for the service: once more with less)
         if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) rethrow;
         shrunk = true;
@@ -598,7 +618,8 @@ extension _Rounds on AssistantChat {
     // (what is written somewhere says where it is from by itself: the numbers of the web are those of this answer only)
     if (_webTurn case final web? when !tool.onlyReads) call = web.written(call, links: tool.changesNote);
     // (asking the person the same thing twice is no use: the model is going round in circles)
-    final key = jsonEncode([call.name, call.args]);
+    // (the same text for the note is the same call, wherever it is to go: a text that was added is not added once more elsewhere)
+    final key = jsonEncode([call.name, tool.name == 'note.insertText' && call.args['text'] is String ? (call.args['text'] as String).trim() : call.args]);
     if (done.contains(key)) return not(null, '${call.name}: ${AiTexts.repeatedTool.fill()}');
     final AgentAction action;
     try {
@@ -798,6 +819,8 @@ extension _Rounds on AssistantChat {
         rethrow;
       }
       if (tool.changesNote) await agent.afterChange?.call(action.summary);
+      // (what was read before may not be so any more: it can be read again)
+      if (!tool.onlyReads) turn.done.removeWhere((k) => turn.tools.any((t) => t.onlyReads && k.startsWith('[${jsonEncode(t.name)},')));
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       if (tool.name == 'notes.create') {

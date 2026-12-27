@@ -14,8 +14,10 @@ void main() {
     'Please make this a table', 'Turn this into a list', 'Delete the last page', 'Number the headings', 'Bold the key terms', 'Highlight the definitions',
     'Summarise this and add it to the note', 'Read page 3, then correct the mistakes', 'I want you to reorganise the sections', 'Change the title to Cells', 'Yes, fix it',
     'Do this: add a table of contents', 'Remind me to hand in the sheet on Friday', 'Star this note', 'Draw a triangle', 'Write a conclusion', 'Now shorten it',
+    'Below the line about primary keys, add a sentence on foreign keys.', 'At the end, write a short conclusion', 'In the section Keys, please replace the first sentence.', 'Call this note "Relational databases".',
+    'Translate the section about keys into German, right there in the note.', 'Can you translate this page in place?', 'After the second heading, insert another example',
     // German
-    'Mach eine Tabelle daraus', 'Füge eine Zusammenfassung hinzu', 'Korrigiere die Rechtschreibung', 'Kannst du die Fehler korrigieren?', 'Bitte die Überschriften fett machen',
+    'Unter der Zeile über Schlüssel, füge einen Satz hinzu', 'Nenne diese Notiz "Datenbanken"', 'Übersetze den Abschnitt direkt in der Notiz', 'Mach eine Tabelle daraus', 'Füge eine Zusammenfassung hinzu', 'Korrigiere die Rechtschreibung', 'Kannst du die Fehler korrigieren?', 'Bitte die Überschriften fett machen',
     'Die Überschriften fett machen', 'Schreib eine Einleitung', 'Lösche die letzte Seite', 'Ändere den Titel', 'Könntest du das bitte umformulieren und kürzen?', 'Lege eine Notiz an',
     // French
     'Ajoute un résumé', 'Corrige les fautes', 'Peux-tu corriger les fautes ?', 'Ajoute-le à la note', 'Mets les titres en gras', 'Fais un tableau', "Pouvez-vous reformuler l'introduction ?",
@@ -31,6 +33,9 @@ void main() {
     'Can you explain how to delete a page?', 'Did you change anything?', 'Should I change the title?', 'Why would anyone remove it?', 'Explain how compilers parse and sort tokens',
     'Change of basis: what is it?', 'Set theory in two sentences', 'Note that I disagree. Why is that?', 'Correct me if I am wrong: this is a ring', 'Make sense of this for me',
     'Put simply, what is entropy?', 'Translate this page', 'What does “delete the note” mean here?', 'Is "add a heading" written anywhere?', 'Remind me what an eigenvalue is',
+    'Name the three joins in the note', 'In SQL, delete is dangerous', 'In the lecture, what does the professor change?', 'Translate this section', 'Explain the table in the note', 'Summarise what is in the note',
+    'In SQL, insert what exactly?', 'Call me when you are done', 'What do you call this note type?', 'At the start, sort order did not matter', 'What stands right there in the note?',
+    'Nenne die drei Joins', 'Übersetze diesen Abschnitt',
     'yes', 'ok', 'go on', 'Go on with the rest', 'do it', 'mach das', 'mach weiter', '',
     // German
     'Was ändert das?', 'Fasse das zusammen', 'Wie korrigiere ich diesen Fehler?', 'Erkläre die Tabelle', 'Kannst du mir erklären, wie man eine Datei löscht?', 'Was muss ich ändern?',

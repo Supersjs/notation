@@ -6093,6 +6093,8 @@ const spanishTexts = <String, String>{
   'Assistant: asking for more tools': 'Asistente: pedir más herramientas',
   'Answering from all notes, none given': 'Responder desde todas las notas, sin ninguna dada',
   'Answering from all notes': 'Responder desde todas las notas',
+  'Answering: nothing can be changed': 'Responder: no se puede cambiar nada',
+  'Answering: how to start editing': 'Responder: cómo empezar a editar',
   'Answering from one note': 'Responder desde una nota',
   'Answering: how to write a tool call': 'Responder: cómo escribir una llamada a herramienta',
   'Assistant: how to search your notes': 'Asistente: cómo buscar en tus notas',

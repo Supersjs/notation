@@ -51,12 +51,43 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
     final parts = m[1]!.split(RegExp(
         // ("and then", ", then", and "and <verb> it/them/this/the ..." - a bare "and" also joins two things that are only spoken about)
         r',?\s+(?:and then|then|and also|und dann|dann|et puis|puis|y luego|luego|e poi|poi)\s+|,\s*(?=please\s|bitte\s)|\s+(?:and|und|et|y|e)\s+(?=[a-z]+(?:\s+|-)(?:it|them|this|that|these|es|ihn|sie|le|la|les|them)\b)|\s+(?:and|und|et|y|e)\s+(?=\S+(?:lo|la|los|las)\b)'));
+    // ("Below the line about keys, add ...": the place comes first)
+    if (_placeFirst.firstMatch(m[1]!) case final at? when !m[2]!.contains('?')) {
+      final words = _words(m[1]!.substring(at.end));
+      if (words.length > 1 && (_verbs.contains(words.first) || _withObject.contains(words.first)) && (_objects.contains(words[1]) || _counts.contains(words[1]))) yield (words: words, question: false);
+    }
     for (var i = 0; i < parts.length; i++) {
       final words = _words(parts[i]);
       if (words.isNotEmpty) yield (words: words, question: m[2]!.contains('?'));
     }
   }
 }
+
+/// A message that starts with a place, up to the comma after it.
+final _placeFirst = RegExp(r'^\s*(?:(?:and|then|please|now|also|und|bitte|et|puis|y|luego|e|poi) )?'
+    r'(?:below|under|underneath|beneath|above|over|after|before|behind|next to|beside|between|at|in|on|to|'
+    r'unter|unterhalb|uber|ueber|oberhalb|nach|vor|hinter|neben|zwischen|am|im|bei|an|zu|'
+    r'sous|dessous|au|aux|apres|avant|entre|dans|a|en|sur|debajo|bajo|encima|despues|antes|al|tras|sotto|sopra|dopo|prima|tra|nel|nella|alla)\b[^,]*,\s*(?:(?:please|bitte|s il te plait|por favor|per favore)\s+)?');
+const _counts = {'one', 'two', 'three', 'another', 'more', 'einen', 'zwei', 'drei', 'noch', 'deux', 'trois', 'dos', 'tres', 'due', 'tre', 'un', 'text', 'new'};
+
+/// "Call this note ...": a name for the note, a section or a page. ("Name the three joins" is a question.)
+final _naming = RegExp(r'^(?:call|name|title) (?:this|the|my) (?:\w+ )?(?:note|section|heading|page|document|chapter)\b|'
+    r'^(?:nenne?|betitle) (?:diese|die|meine|den|das|diesen) (?:\w+ )?(?:notiz|seite|abschnitt|uberschrift|ueberschrift|dokument|kapitel)\b|'
+    r'^(?:appelle|nomme|intitule)z? (?:cette|la|ma|ce|le) (?:\w+ )?(?:note|page|section|titre|document|chapitre)\b|'
+    r'^(?:llama|nombra|titula) (?:a )?(?:esta|la|mi|este|el) (?:\w+ )?(?:nota|pagina|seccion|titulo|documento|capitulo)\b|'
+    r'^(?:chiama|nomina|intitola) (?:questa|la|mia|questo|il) (?:\w+ )?(?:nota|pagina|sezione|titolo|documento|capitolo)\b');
+
+/// What is asked to be done with the text of the note where it stands ("translate that section, right there in the note"). Without
+/// such a place these are questions, answered in the conversation.
+final _inPlace = RegExp(r'\b(?:in place|(?:right|directly|straight) (?:there |here )?(?:in|into) (?:the|my|this) (?:note|text|document)|'
+    r'direkt (?:dort |hier )?(?:in der|in die|in meiner|in meine|im) (?:notiz|text|dokument)|'
+    r'directement dans (?:la|ma|le|mon) (?:note|texte|document)|directamente en (?:la|mi|el) (?:nota|texto|documento)|'
+    r'direttamente (?:nella|nel) (?:mia |mio )?(?:nota|testo|documento))\b');
+const _onText = {
+  'translate', 'summarise', 'summarize', 'explain', 'expand', 'answer', 'solve', 'list', 'define', 'complete', 'ubersetze', 'uebersetze', 'ubersetz', //
+  'fasse', 'erklare', 'erklaere', 'beantworte', 'lose', 'loese', 'traduis', 'traduisez', 'resume', 'explique', 'reponds', 'traduce', 'explica', 'responde', //
+  'resuelve', 'traduci', 'riassumi', 'spiega', 'rispondi', 'risolvi',
+};
 
 /// What may stand before the verb of a request: politeness and the small words that join sentences.
 const _before = [
@@ -157,6 +188,10 @@ bool _asks(({List<String> words, bool question}) clause) {
   // ("correct me if I am wrong", "change of basis", "make sense of this", "expand on that", "move on", "put simply", "sort of")
   if (next == 'of' || next == 'sense' || next == 'simply' || next == 'differently' || next == 'me' && verb == 'correct' || next == 'on' && (verb == 'expand' || verb == 'move')) return false;
   if (_verbs.contains(verb)) return true;
+  if (!clause.question || requested) {
+    final asked = words.join(' ');
+    if (_naming.hasMatch(asked) || _onText.contains(verb) && _inPlace.hasMatch(asked)) return true;
+  }
   // ("remind me to ..."; "remind me what it was" is a question)
   if (verb == 'remind' && next == 'me' && words.length > 2 && const {'to', 'about'}.contains(words[2])) return true;
   if (_withObject.contains(verb) && _objects.contains(next)) return true;

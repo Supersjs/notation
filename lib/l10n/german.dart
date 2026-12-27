@@ -6576,6 +6576,8 @@ const germanTexts = <String, String>{
   'Assistant: asking for more tools': 'Assistent: weitere Werkzeuge anfordern',
   'Answering from all notes, none given': 'Antworten aus allen Notizen, keine mitgegeben',
   'Answering from all notes': 'Antworten aus allen Notizen',
+  'Answering: nothing can be changed': 'Antworten: nichts kann geändert werden',
+  'Answering: how to start editing': 'Antworten: wie das Bearbeiten beginnt',
   'Answering from one note': 'Antworten aus einer Notiz',
   'Answering: how to write a tool call': 'Antworten: wie ein Werkzeugaufruf geschrieben wird',
   'Assistant: how to search your notes': 'Assistent: wie in den Notizen gesucht wird',

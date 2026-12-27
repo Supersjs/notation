@@ -229,7 +229,7 @@ const _otherNotes = {
 const _course = '# Databases\nNotes of the fourth lecture – “relational databases”.\n\n## Joins\nA join combines the rows of two tables.\n'
     'A **left join** keeps every row of the first one.\n\n## Keys\nA primary key names each row and is never empty.\nThe third normal form: every column depends on the key.\n\n'
     '## Transactions\nA transaction runs completely or not at all.';
-const _handwriting = 'Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
+const _handwriting = '✎ Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
 
 /// Further text for a note that is too long to be given whole.
 final _longText = [
@@ -423,11 +423,15 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
         if (c.look == _Look.same && (note.body.text != _course || note.title != _title)) 'changed the note',
+        if (c.look == _Look.place || c.look == _Look.edit)
+          for (final l in added.split('\n').toSet())
+            if (l.length > 30 && l.allMatches(note.body.text).length > 1) 'wrote twice "${l.substring(0, 30)}..."',
+        if ((c.look == _Look.place || c.look == _Look.edit) && RegExp(r"\b(?:can(?:no|['’])t|unable|not able)\b", caseSensitive: false).hasMatch(m.text) && !RegExp(r'\b(?:added|inserted|placed|put|wrote|written|at the end|now)\b', caseSensitive: false).hasMatch(m.text)) 'says it could not, but did',
         if (c.look == _Look.place) ..._misplaced(note.body.text, before, c.under),
       ],
     ];
     return {
-      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'misses': [for (final s in m.steps) if (s.state == AgentStepState.failed) '${s.action.summary}: ${s.result}'], 'ms': watch.elapsedMilliseconds, //
+      'id': c.id, 'kind': c.kind, 'passed': why.isEmpty, 'failed': m.failed || late, 'why': why, 'lacks': c.kind == 'chat' && c.look == _Look.answer && _disclaims(m.text), 'question': c.question, 'looked': looked, 'answer': m.text, 'misses': [for (final s in m.steps) if (s.state == AgentStepState.failed) '${s.action.summary}: ${s.result}'], 'calls': [for (final s in m.steps) if (!s.isNote) '${s.tool?.name} ${jsonEncode(s.args)}'], 'note': c.long ? '' : note.body.text, 'ms': watch.elapsedMilliseconds, //
       if (provider is _Asked) ...{
         'requests': provider.prompts.length,
         // (only the made-up note and conversation are in these: to see what the model was given)

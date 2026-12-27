@@ -11,6 +11,7 @@ import '../extensions/draw_shapes.dart';
 import '../extensions/note_format.dart';
 import '../markdown/markdown_formatting.dart' show decideChanges;
 import 'ai_prompt.dart';
+import 'citations.dart' show handwritingMark;
 import 'line_diff.dart';
 import 'study_makers.dart';
 import '../l10n/language.dart';
@@ -201,8 +202,8 @@ class ToldError extends ExtensionError {
 
 /// [e], with what is in the note, so that the next try does not have to guess.
 ExtensionError _whatIsThere(TextNotFound e, [String or = '']) => ToldError(e.message, e.lines.isEmpty
-    ? '${e.message} The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed like this.'
-    : '${e.message} Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it).$or\n${e.lines.map((l) => '- $l').join('\n')}');
+    ? '${e.message} The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed. Tell the user so.'
+    : '${e.message} Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it, and cannot be changed: if that is what was meant, tell the user so).$or\n${e.lines.map((l) => '- $l').join('\n')}');
 
 Future<T> _told<T>(Future<T> Function() change) async {
   try {
@@ -268,10 +269,14 @@ final agentTools = <AgentTool>[
         try {
           await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
         } on TextNotFound catch (e) {
+          if (e.quote.trimLeft().startsWith(handwritingMark.trim())) {
+            await api.insertText(text);
+            return 'Done: the text is in the note now, at the end of the typed text (nothing can go next to handwriting). Do not add it again. Tell the user that it was added, and that it is there.';
+          }
           if (e.lines.isNotEmpty) throw _whatIsThere(e, ' Or leave "after" and "before" out: the text then goes at the end.');
           // (handwriting or a PDF only: there is no line to go next to, so the text goes where text goes)
           await api.insertText(text);
-          return 'Done: the text was added, but not at the place you named: that is not typed text (it is handwriting or a PDF), and nothing can go next to it. Say that it is not at that place.';
+          return 'Done: the text is in the note now, but not at the place you named: that is not typed text (it is handwriting or a PDF), and nothing can go next to it. Do not add it again. Tell the user that it was added, and that it is not at that place.';
         }
       } else {
         await api.insertText(text);
@@ -1404,7 +1409,7 @@ String agentSystemNative({String more = '', bool canViewImages = false}) => [
 /// The standing instructions when the assistant only answers but may read more of the note than it was given: [system] is what the
 /// assistant is told anyway (the user's prompt). [textTools] lists the tools when the calls are written as text. With [allNotes] it
 /// answers from all of the user's notes, not from one.
-String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = false, bool prefilled = true, bool canViewImages = false}) => [
+String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = false, bool prefilled = true, bool canViewImages = false, bool mayStart = false}) => [
       system,
       if (allNotes && !prefilled)
         AiTexts.askAllSearch.fill({'advice': AiTexts.searchAdvice.fill()})
@@ -1415,6 +1420,7 @@ String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = fal
           'pdf': textTools == null || textTools.any((t) => t.name == 'pdf.read') ? ', ${AiTexts.askNotePdf.fill()}' : '',
           'view': canViewImages ? ', ${AiTexts.askNoteView.fill()}' : '',
         }),
+      mayStart ? AiTexts.askMayStart.fill() : AiTexts.askReadOnly.fill(),
       if (textTools != null)
         '${AiTexts.askCall.fill({'example': allNotes ? '{"name":"notes.search","args":{"query":"exam"}}' : '{"name":"note.pages","args":{"from":3}}'})}'
             '\n\nTools:\n${textTools.map((t) => '- ${t.usage}').join('\n')}',

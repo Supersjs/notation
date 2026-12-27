@@ -255,6 +255,10 @@ void main() {
         throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('- # Joins')).having((e) => e.message, 'shown', isNot(contains('Joins')))),
       );
       expect(note.body.text, '# Joins\nTwo tables.');
+      // (next to handwriting nothing can go: the text goes to the end, and the model is to say so)
+      final mixed = _Note('# Locks\nTyped.');
+      expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
+      expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
       // (a note of handwriting only has no line to go next to)
       final ink = _Note('');
       expect(await tool.run(ink, {'text': 'x', 'after': 'photosynthesis'}), contains('not at the place'));

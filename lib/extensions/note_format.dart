@@ -601,7 +601,7 @@ class TextNotFound extends ExtensionError {
   final List<String> lines;
   TextNotFound(this.quote, List<RichInlineTextController> texts)
       : lines = _linesOf(texts),
-        super('This text is not in the note, or it is in a part that cannot be changed: "$quote".');
+        super('This text is not in the note, or it is in a part that cannot be changed: "${quote.length > 120 ? '${quote.substring(0, 120)}...' : quote}".');
 
   static List<String> _linesOf(List<RichInlineTextController> texts, {int most = 40}) {
     final all = [
