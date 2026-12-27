@@ -23,6 +23,7 @@ import 'card_sync.dart';
 import '../data/picture_refs.dart';
 import '../review/mock_exam.dart' show MockExamRepository;
 import 'device_trust.dart';
+import 'sealed_lock.dart';
 import 'blob_exchange.dart';
 
 /// How a meeting of two devices ended.
@@ -399,7 +400,7 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes && history != null) 'hist': 1});
+        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes) 'locks': SealedLock.versionArgon2, if (!lazyNotes && history != null) 'hist': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
@@ -438,6 +439,8 @@ class SyncSession {
       final theirs = SyncManifest.fromJson((await _next('manifest'))['m'] as Map);
       _peerAudio = theirs.audio != null;
       await library.rememberPeerSound(peerId, _peerAudio);
+      // (0.3.0 reads them too and does not say so, but it says 'inkPics', which no version before it does)
+      if (!lazyNotes) await library.rememberPeerLocks(peerId, (devices['locks'] is int && (devices['locks'] as int) >= SealedLock.versionArgon2) || devices['inkPics'] == 1);
       library.deferredIds.clear();
 
       final plan = await library.plan(peerId, identity.id, theirs, lazy: lazyNotes);

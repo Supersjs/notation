@@ -81,12 +81,41 @@ void main() {
       expect(Hlc.counter(first), 0);
       final now = DateTime.now().millisecondsSinceEpoch;
       await d.db.update('notes', {'updated_at': now - 5000}, where: 'id = ?', whereArgs: [id]);
-      expect(await hlc(), first + 1, reason: 'a time that is not ahead counts up');
+      expect(await hlc(), inInclusiveRange(first + 1, first + Hlc.apart), reason: 'a time that is not ahead counts up, by a random part');
       final stray = now + const Duration(days: 5).inMilliseconds;
       await d.db.update('notes', {'updated_at': stray}, where: 'id = ?', whereArgs: [id]);
-      expect(await hlc(), Hlc.fromMs(stray));
+      expect(await hlc(), inInclusiveRange(Hlc.fromMs(stray), Hlc.fromMs(stray) + Hlc.apart - 1));
       await d.db.update('notes', {'updated_at': now}, where: 'id = ?', whereArgs: [id]);
       expect(Hlc.ms(await hlc()), lessThanOrEqualTo(now + const Duration(hours: 24).inMilliseconds + 1), reason: 'built on at most 24 h ahead');
+    });
+
+    test('notes changed in the same millisecond get versions of their own, and a note deleted in it stays deleted', () async {
+      final root = await Directory.systemTemp.createTemp('hlc_apart_');
+      final d = await Device.create('Laptop', root);
+      addTearDown(() async {
+        await d.db.close();
+        await deleteTree(root);
+      });
+      final at = DateTime.now().millisecondsSinceEpoch + 60000;
+      final versions = <int>{};
+      for (var i = 0; i < 40; i++) {
+        final id = await d.repo.createNote(title: 'T$i');
+        await d.db.update('notes', {'updated_at': at}, where: 'id = ?', whereArgs: [id]);
+        final v = (await d.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'] as int;
+        expect(Hlc.ms(v), at);
+        versions.add(v);
+      }
+      expect(versions.length, greaterThan(30));
+      expect({for (var i = 0; i < 40; i++) Hlc.tickApart(null, now: at)}.length, greaterThan(30));
+
+      for (var i = 0; i < 20; i++) {
+        final id = await d.repo.createNote(title: 'gone');
+        await d.db.update('notes', {'updated_at': DateTime.now().millisecondsSinceEpoch}, where: 'id = ?', whereArgs: [id]);
+        final v = (await d.db.query('notes', columns: ['hlc'], where: 'id = ?', whereArgs: [id])).single['hlc'] as int;
+        await d.repo.deleteNote(id);
+        final tomb = (await d.db.query('sync_tombstones', columns: ['deleted_at'], where: 'id = ?', whereArgs: [id])).single['deleted_at'] as int;
+        expect(Hlc.fromMs(tomb), greaterThanOrEqualTo(v));
+      }
     });
   });
 
