@@ -17,7 +17,7 @@ import '../review/study_practice.dart';
 import 'guided_session.dart';
 import 'guided_questions.dart';
 import 'guided_steps.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'routine_editor.dart';
 import 'study_plan_screen.dart';
 import 'study_session_screen.dart';

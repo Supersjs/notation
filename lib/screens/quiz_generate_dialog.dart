@@ -17,7 +17,7 @@ import '../style/platform_dialog.dart';
 import '../graph/graph_model.dart' show GraphMode;
 import 'graph_study.dart' show graphStudyFacts;
 import 'hub/common.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'quiz_launch.dart';
 
 /// Asks what a quiz is to be made from (a note, a deck of cards or a topic of a map, within [scope]), how many questions and of what

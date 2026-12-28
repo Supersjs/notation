@@ -8,7 +8,7 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../properties/note_property.dart';
-import '../screens/note_picker_dialog.dart';
+import 'note_picker_dialog.dart';
 import '../style/paper_tokens.dart';
 import '../style/platform_dialog.dart';
 

@@ -215,6 +215,30 @@ class LinkRepository {
     if (tokens.isEmpty) return null;
     await NoteTextRepository(_db).ensureFtsPopulated();
     try {
+      // Fall back to direct LIKE queries if any live, unlocked note has text_boxes
+      // or document_text that are missing from note_fts (e.g. empty, partially
+      // populated, or written directly without going through NoteRepository).
+      final missing = await _db.rawQuery(
+        '''
+        SELECT
+          EXISTS (
+            SELECT 1 FROM text_boxes t
+            JOIN notes n ON n.id = t.note_id
+            WHERE n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ? AND t.text != ''
+              AND t.note_id NOT IN (SELECT note_id FROM note_fts WHERE place = 'textBox' AND note_id IS NOT NULL)
+          ) AS missing_box,
+          EXISTS (
+            SELECT 1 FROM notes n
+            WHERE n.deleted_at IS NULL AND n.lock_mode = 0 AND n.id != ? AND n.document_text != ''
+              AND n.id NOT IN (SELECT note_id FROM note_fts WHERE place = 'document' AND note_id IS NOT NULL)
+          ) AS missing_doc
+        ''',
+        [noteId, noteId],
+      );
+      final row = missing.single;
+      if ((row['missing_box'] as int? ?? 0) != 0 || (row['missing_doc'] as int? ?? 0) != 0) {
+        return null;
+      }
       final rows = await _db.rawQuery(
         '''
         SELECT DISTINCT note_id

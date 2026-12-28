@@ -9,9 +9,14 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
   static final _eraserSizes = [for (final (size, _) in _eraserSizeOptions) size];
   static final _highlighterWidths = [for (final (width, _) in _highlighterWidthOptions) width];
 
-  /// Whether the note's own undo (or redo) takes the key while a text box is being typed in: the box is a frame of a chain, or its
-  /// text field has nothing to undo (redo) in itself and the note has something.
+  /// Whether the note's own undo (or redo) takes the key while a text box or the document editor is being typed in: a frame of a
+  /// chain, or a field whose own undo history has nothing left to undo (redo).
   bool _noteUndoesTyping(bool redo) {
+    final doc = _documentEditor.currentState;
+    if (doc != null && doc.widget.focusNode.hasFocus) {
+      final history = _documentUndo.value;
+      return !(redo ? history.canRedo : history.canUndo);
+    }
     final box = _activeSelectedBox;
     if (box == null || !box.focusNode.hasFocus) return false;
     if (box.inChain) return true;

@@ -765,12 +765,12 @@ class _DashboardViewState extends State<DashboardView> {
                         width: 28,
                         height: 28,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.80),
+                          color: scheme.surface.withValues(alpha: 0.85),
                           shape: BoxShape.circle,
-                          border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
                         alignment: Alignment.center,
-                        child: FavouriteStar(on: note.favorite, size: 18, offColor: Colors.black54),
+                        child: FavouriteStar(on: note.favorite, size: 18, offColor: scheme.onSurfaceVariant),
                       ),
                       onPressed: () => _toggleFavorite(note),
                     ),
@@ -787,9 +787,9 @@ class _DashboardViewState extends State<DashboardView> {
                       padding: showBadgePill ? const EdgeInsets.symmetric(horizontal: 5, vertical: 3) : EdgeInsets.zero,
                       decoration: showBadgePill
                           ? BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.80),
+                              color: scheme.surface.withValues(alpha: 0.85),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                              border: Border.all(color: scheme.outlineVariant),
                             )
                           : null,
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -797,7 +797,7 @@ class _DashboardViewState extends State<DashboardView> {
                           key: ValueKey('shared-badge-${note.id}'),
                           kind: sharedKind,
                           from: widget.collab?.shared.fromWhom(note.id),
-                          color: Colors.black87,
+                          color: scheme.onSurface,
                         ),
                         if (sharedKind.isShared && showCornerIcon) const SizedBox(width: 4),
                         if (showCornerIcon)
@@ -806,7 +806,7 @@ class _DashboardViewState extends State<DashboardView> {
                             child: Icon(
                               note.locked ? Symbols.lock_outline : Symbols.picture_as_pdf,
                               size: 16,
-                              color: Colors.black87,
+                              color: scheme.onSurface,
                               semanticLabel: badgeLabel,
                             ),
                           ),

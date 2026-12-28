@@ -9,7 +9,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/quiz.dart';
 import '../style/platform_dialog.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'study_card.dart';
 
 /// The width a page of a quiz is read comfortably in.
