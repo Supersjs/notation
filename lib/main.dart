@@ -13,6 +13,7 @@ import 'spelling/spell_service.dart';
 import 'images/subject_service.dart';
 import 'scan/ocr_service.dart';
 import 'shortcuts/shortcut_service.dart';
+import 'review/ai_role.dart';
 import 'review/mastery_repository.dart';
 import 'review/course.dart';
 import 'review/focus.dart';
@@ -420,6 +421,7 @@ Future<void> _start() async {
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
+  final aiRoles = AiRoleRepository(settings)..load();
   final focus = FocusService(settings);
   final timetable = TimetableRepository(settings, folderNames: () async => {for (final f in await repository.listFolders()) f.id: f.name});
   final planner = StudyPlanner(settings, cards, tasks, calendar: AppStudyCalendar(caldav: caldav, device: device, ics: ics), readNote: (id) => readNoteShape(db, id, texts: repository.text))
@@ -890,6 +892,7 @@ Future<void> _start() async {
       courses: courses,
       focus: focus,
       timetable: timetable,
+      aiRoles: aiRoles,
       papers: PaperReader(db),
       tags: tags,
       bookmarks: bookmarks,

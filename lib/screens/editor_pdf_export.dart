@@ -89,12 +89,13 @@ extension _PdfExport on _FixedPageNoteEditorState {
     await keepExportReadings(widget.repository, widget.noteId, text);
   }
 
-  Future<void> _saveExportedPdf(Uint8List bytes, PdfExportRun run, String? target, {String? name}) async {
+  Future<void> _saveExportedPdf(Uint8List bytes, PdfExportRun run, String? target, {String? name, void Function()? saved}) async {
     final unread = run.ink?.unread ?? 0;
     await _keepExportReadings(run.ink);
     // an automation names the file itself: no dialog, no message
     if (target != null) {
       await File(target).writeAsBytes(bytes);
+      saved?.call();
       return;
     }
     final savePath = await saveWithDialog(
@@ -107,6 +108,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       extension: 'pdf',
       bytes: bytes,
     );
+    if (fileWasSaved(savePath)) saved?.call();
     if (savePath == null) return;
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -131,8 +133,9 @@ extension _PdfExport on _FixedPageNoteEditorState {
   }
 
   /// [onlyPages] (note pages counted from 0) keeps just those in the file; [handwritingText] says whether the handwriting is put under
-  /// it as text (null: as the setting says); [name] is the name of the file.
-  Future<String?> _exportPdf({String? to, void Function()? prepared, List<int>? onlyPages, bool? handwritingText, String? name}) async {
+  /// it as text (null: as the setting says); [name] is the name of the file. [saved] is called once the file is there (not when the
+  /// person cancelled where to put it, which gives null all the same).
+  Future<String?> _exportPdf({String? to, void Function()? prepared, List<int>? onlyPages, bool? handwritingText, String? name, void Function()? saved}) async {
     if (_infinite) {
       // (the pages of a PDF are a fixed size; a canvas has none to cut it into)
       final error = tr('A note that is an infinite canvas cannot be exported as a PDF');
@@ -157,7 +160,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
       }
       if (mounted) _setLoadingPdf(false);
       if (to == null) _exportStep(tr('Saving the PDF'));
-      await _saveExportedPdf(bytes, run, to, name: name);
+      await _saveExportedPdf(bytes, run, to, name: name, saved: saved);
       if (to == null) _exportStepDone();
     } catch (e) {
       // (a note closed meanwhile has nobody to tell)
@@ -165,7 +168,7 @@ extension _PdfExport on _FixedPageNoteEditorState {
         if (to != null) {
           _setLoadingPdf(false);
         } else {
-          _exportFailed(e, tr('PDF'), retry: () => unawaited(_exportPdf(prepared: prepared, onlyPages: onlyPages, handwritingText: handwritingText, name: name)));
+          _exportFailed(e, tr('PDF'), retry: () => unawaited(_exportPdf(prepared: prepared, onlyPages: onlyPages, handwritingText: handwritingText, name: name, saved: saved)));
         }
       }
       return userMessage(e);

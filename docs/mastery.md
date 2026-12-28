@@ -26,6 +26,11 @@ rollup counts each piece of evidence once, however many of its places it matches
 * **`mastery_log`** (database schema 73): one row for each marked quiz answer (`recordQuizAnswer`, from the quiz runner: any saved quiz,
   for the questions that name a note) and each marked practice-exam question (`mock_exam_screen`): note, page (or none), time, score 0 to 1, kind (`quiz` or
   `mock`) and where from. Rows are only ever added, and go with their note. The id is random, so that two devices never make the same one.
+* **Problem sheets** (`lib/review/problem_sheet.dart`): a checked or marked problem writes a `quiz` row on each place it is about (else on its page of
+  the sheet) - the row is kept at the problem's page of the sheet and names the problem, and counts where the problem is about at the time it is
+  read, so it follows a place found or changed later, on any device: right without help 1, after a hint or a mistake 0.5, wrong or the solution asked for 0. Setting *Done* writes nothing. Here the id is
+  made from the problem, the place and the score, so checking the same problem again does not add up. A question of a past paper marked in a
+  practice exam counts for its places in the notes.
 
 **Pages that move.** Rows keep the page they were written with (evidence is never changed). Each change of the pages of a note is added to
 `page_moves` (database schema 90, synced as a union like the log, `PageMoveSync`), and the repositories give every card, log row, cited place

@@ -10,6 +10,7 @@ import '../review/study_edits.dart';
 import '../review/study_material.dart';
 import '../review/study_planner.dart';
 import '../style/platform_dialog.dart';
+import 'problem_parts.dart';
 import 'study_plan_screen.dart';
 
 int _now(DateTime Function()? clock) => (clock ?? DateTime.now)().millisecondsSinceEpoch;
@@ -228,8 +229,8 @@ Future<UnitEdit?> _askForCut(BuildContext context, StudyUnit unit, DateTime Func
 }
 
 /// Opens the list of the parts of [entry] to change them; [onChanged] is told the plan after each change (nothing is kept here).
-Future<void> openUnitEditor(BuildContext context, StudyPlanEntry entry, {required ValueChanged<StudyPlanEntry> onChanged, Map<String, String> noteTitles = const {}, DateTime Function()? clock}) =>
-    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudyUnitEditor(entry: entry, onChanged: onChanged, noteTitles: noteTitles, clock: clock)));
+Future<void> openUnitEditor(BuildContext context, StudyPlanEntry entry, {required ValueChanged<StudyPlanEntry> onChanged, Map<String, String> noteTitles = const {}, DateTime Function()? clock, StudyPlanner? planner}) =>
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => StudyUnitEditor(entry: entry, onChanged: onChanged, noteTitles: noteTitles, clock: clock, planner: planner)));
 
 /// Changes the parts of a plan that is approved, and then shows the plan as it would be: nothing is written before that is approved.
 class EditPartsButton extends StatelessWidget {
@@ -242,7 +243,7 @@ class EditPartsButton extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     var edited = plan;
     final navigator = Navigator.of(context);
-    await openUnitEditor(context, plan, onChanged: (e) => edited = e, clock: clock);
+    await openUnitEditor(context, plan, onChanged: (e) => edited = e, clock: clock, planner: planner);
     if (identical(edited, plan)) return;
     final proposal = await planner.propose(edited);
     if (!navigator.mounted) return;
@@ -263,7 +264,10 @@ class StudyUnitEditor extends StatefulWidget {
   final Map<String, String> noteTitles;
   final DateTime Function()? clock;
 
-  const StudyUnitEditor({super.key, required this.entry, required this.onChanged, this.noteTitles = const {}, this.clock});
+  /// Where the unsolved sheet problems come from; null: they are not offered.
+  final StudyPlanner? planner;
+
+  const StudyUnitEditor({super.key, required this.entry, required this.onChanged, this.noteTitles = const {}, this.clock, this.planner});
 
   @override
   State<StudyUnitEditor> createState() => _StudyUnitEditorState();
@@ -339,12 +343,24 @@ class _StudyUnitEditorState extends State<StudyUnitEditor> {
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('part-add'),
-                  onPressed: () async => _apply(await askForPart(context, clock: widget.clock)),
-                  icon: const Icon(Symbols.add),
-                  label: Text('Write a part'),
-                ),
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('part-add'),
+                    onPressed: () async => _apply(await askForPart(context, clock: widget.clock)),
+                    icon: const Icon(Symbols.add),
+                    label: Text('Write a part'),
+                  ),
+                  if (widget.planner case final planner?)
+                    AddProblemParts(
+                      planner: planner,
+                      parts: _e.units,
+                      clock: widget.clock,
+                      onAdd: (edits) {
+                        for (final edit in edits) {
+                          _apply(edit);
+                        }
+                      }),
+                ]),
               ),
             ),
             itemBuilder: (context, at) {

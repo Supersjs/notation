@@ -4,13 +4,17 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../ai/ai_switch.dart';
 import '../app_services.dart';
 import '../data/card_repository.dart';
+import '../data/settings_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../review/ai_role.dart';
 import '../review/course.dart';
 import '../review/course_outline.dart';
 import '../review/course_plans.dart';
+import '../review/mastery.dart';
 import '../review/deadlines.dart';
 import '../review/study_progress.dart';
 import '../style/paper_tokens.dart';
@@ -23,6 +27,9 @@ import '../review/mock_exam.dart';
 import '../review/timetable.dart';
 import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
+import 'past_papers_screen.dart';
+import 'place_finder.dart';
+import 'problem_strip.dart';
 import 'review_view.dart';
 
 /// The badge of a course whose folder is shared with people: who gave it, or that the person gives it. [owner] is who gave a received share.
@@ -177,6 +184,28 @@ class _CourseHeaderState extends State<CourseHeader> {
         },
       );
 
+  /// Opens the past papers of the course by question; null: they cannot be read here.
+  VoidCallback? get _pastPapers {
+    final app = AppScope.maybeOf(context);
+    final cards = widget.cards, exams = widget.exams, tools = widget.examTools;
+    if (app == null || cards == null || exams == null || tools.papers == null || widget.noteIds.isEmpty) return null;
+    return () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => PastPapersScreen(
+                notes: app.repository,
+                cards: cards,
+                exams: exams,
+                courses: widget.courses,
+                course: widget.course,
+                name: widget.name,
+                noteIds: widget.noteIds,
+                tools: tools,
+                index: () => widget.mastery?.index ?? MasteryIndex.empty,
+                find: appPlaceFinder(app),
+                clock: widget.clock)));
+  }
+
   /// The decks of this course, as the learning hub has them.
   Future<Set<String>> _decksHere(CardRepository cards) async => courseDecks(await cards.decks(), widget.course.folderId, widget.noteIds);
 
@@ -290,8 +319,10 @@ class _CourseHeaderState extends State<CourseHeader> {
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
           if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
-          if (widget.onStudyNow != null || widget.onAsk != null)
+          CourseSheetLines(course: c, noteIds: widget.noteIds, clock: _now),
+          if (widget.onStudyNow != null || widget.onAsk != null || _pastPapers != null)
             Wrap(spacing: 8, children: [
+              if (_pastPapers case final open?) TextButton.icon(key: const ValueKey('course-past-papers'), onPressed: open, icon: const Icon(Symbols.history_edu), label: const Text('Past papers')),
               if (widget.onStudyNow != null) TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),
               if (widget.onAsk != null) TextButton.icon(key: const ValueKey('course-ask'), onPressed: widget.onAsk, icon: const Icon(Symbols.auto_awesome), label: const Text('Ask this course')),
             ]),
@@ -360,26 +391,35 @@ class _CourseHeaderState extends State<CourseHeader> {
 }
 
 /// The details of a course: the term, the credits, how it is graded, its graded parts, its lectures in the calendar. Saved when closed
-/// with Save.
-/// The details of [course]; [outline] is what reading a course outline needs (as the app's services give it when it is left out).
+/// with Save. With the AI features on it also asks how the assistant helps in the course (see [AiRoleRepository], made here from the
+/// settings of [courses]). [outline] is what reading a course outline needs (as the app's services give it when it is left out).
 Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course,
     {Future<void> Function(String title, DateTime due)? onAddTask, CourseOutlineHost? outline}) async {
   final host = outline ?? CourseOutlineHost.of(context, courses);
-  final saved = await showDialog<_Saved>(context: context, builder: (_) => _CourseDialog(course: course, onAddTask: onAddTask, outline: host));
+  // (the app's own, so that what is chosen here is known everywhere at once)
+  final shared = AppScope.maybeOf(context)?.aiRoles;
+  final saved = await showDialog<_Saved>(context: context, builder: (_) => _CourseDialog(course: course, settings: courses.settings, onAddTask: onAddTask, outline: host));
   if (saved == null) return;
+  if (saved.role case final role?) {
+    final roles = shared ?? AiRoleRepository(courses.settings);
+    await roles.save(saved.course.folderId, role);
+    if (shared == null) roles.dispose();
+  }
   await courses.save(saved.course);
   if (saved.read case final read? when context.mounted) await afterOutline(context, host!, saved.course, read);
 }
 
-typedef _Saved = ({Course course, OutlineReading? read});
+/// What the dialog gives back: the details, the role when it was changed there, and what was read from an outline.
+typedef _Saved = ({Course course, AiRole? role, OutlineReading? read});
 
 class _CourseDialog extends StatefulWidget {
   final Course course;
+  final SettingsRepository settings;
   final Future<void> Function(String title, DateTime due)? onAddTask;
 
   final CourseOutlineHost? outline;
 
-  const _CourseDialog({required this.course, this.onAddTask, this.outline});
+  const _CourseDialog({required this.course, required this.settings, this.onAddTask, this.outline});
 
   @override
   State<_CourseDialog> createState() => _CourseDialogState();
@@ -394,6 +434,28 @@ class _CourseDialogState extends State<_CourseDialog> {
   late final _target = TextEditingController(text: widget.course.target == null ? '' : gradeText(widget.course.scale, widget.course.target!));
   late var _scale = widget.course.scale;
   late var _parts = [...widget.course.parts];
+
+  /// The role as it was kept and as chosen here; null until it is read, and with the AI features off (the choice is then left out).
+  AiRole? _keptRole, _role;
+
+  /// The role to write; null when it was not changed here (one that came by sync meanwhile stays).
+  AiRole? get _changedRole => _role == _keptRole ? null : _role;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRole());
+  }
+
+  Future<void> _loadRole() async {
+    final ai = AiSwitch(widget.settings);
+    final roles = AiRoleRepository(widget.settings);
+    await ai.load();
+    await roles.load();
+    if (mounted && ai.enabled) setState(() => _keptRole = _role = roles.roleOf(widget.course.folderId));
+    ai.dispose();
+    roles.dispose();
+  }
 
   @override
   void dispose() {
@@ -420,7 +482,7 @@ class _CourseDialogState extends State<_CourseDialog> {
   Future<void> _readOutline() async {
     final read = await readCourseOutline(context, widget.outline!, _course);
     if (read == null || !mounted) return;
-    Navigator.pop<_Saved>(context, (course: read.course, read: read.reading));
+    Navigator.pop<_Saved>(context, (course: read.course, role: _changedRole, read: read.reading));
   }
 
   Future<void> _editPart([Assessment? part]) async {
@@ -473,7 +535,20 @@ class _CourseDialogState extends State<_CourseDialog> {
           ),
           const SizedBox(height: 8),
           _field(_target, 'Grade I aim for', key: const ValueKey('course-target'), keyboard: const TextInputType.numberWithOptions(decimal: true), hint: 'empty: passing'),
-          const SizedBox(height: 8),
+          if (_role case final role?) ...[
+            const SizedBox(height: Paper.gapM),
+            DropdownButtonFormField<AiRole>(
+              key: const ValueKey('course-ai-role'),
+              initialValue: role,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('How the assistant helps'), border: const OutlineInputBorder(), isDense: true),
+              items: [for (final r in AiRole.values) DropdownMenuItem(value: r, child: Text(r.title))],
+              onChanged: (r) => setState(() => _role = r ?? _role),
+            ),
+            const SizedBox(height: Paper.gapS),
+            Text(role.description, key: const ValueKey('course-ai-role-hint'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ],
+          const SizedBox(height: Paper.gapM),
           Row(children: [
             Expanded(child: Text('Graded parts', style: Theme.of(context).textTheme.titleSmall)),
             TextButton.icon(key: const ValueKey('course-add-part'), icon: const Icon(Symbols.add), label: const Text('Add'), onPressed: _editPart),
@@ -514,7 +589,7 @@ class _CourseDialogState extends State<_CourseDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop<_Saved>(context, (course: _course, read: null)), child: const Text('Save')),
+        FilledButton(key: const ValueKey('course-save'), onPressed: () => Navigator.pop<_Saved>(context, (course: _course, role: _changedRole, read: null)), child: const Text('Save')),
       ],
     );
   }

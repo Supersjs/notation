@@ -31,6 +31,9 @@ class Course {
 
   final bool removed;
 
+  /// The ids of the parts that were handed in (see [CourseRepository.markHandedIn]): kept beside the course, not in it.
+  final Set<String> handedIn;
+
   const Course({
     required this.folderId,
     this.term = '',
@@ -43,6 +46,7 @@ class Course {
     this.plans = const [],
     this.eventPattern = '',
     this.removed = false,
+    this.handedIn = const {},
   });
 
   CourseGrades get grades => CourseGrades(scale, parts);
@@ -63,7 +67,7 @@ class Course {
     final day = DateTime(now.year, now.month, now.day);
     return [
       for (final p in parts)
-        if (p.gradeOn(scale) == null && (p.due == null || !p.due!.isBefore(day))) p,
+        if (p.gradeOn(scale) == null && !handedIn.contains(p.id) && (p.due == null || !p.due!.isBefore(day))) p,
     ]..sort((a, b) => (a.due ?? DateTime(9999)).compareTo(b.due ?? DateTime(9999)));
   }
 
@@ -110,6 +114,7 @@ class Course {
     List<Assessment>? parts,
     List<String>? plans,
     String? eventPattern,
+    Set<String>? handedIn,
   }) =>
       Course(
         folderId: folderId,
@@ -122,6 +127,7 @@ class Course {
         parts: parts ?? this.parts,
         plans: plans ?? this.plans,
         eventPattern: eventPattern ?? this.eventPattern,
+        handedIn: handedIn ?? this.handedIn,
       );
 }
 
@@ -142,12 +148,15 @@ class CourseRepository extends ChangeNotifier {
   static const keyPrefix = 'course:';
   static const linkPrefix = 'planpart:';
 
+  /// That a part was handed in is kept beside the course too, as `handin:<folder id>:<part id>`, for the same reason.
+  static const handInPrefix = 'handin:';
+
   final SettingsRepository settings;
   StreamSubscription<String>? _sync;
 
   CourseRepository(this.settings) {
     _sync = settings.changedBySync.listen((key) {
-      if (key.startsWith(keyPrefix) || key.startsWith(linkPrefix)) unawaited(load());
+      if (key.startsWith(keyPrefix) || key.startsWith(linkPrefix) || key.startsWith(handInPrefix)) unawaited(load());
     });
   }
 
@@ -159,6 +168,18 @@ class CourseRepository extends ChangeNotifier {
   Course? of(String? folderId) => folderId == null ? null : _courses[folderId];
 
   Map<String, PlanLink> _links = const {};
+
+  Map<String, Set<String>> _handedIn = const {};
+
+  /// Keeps that the part [partId] of the course of [folderId] was handed in ([handedIn] false: that it was not after all).
+  Future<void> markHandedIn(String folderId, String partId, {bool handedIn = true}) async {
+    await settings.set('$handInPrefix$folderId:$partId', jsonEncode({if (handedIn) 'at': DateTime.now().toIso8601String()}));
+    final parts = {...?_handedIn[folderId]};
+    handedIn ? parts.add(partId) : parts.remove(partId);
+    _handedIn = {..._handedIn, folderId: parts};
+    if (_courses[folderId] case final c?) _courses = {..._courses, folderId: c.copyWith(handedIn: parts)};
+    notifyListeners();
+  }
 
   /// The graded part each linked plan is for, by plan id. A plan that was deleted may still be here: ask only of plans there are.
   Map<String, PlanLink> get links => _links;
@@ -190,12 +211,18 @@ class CourseRepository extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    final all = await settings.allWhere((k) => k.startsWith(keyPrefix) || k.startsWith(linkPrefix));
+    final all = await settings.allWhere((k) => k.startsWith(keyPrefix) || k.startsWith(linkPrefix) || k.startsWith(handInPrefix));
+    final handed = <String, Set<String>>{};
     final out = <String, Course>{};
     final links = <String, PlanLink>{};
     for (final e in all.entries) {
       try {
         final j = jsonDecode(e.value.value);
+        if (e.key.startsWith(handInPrefix)) {
+          final rest = e.key.substring(handInPrefix.length), at = rest.lastIndexOf(':');
+          if (at > 0 && j is Map && j['at'] is String) (handed[rest.substring(0, at)] ??= {}).add(rest.substring(at + 1));
+          continue;
+        }
         if (e.key.startsWith(linkPrefix)) {
           final day = j is Map && j['day'] is String ? DateTime.tryParse(j['day'] as String) : null;
           if (day != null && j['part'] is String) links[e.key.substring(linkPrefix.length)] = PlanLink(j['part'] as String, day);
@@ -207,14 +234,15 @@ class CourseRepository extends ChangeNotifier {
         // (a broken line is left out)
       }
     }
-    _courses = out;
+    _courses = {for (final e in out.entries) e.key: e.value.copyWith(handedIn: handed[e.key] ?? const {})};
+    _handedIn = handed;
     _links = links;
     notifyListeners();
   }
 
   Future<void> save(Course c) async {
     await settings.set('$keyPrefix${c.folderId}', jsonEncode(c.toJson()));
-    _courses = {..._courses, c.folderId: c};
+    _courses = {..._courses, c.folderId: c.copyWith(handedIn: _handedIn[c.folderId] ?? const {})};
     notifyListeners();
   }
 

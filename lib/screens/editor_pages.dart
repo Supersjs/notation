@@ -895,6 +895,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
           const PopupMenuDivider(),
         ],
         if (!_isBlank && !_infinite && _pdfTable == null && _pdfFilePath != null) _replaceSlidesItem(null, key: const ValueKey('replace-slides'), label: tr('Replace the slides...')),
+        if (_sheet case final sheet? when !sheet.shown)
+          PopupMenuItem(key: const ValueKey('use-as-sheet'), value: () => unawaited(sheet.use(_totalPages)), child: Text(tr('Use as a problem sheet'))),
         PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
         if (_canShapePages) PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
         if (_cardsOn) ...[
