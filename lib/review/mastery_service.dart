@@ -21,7 +21,8 @@ class MasteryService extends ChangeNotifier {
   MasteryIndex _index = MasteryIndex.empty;
   final List<StreamSubscription<void>> _subs = [];
   Timer? _timer;
-  bool _building = false, _again = false, _disposed = false;
+  Future<void>? _running;
+  bool _again = false, _disposed = false;
 
   MasteryService({this.cards, this.log, this.delay = const Duration(milliseconds: 400)}) {
     for (final s in [cards?.changes, log?.changes]) {
@@ -42,13 +43,16 @@ class MasteryService extends ChangeNotifier {
   }
 
   /// Reads the cards and the log and makes the index again (at once; a change that comes while it is being read makes it run once more).
-  Future<void> refresh() async {
-    if (_disposed) return;
-    if (_building) {
+  Future<void> refresh() {
+    if (_disposed) return Future.value();
+    if (_running case final running?) {
       _again = true;
-      return;
+      return running;
     }
-    _building = true;
+    return _running = _read().whenComplete(() => _running = null);
+  }
+
+  Future<void> _read() async {
     try {
       do {
         _again = false;
@@ -61,8 +65,6 @@ class MasteryService extends ChangeNotifier {
       } while (_again && !_disposed);
     } catch (_) {
       // (a library that cannot be read keeps the index it had)
-    } finally {
-      _building = false;
     }
   }
 

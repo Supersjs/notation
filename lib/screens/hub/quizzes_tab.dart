@@ -14,6 +14,7 @@ import '../../review/mastery_repository.dart';
 import '../../review/quiz.dart';
 import '../../review/quiz_import.dart';
 import '../quiz_editor.dart';
+import '../oral_exam_screen.dart';
 import '../quiz_generate_dialog.dart';
 import '../quiz_launch.dart';
 import '../quiz_runner.dart';
@@ -93,6 +94,13 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
     if (id != null && mounted) await _edit(id);
   }
 
+  Future<void> _oral() async {
+    final host = await OralExamHost.of(context, repository: widget.repository, cards: widget.cards, mastery: widget.masteryLog);
+    if (!mounted) return;
+    final notes = [for (final n in widget.scope.notes) if (widget.scope.all || widget.scope.hasNote(n.id)) (id: n.id, title: n.shownTitle)];
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => OralExamScreen(host: host, notes: notes)));
+  }
+
   Future<void> _write() async {
     final name = await askQuizName(context);
     if (name == null) return;
@@ -126,6 +134,10 @@ class _HubQuizzesTabState extends State<HubQuizzesTab> {
             (key: 'hub-new-quiz', icon: Symbols.edit, label: tr('New quiz'), onPressed: _write),
             if (widget.graphs?.canStudy == true) (key: 'hub-generate-quiz', icon: Symbols.auto_awesome, label: tr('Generate a quiz'), onPressed: _generate),
           ]),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(key: const ValueKey('hub-oral-exam'), onPressed: _oral, icon: const Icon(Symbols.mic, size: 18), label: const Text('Oral exam')),
         ),
         ..._list(context),
       ]);

@@ -1,6 +1,8 @@
 /// Saying an answer instead of typing it: recorded, written down on the device, and put into the field where it is read and corrected
-/// before anything marks it. The sound is only held in memory, and is gone with the dialog.
+/// before anything marks it. The sound is only held in memory, and is gone with the dialog unless the person keeps it.
 library;
+
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
@@ -31,7 +33,10 @@ class SpeakButton extends StatelessWidget {
   final SpeechToText? speech;
   final MicRecorder Function()? mic;
 
-  const SpeakButton({super.key, required this.field, this.enabled = true, this.speech, this.mic});
+  /// Where the sound goes when the person chooses to keep it; null: it is not offered, and is gone once it was written down.
+  final Future<void> Function(Uint8List audio, Duration length)? keep;
+
+  const SpeakButton({super.key, required this.field, this.enabled = true, this.speech, this.mic, this.keep});
 
   @override
   Widget build(BuildContext context) {
@@ -43,8 +48,10 @@ class SpeakButton extends StatelessWidget {
       onPressed: !enabled
           ? null
           : () async {
-              final said = await showSpeechRecorder(context, speech: speech, mic: mic?.call(), title: tr('Answer aloud'));
-              if (said != null && said.trim().isNotEmpty && context.mounted) addSpoken(field, said);
+              final recording = await showSpeechRecording(context, speech: speech, mic: mic?.call(), title: tr('Answer aloud'), offerKeep: keep != null, keepByDefault: false);
+              if (recording == null) return;
+              if (recording.audio case final audio?) await keep?.call(audio, recording.length);
+              if (recording.text.trim().isNotEmpty && context.mounted) addSpoken(field, recording.text);
             },
       icon: const Icon(Symbols.mic, size: 18),
       label: const Text('Answer aloud'),
