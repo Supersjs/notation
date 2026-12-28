@@ -5833,6 +5833,7 @@ const spanishTexts = <String, String>{
   'The equation is not balanced': 'La ecuación no está equilibrada',
   'Balanced:': 'Equilibrada:',
   'Fast ink on Android (test)': 'Tinta rápida en Android (prueba)',
+  'Fast ink on iOS (test)': 'Tinta rápida en iOS (prueba)',
   'The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.': 'La línea que se está escribiendo la dibuja una capa nativa más cercana a la pantalla, para menos retardo. Solo para el bolígrafo simple, sin regla, simetría ni estabilizador; todo lo demás se dibuja como siempre.',
   'Attach a picture': 'Adjuntar una imagen',
   'Explain this image.': 'Explica esta imagen.',

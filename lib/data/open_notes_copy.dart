@@ -19,6 +19,7 @@ import '../util/whole_number.dart';
 /// crash left is deleted at the next start ([sweep]).
 class OpenNotesCopy {
   static const _prefix = 'open-notes-';
+  static const _restorePrefix = 'restore-';
 
   static Directory _dirIn(Directory support) => Directory(p.join(support.path, 'backup_tmp'));
 
@@ -48,13 +49,17 @@ class OpenNotesCopy {
     if (kIsWeb) await databaseFactory.deleteDatabase(path);
   }
 
-  /// Deletes the copies that were left when the app stopped while one was in use.
+  /// Deletes the copies that were left when the app stopped while one was in use, and decrypted restore archives left by a crash mid-restore.
   static Future<void> sweep(Directory support) async {
     final dir = _dirIn(support);
     if (kIsWeb) await databaseFactory.deleteDatabase(p.join(dir.path, '${_prefix}web.db'));
     if (!await dir.exists()) return;
     await for (final f in dir.list()) {
-      if (f is File && p.basename(f.path).startsWith(_prefix)) await LockRepository.wipeFile(f.path);
+      if (f is! File) continue;
+      final name = p.basename(f.path);
+      if (name.startsWith(_prefix) || (name.startsWith(_restorePrefix) && name.endsWith('.zip'))) {
+        await LockRepository.wipeFile(f.path);
+      }
     }
   }
 

@@ -273,6 +273,18 @@ class _SearchViewState extends State<SearchView> {
     }
   }
 
+  Set<String> _folderTreeIds(String rootId) {
+    final ids = <String>{rootId};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final f in _folders.values) {
+        if (f.parentId != null && ids.contains(f.parentId) && ids.add(f.id)) grew = true;
+      }
+    }
+    return ids;
+  }
+
   Future<void> _search() async {
     if (_meaning) return _searchMeaning();
     final query = _query;
@@ -291,7 +303,19 @@ class _SearchViewState extends State<SearchView> {
       _failure = null;
     });
     if (!query.regex && !query.caseSensitive && !query.wholeWord && !query.fuzzy) {
-      final fts = await widget.repository.text.searchFts(query.text);
+      final fts = await widget.repository.text.searchFts(
+        query.text,
+        folderIds: _filter.folderId == null ? null : _folderTreeIds(_filter.folderId!),
+        favoritesOnly: _filter.favoritesOnly,
+        isPdf: switch (_filter.kind) {
+          SearchKind.any => null,
+          SearchKind.notes => false,
+          SearchKind.pdfs => true,
+        },
+        sinceMs: _filter.age.span == null ? null : DateTime.now().subtract(_filter.age.span!).millisecondsSinceEpoch,
+        places: _filter.places.length == SearchPlace.values.length ? null : _filter.places,
+        tags: _filter.tags.isEmpty ? null : _filter.tags,
+      );
       if (_gone || turn != _searchTurn) return;
       if (fts != null && fts.isNotEmpty) {
         // (what was said is not in that index: it is looked through as it is)

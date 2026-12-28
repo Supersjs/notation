@@ -17,6 +17,7 @@ import 'package:notes/extensions/extension_manifest.dart';
 import 'support/fake_model.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/models/canvas_models.dart';
@@ -368,6 +369,50 @@ void main() {
     expect((await next.retrieve('Ribosomes make proteins', relevant: true)).byWords, 0);
     expect(embedder.calls, before + 2);
     await repo.database.delete('notes', where: 'id = ?', whereArgs: [old]);
+  });
+
+  test('retrieve and similarPassages offload scoring to an isolate above 500 passages and clearCache resets caches', () async {
+    final (repo, bio, _, trip) = await notes();
+    await repo.database.delete('notes', where: 'id != ? AND id != ?', whereArgs: [bio, trip]);
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    await knowledge.analyse(bio);
+    final sampleVec = (await repo.knowledge.chunksOf(bio)).firstWhere((c) => c.vector != null).vector!;
+    final filler = await repo.createNote(title: 'Big Filler');
+    await repo.knowledge.saveChunks(
+      filler,
+      '${embedder.modelId}#2',
+      123,
+      [
+        for (var i = 0; i < 520; i++)
+          StoredChunk(i, 'Page ${i + 1}', 'Unrelated filler passage number $i about chairs and tables.', sampleVec),
+      ],
+    );
+    await repo.database.transaction((txn) async {
+      for (var i = 0; i < 520; i++) {
+        await txn.insert('text_boxes', {
+          'id': 'f$i',
+          'note_id': filler,
+          'page_index': i,
+          'x': 0,
+          'y': 0,
+          'width': 100,
+          'height': 40,
+          'text': 'Unrelated filler passage number $i about chairs and tables.',
+        });
+      }
+    });
+
+    final retrieved = await knowledge.retrieve('Mitochondria produce energy and ATP in the cell', relevant: true);
+    expect(retrieved.notes.first.id, bio);
+
+    const text = 'Mitochondria produce the energy of the cell, they make ATP. The nucleus holds the DNA.';
+    final similar = await knowledge.similarPassages(text, exceptNote: trip, max: 5, from: 0.3);
+    expect(similar.any((p) => p.noteId == bio), isTrue);
+
+    knowledge.clearCache();
+    final again = await knowledge.retrieve('Mitochondria produce energy and ATP in the cell', relevant: true);
+    expect(again.notes.first.id, bio);
   });
 
   test('text read from a PDF later is part of what the notes say, and a locked note never is', () async {

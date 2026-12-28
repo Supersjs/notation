@@ -933,6 +933,7 @@ ParsedNoteFile decodeNoteFile(
           maxEntries: maxEntries,
           maxEntryBytes: maxEntryBytes,
           maxTotalBytes: maxTotalBytes,
+          skip: (name) => name.startsWith('history/'),
         );
       } on ArchiveTooBigException {
         throw NoteFileException(contentTr('This note file is too big to open'));
@@ -996,7 +997,7 @@ ParsedNoteFile _decodeNoteFile(Archive archive) {
     }
   }
 
-  Uint8List? fileBytes(Object? name) => name is String ? archive.find(name)?.content : null;
+  Uint8List? fileBytes(Object? name) => name is String && !name.startsWith('history/') ? archive.find(name)?.content : null;
 
   /// Reads one piece of the file; one that is not in the form the app writes is left out and named, the rest of the note is kept.
   T? piece<T>(String warning, T Function() read) {

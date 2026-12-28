@@ -124,4 +124,21 @@ void main() {
     expect(p.length, 0);
     expect(p.predict(), isEmpty);
   });
+
+  test('120 Hz frame duration predicts half the distance of 60 Hz', () {
+    const speed = 600.0;
+    final p60 = InkPredictor(frame: const Duration(microseconds: (1000000 / 60) ~/ 1));
+    final p120 = InkPredictor(frame: const Duration(microseconds: (1000000 / 120) ~/ 1));
+    for (var t = 0.0; t <= 0.05 + 1e-9; t += 1 / 120) {
+      final at = Offset(speed * t, 0);
+      final stamp = Duration(microseconds: (t * 1e6).round());
+      p60.add(at, stamp);
+      p120.add(at, stamp);
+    }
+    final last = Offset(speed * 0.05, 0);
+    final reach60 = reachOf(p60, last);
+    final reach120 = reachOf(p120, last);
+    expect(reach60, greaterThan(0));
+    expect(reach120, closeTo(reach60 / 2, 0.2));
+  });
 }

@@ -55,7 +55,10 @@ extension _EditorLayers on _FixedPageNoteEditorState {
     final s = _currentActiveStroke;
     if (frames <= 0 || s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter) return;
     if (_stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
-    _predictor = InkPredictor(frames: frames, minSpeed: 60 / _pageScale)..add(event.localPosition, event.timeStamp, pressure: pressure);
+    final rawHz = View.of(context).display.refreshRate;
+    final hz = rawHz > 0 ? rawHz.clamp(30.0, 240.0) : 60.0;
+    final frame = Duration(microseconds: (1000000 / hz).round());
+    _predictor = InkPredictor(frames: frames, frame: frame, minSpeed: 60 / _pageScale)..add(event.localPosition, event.timeStamp, pressure: pressure);
   }
 
   /// Hands the line just begun to the native layer, when it can draw it as the Flutter path would: the plain round pen with a stylus,
@@ -63,7 +66,8 @@ extension _EditorLayers on _FixedPageNoteEditorState {
   /// native says it cannot) nothing changes. Nothing is asked of native while the setting is off.
   void _startFastInk(PointerEvent event, double? pressure) {
     final s = _currentActiveStroke, settings = widget.stylus;
-    if (settings == null || !settings.fastInk || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (settings == null || !settings.fastInk || kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) return;
+    if (_zoomBox.feeding || _zoomBox.sending) return;
     if (s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter || _tapeOn) return;
     if (s.color.a < 1 || s.brush != penBrushId || _activeDrawTool != null || _stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
     if (FastInk.available == null) {
@@ -92,12 +96,38 @@ extension _EditorLayers on _FixedPageNoteEditorState {
     }));
   }
 
-  /// The line is over (or dropped): native clears its drawing once Flutter has painted what the line became.
-  void _endFastInk() {
+  /// The line is over (or dropped): native clears its drawing once Flutter has painted what the line became, or immediately when [cancel]
+  /// is true.
+  void _endFastInk({bool cancel = false}) {
     if (!_fastInkLine) return;
     _fastInkLine = false;
+    if (cancel) {
+      unawaited(FastInk.cancel());
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end()));
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Responds to Apple Pencil hardware gestures (`lib/ink/apple_pencil.dart`).
+  void _onApplePencilEvent(ApplePencilEvent event) {
+    if (!mounted || _mode != CanvasInteractionMode.draw || event.action == ApplePencilAction.ignore) return;
+    switch (event.action) {
+      case ApplePencilAction.showColorPalette:
+      case ApplePencilAction.showInkAttributes:
+        unawaited(_openColorSheet());
+      case ApplePencilAction.switchEraser:
+      case ApplePencilAction.switchPrevious:
+      case ApplePencilAction.defaultAction:
+        final trigger = widget.stylus?.barrel.trigger;
+        if (trigger != null) {
+          widget.onTrigger?.call(trigger);
+        } else {
+          _chooseTool(erase: !_erasing);
+        }
+      case ApplePencilAction.ignore:
+        break;
+    }
   }
 
   /// What the painter of the line being drawn adds to it: the points the pen is expected to reach (never part of the line).

@@ -21,6 +21,13 @@ void main() {
         for (final r in controller.misspelled) controller.text.substring(r.start, r.end),
       ];
 
+  Future<void> waitUntil(bool Function() done, {Duration timeout = const Duration(seconds: 2)}) async {
+    final limit = DateTime.now().add(timeout);
+    while (!done() && DateTime.now().isBefore(limit)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
   test('incremental paragraph recheck on >5,000-char text updates only edited paragraph', () async {
     final c = RichInlineTextController();
     addTearDown(c.dispose);
@@ -35,7 +42,7 @@ void main() {
 
     c.text = initial;
     c.recheckSpelling();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await waitUntil(() => c.misspelled.length >= 3);
     expect(markedWords(c), ['teh', 'xyzzy', 'qwerty']);
     final headRangeBefore = c.misspelled.first;
     final tailRangeBefore = c.misspelled.last;
@@ -74,7 +81,7 @@ void main() {
 
     c.text = initial;
     c.recheckSpelling();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await waitUntil(() => c.misspelled.length >= 2);
     expect(markedWords(c), ['teh', 'qwerty']);
 
     // First edit at the end of `para`: insert ' xyzzy'.
@@ -111,7 +118,7 @@ void main() {
     // Chunked check yields between chunks, so it has not finished synchronously.
     expect(c.misspelled, isEmpty);
 
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await waitUntil(() => c.misspelled.length >= 3);
     expect(markedWords(c), ['teh', 'xyzzy', 'qwerty']);
   });
 

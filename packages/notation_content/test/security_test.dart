@@ -254,6 +254,61 @@ void main() {
       expect(() => decodeNoteFile(multi, maxEntryBytes: 300), throwsA(isA<NoteFileException>()));
       expect(() => decodeNoteFile(multi, maxTotalBytes: 2000), returnsNormally);
     });
+
+    test('decodeZipLimited skip ignores oversized entries and decodeNoteFile skips history/ without decompressing', () {
+      final manifest = jsonEncode({
+        'format': 'uninote',
+        'version': 1,
+        'note': {'id': 'h1', 'title': 'With History'},
+        'images': [
+          {'id': 'evil', 'page': 0, 'file': 'history/blobs/secret.bin', 'x': 0, 'y': 0, 'w': 10, 'h': 10},
+        ],
+      });
+      final zipWithHistory = _zip({
+        'manifest.json': utf8.encode(manifest),
+        'history/blobs/secret.bin': List.filled(5000, 0x42),
+        'history/note/state.json': utf8.encode('{}'),
+      });
+
+      // Without skip, the history entry exceeds both maxEntryBytes and maxTotalBytes.
+      expect(
+        () => decodeZipLimited(zipWithHistory, maxEntryBytes: 1000, maxTotalBytes: 1500),
+        throwsA(isA<ArchiveTooBigException>()),
+      );
+
+      // With skip, oversized history entries are neither counted nor decompressed.
+      expect(
+        () => decodeZipLimited(
+          zipWithHistory,
+          maxEntryBytes: 1000,
+          maxTotalBytes: 1500,
+          skip: (name) => name.startsWith('history/'),
+        ),
+        returnsNormally,
+      );
+
+      // Forging a corrupted/huge history entry still passes decodeNoteFile because history/ is skipped.
+      final forged = Uint8List.fromList(zipWithHistory);
+      final at = _findSignature(forged, [0x50, 0x4b, 0x01, 0x02]);
+      // Bump declared size of history/blobs/secret.bin in central directory if it's the first entry;
+      // otherwise locate its CD header explicitly.
+      var pos = at;
+      while (pos + 46 <= forged.length && ByteData.sublistView(forged).getUint32(pos, Endian.little) == 0x02014b50) {
+        final nameLen = ByteData.sublistView(forged).getUint16(pos + 28, Endian.little);
+        final extraLen = ByteData.sublistView(forged).getUint16(pos + 30, Endian.little);
+        final commentLen = ByteData.sublistView(forged).getUint16(pos + 32, Endian.little);
+        final name = utf8.decode(forged.sublist(pos + 46, pos + 46 + nameLen));
+        if (name == 'history/blobs/secret.bin') {
+          ByteData.sublistView(forged).setUint32(pos + 24, defaultMaxZipTotalBytes + 1, Endian.little);
+        }
+        pos += 46 + nameLen + extraLen + commentLen;
+      }
+
+      final parsed = decodeNoteFile(forged, maxEntryBytes: 1000, maxTotalBytes: 1500);
+      expect(parsed.note.title, 'With History');
+      expect(parsed.images, isEmpty);
+      expect(parsed.warnings, isNotEmpty);
+    });
   });
 
   group('PDF transfer and NotePdfs limits', () {

@@ -398,13 +398,25 @@ class _LiveBuilder {
           dim(b.tokenEnd, tex.src);
           dim(tex.src + tex.text.length, b.end);
         } else {
-          fold(b.tokenEnd, b.end, SizedBox(
+          final lines = '\n'.allMatches(text.substring(b.tokenEnd, b.end)).length;
+          final child = SizedBox(
             width: _fullWidth,
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: fontSize * 0.3),
               child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _math(tex.text, display: true))),
             ),
-          ));
+          );
+          if (lines > 0) {
+            fold(
+              b.tokenEnd,
+              b.end,
+              _Overhang(lift: lines * _hiddenLineHeight(), child: child),
+              alignment: PlaceholderAlignment.top,
+            );
+            if (b.end < n) hide(b.end, b.end + 1);
+          } else {
+            fold(b.tokenEnd, b.end, child);
+          }
         }
       case MdBlockType.pageBreak:
         if (touched) {

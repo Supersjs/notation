@@ -31,6 +31,7 @@ import '../widgets/bounded_image.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
+import '../ink/apple_pencil.dart';
 import '../ink/palm.dart';
 import 'dart:async';
 import 'package:share_plus/share_plus.dart';
@@ -1661,9 +1662,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Guesses where the pen goes next, for the line being drawn (null when none is: see [_startPredictor]).
   InkPredictor? _predictor;
 
-  /// Whether the line being drawn is drawn by the native front-buffered layer of Android (the setting "Fast ink", `fast_ink.dart`)
-  /// instead of by Flutter.
+  /// Whether the line being drawn is drawn by the native low-latency ink layer (the setting "Fast ink", `fast_ink.dart`) instead of by
+  /// Flutter.
   bool _fastInkLine = false;
+
+  StreamSubscription<ApplePencilEvent>? _pencilSub;
 
   /// The guides: an overlay (thirds...), the vanishing points of a perspective drawing (as parts of the page, so that they are the same on
   /// every page), a ruler or set square on one page, whether lines follow them, and what the line being drawn follows.
@@ -2214,6 +2217,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @override
   void initState() {
     super.initState();
+    ApplePencil.install();
+    _pencilSub = ApplePencil.events.listen(_onApplePencilEvent);
     _listenForRecordingOffer();
     unawaited(DocumentImages.init().catchError((Object _) {}));
     _pageScroll.addListener(_schedulePrefetch);
@@ -2991,6 +2996,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _pencilSub?.cancel();
     _sheet?.dispose();
     _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
