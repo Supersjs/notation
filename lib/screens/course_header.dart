@@ -370,12 +370,14 @@ class _CourseHeaderState extends State<CourseHeader> {
 Future<void> showCourseDialog(BuildContext context, CourseRepository courses, Course course,
     {Future<void> Function(String title, DateTime due)? onAddTask, CourseOutlineHost? outline}) async {
   final host = outline ?? CourseOutlineHost.of(context, courses);
+  // (the app's own, so that what is chosen here is known everywhere at once)
+  final shared = AppScope.maybeOf(context)?.aiRoles;
   final saved = await showDialog<_Saved>(context: context, builder: (_) => _CourseDialog(course: course, settings: courses.settings, onAddTask: onAddTask, outline: host));
   if (saved == null) return;
   if (saved.role case final role?) {
-    final roles = AiRoleRepository(courses.settings);
+    final roles = shared ?? AiRoleRepository(courses.settings);
     await roles.save(saved.course.folderId, role);
-    roles.dispose();
+    if (shared == null) roles.dispose();
   }
   await courses.save(saved.course);
   if (saved.read case final read? when context.mounted) await afterOutline(context, host!, saved.course, read);

@@ -269,7 +269,9 @@ class ProblemSheetRepository {
 
   /// Help was shown: kept as the most that was.
   Future<void> setHelp(SheetProblem p, ProblemHelp help) async {
-    if (help.index > p.help.index) await _change(p.id, {'help': help.name});
+    final name = (await learning.get(p.id))?.data['help'];
+    final kept = ProblemHelp.values.where((h) => h.name == name).firstOrNull ?? ProblemHelp.none;
+    if (help.index > kept.index) await _change(p.id, {'help': help.name});
   }
 
   /// Puts a border in at [cut], with the next number no problem has.

@@ -32,7 +32,85 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
         onMorePage: (p) => unawaited(_morePage(p)),
         onMark: (p, result) => unawaited(_markProblem(p, result)),
         onBorders: _editBorders,
+        onHelp: _canHelp ? (p) => unawaited(_helpWith(p)) : null,
       );
+
+  /// Whether there is a model to help with a problem. Without one there is no such entry.
+  bool get _canHelp => widget.ai != null && widget.ai!.provider?.state == ProviderState.ready && _on(Feature.assistant) && (AppScope.maybeOf(context)?.aiSwitch?.enabled ?? true);
+
+  /// The words of [p] on the sheet's pages; empty for a scan.
+  Future<String> _problemWords(SheetProblem p) async {
+    final sheet = _sheet?.sheet;
+    if (sheet == null) return '';
+    final lines = await _sheetLines();
+    final index = sheet.problems.indexWhere((x) => x.id == p.id);
+    return problemText(lines.take(sheet.pages).toList(), sheet.cuts, index);
+  }
+
+  /// What the person wrote for [p]: on its own pages, or else where the problem stands on the sheet.
+  Future<SheetAttempt> _attemptAt(SheetProblem p) async {
+    final sheet = _sheet?.sheet;
+    if (sheet == null) return (text: '', picture: null);
+    final work = sheet.workPages(p, _totalPages);
+    final parts = <(int, Rect?)>[];
+    if (work.isNotEmpty) {
+      parts.addAll([for (final page in work) (page, null)]);
+    } else {
+      final index = sheet.problems.indexWhere((x) => x.id == p.id);
+      for (final a in problemAreas(sheet.cuts, index, math.min(sheet.pages, _totalPages))) {
+        parts.add((a.page, Rect.fromLTRB(a.left * _paperWidth, a.top * _heightOf(a.page), a.right * _paperWidth, a.bottom * _heightOf(a.page))));
+      }
+    }
+    final words = <String>[];
+    AiImage? picture;
+    for (final (page, area) in parts) {
+      final strokes = [for (final s in _strokesPerPage[page] ?? const <DrawingStroke>[]) if (area == null || area.overlaps(s.bounds)) s];
+      final boxes = [for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]) if (b.text.trim().isNotEmpty && (area == null || area.contains(b.position))) b.text.trim()];
+      words.addAll(boxes);
+      if (strokes.isEmpty) continue;
+      for (final row in await _workRows(page, area, null)) {
+        if (row.read.isNotEmpty) words.add(row.read);
+      }
+      // (one picture: of the first page written on)
+      picture ??= await _workPicture(page, strokes.map((s) => s.bounds).reduce((a, b) => a.expandToInclude(b)).inflate(12));
+    }
+    return (text: words.join('\n'), picture: picture);
+  }
+
+  Future<void> _helpWith(SheetProblem p) async {
+    final sheet = _sheet, app = AppScope.maybeOf(context);
+    if (sheet == null || !_canHelp) return;
+    sheet.select(p.id);
+    // (the words of a locked note do not go to a service somewhere else)
+    if (!await _workMaySend() || !mounted) {
+      if (mounted) _showPageMessage(tr('A locked note is not sent to an AI service.'));
+      return;
+    }
+    final words = await _problemWords(p);
+    final question = await _questionPicture(p);
+    final picture = question == null ? null : await prepareAiImage(question.png, label: problemName(p));
+    final role = app?.aiRoles?.roleOf(sheet.course == null ? null : sheet.folderId) ?? AiRole.youFirst;
+    final mastery = app?.mastery;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ProblemHelpDialog(
+        title: problemName(p),
+        question: words,
+        questionPicture: picture,
+        role: role,
+        ai: widget.ai!,
+        attempt: () => _attemptAt(p),
+        helped: p.help,
+        kept: _sheetHelp[p.id],
+        keep: (help) => _sheetHelp[p.id] = help,
+        onHelp: (help) => sheet.repository.setHelp(p, help),
+        onResult: (result) async {
+          if (mastery != null) await sheet.repository.record(widget.noteId, p, result, mastery);
+        },
+      ),
+    );
+  }
 
   void _showQuestion(SheetProblem p) => _scrollTo(p.cut.page, p.cut.y * _heightOf(p.cut.page));
 

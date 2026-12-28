@@ -10,6 +10,8 @@ import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';
 import 'problem_borders.dart';
+import 'problem_help.dart';
+import '../review/ai_role.dart';
 import 'problem_strip.dart';
 import '../pdf/question_split.dart';
 import '../pdf/sheet_read.dart';
@@ -3260,6 +3262,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// What is known of the note as a problem sheet (see editor_problem_sheet.dart); null: it is none that could be one.
   SheetController? _sheet;
+
+  /// The help the model gave for problems of the sheet, while the note is open.
+  final Map<String, SheetHelpText> _sheetHelp = {};
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()
