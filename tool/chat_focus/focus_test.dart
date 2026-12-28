@@ -293,6 +293,22 @@ const _cases = [
   _Case('chat', 'new-mixed', 'Und was war die wichtigste Folge davon?', typed: _history, before: _german, look: _Look.same, need: [['athen', 'griech', 'persi', 'seebund', 'demokrat']]),
   _Case('note', 'new-dontdo', 'Do not change anything yet: which mistakes do you see?', typed: _typos, look: _Look.same, need: [['because'], ['almost'], ['although']]),
   _Case('note', 'new-impossible', 'Add the photo of the blackboard from yesterday.', typed: _history, look: _Look.same, need: [[..._lacking, 'which', 'kein', 'nicht']]),
+  // (fifth round of notes: a lab report in German with a table and a nested list, an essay without headings, a note in French)
+  _Case('note', 'more-cell', 'Die Messung bei 40 °C stimmt nicht, es waren 12,5 Sekunden.', typed: _lab, look: _Look.whole, never: ['21,0'], keeps: ['| 20 | 48,0 |', '| 30 | 31,5 |', '| 50 | 7,2 |'], order: ['| 30 |', '12,5', '| 50 |']),
+  _Case('note', 'more-row', 'Trag noch eine Messung ein: 60 °C, 4,8 s.', typed: _lab, look: _Look.whole, keeps: ['| 40 | 21,0 |'], order: ['| 50 | 7,2 |', '| 60 | 4,8 |', '## Auswertung']),
+  _Case('note', 'more-nested', 'Schreib bei der Salzsäure die Konzentration dazu: 0,5 mol/L.', typed: _lab, look: _Look.whole, order: ['- Chemikalien', 'Salzsäure', '0,5 mol/L', 'Natriumthiosulfat', '- Geräte']),
+  _Case('note', 'more-column', 'Add a column with the temperature in kelvin.', typed: _lab, look: _Look.whole, need: [['293'], ['303'], ['313'], ['323']], keeps: ['## Auswertung', '- Geräte'], order: ['48,0', '31,5', '21,0', '7,2']),
+  _Case('note', 'more-trend', 'What do my measurements show?', typed: _lab, look: _Look.same, need: [['faster', 'shorter', 'decrease', 'less time', 'quicker', 'drops', 'falls']]),
+  _Case('note', 'more-conclude', 'Write a conclusion for my essay.', typed: _essay, look: _Look.whole, keeps: ['Many kids get up at six', 'Some parents object'], order: ['School should start later.', 'Some parents object', 'can be solved with a later bus.']),
+  _Case('note', 'more-formal', 'Make the second paragraph sound more formal, leave the rest.', typed: _essay, look: _Look.whole, never: ['super tired'], keeps: ['School should start later.', 'Some parents object that they have to leave for work early.'], order: ['School should', '38', 'Some parents object']),
+  _Case('note', 'more-everywhere', 'Replace kids with pupils everywhere.', typed: _essay, look: _Look.whole, never: ['kids'], keeps: ['Many pupils get up at six', 'Some parents object']),
+  _Case('note', 'more-opinion', 'Is my argument convincing?', typed: _essay, look: _Look.same, need: [['survey', 'evidence', 'source', 'example', 'parents', 'bus', 'argument']]),
+  _Case('note', 'more-source', 'Where did I get the 38 percent from?', typed: _essay, look: _Look.same, need: [['survey']]),
+  _Case('note', 'more-fautes', "Corrige les fautes d'orthographe.", typed: _french, look: _Look.whole, never: ['conditionel', 'terminaisson'], keeps: ['## Le subjonctif', 'Il faut que tu viennes.'], need: [['conditionnel'], ['terminaison']]),
+  _Case('note', 'more-exemple', 'Ajoute un exemple au conditionnel.', typed: _french, look: _Look.whole, keeps: ['Il faut que tu viennes.'], order: ['## Le conditionel', 'rais', '## Le subjonctif']),
+  _Case('chat', 'more-again', 'Und dasselbe für 70 °C, das waren 2,9 s.', typed: _lab, first: ['Trag noch eine Messung ein: 60 °C, 4,8 s.'], look: _Look.whole, order: ['| 50 | 7,2 |', '| 60 | 4,8 |', '| 70 | 2,9 |', '## Auswertung']),
+  _Case('chat', 'more-top', 'That belongs at the very top.', typed: _essay, first: ['Add a line that the essay is due on Friday.'], look: _Look.whole, order: ['Friday', 'School should start later.', 'Some parents object']),
+  _Case('chat', 'more-other', 'I meant the third paragraph, not the second one. Put the second one back.', typed: _essay, first: ['Delete the second paragraph.'], look: _Look.whole, keeps: ['School should start later.', 'Many kids get up at six'], never: ['some parents object']),
   _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),
   _Case('note', 'say-quote', 'What does "add a primary key" mean?', look: _Look.same, need: [['key']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
@@ -325,6 +341,12 @@ const _history = '# Geschichte\n\n## Reformation\n### Ursachen\n- Ablasshandel\n
     '### Folgen\n- Städte wachsen\n- lange Arbeitstage\n\n## Offene Fragen\nWann schlug Luther die Thesen an?';
 const _code = '# Loops\nAdds up a list:\n\n```python\ndef total(xs):\n    result = 0\n    for i in range(len(xs) - 1):\n        result += xs[i]\n    return result\n```\n\nComplexity: O(n)';
 const _vocab = 'Vocabulaire, unité 3\nla maison = house\nla fenêtre = ?\nla cuisine = ?\nle jardin = garden';
+
+const _lab = '# Versuch 7: Reaktionsgeschwindigkeit\n\n- Chemikalien\n  - Salzsäure\n  - Natriumthiosulfat\n- Geräte\n  - Stoppuhr\n  - Becherglas\n\n## Messwerte\n| T in °C | t in s |\n|---|---|\n'
+    '| 20 | 48,0 |\n| 30 | 31,5 |\n| 40 | 21,0 |\n| 50 | 7,2 |\n\n## Auswertung\nNoch offen.';
+const _essay = 'School should start later. Teenagers need more sleep than adults.\n\nMany kids get up at six and are super tired in the first lesson. In our survey 38 percent of the kids said they fall asleep in class.\n\n'
+    'Some parents object that they have to leave for work early. This can be solved with a later bus.';
+const _french = '# Grammaire\n\n## Le conditionel\nLa terminaisson est celle de l\'imparfait.\n\n## Le subjonctif\nIl faut que tu viennes.';
 
 const _handwriting = '✎ Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
 
