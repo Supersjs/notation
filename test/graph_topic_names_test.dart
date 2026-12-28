@@ -79,6 +79,7 @@ void main() {
 
   test('without the option, or without a ready model, no request is made and the words stay', () async {
     final (service, writer, _) = await setup();
+    service.nameTopics = false;
     final g = (await service.generate('facts'))!;
     expect(writer.namingCalls, 0);
     expect(g.clusters.any((c) => c.named), isFalse);

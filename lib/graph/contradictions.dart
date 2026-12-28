@@ -46,16 +46,19 @@ double _cosine(List<double> a, List<double> b) {
 List<Contradiction> findContradictions(Iterable<StoredFact> facts, {double sameWords = 0.6, double sameMeaning = 0.85, int max = 200}) {
   final list = facts.toList();
   final numbers = [for (final f in list) numbersIn('${f.title} ${f.sentence}')];
-  final words = [for (final f in list) telltaleWords('${f.title} ${f.sentence}').toSet()];
+  // (only facts with numbers can disagree: the others are neither read for words nor compared)
+  final numbered = [for (var i = 0; i < list.length; i++) if (numbers[i].isNotEmpty) i];
+  final words = {for (final i in numbered) i: telltaleWords('${list[i].title} ${list[i].sentence}').toSet()};
   final found = <Contradiction>[];
-  for (var i = 0; i < list.length && found.length < max; i++) {
-    if (numbers[i].isEmpty) continue;
-    for (var j = i + 1; j < list.length && found.length < max; j++) {
-      if (numbers[j].isEmpty || list[i].noteId == list[j].noteId) continue;
+  for (var a = 0; a < numbered.length && found.length < max; a++) {
+    final i = numbered[a];
+    for (var b = a + 1; b < numbered.length && found.length < max; b++) {
+      final j = numbered[b];
+      if (list[i].noteId == list[j].noteId) continue;
       final onlyA = numbers[i].difference(numbers[j]), onlyB = numbers[j].difference(numbers[i]);
       if (onlyA.isEmpty || onlyB.isEmpty) continue;
-      final shared = words[i].intersection(words[j]).length;
-      final smaller = math.min(words[i].length, words[j].length);
+      final shared = words[i]!.intersection(words[j]!).length;
+      final smaller = math.min(words[i]!.length, words[j]!.length);
       var same = smaller >= 3 && shared / smaller >= sameWords;
       final vi = list[i].vector, vj = list[j].vector;
       if (!same && vi != null && vj != null && vi.length == vj.length) same = _cosine(vi, vj) >= sameMeaning && shared >= 2;

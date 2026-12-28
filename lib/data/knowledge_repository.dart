@@ -158,20 +158,38 @@ class KnowledgeRepository {
       SELECT f.* FROM facts f JOIN notes n ON n.id = f.note_id
        WHERE n.deleted_at IS NULL AND n.lock_mode = 0 ORDER BY f.note_id, f.id
     ''');
-    return [
-      for (final r in rows)
-        StoredFact(
-          id: r['id'] as int,
-          noteId: r['note_id'] as String,
-          page: r['page'] as int?,
-          title: r['title'] as String,
-          tag: r['tag'] as String,
-          sentence: r['sentence'] as String,
-          keywords: (r['keywords'] as String).isEmpty ? const [] : (r['keywords'] as String).split(','),
-          vector: r['vector'] == null ? null : Float32List.fromList(Float32List.view((r['vector'] as Uint8List).buffer, (r['vector'] as Uint8List).offsetInBytes, (r['vector'] as Uint8List).lengthInBytes ~/ 4)),
-        ),
-    ];
+    return [for (final r in rows) _factOf(r)];
   }
+
+  /// The facts kept of note [id].
+  Future<List<StoredFact>> factsOf(String id) async => [
+        for (final r in await _db.query('facts', where: 'note_id = ?', whereArgs: [id], orderBy: 'id')) _factOf(r),
+      ];
+
+  static StoredFact _factOf(Map<String, Object?> r) {
+    final bytes = r['vector'] as Uint8List?;
+    return StoredFact(
+      id: r['id'] as int,
+      noteId: r['note_id'] as String,
+      page: r['page'] as int?,
+      title: r['title'] as String,
+      tag: r['tag'] as String,
+      sentence: r['sentence'] as String,
+      keywords: (r['keywords'] as String).isEmpty ? const [] : (r['keywords'] as String).split(','),
+      vector: bytes == null ? null : Float32List.fromList(Float32List.view(bytes.buffer, bytes.offsetInBytes, bytes.lengthInBytes ~/ 4)),
+    );
+  }
+
+  /// Gives the kept facts of note [id] new [vectors] (by fact id), made as [model] says. The rows stay as they are otherwise, with
+  /// their ids.
+  Future<void> updateFactVectors(String id, String model, Map<int, Float32List> vectors) => _db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final e in vectors.entries) {
+          batch.update('facts', {'vector': Uint8List.view(e.value.buffer, e.value.offsetInBytes, e.value.lengthInBytes)}, where: 'id = ? AND note_id = ?', whereArgs: [e.key, id]);
+        }
+        batch.update('fact_state', {'model': model}, where: 'note_id = ?', whereArgs: [id]);
+        await batch.commit(noResult: true);
+      });
 
   /// Keeps a graph as a new one ([replace] null; returns its id) or in the place of the graph [replace] (name kept).
 

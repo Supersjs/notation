@@ -134,7 +134,7 @@ class GraphService extends ChangeNotifier {
   Future<InkText?> inkFor(String noteId, int? page, Iterable<String> statements, {int? through}) async => inkSaying(await _notes.text.inkTexts(noteId), page, statements, through: through);
 
   /// Whether a model writes the names of the topics (else a topic is named by its most telling words). Only when one is ready.
-  bool nameTopics = false;
+  bool nameTopics = true;
 
   /// Whether the sentence model is installed and ready: without it the graph follows shared words, not meaning.
   bool get hasSentenceModel => embedder != null && embedderReady();
@@ -146,7 +146,8 @@ class GraphService extends ChangeNotifier {
   /// The least cosine used when [similarity] is not set.
   double defaultSimilarity(String mode) {
     final real = embedder != null && embedderReady();
-    return real ? (mode == 'notes' ? 0.5 : 0.55) : (mode == 'notes' ? 0.3 : 0.35);
+    // (facts are embedded by their sentences, which give lower cosines than keywords did: 0.45 was not measured yet)
+    return real ? (mode == 'notes' ? 0.5 : 0.45) : (mode == 'notes' ? 0.3 : 0.35);
   }
 
   void resetTuning() {
@@ -488,7 +489,8 @@ class GraphService extends ChangeNotifier {
     final pool = AiPool.of(ai?.provider);
     var finished = 0;
     await runParallel(notes, pool.width, (n, _) async {
-      final text = tr('Taking the facts out of "{title}" ({model})...', {'title': titles[n.id], 'model': writerName});
+      // (without a model only the vectors of kept facts are made again)
+      final text = extractor.canWrite ? tr('Taking the facts out of "{title}" ({model})...', {'title': titles[n.id], 'model': writerName}) : tr('Reading the notes...');
       progress?.call(text, finished / notes.length);
       await extractor.extract(n.id, cancel: cancel, pool: pool);
       finished++;
@@ -577,12 +579,6 @@ class GraphService extends ChangeNotifier {
 
     progress?.call(tr('Placing everything...'), null);
     final links = mode == 'notes' ? await _notes.knowledge.noteLinks() : const <(String, String)>[];
-    // (two facts of different notes that give different numbers for the same thing)
-    final clashes = mode == 'facts'
-        ? [
-            for (final c in findContradictions([for (final f in inFacts) f])) ('f${c.a.id}', 'f${c.b.id}'),
-          ]
-        : const <(String, String)>[];
     final shared = mode == 'notes' && joinByCitations() ? sharedSources(await _notes.knowledge.noteCitations(isSource: isSource), {for (final n in notes) n.id}) : const <(String, String, int)>[];
     // (only plain data may go into the closure: the embedder holds a model and cannot be sent to the isolate)
     final modelId = emb.modelId;
@@ -601,6 +597,8 @@ class GraphService extends ChangeNotifier {
       if (shown != null) pins = {for (final n in shown.graph.nodes) if (n.pinned && n.kind != GraphNodeKind.topic) n.id: (n.x, n.y)};
     }
     final encoded = await runApart(() {
+      // (two facts of different notes that give different numbers for the same thing; every pair is compared, so not on the UI isolate)
+      final clashes = [for (final c in findContradictions(inFacts)) ('f${c.a.id}', 'f${c.b.id}')];
       final g = buildGraph(mode, inputs, links: links, shared: shared, clashes: clashes, settings: settings, embedder: modelId);
       layoutGraph(g, iterations: inputs.length > 2500 ? 70 : 150, start: start, pinned: pins);
       return g.encode();
