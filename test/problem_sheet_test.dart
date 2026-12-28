@@ -110,7 +110,7 @@ void main() {
     final log = await mastery.all();
     expect([for (final e in log) e.score]..sort(), [0, 0, 0.5, 1]);
     expect({for (final e in log) e.kind}, {MasteryEntry.quiz});
-    expect((await problem(1)).unsolved, isTrue); // (not set done)
+    expect((await problem(1)).unsolved, isFalse); // (solved in the end, set done or not)
     await repo.setState(await problem(2), ProblemState.done);
     expect((await problem(2)).unsolved, isTrue); // (done, but the solution was asked for)
   });
