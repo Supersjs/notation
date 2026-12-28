@@ -19,6 +19,8 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/main.dart' as app;
 
+import '../test/pick_mode.dart';
+
 void say(String s) => debugPrint('IOS-SMOKE $s');
 
 /// Pumps frames in real time until [finder] finds something (the app does real work in between: a test clock would not wait for it).
@@ -107,7 +109,7 @@ void main() {
     final id = (await repo.listNotes()).singleWhere((n) => !before.contains(n.id)).id;
     say('note $id made');
 
-    await tap(t, find.text('Draw'));
+    await pickMode(t, 'Draw', settle: () => settle(t));
     final page = find.byKey(const ValueKey('page-0'));
     final origin = t.getTopLeft(page);
     final width = t.getSize(page).width;

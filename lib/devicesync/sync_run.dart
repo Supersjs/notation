@@ -170,6 +170,8 @@ class SyncRun {
         syncsLibrary: hub.rooms.syncWanted,
         lazyNotes: hub.temp.lazyNotes,
         accounts: hub.accounts,
+        visiting: hub.temp.isTemporary,
+        isVisitor: hub.temp.devices.containsKey,
         join: link == null ? null : hub.pairing.joinOn(onAsked: () => askedForCode = true),
         onProgress: (what, fraction) {
           _progress = what;

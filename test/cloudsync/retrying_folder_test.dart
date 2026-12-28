@@ -29,6 +29,31 @@ void main() {
   const fast = [Duration(milliseconds: 1), Duration(milliseconds: 1), Duration(milliseconds: 1)];
   final bytes = Uint8List.fromList([1, 2, 3]);
 
+  test('a path that leads out of the folder never reaches the service', () async {
+    final inner = MemoryCloudFolder();
+    final folder = RetryingFolder(inner, delays: fast);
+    for (final path in ['../x', 'a/../../x', 'a/..', './x', r'a\..\x']) {
+      inner.files[path] = bytes;
+      for (final job in <Future<Object?> Function()>[
+        () => folder.read(path),
+        () => folder.write(path, bytes),
+        () => folder.delete(path),
+        () => folder.list(path),
+        () => folder.stamps(path),
+        () => folder.move(path, 'b'),
+        () => folder.move('b', path),
+        () => folder.writeIfMatch(path, bytes, 'e'),
+        () => folder.deleteIfMatch(path, 'e'),
+      ]) {
+        await expectLater(Future.sync(job), throwsA(isA<CloudFolderException>()), reason: path);
+      }
+    }
+    expect(inner.calls, 0);
+    // (dots inside a name are fine)
+    await folder.write('.notation-sync/a..b/x.png', bytes);
+    expect(await folder.read('.notation-sync/a..b/x.png'), bytes);
+  });
+
   test('a busy service (429, 503) and a dropped connection are tried again', () async {
     for (final error in <Object>[
       const CloudFolderException('slow down', 429),

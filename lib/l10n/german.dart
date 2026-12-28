@@ -5170,6 +5170,7 @@ const germanTexts = <String, String>{
   '(new websites: {hosts})': '(neue Websites: {hosts})',
   'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Der Katalog des Stores ist mit einem Schlüssel signiert, der ersetzt wurde. Nichts wurde verwendet.',
   'The files of {device} in the cloud folder are older than ones seen before, so they were not taken (the folder may have been put back to an earlier state). To accept them anyway, take {device} out of the profile and add it again.': 'Die Dateien von {device} im Cloud-Ordner sind älter als schon gesehene und wurden deshalb nicht übernommen (der Ordner wurde vielleicht auf einen früheren Stand zurückgesetzt). Um sie trotzdem zu übernehmen, nimm {device} aus dem Profil und füge es neu hinzu.',
+  'added by a device that was taken out of the profile, waiting for your approval. Keep it only if it is yours.': 'von einem Gerät hinzugefügt, das aus dem Profil entfernt wurde, wartet auf deine Zustimmung. Behalte es nur, wenn es deins ist.',
   'signed in with the recovery key, waiting for your approval (you can revoke it for a week)': 'mit dem Wiederherstellungsschlüssel angemeldet, wartet auf deine Zustimmung (eine Woche lang widerrufbar)',
   'Revoke': 'Widerrufen',
   '{device} wants to delete {n} notes and folders here. Delete them?': '{device} möchte hier {n} Notizen und Ordner löschen. Löschen?',

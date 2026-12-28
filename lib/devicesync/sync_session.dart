@@ -153,6 +153,13 @@ class SyncSession {
   /// The cloud accounts of this device, exchanged at the end of a meeting (null: this device has none to give or take).
   final SyncedAccounts? accounts;
 
+  /// This device is a browser that is here for a while only: it neither takes nor gives cloud accounts, and says so to the other device.
+  final bool visiting;
+
+  /// Whether the device [peerId] is such a browser, as far as this device knows from letting it in. (The list of devices and the other
+  /// device itself say it too.)
+  final bool Function(String peerId)? isVisitor;
+
   /// Whether this device syncs its notes now. Off (it is only in the room for a note it works on live, and the person did not ask for
   /// the automatic sync), a meeting about the libraries is turned away; one about a live session is not.
   final bool syncsLibrary;
@@ -208,6 +215,8 @@ class SyncSession {
     this.liveNote,
     this.liveSecretFor,
     this.accounts,
+    this.visiting = false,
+    this.isVisitor,
     this.syncsLibrary = true,
     this.lazyNotes = false,
     this.splitFiles = true,
@@ -379,9 +388,9 @@ class SyncSession {
       if (known == null && offer == null && join == null) {
         // a device that was taken out of the profile: it is told so over the line it proved itself on (its own list has this device on it,
         // so it believes this one), and forgets the profile; nothing else is said
-        final gone = book.all.where((d) => !d.active && d.id == peerId && _same(d.publicKey, peerKey)).firstOrNull;
+        final gone = book.all.where((d) => d.takenOut && d.id == peerId && _same(d.publicKey, peerKey)).firstOrNull;
         if (gone != null) {
-          await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()]});
+          await _send({'t': 'devices', 'list': [for (final d in book.published) d.toJson()]});
           await removedTold?.call(peerId);
           throw _Stop(SyncEnd.refused, tr('The other device was removed from the profile'), peerId, peerName);
         }
@@ -400,14 +409,14 @@ class SyncSession {
       // ('inc': this device reads a manifest with only what changed and acknowledges what it took in; 'got': the last manifest of the
       // other device it took in, so that a database that was restored or emptied is noticed and sent everything)
       try {
-        await _send({'t': 'devices', 'list': [for (final d in book.all) d.toJson()], if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes) 'locks': SealedLock.versionArgon2, if (!lazyNotes && history != null) 'hist': 1});
+        await _send({'t': 'devices', 'list': [for (final d in book.published) d.toJson()], if (_visiting) 'visit': 1, if (!lazyNotes) 'inc': 1, if (!lazyNotes) 'got': myGot, if (!lazyNotes && splitFiles) 'blob': 1, 'inkPics': 1, if (!lazyNotes) 'locks': SealedLock.versionArgon2, if (!lazyNotes && history != null) 'hist': 1});
       } catch (_) {
         // (a device that does not sync its notes now has answered and closed the line already)
         await _wait(const Duration(milliseconds: 50)).catchError((Object _) {});
         if (_queue.isEmpty || _queue.first['t'] != 'declined') rethrow;
       }
       final devices = await _nextOr('devices', 'declined', tr('The other device does not sync its notes now'), peerId, peerName);
-      await book.merge([for (final j in (devices['list'] as List? ?? const [])) ?PairedDevice.fromJson(j)]);
+      await book.merge([for (final j in (devices['list'] as List? ?? const [])) ?PairedDevice.fromJson(j)], from: peerId, self: identity.id);
       if (book.find(identity.id) == null) {
         return SyncOutcome(SyncEnd.refused, problem: tr('This device was removed from the profile'), peerId: peerId, peerName: peerName, removedSelf: true);
       }
@@ -653,14 +662,16 @@ class SyncSession {
       // - it was open in an editor on one side - does not, or a later change on top of it would be taken for no change at all
       await library.markAgreed(peerId, theirs);
 
-      // 4. the cloud accounts: the newer of each is taken (they only go over this proven, sealed line)
+      // 4. the cloud accounts: the newer of each is taken (they only go over this proven, sealed line). None go to or come from a browser
+      // that is here for a while: it may be on somebody else's computer, and what it was given would outlast the visit
+      final shareAccounts = accounts != null && !_visiting && devices['visit'] != 1 && !(book.find(peerId)?.visitor ?? false) && !(isVisitor?.call(peerId) ?? false);
       // (the manifest of the other device was taken in: said with the accounts, which is the last message each side sends; an older device
       // ignores the key. What was left alone - a note that is open here - is not acknowledged and is sent again)
       final theirWatermark = theirs.watermark;
       if (theirWatermark != null && !lazyNotes) await library.peers.took(peerId, theirWatermark);
       await _send({
         't': 'accounts',
-        'list': [if (accounts != null) for (final b in await accounts!.export()) b.toJson()],
+        'list': [if (shareAccounts) for (final b in await accounts!.export()) b.toJson()],
         if (theirWatermark != null && !lazyNotes)
           'ack': {'w': theirWatermark, 'skip': [...plan.deferred, for (final id in library.deferredIds) ...['n:$id', 'l:$id'], if (deferDeletes) ...[for (final id in plan.deleteNotes) 't:note:$id', for (final id in plan.deleteFolders) 't:folder:$id', for (final id in plan.deleteGraphs) 't:graph:$id']]},
       });
@@ -669,7 +680,7 @@ class SyncSession {
       if (ack is Map && outgoing.watermark != 0 && ack['w'] == outgoing.watermark) {
         await library.peers.acknowledge(peerId, outgoing, {for (final k in (ack['skip'] is List ? ack['skip'] as List : const [])) if (k is String) k});
       }
-      if (accounts != null) {
+      if (shareAccounts) {
         changes += await accounts!.apply([for (final j in (theirAccounts['list'] as List? ?? const [])) ?AccountBundle.fromJson(j)]);
       }
       // 5. the histories of the notes (what goes wrong here does not undo the sync that is done)
@@ -709,6 +720,9 @@ class SyncSession {
   }
 
   bool _handedOver = false;
+
+  /// (a browser that joins with its code is one from the start, before the session is marked as temporary)
+  bool get _visiting => visiting || lazyNotes || join?.received != null;
 
   // ---- big files (see [BlobExchange])
 
@@ -941,13 +955,13 @@ class SyncSession {
       await book.add(PairedDevice(id: identity.id, name: deviceName, publicKey: identity.publicKey, addedAt: _nowIfNew(identity.id))); // (this device is on its own list)
       if (yes) {
         // (the yes is signed with this device's secret: the other devices take the new one in on that, see [DeviceApproval])
-        await book.add(await PairedDevice(id: peerId, name: peerName, publicKey: peerKey, addedAt: DateTime.now().millisecondsSinceEpoch).approvedWith(identity));
+        await book.add(await PairedDevice(id: peerId, name: peerName, publicKey: peerKey, addedAt: DateTime.now().millisecondsSinceEpoch, visitor: offer!.handOver != null).approvedWith(identity));
       }
       await _send({
         't': 'pair',
         'ok': yes,
         'profile': {'id': profile.id, 'name': profile.name},
-        if (yes) 'devices': [for (final d in book.all) d.toJson()],
+        if (yes) 'devices': [for (final d in book.published) d.toJson()],
         if (yes && offer!.handOver != null) 'server': offer!.handOver!.server,
         if (yes && offer!.handOver != null) 'secret': offer!.handOver!.secret.toText(),
       });
