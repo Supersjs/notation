@@ -1,6 +1,8 @@
 // Asks the assistant of all notes the questions of a made library, with a model that only keeps what it was sent, and writes down whether the
-// text with the answer was in it. It uses nothing newer than the app of 2026-12-24, so that older versions can be measured by it too.
-// See README.md: BENCH_DIR is where library.json is, BENCH_MODEL minilm, english or e5, BENCH_OUT the file to write.
+// text with the answer was in it. Without the lines marked (concepts) it uses nothing newer than the app of 2026-12-24, so that older
+// versions can be measured by it too.
+// See README.md: BENCH_DIR is where library.json is, BENCH_MODEL minilm, english or e5, BENCH_OUT the file to write; BENCH_SET multihop
+// asks multihop.json instead, BENCH_BOOST 1 follows the relations between concepts.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,6 +22,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/llm/embedding_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/search/search_query.dart';
+
+import 'concepts.dart'; // (concepts)
 
 class _Keeps extends ChangeNotifier implements TextModelProvider, ContextSized {
   _Keeps(this.contextChars);
@@ -77,7 +81,8 @@ void main() {
   final env = Platform.environment, dir = env['BENCH_DIR'];
   test('the library', () async {
     AppDatabase.initFfi();
-    final data = jsonDecode(File('$dir/library.json').readAsStringSync()) as Map;
+    final set = env['BENCH_SET'] ?? 'library', boost = env['BENCH_BOOST'] == '1';
+    final data = jsonDecode(File('$dir/$set.json').readAsStringSync()) as Map;
     final out = File(env['BENCH_OUT']!).openWrite();
     final file = File('${env['BENCH_OUT']}.db');
     if (file.existsSync()) file.deleteSync();
@@ -114,7 +119,9 @@ void main() {
       }
       if (n['folder'] case final String f) await repo.moveNote(id, folders[f] ??= await repo.createFolder(f));
     }
-    NoteKnowledge start() => NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true);
+    if (boost) await loadConcepts(File('$dir/concepts-$set.json'), repo, embedder, ids); // (concepts)
+    NoteKnowledge start() => NoteKnowledge(repo, embedder, NoteSorter(repo, embedder, ready: () => true), ready: () => true,
+        conceptBoost: boost); // (concepts)
     var knowledge = start();
     final watch = Stopwatch()..start();
     while (await knowledge.indexInBackground(batch: 100, pdf: false) > 0) {
@@ -140,6 +147,12 @@ void main() {
         if (need.isNotEmpty) r['hit'] = need.every(sent.contains);
         final mark = a.known.where((k) => k.noteId == id && k.page == q['page']).firstOrNull;
         r['link'] = mark != null && !a.known.any((k) => k.noteId != id && k.mark == mark.mark);
+      }
+      // (a question of several steps: how many of them had their text given, and whether all had)
+      if (q['hops'] case final List l) {
+        final reached = [for (final h in l) (h['need'] as List).every((t) => sent.contains(_norm('$t')))];
+        r['hops'] = reached.where((x) => x).length / reached.length;
+        r['all'] = reached.every((x) => x);
       }
       if (q['notes'] case final List l) r['covered'] = l.where((n) => share('$n') > 0).length / l.length;
       if (q['notes'] case final List l) r['pages'] = l.map((n) => share('$n')).reduce((a, b) => a + b) / l.length;

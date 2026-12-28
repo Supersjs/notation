@@ -1,3 +1,4 @@
+import '../graph/concept_answer.dart' show ConceptApi;
 import 'ai_texts.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -101,7 +102,7 @@ class AgentTool {
 
 const _readingTools = {
   'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.view', 'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.list', //
-  'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'study.weak', 'study.propose', 'calendar.events', 'reminders.list', 'tools.more',
+  'notes.concept', 'folders.list', 'pages.list', 'textBoxes.list', 'images.list', 'tasks.list', 'study.list', 'study.weak', 'study.propose', 'calendar.events', 'reminders.list', 'tools.more',
   // (they change nothing: what they need is the person's tap on the card, see `_searchTool`)
   'web.search', 'web.read',
 };
@@ -372,6 +373,24 @@ final agentTools = <AgentTool>[
       final note = await api.readNote(_text(args, 'id', max: 200, lone: true), page: _int(args, 'page'));
       final pages = note['pages'];
       return 'Title: ${note['name'] ?? note['title']}${pages is int && pages > 0 ? ' (${pages == 1 ? '1 page' : '$pages pages'})' : ''}\n\n${note['text']}';
+    },
+  ),
+  AgentTool(
+    name: 'notes.concept',
+    usage: 'notes.concept {"name", "to"?} : a concept as the notes have it, by any of its names: its definition, other names, how it stands to other concepts and where it is mentioned. '
+        'With "to", the chains of relations between the two, each step with the words and page that state it.',
+    parameters: _schema({'name': _string('The name of the concept.'), 'to': _string('Another concept: how the two are connected.')}, required: ['name']),
+    permission: ExtensionPermission.notesReadAll,
+    describe: (args) {
+      final name = _shortened(_text(args, 'name', max: 200, lone: true));
+      final to = args['to'];
+      return AgentAction(to is String && to.trim().isNotEmpty ? tr('Look up how "{a}" and "{b}" are connected', {'a': name, 'b': _shortened(to.trim())}) : tr('Look up "{name}" in the concepts of your notes', {'name': name}));
+    },
+    run: (api, args) async {
+      final name = _text(args, 'name', max: 200, lone: true);
+      final to = args['to'];
+      if (api case final ConceptApi concepts) return concepts.concept(name, to: to is String && to.trim().isNotEmpty ? to.trim() : null);
+      throw ExtensionError('Concepts cannot be looked up here.');
     },
   ),
   AgentTool(
@@ -1316,7 +1335,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
   'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', //
-  'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
+  'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
 };
 
 /// The other tools, by group: what the group is for, and the names in it.
@@ -1401,14 +1420,14 @@ String agentResults(List<String> results) => 'Results:\n${results.join('\n')}\n\
 
 /// The tools of the assistant of all notes ("Ask your notes"): no note is open, so none of those that work inside one.
 const notesAgentTools = {
-  'notes.search', 'notes.read', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add', //
+  'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add', //
   'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename',
   'tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove', 'study.list', 'study.replan', 'reminders.add', 'reminders.list', 'reminders.remove',
   'calendar.events', 'calendar.addEvent', 'clipboard.write',
 };
 
 /// Of those, the ones at hand from the start; the others come in their groups (see [agentToolGroups]).
-const notesAgentCore = {'notes.search', 'notes.read', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add'};
+const notesAgentCore = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'tasks.add'};
 
 /// The standing instructions of the assistant of all notes when it may act ([tools] when the calls are written as text, [more] is
 /// [agentMoreTools]). [hidden]: a note is open beside the conversation that is locked or not one of its sources.

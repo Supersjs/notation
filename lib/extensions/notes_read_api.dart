@@ -4,6 +4,8 @@ import '../ai/document_index.dart';
 import '../ai/note_knowledge.dart';
 import '../ai/search_passages.dart';
 import '../data/note_repository.dart';
+import '../graph/concept_answer.dart';
+import '../graph/concept_index.dart';
 import '../search/search_query.dart';
 import 'extension_host.dart';
 
@@ -13,7 +15,7 @@ import 'extension_host.dart';
 /// A piece of a note that a search or a read gave to the assistant: what it has to cite it by (`[Title - Page 3]`) and the text.
 typedef NoteHit = ({String noteId, String title, String label, int? page, String text});
 
-mixin NotesReadApi on ExtensionApi {
+mixin NotesReadApi on ExtensionApi implements ConceptApi {
   NoteRepository get notesRepository;
 
   /// Set by the assistant of all notes: what finds the passages that fit a question (the words and what they mean). Without it the
@@ -40,6 +42,25 @@ mixin NotesReadApi on ExtensionApi {
 
   /// Set by the assistant: told every note whose text a call gave back, to know what an answer drew on.
   void Function(String noteId)? onNoteGiven;
+
+  Set<String>? _conceptScope(Set<String>? only) {
+    final scope = notesScope;
+    if (scope == null) return only;
+    return only == null ? scope : scope.intersection(only);
+  }
+
+  @override
+  Future<bool> hasConcepts({Set<String>? only}) => ConceptIndex.of(notesRepository).hasData(only: _conceptScope(only));
+
+  @override
+  Future<String> concept(String name, {String? to, Set<String>? only}) async {
+    final found = await conceptAnswer(notesRepository, name, to: to, only: _conceptScope(only), nameOf: _nameOf);
+    onNotesSeen?.call([for (final s in found.sources) (noteId: s.noteId, title: s.title, label: s.page == null ? 'Title' : 'Page ${s.page! + 1}', page: s.page, text: s.text)]);
+    for (final id in {for (final s in found.sources) s.noteId}) {
+      onNoteGiven?.call(id);
+    }
+    return found.text;
+  }
 
   @override
   Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async {

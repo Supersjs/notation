@@ -19,6 +19,8 @@ import '../data/tag_repository.dart';
 import '../export/note_export_service.dart';
 import '../data/task_repository.dart';
 import '../extensions/extension_host.dart';
+import '../graph/concept_answer.dart';
+import '../graph/concept_index.dart';
 import '../history/note_history.dart';
 import '../reminders/reminder_service.dart';
 import '../search/search_query.dart';
@@ -53,6 +55,7 @@ const Map<String, McpKind> mcpToolKinds = {
   'list_notes': McpKind.read,
   'search_notes': McpKind.read,
   'read_note': McpKind.read,
+  'get_concept': McpKind.read,
   'read_handwriting': McpKind.read,
   'list_text_origins': McpKind.read,
   'list_cited_places': McpKind.read,
@@ -377,6 +380,9 @@ class McpNotes implements McpResources {
     });
   }
 
+  /// Locked notes and notes in the trash are no part of it (see [ConceptIndex]).
+  Future<String> _concept(Map<String, Object?> a) async => (await conceptAnswer(repository, _text(a, 'name'), to: _maybe(a, 'to'))).text;
+
   Future<String> _exportNote(Map<String, Object?> a) async {
     final id = _text(a, 'note_id');
     final format = _text(a, 'format');
@@ -537,6 +543,7 @@ class McpNotes implements McpResources {
     'note.get': 'read_note',
     'notes.search': 'search_notes',
     'notes.read': 'read_note',
+    'notes.concept': 'get_concept',
     'notes.list': 'list_notes',
     'pdf.read': 'read_pdf',
     'pdf.search': 'search_pdf',
@@ -877,6 +884,14 @@ class McpNotes implements McpResources {
       description: 'Reads a note: title, folder, tags, dates and all of its text (the written document, text boxes by page, the text of a PDF, handwriting the app has read).',
       inputSchema: _object({'note_id': _string(_noteId), 'max_chars': _number('Cut the text off after this many characters (default 40000).')}, required: ['note_id']),
       run: _readNote,
+    ),
+    McpTool(
+      name: 'get_concept',
+      description: 'A concept as the notes have it, by any of its names: definition, other names, relations to other concepts and where it is mentioned (note id, title, page). '
+          'With "to", the chains of relations between two concepts. The relations were read from the notes by an AI model.',
+      inputSchema: _object({'name': _string('The name of the concept.'), 'to': _string('Another concept: how the two are connected.')}, required: ['name']),
+      listed: () => ConceptIndex.of(repository).hasData(),
+      run: _concept,
     ),
     McpTool(
       name: 'read_handwriting',

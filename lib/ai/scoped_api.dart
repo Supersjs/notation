@@ -1,11 +1,12 @@
 import '../extensions/extension_host.dart';
 import '../extensions/notes_read_api.dart';
+import '../graph/concept_answer.dart' show ConceptApi;
 import 'note_agent.dart';
 
 /// The one place where the sources the person chose for a conversation are kept to by the tools of the assistant. While the sources are a
 /// choice, the tools work through this and nothing else. It passes on only the calls named here, each with its check: every other call of
 /// [ExtensionApi], also one added later, is refused by the class it extends, until it is written down here.
-class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
+class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, ConceptApi {
   final ExtensionApi inner;
 
   /// The notes that may be read. A note the assistant makes is added.
@@ -21,7 +22,7 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
   /// The tools offered while the sources are a choice. Left out are those that give back what may name other notes (tasks, reminders,
   /// events and study plans carry note titles) and the tools of extensions, which run code of their own and may have kept text of any note.
   static const tools = {
-    'notes.search', 'notes.read', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
+    'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
     'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename', 'tasks.add', 'reminders.add', 'calendar.addEvent', 'clipboard.write',
   };
 
@@ -65,6 +66,18 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
 
   @override
   Future<List<Map<String, Object?>>> listNotes({String? folder, int limit = 20}) async => [for (final m in await inner.listNotes(folder: folder, limit: limit)) if (scope.contains(m['id'])) m];
+
+  // (the limit goes with the call: what only another note states never comes into the look-up)
+  Set<String> _within(Set<String>? only) => only == null ? scope : scope.intersection(only);
+
+  @override
+  Future<bool> hasConcepts({Set<String>? only}) async => switch (inner) { final ConceptApi look => look.hasConcepts(only: _within(only)), _ => false };
+
+  @override
+  Future<String> concept(String name, {String? to, Set<String>? only}) async => switch (inner) {
+        final ConceptApi look => look.concept(name, to: to, only: _within(only)),
+        _ => throw ExtensionError('Concepts cannot be looked up here.'),
+      };
 
   @override
   Future<String> readPdf({String? id, int? from, int? to}) async {

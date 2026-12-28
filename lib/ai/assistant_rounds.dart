@@ -271,6 +271,13 @@ extension _Rounds on AssistantChat {
       if (_tutoring) _askTool(choiceOnly: _textCalls || !ai.canCallTools),
     ];
     final names = {for (final t in all) t.name};
+    // (a look-up of concepts is offered only when some were read from the notes it may see)
+    var concepts = false;
+    if (agent.api case final ConceptApi look when names.contains('notes.concept')) concepts = await look.hasConcepts();
+    if (!concepts) {
+      all.removeWhere((t) => t.name == 'notes.concept');
+      names.remove('notes.concept');
+    }
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
     bool closed(String group) => !open.contains(group) && agentToolGroups[group]!.$2.any(names.contains);
