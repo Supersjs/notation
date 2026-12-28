@@ -32,10 +32,14 @@ extension _GraphSidePanel on _GraphViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text.verbatim([_noteTitles[s.noteId] ?? tr('another note'), if (s.page != null) tr('Page {n}', {'n': s.page! + 1})].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
-              if (g.mode == 'facts') Text.verbatim(s.nodes.map((n) => n.label).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
+              if (g.kind.studied) Text.verbatim(s.nodes.map((n) => n.label).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
               TextButton.icon(
                 key: ValueKey('graph-show-${s.noteId}-${s.page}'),
-                onPressed: () => _showInNote(s.noteId, s.page, [if (g.mode == 'facts') for (final n in s.nodes) n.detail]),
+                onPressed: () => _showInNote(s.noteId, s.page, [
+                  if (g.kind == GraphMode.facts) for (final n in s.nodes) n.detail,
+                  // (of concepts it is the definitions and relations stated there, not the words the nodes were given)
+                  if (g.kind == GraphMode.concepts) for (final said in g.statements(cluster)) if (said.noteId == s.noteId && said.page == s.page) said.sentence,
+                ]),
                 icon: const Icon(Symbols.open_in_new, size: 16),
                 label: const Text('Show in note'),
               ),
@@ -100,7 +104,7 @@ extension _GraphSidePanel on _GraphViewState {
   List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => graphStudyFacts(g, cluster);
 
   Widget _studyButtons(KnowledgeGraph g, int? cluster, String title) {
-    if (g.mode != 'facts' || !widget.service.enabled()) return const SizedBox.shrink();
+    if (!g.kind.studied || !widget.service.enabled()) return const SizedBox.shrink();
     final facts = _factsOf(g, cluster);
     if (facts.isEmpty) return const SizedBox.shrink();
     return Wrap(
@@ -155,15 +159,19 @@ extension _GraphSidePanel on _GraphViewState {
         JoinKind.userLink => tr('Link you added'),
         JoinKind.inTopic => tr('In this topic'),
         JoinKind.fromNote => tr('Taken from this note'),
-        JoinKind.stated => tr('Stated in the notes'),
+        JoinKind.stated => lineLabel(r.relations),
       };
 
   Widget _side(BuildContext context, KnowledgeGraph g) {
     final scheme = Theme.of(context).colorScheme;
+    final chain = _chain(g);
+    if (chain != null) return _needsList(context, g, chain);
     final i = _selected;
     if (i != null && i < g.nodes.length) {
       final n = g.nodes[i];
-      final neighbours = _joinedTo(g, i);
+      final concept = n.kind == GraphNodeKind.concept;
+      // (the relations of a concept have a list of their own, above)
+      final neighbours = [for (final x in _joinedTo(g, i)) if (!concept || x.$2.relations.isEmpty) x];
       final reasons = _joinReasons[g] ??= JoinReasons(g);
       return ListView(
         key: const ValueKey('graph-details'),
@@ -178,9 +186,10 @@ extension _GraphSidePanel on _GraphViewState {
           if (n.tag != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Chip(label: Text.verbatim(n.tag!), visualDensity: VisualDensity.compact),
+              child: Chip(label: Text.verbatim(concept ? conceptKindName(n.tag) : n.tag!), visualDensity: VisualDensity.compact),
             ),
           if (n.detail.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(n.detail)),
+          if (concept && n.aliases.isNotEmpty) Text.verbatim(tr('Also called: {names}', {'names': n.aliases.join(', ')}), key: const ValueKey('graph-aliases'), style: Theme.of(context).textTheme.bodySmall),
           for (final e in g.edges)
             if (e.kind == GraphEdgeKind.contradicts && (e.a == i || e.b == i))
               Card(
@@ -203,14 +212,23 @@ extension _GraphSidePanel on _GraphViewState {
           if (n.noteId != null)
             FilledButton.tonalIcon(
               key: const ValueKey('graph-open-note'),
-              onPressed: () => _showInNote(n.noteId!, n.page, [if (n.kind == GraphNodeKind.fact) n.detail]),
+              onPressed: () => _showInNote(n.noteId!, n.page, [
+                if (n.kind == GraphNodeKind.fact) n.detail,
+                for (final p in n.places) if (p.noteId == n.noteId && p.page == n.page && p.quote.isNotEmpty) p.quote,
+              ]),
               icon: const Icon(Symbols.open_in_new, size: 16),
-              label: Text(n.page == null ? 'Open the note' : n.kind == GraphNodeKind.fact ? 'Show in note' : 'Open the note at the page'),
+              label: Text(n.page == null ? 'Open the note' : n.kind == GraphNodeKind.fact || concept ? 'Show in note' : 'Open the note at the page'),
             ),
           if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => _showTopic(g, n.cluster), child: const Text('Show only this topic')),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _knowledge(context, g, n.cluster)),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _studyButtons(g, n.cluster, n.label)),
           if (n.kind == GraphNodeKind.topic) ..._citedPlaces(context, g, n.cluster),
+          if (concept && hasPrerequisites(g.edges, i))
+            Padding(
+              padding: const EdgeInsets.only(top: Paper.gapM),
+              child: OutlinedButton.icon(key: const ValueKey('graph-needs'), onPressed: () => _showNeeds(g, i), icon: const Icon(Symbols.stairs, size: 16), label: const Text('What do I need first?')),
+            ),
+          if (concept) ..._conceptRelations(context, g, i),
           if (neighbours.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(trCount(neighbours.length, 'Joined to {n} node', 'Joined to {n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
@@ -244,7 +262,7 @@ extension _GraphSidePanel on _GraphViewState {
         if (_topic != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: _knowledge(context, g, _topic!)),
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: _studyButtons(g, _topic, _topic != null && _topic! < g.clusters.length ? g.clusters[_topic!].label : tr('All facts')),
+          child: _studyButtons(g, _topic, _topic != null && _topic! < g.clusters.length ? g.clusters[_topic!].label : g.kind == GraphMode.concepts ? tr('All concepts') : tr('All facts')),
         ),
         for (final c in g.clusters.take(60)) ...[
           ListTile(

@@ -287,7 +287,7 @@ bool _namedIn(String name, String quote) {
 }
 
 /// What the person is told when there is no model to find the concepts.
-String get noConceptWriterMessage => tr('Finding the concepts needs an AI model: set one up in the Settings (on this device, or a service), or choose another one with the arrows above.');
+String get noConceptWriterMessage => tr('Finding the concepts needs an AI model: set one up in the Settings (on this device, or a service).');
 
 /// Takes the concepts and their relations out of the notes and keeps them, a note at a time and only when its text changed, as
 /// `FactExtractor` does with facts.

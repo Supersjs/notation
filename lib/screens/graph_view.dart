@@ -20,6 +20,8 @@ import '../graph/graph_overview.dart';
 import '../graph/join_reason.dart';
 import '../graph/graph_service.dart';
 import '../graph/graph_skeleton.dart';
+import '../graph/prerequisites.dart';
+import 'graph_relations.dart';
 import '../data/card_repository.dart';
 import '../review/mastery.dart';
 import '../review/mastery_repository.dart';
@@ -41,6 +43,7 @@ import '../style/platform_dialog.dart';
 
 export 'graph_painter.dart' show GraphSpatialGrid;
 
+part 'graph_concept_panel.dart';
 part 'graph_library.dart';
 part 'graph_side_panel.dart';
 
@@ -283,6 +286,7 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     final f = _through(g);
     final to = _over(g, [for (var i = 0; i < g.nodes.length; i++) if (f.shows(i) && g.nodes[i].cluster == cluster) i]);
     setState(() {
+      _needsOf = null;
       _topic = cluster;
       _selected = null;
       _opened = true;
@@ -295,7 +299,10 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
   void _showTopic(KnowledgeGraph g, int cluster) {
     _dropFocus();
     if (_overview == null) {
-      setState(() => _topic = cluster);
+      setState(() {
+        _needsOf = null;
+        _topic = cluster;
+      });
     } else {
       _openTopic(g, cluster);
     }
@@ -381,6 +388,22 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
 
   /// The lines drawn: around a node, or when asked for, all of them; else the skeleton, and every line of the chosen node.
   List<GraphEdge> _drawn(KnowledgeGraph g) {
+    final drawn = _drawnOf(g);
+    final chain = _chain(g);
+    if (chain == null) return drawn;
+    final key = (drawn, chain);
+    if (_chainDrawnFor != key) {
+      _chainDrawnFor = key;
+      final have = {for (final e in drawn) (e.a, e.b)};
+      _chainDrawn = [...drawn, for (final why in chain.neededBy.values) for (final n in why) if (have.add((n.edge.a, n.edge.b))) n.edge];
+    }
+    return _chainDrawn;
+  }
+
+  Object? _chainDrawnFor;
+  List<GraphEdge> _chainDrawn = const [];
+
+  List<GraphEdge> _drawnOf(KnowledgeGraph g) {
     final f = _viewed(g);
     if (_trail.isNotEmpty || _filter.showAllLinks) return f.edges;
     final bare = _skeletons[f] ??= skeletonOf(g.nodes.length, f.edges);
@@ -395,6 +418,29 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     return _drawnEdges;
   }
 
+  /// The lines of the learning order shown, by their two ends, so that they stand out.
+  Set<(int, int)>? _chainLines(KnowledgeGraph g) {
+    final chain = _chain(g);
+    return chain == null ? null : _chainSets[chain] ??= {for (final why in chain.neededBy.values) for (final n in why) (n.edge.a, n.edge.b)};
+  }
+
+  static final _chainSets = Expando<Set<(int, int)>>();
+
+  Object? _chainTintFor;
+  Map<int, Color>? _chainColours;
+
+  /// The concepts of the learning order shown, coloured by what is known of each (the colours of the "What I know" lens).
+  Map<int, Color>? _chainTint(BuildContext context, KnowledgeGraph g) {
+    final chain = _chain(g), index = _index;
+    if (chain == null || index == null) return null;
+    final scheme = Theme.of(context).colorScheme, brightness = Theme.of(context).brightness;
+    final when = _lens ? _when : DateUtils.dateOnly(_now());
+    final key = (chain, index, when, brightness);
+    if (_chainTintFor == key) return _chainColours;
+    _chainTintFor = key;
+    return _chainColours = {for (final i in chain.order) i: recallColor(index.recallAt(placesOfConcept(g, i), when).recall, scheme, brightness)};
+  }
+
   bool get _canFocus => !_editor.editing && !_editor.linking && _activeCompare == null;
 
   /// Shows node [i] with what is around it.
@@ -402,6 +448,7 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     final id = g.nodes[i].id;
     if (_trail.isEmpty) _before = (at: _controller.value.clone(), opened: _opened, openedAt: _openedAt);
     setState(() {
+      _needsOf = null;
       _selected = i;
       if (_trail.isEmpty || _trail.last != id) _trail.add(id);
       if (_trail.length > _trailLength) _trail.removeAt(0);
@@ -471,6 +518,8 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     _steps = 1;
     _opened = false;
     _pendingTopic = null;
+    _needsOf = null;
+    _allShown.clear();
     _glide.stop();
   }
 
@@ -629,6 +678,10 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
 
   /// The topic whose places are all listed.
   int? _allPlacesOf;
+
+  /// The concept (its node's id) whose learning order is shown instead of its details, and the lists that are shown in full.
+  String? _needsOf;
+  final _allShown = <String>{};
 
   static final _topicPlaces = Expando<TopicPlaces>();
 
@@ -823,6 +876,13 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
                           ),
                         ),
                         ButtonSegment(
+                          value: 'concepts',
+                          label: Text(
+                            'Concepts',
+                            key: const ValueKey('graph-mode-concepts'),
+                          ),
+                        ),
+                        ButtonSegment(
                           value: 'notes',
                           label: Text(
                             'Notes',
@@ -835,6 +895,26 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
                     ),
                     const SizedBox(height: 16),
                   ],
+              if (mode == 'concepts') ...[
+                Text(tr('An AI model finds the concepts and how they hang together. The text of your notes is sent to it (locked notes are left out).'), key: const ValueKey('graph-create-concepts'), style: Theme.of(context).textTheme.bodySmall),
+                if (service.ai case final ai? when ai.providers.length > 1)
+                  DropdownButton<String>(
+                    key: const ValueKey('graph-create-provider'),
+                    isExpanded: true,
+                    value: ai.provider?.id,
+                    items: [for (final p in ai.providers) DropdownMenuItem(value: p.id, enabled: p.state != ProviderState.unavailable, child: Text.verbatim(p.label))],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      ai.chooseProvider(v);
+                      setLocal(() {});
+                    },
+                  ),
+                Text.verbatim(
+                  service.canWrite ? tr('Concepts are found by: {model}', {'model': service.writerName}) : tr('No AI model is ready to find the concepts.'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+              ],
               Text(tr('Notes to use')),
               DropdownButton<String?>(
                 key: const ValueKey('graph-scope'),
@@ -898,7 +978,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     );
     if (go == true) {
       _startedHere = true;
-      await service.start(mode, noteHubs: _noteHubs, replace: again?.id);
+      await service.start(mode, noteHubs: _noteHubs && GraphMode.of(mode).noteHubs, replace: again?.id);
     }
   }
 
@@ -914,7 +994,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     }
 
     final tags = ({for (final n in g.nodes) if (n.tag != null) n.tag!}.toList()..sort());
-    final edgeKinds = [for (final k in const [GraphEdgeKind.similar, GraphEdgeKind.link, GraphEdgeKind.cites, GraphEdgeKind.contradicts, GraphEdgeKind.user]) if (g.edges.any((e) => e.kind == k)) k];
+    final edgeKinds = [for (final k in const [GraphEdgeKind.similar, GraphEdgeKind.link, GraphEdgeKind.cites, GraphEdgeKind.contradicts, GraphEdgeKind.user, GraphEdgeKind.relation]) if (g.edges.any((e) => e.kind == k)) k];
     final noteIds = ({for (final n in g.nodes) if (n.noteId != null) n.noteId!}.toList()..sort((a, b) => (_noteTitles[a] ?? a).toLowerCase().compareTo((_noteTitles[b] ?? b).toLowerCase())));
     String edgeName(GraphEdgeKind k) => switch (k) {
           GraphEdgeKind.similar => tr('Similar meaning'),
@@ -922,8 +1002,11 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
           GraphEdgeKind.cites => tr('Same source cited'),
           GraphEdgeKind.contradicts => tr('Possible contradictions'),
           GraphEdgeKind.user => tr('Links you added'),
+          GraphEdgeKind.relation => tr('Relations'),
           _ => '',
         };
+    final concepts = g.kind == GraphMode.concepts;
+    final relationKinds = {for (final e in g.edges) for (final r in e.relations) r.kind}.toList()..sort((a, b) => a.index.compareTo(b.index));
     Set<T> toggled<T>(Set<T> set, T v) => set.contains(v) ? ({...set}..remove(v)) : {...set, v};
 
     return showDialog<void>(
@@ -936,7 +1019,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
 
         final f = _filter;
         final hasSimilar = edgeKinds.contains(GraphEdgeKind.similar);
-        final hubs = g.nodes.any((n) => n.kind == GraphNodeKind.topic || (n.kind == GraphNodeKind.note && g.mode == 'facts'));
+        final hubs = g.nodes.any((n) => n.kind == GraphNodeKind.topic || (n.kind == GraphNodeKind.note && g.kind.noteHubs));
         return PlatformAlertDialog(
           key: const ValueKey('graph-filter-dialog'),
           title: Text(tr('Filter the graph')),
@@ -945,13 +1028,13 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (tags.isNotEmpty) ...[
-                  Text(tr('Kinds of fact')),
+                  Text(concepts ? tr('Kinds of concept') : tr('Kinds of fact')),
                   const SizedBox(height: 4),
                   Wrap(spacing: 6, runSpacing: 4, children: [
                     for (final t in tags)
                       FilterChip(
                         key: ValueKey('graph-filter-tag-$t'),
-                        label: Text.verbatim(t),
+                        label: Text.verbatim(concepts ? conceptKindName(t) : t),
                         selected: f.tags.contains(t),
                         onSelected: (_) => update(f.copyWith(tags: toggled(f.tags, t))),
                       ),
@@ -968,6 +1051,20 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
                         label: Text.verbatim(edgeName(k)),
                         selected: !f.hiddenEdges.contains(k),
                         onSelected: (_) => update(f.copyWith(hiddenEdges: toggled(f.hiddenEdges, k))),
+                      ),
+                  ]),
+                  const SizedBox(height: 12),
+                ],
+                if (relationKinds.isNotEmpty && !f.hiddenEdges.contains(GraphEdgeKind.relation)) ...[
+                  Text(tr('Kinds of relation')),
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 6, runSpacing: 4, children: [
+                    for (final k in relationKinds)
+                      FilterChip(
+                        key: ValueKey('graph-filter-relation-${k.name}'),
+                        label: Text.verbatim(relationWords(k)),
+                        selected: !f.hiddenRelations.contains(k),
+                        onSelected: (_) => update(f.copyWith(hiddenRelations: toggled(f.hiddenRelations, k))),
                       ),
                   ]),
                   const SizedBox(height: 12),
@@ -990,7 +1087,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
                     value: f.hideHubs,
                     onChanged: (v) => update(f.copyWith(hideHubs: v)),
                     title: Text(tr('Hide topics and notes as nodes')),
-                    subtitle: Text(tr('Only the facts remain.')),
+                    subtitle: Text(concepts ? tr('Only the concepts remain.') : tr('Only the facts remain.')),
                   ),
                 SwitchListTile.adaptive(
                   key: const ValueKey('graph-filter-loose'),
@@ -1495,12 +1592,7 @@ PopupMenuButton<String>(
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            g.mode == 'notes'
-                                ? Symbols.description
-                                : Symbols.lightbulb_outline,
-                            size: 16,
-                          ),
+                          Icon(graphModeIcon(g.mode), size: 16),
                           const SizedBox(width: 6),
                           ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 220),
@@ -1547,6 +1639,7 @@ _graphMenu(g),
   /// What stands out: the matches of the search or the topic, else the chosen node with the nodes joined to it (null: everything).
   Set<int>? _standOut(KnowledgeGraph g) {
     if (_trail.isNotEmpty) return null; // (only the neighbourhood is there, all of it)
+    if (_chain(g) case final chain?) return chain.order.toSet();
     final lit = _lit(g);
     final i = _selected;
     if (lit != null || i == null || i >= g.nodes.length) return lit;
@@ -1560,7 +1653,10 @@ _graphMenu(g),
   /// Chooses node [i] and moves the picture to it when it is out of sight (zoomed in enough to read it).
   void _select(KnowledgeGraph g, int i) {
     if (_trail.isNotEmpty) return _focusOn(g, i);
-    setState(() => _selected = i);
+    setState(() {
+      _needsOf = null;
+      _selected = i;
+    });
     if (_viewport.isEmpty) return;
     final n = g.nodes[i];
     final scale = math.max(_controller.value.getMaxScaleOnAxis(), 0.7);
@@ -1606,10 +1702,15 @@ _graphMenu(g),
       appBar: AppBar(
         title: const Text('Graph'),
         actions: [
-          if (_mode == 'facts' && widget.service.enabled() && widget.service.ai != null && widget.service.ai!.providers.length > 1)
+          // (in front of any graph: the one to be made next may need a model, and says "with the arrows above" when there is none)
+          if (widget.service.enabled() && widget.service.ai != null && widget.service.ai!.providers.length > 1)
             PopupMenuButton<String>(
               key: const ValueKey('graph-provider'),
-              tooltip: tr('Who writes the facts (the model is chosen in the Settings)'),
+              tooltip: switch (_mode) {
+                'concepts' => tr('Who reads the notes for concepts (the model is chosen in the Settings)'),
+                'facts' => tr('Who writes the facts (the model is chosen in the Settings)'),
+                _ => tr('Which AI model is used (the model is chosen in the Settings)'),
+              },
               icon: const Icon(Symbols.swap_horiz),
               enabled: !_generating,
               onSelected: widget.service.ai!.chooseProvider,
@@ -1677,7 +1778,7 @@ _graphMenu(g),
                       ],
                     ),
                   ),
-                if (_mode == 'facts' && widget.service.enabled() && graph?.embedder != manualEmbedder)
+                if (_mode != 'notes' && widget.service.enabled() && graph?.embedder != manualEmbedder)
                   ListenableBuilder(
                     listenable: widget.service.ai ?? widget.service,
                     builder: (context, _) => Padding(
@@ -1685,7 +1786,9 @@ _graphMenu(g),
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: Text.verbatim(
-                          widget.service.canWrite ? tr('Facts are written by: {model}', {'model': widget.service.writerName}) : tr('No AI model is ready to write the facts.'),
+                          _mode == 'concepts'
+                              ? widget.service.canWrite ? tr('Concepts are found by: {model}', {'model': widget.service.writerName}) : tr('No AI model is ready to find the concepts.')
+                              : widget.service.canWrite ? tr('Facts are written by: {model}', {'model': widget.service.writerName}) : tr('No AI model is ready to write the facts.'),
                           key: const ValueKey('graph-writer'),
                           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                         ),
@@ -1746,9 +1849,11 @@ _graphMenu(g),
                         : !widget.service.enabled() && widget.service.graphs.isEmpty
                         ? 'No graphs yet. You can make a blank one and fill it by hand.'
                         : widget.service.graphs.isEmpty
-                        ? 'A graph shows what your notes say, grouped by topic (facts), or which notes belong together (notes). Making one reads all notes, so it is not made on its own; each one is kept as a tab.'
+                        ? 'A graph shows what your notes say, grouped by topic (facts), the ideas in them and how they hang together (concepts), or which notes belong together (notes). Making one reads all notes, so it is not made on its own; each one is kept as a tab.'
                         :
-                  _mode == 'facts'
+                  _mode == 'concepts'
+                      ? 'The graph of concepts shows the ideas in your notes and how they hang together. An AI model reads the notes to make it, so it is not made on its own.'
+                      : _mode == 'facts'
                       ? 'The graph of facts shows what your notes say, grouped by topic. Making it reads all notes, so it is not made on its own.'
                       : 'The graph of notes shows which notes belong together and which link to each other. It is not made on its own.',
                 ),
@@ -1802,7 +1907,7 @@ _graphMenu(g),
                         controller: _search,
                         onChanged: (_) {
                           if (_trail.isNotEmpty) _closeFocus();
-                          setState(() {});
+                          setState(() => _needsOf = null);
                         },
                         onSubmitted: (_) => _goToFirstMatch(graph),
                         decoration: InputDecoration(
@@ -1860,6 +1965,7 @@ _graphMenu(g),
                       icon: const Icon(Symbols.fit_screen),
                       onPressed: () => setState(() {
                         if (_trail.isNotEmpty) _selected = null;
+                        _needsOf = null;
                         _trail.clear();
                         _before = null;
                         _opened = false;
@@ -1993,7 +2099,12 @@ _graphMenu(g),
                 final id = _id;
                 if (_editor.linking && at != null && id != null) unawaited(_editor.tapLink(context, id, g.nodes[at]));
                 if (at != null && _canFocus) return _focusOn(g, at);
-                if (_trail.isEmpty) setState(() => _selected = at);
+                if (_trail.isEmpty) {
+                  setState(() {
+                    _needsOf = null;
+                    _selected = at;
+                  });
+                }
               },
               // (the nodes are the items of a list for a screen reader: see [_nodeItems])
               child: Semantics(
@@ -2007,7 +2118,7 @@ _graphMenu(g),
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: far ? _overviewPainter(context, g, overview, origin) : GraphPainter(g, _viewed(g), origin, _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, viewport: box.biggest, labels: _labelCache, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom, edges: _drawn(g), around: _trail.isNotEmpty, trueScale: _trail.isNotEmpty || overview != null),
+                        painter: far ? _overviewPainter(context, g, overview, origin) : GraphPainter(chain: _chainLines(g), nodeTint: _chainTint(context, g), g, _viewed(g), origin, _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, viewport: box.biggest, labels: _labelCache, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom, edges: _drawn(g), around: _trail.isNotEmpty, trueScale: _trail.isNotEmpty || overview != null),
                       ),
                     ),
                     ...far ? _bubbleItems(g, overview, origin) : _nodeItems(g, origin),
@@ -2186,10 +2297,12 @@ _graphMenu(g),
   List<Widget> _nodeItems(KnowledgeGraph g, Offset origin) {
     if (!SemanticsBinding.instance.semanticsEnabled) return const []; // (nothing to build when no screen reader is on)
     final f = _viewed(g);
-    final links = List<int>.filled(g.nodes.length, 0);
+    final links = List<int>.filled(g.nodes.length, 0), relations = List<int>.filled(g.nodes.length, 0);
     for (final e in f.edges) {
       links[e.a]++;
       links[e.b]++;
+      relations[e.a] += e.relations.length;
+      relations[e.b] += e.relations.length;
     }
     final shown = [for (var i = 0; i < g.nodes.length; i++) if (f.shows(i)) i]..sort((a, b) => g.nodes[b].size.compareTo(g.nodes[a].size));
     return [
@@ -2202,8 +2315,15 @@ _graphMenu(g),
             container: true,
             button: true,
             selected: _selected == i,
-            label: '${g.nodes[i].label}, ${trCount(links[i], '{n} link', '{n} links')}',
-            onTap: () => _canFocus ? _focusOn(g, i) : setState(() => _selected = i),
+            label: g.nodes[i].kind == GraphNodeKind.concept
+                ? '${g.nodes[i].label}, ${conceptKindName(g.nodes[i].tag)}, ${trCount(relations[i], '{n} relation', '{n} relations')}'
+                : '${g.nodes[i].label}, ${trCount(links[i], '{n} link', '{n} links')}',
+            onTap: () => _canFocus
+                ? _focusOn(g, i)
+                : setState(() {
+                    _needsOf = null;
+                    _selected = i;
+                  }),
             child: const SizedBox.expand(),
           ),
         ),

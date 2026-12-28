@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_overview.dart';
+import 'graph_relations.dart';
 
 /// The colour of the nodes of topic [cluster] (grey for one in none), the same in the picture and beside it.
 Color graphClusterColor(int cluster, Brightness brightness) {
@@ -50,7 +51,11 @@ class GraphPainter extends CustomPainter {
   /// Whether names are sized and chosen by the true scale (a big graph, or around a node), not by what the matrix says is its biggest.
   final bool trueScale;
 
-  GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom, List<GraphEdge>? edges, this.around = false, this.trueScale = false}) : edges = edges ?? filtered.edges, super(repaint: controller);
+  /// The lines of a learning order shown, by their two ends, and the colours of its concepts.
+  final Set<(int, int)>? chain;
+  final Map<int, Color>? nodeTint;
+
+  GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom, List<GraphEdge>? edges, this.around = false, this.trueScale = false, this.chain, this.nodeTint}) : edges = edges ?? filtered.edges, super(repaint: controller);
 
   /// The nodes from the biggest to the smallest, worked out once per graph (the painter is made again at every change, and paints at every pan).
   static final _importance = Expando<List<int>>();
@@ -92,6 +97,9 @@ class GraphPainter extends CustomPainter {
     bool on(int i) => !dim || lit!.contains(i);
 
     final edgePaint = Paint()..style = PaintingStyle.stroke;
+    // (what is written on the lines of relations: only close enough to read it, or with few of them around a node)
+    final named = <GraphEdge>[];
+    final close = around || chain != null || controller.value.entry(0, 0) >= 0.9;
     for (final e in edges) {
       final a = graph.nodes[e.a], b = graph.nodes[e.b];
       if (vis != null && (math.max(a.x, b.x) < vis.left || math.min(a.x, b.x) > vis.right || math.max(a.y, b.y) < vis.top || math.min(a.y, b.y) > vis.bottom)) continue;
@@ -102,15 +110,22 @@ class GraphPainter extends CustomPainter {
         GraphEdgeKind.cites => scheme.tertiary,
         GraphEdgeKind.user => scheme.primary,
         GraphEdgeKind.contradicts => scheme.error,
+        GraphEdgeKind.relation => scheme.tertiary.withValues(alpha: 0.85),
         GraphEdgeKind.similar => scheme.onSurface.withValues(alpha: 0.10 + 0.30 * e.weight),
         _ => scheme.onSurface.withValues(alpha: 0.10),
       };
       if (!active) color = color.withValues(alpha: color.a * 0.15);
       if (touches && e.kind != GraphEdgeKind.contradicts) color = scheme.primary;
+      final chained = chain?.contains((e.a, e.b)) ?? false;
+      if (chained) color = scheme.primary;
       edgePaint
         ..color = color
-        ..strokeWidth = (e.kind == GraphEdgeKind.contradicts ? 3.0 : e.kind == GraphEdgeKind.link || e.kind == GraphEdgeKind.cites || e.kind == GraphEdgeKind.user || touches ? 2.2 : 1.0 + e.weight) / math.max(scale, 0.5);
+        ..strokeWidth = (chained || e.kind == GraphEdgeKind.contradicts ? 3.0 : e.kind == GraphEdgeKind.link || e.kind == GraphEdgeKind.cites || e.kind == GraphEdgeKind.user || touches ? 2.2 : e.kind == GraphEdgeKind.relation ? 1.6 : 1.0 + e.weight) / math.max(scale, 0.5);
       canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), edgePaint);
+      if (e.relations.isNotEmpty) {
+        _arrows(canvas, e, color, scale);
+        if (close && (active || chained)) named.add(e);
+      }
     }
 
     final fill = Paint();
@@ -120,7 +135,7 @@ class GraphPainter extends CustomPainter {
       final r = 5.0 * n.size;
       final pad = r + 6 / math.max(scale, 0.5);
       if (vis != null && (n.x + pad < vis.left || n.x - pad > vis.right || n.y + pad < vis.top || n.y - pad > vis.bottom)) continue;
-      final base = tint?[n.cluster] ?? graphClusterColor(n.cluster, brightness);
+      final base = nodeTint?[i] ?? tint?[n.cluster] ?? graphClusterColor(n.cluster, brightness);
       fill.color = on(i) && !(faded?.contains(n.cluster) ?? false) ? base : base.withValues(alpha: 0.18);
       final p = Offset(n.x, n.y);
       if (n.kind == GraphNodeKind.topic) {
@@ -219,10 +234,72 @@ class GraphPainter extends CustomPainter {
       if (show && filtered.shows(i) && on(i) && i != selected) label(i, bold: n.kind == GraphNodeKind.topic);
     }
     if (selected != null) label(selected!, bold: true, force: true);
+    // after the names, so that what is written on a line gives way to them
+    for (final e in named) {
+      _relationLabel(canvas, e, scale, labelled);
+    }
+  }
+
+  /// An arrow head at each end a relation of [e] is said towards: both when the pair has both, none for a relation without a direction.
+  void _arrows(Canvas canvas, GraphEdge e, Color color, double scale) {
+    var toB = false, toA = false;
+    for (final r in e.relations) {
+      if (!relationDirected(r.kind)) continue;
+      r.reversed ? toA = true : toB = true;
+    }
+    if (!toA && !toB) return;
+    final a = graph.nodes[e.a], b = graph.nodes[e.b];
+    final line = Offset(b.x - a.x, b.y - a.y);
+    final length = line.distance;
+    final k = 1 / math.max(scale, 0.5);
+    if (length < 5.0 * (a.size + b.size) + 10 * k) return;
+    final along = line / length;
+    final paint = Paint()..color = color.withValues(alpha: color.a);
+    void head(GraphNode at, Offset way) {
+      final tip = Offset(at.x, at.y) - way * (5.0 * at.size + 1.5 * k);
+      final back = tip - way * (9 * k);
+      final side = Offset(-way.dy, way.dx) * (4.5 * k);
+      canvas.drawPath(
+          Path()
+            ..moveTo(tip.dx, tip.dy)
+            ..lineTo(back.dx + side.dx, back.dy + side.dy)
+            ..lineTo(back.dx - side.dx, back.dy - side.dy)
+            ..close(),
+          paint);
+    }
+
+    if (toB) head(b, along);
+    if (toA) head(a, -along);
+  }
+
+  /// The relations of [e] written along its line, never upside down; left out where it would lie on a name in [taken] or on another
+  /// such label, or where the line is too short for it.
+  void _relationLabel(Canvas canvas, GraphEdge e, double scale, List<Rect> taken) {
+    final a = graph.nodes[e.a], b = graph.nodes[e.b];
+    final tp = _label(lineLabel(e.relations), 12, scheme.onSurfaceVariant);
+    final k = 0.9 / math.max(scale, 0.35);
+    final w = tp.width * k, h = tp.height * k;
+    final line = Offset(b.x - a.x, b.y - a.y);
+    if (line.distance < w + 5.0 * (a.size + b.size) + 20 * k) return;
+    var angle = math.atan2(line.dy, line.dx);
+    if (angle > math.pi / 2) angle -= math.pi;
+    if (angle < -math.pi / 2) angle += math.pi;
+    final middle = Offset((a.x + b.x) / 2, (a.y + b.y) / 2);
+    final cos = math.cos(angle).abs(), sin = math.sin(angle).abs();
+    final rect = Rect.fromCenter(center: middle, width: w * cos + h * sin, height: w * sin + h * cos);
+    if (taken.any(rect.overlaps)) return;
+    taken.add(rect);
+    canvas.save();
+    canvas.translate(middle.dx, middle.dy);
+    canvas.rotate(angle);
+    canvas.scale(k, k);
+    canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: tp.width + 4, height: tp.height), Paint()..color = scheme.surface);
+    tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom || !identical(old.edges, edges) || old.around != around || old.trueScale != trueScale;
+  bool shouldRepaint(covariant GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom || !identical(old.edges, edges) || old.around != around || old.trueScale != trueScale || !identical(old.chain, chain) || !identical(old.nodeTint, nodeTint);
 }
 
 /// Draws a big graph from far: a bubble for each topic with its name under it, a line between topics that are joined, the thicker the

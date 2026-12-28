@@ -38,9 +38,9 @@ List<GraphEdge> skeletonOf(int nodes, List<GraphEdge> edges, {int perNode = 2}) 
 }
 
 /// The node [at] of [g] with the nodes joined to it by [edges], and with 2 [steps] theirs as well. The second step does not go through
-/// the node of a topic or of a note in a graph of facts: it is joined to so much that everything would show.
+/// the node of a topic or of a note that is a hub: it is joined to so much that everything would show.
 Set<int> neighbourhood(KnowledgeGraph g, List<GraphEdge> edges, int at, int steps) {
-  bool hub(int i) => g.nodes[i].kind == GraphNodeKind.topic || (g.nodes[i].kind == GraphNodeKind.note && g.mode == 'facts');
+  bool hub(int i) => g.nodes[i].kind == GraphNodeKind.topic || (g.nodes[i].kind == GraphNodeKind.note && g.kind.noteHubs);
   final out = {at, for (final e in edges) if (e.a == at) e.b else if (e.b == at) e.a};
   if (steps > 1) {
     final through = {for (final i in out) if (i != at && !hub(i)) i};

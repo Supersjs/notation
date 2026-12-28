@@ -149,10 +149,10 @@ class _GraphLibraryState extends State<GraphLibrary> {
                         child: ExpansionTile(
                           shape: const Border(),
                           collapsedShape: const Border(),
-                          leading: Icon(g.mode == 'notes' ? Symbols.description : Symbols.lightbulb_outline),
+                          leading: Icon(graphModeIcon(g.mode)),
                           title: Text.verbatim(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: g.id == widget.frontId ? const TextStyle(fontWeight: FontWeight.w500) : null),
                           subtitle: Text.verbatim(
-                            '${g.mode == 'notes' ? tr('Notes') : tr('Facts')} - ${_scope(g)} - ${agoText(g.builtAt)}'
+                            '${graphModeName(g.mode)} - ${_scope(g)} - ${agoText(g.builtAt)}'
                             '${_versions.where((v) => v.graphUid == g.uid).isEmpty ? '' : ' - ${trCount(_versions.where((v) => v.graphUid == g.uid).length, '{n} earlier picture', '{n} earlier pictures')}'}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
