@@ -394,6 +394,10 @@ import '../widgets/pen_tip.dart';
 import 'review_bar.dart';
 import 'replay_screen.dart';
 
+import '../review/ai_role.dart' show courseFolderOf;
+import '../review/quote_reader.dart';
+import '../review/quotes.dart';
+import 'quotes_panel.dart';
 part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
 part 'editor_card_offer.dart';
@@ -448,6 +452,7 @@ part 'editor_document_files.dart';
 part 'editor_split.dart';
 part 'editor_lock.dart';
 part 'editor_outline.dart';
+part 'editor_quotes.dart';
 part 'editor_present.dart';
 part 'editor_diagram.dart';
 part 'editor_truth_table.dart';
@@ -2279,6 +2284,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool get _historyOpen => _panels.historyOpen;
   bool get _layersOpen => _panels.layersOpen;
   bool get _outlineOpen => _panels.outlineOpen;
+  bool get _quotesOpen => _panels.isOpen(SidePanel.quotes);
+  QuoteReader? _quoteReaderKept;
+
+  /// The folder whose quotes can be shown beside the note's own, and its name (see `_readQuoteScope`).
+  String? _quoteScope, _quoteScopeName;
   bool get _audioOpen => _panels.audioOpen;
 
   /// The stamp library is open beside the note; [_stampsTick] counts up when a stamp was added.
@@ -2477,7 +2487,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub, _momentSub, _coachSub;
+  StreamSubscription<String>? _citationSub, _momentSub, _coachSub, _fragmentSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -3016,6 +3026,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _citedTimer?.cancel();
     _citationSub?.cancel();
     _momentSub?.cancel();
+    _fragmentSub?.cancel();
     _coachSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();

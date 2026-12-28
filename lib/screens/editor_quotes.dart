@@ -1,0 +1,144 @@
+part of 'fixed_page_note_editor.dart';
+
+/// The quotes of the note and of its course: the panel beside the note (a sheet on a narrow screen), going to a place, and putting a
+/// quote into the written document.
+extension _EditorQuotes on _FixedPageNoteEditorState {
+  bool get _quotesOn => _on(Feature.citations);
+
+  Widget? _quotesButton() {
+    if (!_quotesOn) return null;
+    return IconButton(
+      key: const ValueKey('quotes-button'),
+      tooltip: tr('Quotes from your reading'),
+      icon: Icon(Symbols.format_ink_highlighter, size: 20, color: _quotesOpen ? Theme.of(context).colorScheme.primary : null),
+      onPressed: _openQuotes,
+    );
+  }
+
+  Future<void> _openQuotes() async {
+    if (_roomForSidePanel) {
+      if (!_quotesOpen) await _readQuoteScope();
+      if (mounted) _toggleSidePanel(SidePanel.quotes);
+      return;
+    }
+    await _readQuoteScope();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SizedBox(height: MediaQuery.sizeOf(sheet).height * 0.75, child: _quotesPanel(close: () => Navigator.pop(sheet))),
+      ),
+    );
+  }
+
+  /// The course (or else the folder) the note is in: its quotes can be shown too, and its colours have their meanings.
+  Future<void> _readQuoteScope() async {
+    final rows = await widget.repository.database.query('notes', columns: ['folder_id'], where: 'id = ?', whereArgs: [widget.noteId]);
+    final folder = rows.firstOrNull?['folder_id'] as String?;
+    final folders = await widget.repository.listFolders();
+    if (!mounted) return;
+    final courses = AppScope.maybeOf(context)?.courses?.courses.keys.toSet() ?? const <String>{};
+    final scope = courseFolderOf(folder, {for (final f in folders) f.id: f.parentId}, courses) ?? folder;
+    _quoteScope = scope;
+    _quoteScopeName = folders.where((f) => f.id == scope).firstOrNull?.name;
+  }
+
+  Widget _quotesPanel({required VoidCallback close}) {
+    // (a narrow screen's sheet is shut before the note is shown)
+    final sheet = !_roomForSidePanel;
+    return QuotesPanel(
+      key: const ValueKey('quotes-panel'),
+      load: _loadQuotes,
+      changes: _documentController,
+      document: _noteCitationText,
+      courseName: _quoteScopeName,
+      onClose: close,
+      onGo: (q) {
+        if (sheet) close();
+        _goToQuote(q);
+      },
+      onType: (q, text) => _quoteReader.store.saveTypedText(q.anchor, text),
+    );
+  }
+
+  QuoteReader get _quoteReader => _quoteReaderKept ??= QuoteReader(widget.repository, scan: widget.ocr == null ? null : scanWith(widget.ocr!));
+
+  /// What is on this note now, as the reader of quotes takes it.
+  NoteData _quoteNote() => NoteData(
+        id: widget.noteId,
+        title: _titleController.text,
+        pdfPath: _pdfFilePath,
+        pdfSha256: _pdfSha256,
+        pdfName: _importedPdfName,
+        pdfs: _pdfTable,
+        nativePages: _nativePages,
+        highlights: _highlightsPerPage,
+        strokes: _strokesPerPage,
+        textBoxes: _textBoxesPerPage,
+      );
+
+  /// The notes of the course [scope] that may have quotes and can be read: not locked, not thrown away, with a PDF.
+  Future<List<String>> _quoteNotesOf(String scope) async {
+    final folders = await widget.repository.listFolders();
+    final ids = {scope};
+    for (var grown = true; grown;) {
+      grown = false;
+      for (final f in folders) {
+        if (ids.contains(f.parentId) && ids.add(f.id)) grown = true;
+      }
+    }
+    final rows = await widget.repository.database.query('notes',
+        columns: ['id'], where: 'folder_id IN (${List.filled(ids.length, '?').join(',')}) AND lock_mode = 0 AND deleted_at IS NULL AND pdf_path IS NOT NULL', whereArgs: ids.toList(), orderBy: 'title');
+    return [for (final r in rows) r['id'] as String];
+  }
+
+  Future<QuotesData> _loadQuotes(bool course) async {
+    await _ready.future;
+    final scope = _quoteScope;
+    final ids = {widget.noteId, if (course && scope != null) ...await _quoteNotesOf(scope)};
+    final reader = _quoteReader;
+    final found = await reader.of(ids, open: _quoteNote());
+    // (this note's own title says nothing in its own list)
+    final quotes = [for (final q in found) q.noteId == widget.noteId ? Quote(noteId: q.noteId, marks: q.marks, text: q.text, pageLabel: q.pageLabel, anchor: q.anchor, fileKey: q.fileKey, fileName: q.fileName) : q];
+    if (!mounted) return const QuotesData();
+    final service = CitationScope.maybeOf(context);
+    final sources = <String, String>{};
+    for (final key in {for (final q in quotes) q.fileKey}) {
+      final cited = await reader.store.sourceOf(key);
+      final source = cited == null ? null : service?.sources.where((s) => s.id == cited).firstOrNull;
+      if (source != null) sources[key] = quoteSourceLabel(source);
+    }
+    return QuotesData(
+      quotes: quotes,
+      names: scope == null ? const {} : await reader.store.namesOf(scope),
+      under: await reader.store.headingsOfNote(widget.noteId),
+      sources: sources,
+    );
+  }
+
+  /// Shows where [q] was marked.
+  void _goToQuote(Quote q) {
+    if (q.noteId == widget.noteId) {
+      _jumpToPage(q.page);
+    } else if (widget.onOpenNoteAt != null) {
+      widget.onOpenNoteAt!(q.noteId, q.page);
+    } else {
+      widget.onOpenNote?.call(q.noteId);
+    }
+  }
+
+  /// A link from a quote in a document: to the page its place is on now.
+  Future<void> _takeQuoteFragment() async {
+    final nav = widget.navigation;
+    await _ready.future;
+    final fragment = nav?.fragmentFor(widget.noteId);
+    if (!mounted || fragment == null || !fragment.startsWith(quoteFragment)) return;
+    nav!.fragmentDone(widget.noteId);
+    final page = pageOfAnchor(fragment.substring(quoteFragment.length), _pdfTable);
+    if (page != null) _jumpToPage(page);
+  }
+}

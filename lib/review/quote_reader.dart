@@ -9,6 +9,7 @@ import 'dart:ui' show ImageByteFormat, Rect;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:notation_content/data/note_data.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../data/note_repository.dart';
@@ -41,6 +42,20 @@ Future<Map<int, PdfPageWords>> readPdfQuoteWords(String path, Set<int> pages) as
     debugPrint('reading the words of a PDF for quotes failed: $e');
     return const {};
   }
+}
+
+/// The page of a note that the place [anchor] (see [Quote.anchor]) is on, by the files of the note; null: its file is not there.
+int? pageOfAnchor(String anchor, NotePdfs? table) {
+  final parts = anchor.split(':');
+  if (parts.length < 3) return null;
+  final page = int.tryParse(parts[parts.length - 2]);
+  if (page == null) return null;
+  if (table == null) return page;
+  final key = parts.sublist(0, parts.length - 2).join(':');
+  for (final (i, ref) in table.layout.indexed) {
+    if (!ref.isBlank && ref.page == page && table.files[ref.file].sha256 == key) return i;
+  }
+  return null;
 }
 
 /// The brush the marker is (see brushes).

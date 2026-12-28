@@ -327,6 +327,10 @@ extension _EditorFind on _FixedPageNoteEditorState {
       if (id == widget.noteId) unawaited(_takeCitation());
     });
     if (nav.citationFor(widget.noteId) != null) unawaited(_takeCitation());
+    _fragmentSub = nav.fragmentRequests.listen((id) {
+      if (id == widget.noteId) unawaited(_takeQuoteFragment());
+    });
+    if (nav.fragmentFor(widget.noteId) != null) unawaited(_takeQuoteFragment());
     _coachSub = nav.coachRequests.listen((id) {
       if (id == widget.noteId) unawaited(_takeCoach());
     });

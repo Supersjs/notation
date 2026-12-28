@@ -92,7 +92,7 @@ void main() {
 
     test('the block cites the source and the printed page, and exports leave the link out', () {
       final block = quoteBlock(quote, key: 'kant');
-      expect(block, '> “not everyone could follow” [@kant, p. 31] [↗](note:n#quote=4)');
+      expect(block, '> “not everyone could follow” [@kant, p. 31] [↗](note:n#quote=a)');
       expect(withoutQuoteLinks(block), '> “not everyone could follow” [@kant, p. 31]');
       expect(quoteBlock(quote), startsWith('> “not everyone could follow” (Kant, p. 31)'));
     });

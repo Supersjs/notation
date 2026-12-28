@@ -260,9 +260,13 @@ String withoutInventedQuotes(String answer, List<String> sources, {required Stri
 // ---- in the document ---------------------------------------------------------
 
 /// The link a quote in the written document keeps to its place; exports leave it out (see [withoutQuoteLinks]).
-String quoteLink(Quote q) => '[\u2197](note:${q.noteId}#quote=${q.page})';
+/// The start of the place a quote's link names (see `NavigationRequests.showFragment`); what follows is the quote's anchor, which
+/// still finds its page after pages were moved.
+const quoteFragment = 'quote=';
 
-final _quoteLink = RegExp('[ \t]*\\[\u2197\\]\\(note:[^)\\s]*#quote=\\d+\\)');
+String quoteLink(Quote q) => '[\u2197](note:${q.noteId}#$quoteFragment${q.anchor})';
+
+final _quoteLink = RegExp('[ \t]*\\[\u2197\\]\\(note:[^)\\s]*#quote=[^)\\s]*\\)');
 
 String withoutQuoteLinks(String markdown) => markdown.replaceAll(_quoteLink, '');
 

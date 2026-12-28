@@ -406,6 +406,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         ),
       ],
       'files': [
+      ?_quotesButton(),
       ?_citationsButton(),
       ?_bibliographyButton(),
       // the file: the PDF it is made from and the one it makes

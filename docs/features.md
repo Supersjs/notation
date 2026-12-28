@@ -1537,6 +1537,10 @@ becomes `$a$`, pictures show as `[image]` (no media is imported, except the pict
 compressed with Zstandard) is not read: the error says to export again with "Support older Anki versions" ticked. Checked against a package made by the real Anki
 library (basic, cloze and reversed notes, a review card with its schedule).
 
+## Quotes from your reading
+
+What you highlighted in PDFs can be used as quotes (part of *Citations*). The marker button in the note's top bar opens **Quotes** beside the note (a sheet on a phone): the highlights of this note and, with *All of ...*, of every note of its course, with the words under them, the comment and the page as it is printed in the PDF. Lines of the highlighter or marker pen over PDF text count too. A passage over several lines or two pages is one quote, and a word cut at a line's end is put together again. On a scan the text reader is used if it is installed; else the row says so and you can type the words. Filter by colour, source or *Not used yet*, search, and order by source, colour or your headings. *Go to it* shows the place. A locked note's quotes are not shown while it is closed.
+
 ## Courses, practice exams and study plans
 
 The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`, `lib/screens/hub/`) is sorted by kind of thing, in tabs: **Today** (the
