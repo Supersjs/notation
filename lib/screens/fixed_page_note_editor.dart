@@ -28,20 +28,13 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
 import '../widgets/bounded_image.dart';
-import '../collab/link_stats.dart' show LinkBand;
-import 'link_signal.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
 import '../ink/apple_pencil.dart';
 import '../ink/palm.dart';
 import 'dart:async';
-import 'package:share_plus/share_plus.dart';
-import 'publish_dialog.dart';
-import 'review_export.dart' show exportCardsToAnki;
-import 'share_people.dart';
 import '../export/note_publisher.dart' show NotePublisher;
-import '../nativeshare/share_model.dart' show ShareKind;
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -53,10 +46,7 @@ import '../pdf/note_pdf_document.dart';
 import '../pdf/note_pdf_editor.dart';
 import '../export/file_dialogs.dart';
 import '../export/export_scene.dart';
-import '../export/note_export_service.dart';
-import '../export/note_pdf_export.dart';
-import '../export/pdf_page_cut.dart';
-import '../export/note_pictures.dart' show oraPage, paperLayer, picturePage, svgPage;
+import '../export/note_pictures.dart' show picturePage;
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
 import 'card_offer_dialog.dart';
@@ -250,11 +240,9 @@ import '../models/stroke_cut.dart';
 import '../models/stroke_label.dart';
 import '../models/canvas_view.dart';
 import '../models/collage.dart';
-import '../models/color_sample.dart';
 import '../models/free_transform.dart';
 import '../models/ink_link.dart';
 import '../models/ink_table.dart';
-import '../models/neaten_ink.dart';
 import 'audio_controller.dart';
 import 'collab_editor_controller.dart';
 import 'document_layout_controller.dart';
@@ -318,8 +306,6 @@ import '../shortcuts/shortcut_action.dart';
 import '../shortcuts/shortcut_service.dart';
 import '../style/stylus_settings.dart';
 import 'ideas_dialog.dart';
-import 'export_dialog.dart';
-import '../export/export_options.dart';
 import 'page_arrange_dialog.dart';
 import 'label_dialog.dart';
 import 'assistant_panel.dart';
@@ -378,7 +364,6 @@ import 'lookup_panel.dart';
 import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
 import 'place_finder.dart';
-import 'note_file_actions.dart';
 import '../widgets/note_picker_dialog.dart';
 import 'board_card.dart';
 import 'board_controller.dart';
@@ -409,12 +394,15 @@ import '../widgets/pen_tip.dart';
 import 'review_bar.dart';
 import 'replay_screen.dart';
 
+import '../editor/canvas_arrange_ops.dart' hide boundsOfPoints;
+import '../editor/drawing_tools_controller.dart';
+export '../editor/drawing_tools_controller.dart' show exportStudyTapeSetting, measuredBoxHeight;
+import 'editor/editor_export_coordinator.dart';
 import '../review/essay_look.dart';
 import 'essay_look_box.dart';
 import '../review/quote_reader.dart';
 import '../review/quotes.dart';
 import 'quotes_panel.dart';
-part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
 part 'editor_card_offer.dart';
 part 'editor_selection.dart';
@@ -431,18 +419,13 @@ part 'editor_undo.dart';
 part 'editor_pages.dart';
 part 'editor_replace_slides.dart';
 part 'editor_draw_bar.dart';
-part 'editor_symmetry.dart';
 part 'editor_layers.dart';
 part 'editor_side_panels.dart';
 part 'editor_coach.dart';
-part 'editor_guides.dart';
 part 'editor_ideas.dart';
-part 'editor_image_export.dart';
 part 'editor_cards.dart';
-part 'editor_svg_export.dart';
 part 'editor_lecture.dart';
 part 'editor_echoes.dart';
-part 'editor_markdown_export.dart';
 part 'editor_labels.dart';
 part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
@@ -453,7 +436,6 @@ part 'editor_shortcuts.dart';
 part 'editor_page_tile.dart';
 part 'editor_collab.dart';
 part 'editor_history.dart';
-part 'editor_duplicate.dart';
 part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
 part 'editor_math_check.dart';
@@ -461,7 +443,6 @@ part 'editor_work_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
-part 'editor_export_share.dart';
 part 'editor_find.dart';
 part 'editor_scan.dart';
 part 'editor_document_files.dart';
@@ -482,22 +463,10 @@ part 'editor_layout.dart';
 part 'editor_toolbar.dart';
 part 'editor_canvas.dart';
 part 'editor_pen_tool.dart';
-part 'editor_arrange.dart';
-part 'editor_align.dart';
 part 'editor_stamps.dart';
-part 'editor_shape_ops.dart';
-part 'editor_groups.dart';
-part 'editor_eyedropper.dart';
-part 'editor_fill_bucket.dart';
-part 'editor_insert_space.dart';
-part 'editor_study_tape.dart';
 part 'editor_vocabulary.dart';
-part 'editor_onion_skin.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
-part 'editor_neaten.dart';
-part 'editor_ora_export.dart';
-part 'editor_export_flow.dart';
 part 'editor_board.dart';
 part 'editor_semantics.dart';
 part 'editor_math_hint.dart';
@@ -964,24 +933,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   final Completer<void> _ready = Completer<void>();
 
-  /// Where an automation wants the exported PDF, and what went wrong with it.
-  String? _exportTo;
-
-  String? _exportError;
-
-  /// What an export in progress says (shown in the bar at the bottom), and that bar.
-  final ValueNotifier<({String text, int? done, int? of})?> _exportProgress = ValueNotifier(null);
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _exportBar;
-  int _exportBarsAlive = 0;
-  bool _exportDisposed = false;
-  bool _exportProgressDisposed = false;
-
-  void _disposeExportProgressIfIdle() {
-    if (_exportDisposed && _exportBarsAlive == 0 && !_exportProgressDisposed) {
-      _exportProgressDisposed = true;
-      _exportProgress.dispose();
-    }
-  }
+  late final _exports = EditorExportCoordinator(_ExportHost(this));
+  String? get _exportTo => _exports.exportTo;
+  set _exportError(String? v) => _exports.exportError = v;
+  Set<String> _commentBoxIds() => _exports.commentBoxIds();
+  Future<Uint8List> _picturePage(int i, ImagePreset preset, {required bool seeThrough, String? only, double? across, Rect? area}) =>
+      _exports.renderPicturePage(i, preset, seeThrough: seeThrough, only: only, across: across, area: area);
+  Future<String?> _exportPdf({String? to, void Function()? prepared, List<int>? onlyPages, bool? handwritingText, String? name, void Function()? saved}) =>
+      _exports.exportPdf(to: to, prepared: prepared, onlyPages: onlyPages, handwritingText: handwritingText, name: name, saved: saved);
+  Widget _exportButton() => _exports.exportButton();
+  Widget? _shareButton() => _exports.shareButton();
 
   @override
   Future<void> get ready => _ready.future;
@@ -1039,106 +1000,29 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// Makes a picture (PNG) of every page in the size of [preset] and saves them in the folder [dir], named after the note (and the
   /// page when there are several). Says what it did.
   @override
-  Future<String> exportImagesInto(String dir, ImagePreset preset) async {
-    await ready;
-    if (!mounted) return tr('The note was closed');
-    final pages = _picturePages;
-    final name = fileNameOf(_titleController.text);
-    final digits = '${pages.last + 1}'.length;
-    try {
-      for (final page in pages) {
-        if (!mounted) return tr('The note was closed');
-        final bytes = await _picturePage(page, preset, seeThrough: false);
-        await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
-      }
-    } catch (e) {
-      return tr('Could not save the pictures: {error}', {'error': userMessage(e)});
-    }
-    return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
-  }
+  Future<String> exportImagesInto(String dir, ImagePreset preset) => _exports.exportImagesInto(dir, preset);
 
   /// Makes pictures of the pages in the size of [preset] and saves them at [path] (a PNG for one page, else a ZIP of them); null, or
   /// what went wrong.
-  Future<String?> exportImagesTo(String path, {ImagePreset preset = ImagePreset.web, bool allPages = false, bool seeThrough = false}) async {
-    await ready;
-    if (!mounted) return 'the note was closed';
-    _exportTo = path;
-    _exportError = null;
-    try {
-      final pages = _picturePages;
-      await _exportPictures(preset, allPages ? pages : [pages.contains(_visiblePage().$1) ? _visiblePage().$1 : pages.first], seeThrough: seeThrough);
-    } finally {
-      _exportTo = null;
-    }
-    if (_exportError != null) return _exportError;
-    return File(path).existsSync() ? null : 'nothing was written';
-  }
+  Future<String?> exportImagesTo(String path, {ImagePreset preset = ImagePreset.web, bool allPages = false, bool seeThrough = false}) =>
+      _exports.exportImagesTo(path, preset: preset, allPages: allPages, seeThrough: seeThrough);
 
   /// Saves the whole note as Markdown at [path] (a ZIP when it has pictures); null, or what went wrong.
-  Future<String?> exportMarkdownTo(String path) async {
-    await ready;
-    if (!mounted) return 'the note was closed';
-    _exportTo = path;
-    _exportError = null;
-    try {
-      await _exportNoteMarkdown();
-    } finally {
-      _exportTo = null;
-    }
-    if (_exportError != null) return _exportError;
-    return File(path).existsSync() ? null : 'nothing was written';
-  }
+  Future<String?> exportMarkdownTo(String path) => _exports.exportMarkdownTo(path);
 
   /// Saves the page as an OpenRaster file with layers at [path] (a ZIP of them for several pages); null, or what went wrong.
-  Future<String?> exportOraTo(String path, {bool allPages = false, bool seeThrough = false, ImagePreset preset = ImagePreset.web}) async {
-    await ready;
-    if (!mounted) return 'the note was closed';
-    _exportTo = path;
-    _exportError = null;
-    try {
-      final pages = _picturePages;
-      await _exportOraPages(preset, allPages ? pages : [pages.contains(_visiblePage().$1) ? _visiblePage().$1 : pages.first], seeThrough: seeThrough);
-    } finally {
-      _exportTo = null;
-    }
-    if (_exportError != null) return _exportError;
-    return File(path).existsSync() ? null : 'nothing was written';
-  }
+  Future<String?> exportOraTo(String path, {bool allPages = false, bool seeThrough = false, ImagePreset preset = ImagePreset.web}) =>
+      _exports.exportOraTo(path, allPages: allPages, seeThrough: seeThrough, preset: preset);
 
   /// Saves the pages as SVG at [path] (an SVG for one page, else a ZIP of them); null, or what went wrong.
-  Future<String?> exportSvgTo(String path, {bool allPages = false, bool seeThrough = false}) async {
-    await ready;
-    if (!mounted) return 'the note was closed';
-    _exportTo = path;
-    _exportError = null;
-    try {
-      final pages = _picturePages;
-      await _exportSvgPages(allPages ? pages : [pages.contains(_visiblePage().$1) ? _visiblePage().$1 : pages.first], seeThrough: seeThrough);
-    } finally {
-      _exportTo = null;
-    }
-    if (_exportError != null) return _exportError;
-    return File(path).existsSync() ? null : 'nothing was written';
-  }
+  Future<String?> exportSvgTo(String path, {bool allPages = false, bool seeThrough = false}) =>
+      _exports.exportSvgTo(path, allPages: allPages, seeThrough: seeThrough);
 
   @override
-  Future<String?> exportPdfTo(String path) async => await (await startPdfExport(path));
+  Future<String?> exportPdfTo(String path) => _exports.exportPdfTo(path);
 
   @override
-  Future<Future<String?>> startPdfExport(String path) async {
-    await ready;
-    if (!mounted) return Future<String?>.value('the note was closed');
-    final laidOut = Completer<void>();
-    final written = _exportPdf(
-      to: path,
-      prepared: () {
-        if (!laidOut.isCompleted) laidOut.complete();
-      },
-    ).then((error) => error ?? (File(path).existsSync() ? null : 'nothing was written'));
-    // (an export that ends before it gets that far, failed or not, is over as well)
-    await Future.any([laidOut.future, written]);
-    return written;
-  }
+  Future<Future<String?>> startPdfExport(String path) => _exports.startPdfExport(path);
 
 
   /// Banner at the top of the note (a copy of a picture in the app's storage).
@@ -1686,9 +1570,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   StreamSubscription<ApplePencilEvent>? _pencilSub;
 
+  /// Transient state for eyedropper, fill bucket, insert-space, study tape, shapes, symmetry copies, and guide snapper.
+  final _drawTools = DrawingToolsController();
+
   /// The guides: an overlay (thirds...), the vanishing points of a perspective drawing (as parts of the page, so that they are the same on
   /// every page), a ruler or set square on one page, whether lines follow them, and what the line being drawn follows.
-  GuideSnapper? _snapper;
+  GuideSnapper? get _snapper => _drawTools.snapper;
+  set _snapper(GuideSnapper? v) => _drawTools.snapper = v;
 
   /// The layers of the note, and the one new lines are drawn on (see `layers.dart`).
   final _lay = LayerController();
@@ -1698,8 +1586,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   set _activeLayer(String v) => _lay.active = v;
 
   /// What a line is repeated as (see [Symmetry]) and the repeats of the line being drawn, which are lines of their own.
-  List<DrawingStroke> _symmetryCopies = [];
-  List<Offset Function(Offset)> _symmetryMaps = const [];
+  List<DrawingStroke> get _symmetryCopies => _drawTools.symmetryCopies;
+  set _symmetryCopies(List<DrawingStroke> v) => _drawTools.symmetryCopies = v;
 
   /// Where the mirror or the centre of the turns is, as a part of the page's width and height (the middle to begin with); it is
   /// pulled by its handle on the page.
@@ -1786,29 +1674,40 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool get _erasing => _tools.erasing;
   set _erasing(bool v) => _tools.erasing = v;
 
-  /// The eyedropper is on (see `editor_eyedropper.dart`): the pointer that picks, where it is, the picture of the area it reads
+  /// The eyedropper is on: the pointer that picks, where it is, the picture of the area it reads
   /// (and its taking, while under way), and the ring that shows the colour.
-  bool _picking = false;
-  int _pickPointer = -1;
-  Offset _pickAt = Offset.zero;
-  ({ByteData bytes, int width, int height, double ratio, RenderRepaintBoundary box})? _pickShot;
-  Future<void>? _pickShooting;
-  final ValueNotifier<({Offset at, Color? color})?> _pickLoupe = ValueNotifier(null);
+  bool get _picking => _drawTools.picking;
+  set _picking(bool v) => _drawTools.picking = v;
+  int get _pickPointer => _drawTools.pickPointer;
+  set _pickPointer(int v) => _drawTools.pickPointer = v;
+  Offset get _pickAt => _drawTools.pickAt;
+  set _pickAt(Offset v) => _drawTools.pickAt = v;
+  EyedropperShot? get _pickShot => _drawTools.pickShot;
+  set _pickShot(EyedropperShot? v) => _drawTools.pickShot = v;
+  Future<void>? get _pickShooting => _drawTools.pickShooting;
+  set _pickShooting(Future<void>? v) => _drawTools.pickShooting = v;
+  ValueNotifier<EyedropperLoupeState?> get _pickLoupe => _drawTools.pickLoupe;
 
-  /// The fill bucket is on (see `editor_fill_bucket.dart`), and how big a gap in the lines it still closes.
-  bool _bucket = false;
+  /// The fill bucket is on, and how big a gap in the lines it still closes.
+  bool get _bucket => _drawTools.bucket;
+  set _bucket(bool v) => _drawTools.bucket = v;
 
-  /// The insert-space tool is on (see `editor_insert_space.dart`), and the drag that is under way (null when none).
-  bool _gapTool = false;
+  /// The insert-space tool is on, and the drag that is under way (null when none).
+  bool get _gapTool => _drawTools.gapTool;
+  set _gapTool(bool v) => _drawTools.gapTool = v;
 
-  /// The study-tape tool is on (see `editor_study_tape.dart`), and whether exports hold the tape that is still on.
-  bool _tapeTool = false;
-  bool _exportTape = false;
-  _GapDrag? _gapDrag;
-  final _gapGuide = ValueNotifier<({int page, double y, double delta, double x})?>(null);
-  FillGap _fillGap = FillGap.medium;
+  /// The study-tape tool is on, and whether exports hold the tape that is still on.
+  bool get _tapeTool => _drawTools.tapeTool;
+  set _tapeTool(bool v) => _drawTools.tapeTool = v;
+  bool get _exportTape => _drawTools.exportTape;
+  set _exportTape(bool v) => _drawTools.exportTape = v;
+  GapDrag? get _gapDrag => _drawTools.gapDrag;
+  set _gapDrag(GapDrag? v) => _drawTools.gapDrag = v;
+  ValueNotifier<GapGuideState?> get _gapGuide => _drawTools.gapGuide;
+  FillGap get _fillGap => _drawTools.fillGap;
+  set _fillGap(FillGap v) => _drawTools.fillGap = v;
 
-  /// The onion skin (see `editor_onion_skin.dart`): how many earlier pages show through, and whether the next one does.
+  /// The onion skin: how many earlier pages show through, and whether the next one does.
   int get _onionBack => _lay.onionBack;
   set _onionBack(int v) => _lay.onionBack = v;
   bool get _onionNext => _lay.onionNext;
@@ -1818,14 +1717,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final GlobalKey _surfaceKey = GlobalKey();
 
   /// What a drag with the pen draws (a line of the hand, or a shape), and where it began.
-  ShapeTool _shape = ShapeTool.freehand;
+  ShapeTool get _shape => _drawTools.shape;
+  set _shape(ShapeTool v) => _drawTools.shape = v;
 
   /// How the next shapes look besides the pen's colour and width: dashes and the colour inside.
-  StrokeDash _shapeDash = StrokeDash.solid;
-  Color? _shapeFill;
+  StrokeDash get _shapeDash => _drawTools.shapeDash;
+  set _shapeDash(StrokeDash v) => _drawTools.shapeDash = v;
+  Color? get _shapeFill => _drawTools.shapeFill;
+  set _shapeFill(Color? v) => _drawTools.shapeFill = v;
 
   /// Whether the fill of the next shapes runs to another colour (see `gradient.dart`).
-  FillGradient? _shapeGradient;
+  FillGradient? get _shapeGradient => _drawTools.shapeGradient;
+  set _shapeGradient(FillGradient? v) => _drawTools.shapeGradient = v;
 
   /// How the next connectors run; the item and side the connector being drawn began at, the item it is over now, and (for each
   /// connector) what the items were like when it was last made, to see when they have moved.
@@ -1839,7 +1742,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// When a box was last grown from the side of another one (see [_growBoxFrom]).
   DateTime? get _grewBoxAt => _boxes.grewAt;
   set _grewBoxAt(DateTime? v) => _boxes.grewAt = v;
-  Offset _shapeStart = Offset.zero;
+  Offset get _shapeStart => _drawTools.shapeStart;
+  set _shapeStart(Offset v) => _drawTools.shapeStart = v;
 
   /// A pen/mouse is on the page: the list must not scroll under it. Set without a setState when the pen goes down and lifts (a build of
   /// the whole editor at each would be most of the cost of a line): only the scrolling list listens.
@@ -3342,11 +3246,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _echoTimer?.cancel();
     _bookmarks.dispose();
     _boardCards.dispose();
-    _exportDisposed = true;
-    final exportBar = _exportBar;
-    _exportBar = null;
-    exportBar?.close();
-    _disposeExportProgressIfIdle();
+    _exports.dispose();
     _tutorPage.dispose();
     Brushes.changes.removeListener(_onBrushesChanged);
     widget.extensions?.removeListener(_onBrushesChanged);
@@ -3385,7 +3285,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _fragmentSub?.cancel();
     _coachSub?.cancel();
     _hover.dispose();
-    _pickLoupe.dispose();
     _inkTick.dispose();
     _zoomBox.dispose();
     _sel.dispose();
@@ -3404,7 +3303,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _metaTimer?.cancel();
     _undoTick.dispose();
     _penDownNote.dispose();
-    _gapGuide.dispose();
+    _drawTools.dispose();
     for (final n in _inkRevisions.values) {
       n.dispose();
     }
@@ -3754,4 +3653,1008 @@ class _FingerBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) => theme == null ? child : Theme(data: theme!, child: child);
+}
+
+class _ExportHost implements EditorExportHost {
+  final _FixedPageNoteEditorState _s;
+  const _ExportHost(this._s);
+
+  @override
+  BuildContext get context => _s.context;
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  Future<void> get ready => _s.ready;
+  @override
+  bool get isLoadingPdf => _s._isLoadingPdf;
+  @override
+  void setLoadingPdf(bool loading) => _s._setLoadingPdf(loading);
+  @override
+  Future<void> saveNow() => _s._saveNow();
+  @override
+  VisualDensity get barDensity => _s._barDensity;
+  @override
+  String get noteId => _s.widget.noteId;
+  @override
+  String get title => _s._titleController.text;
+  @override
+  NoteRepository get repository => _s.widget.repository;
+  @override
+  InkRecognizer? get handwriting => _s.widget.handwriting;
+  @override
+  double get stylusSensitivity => _s.widget.stylus?.effectiveSensitivity ?? 0.6;
+  @override
+  CollabEditorController get collab => _s._collab;
+  @override
+  CollabService? get collabService => _s.widget.collab;
+  @override
+  NotePublisher? get publisher => _s.widget.publisher;
+  @override
+  NoteFileService? get noteFiles => _s.widget.noteFiles;
+  @override
+  CardRepository? get cards => _s.widget.cards;
+  @override
+  ExtensionService? get extensions => _s.widget.extensions;
+  @override
+  bool featureOn(Feature feature) => _s._on(feature);
+  @override
+  bool inSettings(Feature feature) => _s._inSettings(feature);
+  @override
+  bool get isLocked => _s._lockMode != LockMode.none;
+  @override
+  bool get exportTape => _s._exportTape;
+  @override
+  bool get isBlank => _s._isBlank;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  bool get hasDocument => _s._hasDocument;
+  @override
+  bool get hasOriginSpans => _s._hasOriginSpans;
+  @override
+  bool get isBoard => _s._isBoard;
+  @override
+  PageBackground get background => _s._background;
+  @override
+  LayerStack get layers => _s._layers;
+  @override
+  double get paperWidth => _s._paperWidth;
+  @override
+  double get basePageHeight => _s.basePageHeight;
+  @override
+  double get marginLeft => _s._marginLeft;
+  @override
+  double get marginRight => _s._marginRight;
+  @override
+  double get marginTop => _s._marginTop;
+  @override
+  double get marginBottom => _s._marginBottom;
+  @override
+  LiveMarkdownController get documentController => _s._documentController;
+  @override
+  Set<int> get nativePages => _s._nativePages;
+  @override
+  int? get keptDocumentPage => _s._documentPageKept;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  Map<String, InkLook> get inkLooks => _s._inkLooks;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  Map<String, ChainLayout> get boxLayouts => _s._boxes.layouts;
+  @override
+  Map<int, List<PdfHighlight>> get highlightsPerPage => _s._highlightsPerPage;
+  @override
+  Map<int, List<ImageItem>> get imagesPerPage => _s._imagesPerPage;
+  @override
+  int get totalPages => _s._totalPages;
+  @override
+  NotePdfDocument? get pdfDocument => _s._pdfDocument;
+  @override
+  NotePdfs? get pdfTable => _s._pdfTable;
+  @override
+  String? get pdfFilePath => _s._pdfFilePath;
+  @override
+  String? get importedPdfName => _s._importedPdfName;
+  @override
+  PdfFormsController get forms => _s._forms;
+  @override
+  BoardController get boardCards => _s._boardCards;
+  @override
+  InkPrefetcher? get inkPrefetcher => _s._reader.prefetcher;
+  @override
+  int get visiblePage => _s._visiblePage().$1;
+  @override
+  double heightOf(int page) => _s._heightOf(page);
+  @override
+  double? shownHeight(TextBoxWidgetModel box) => _s._shownHeight(box);
+  @override
+  bool inGutter(TextBoxWidgetModel box) => _s._inGutter(box);
+  @override
+  CitationDocument? citationsFor(String text) => _s._citationsFor(text);
+  @override
+  Future<Uint8List> pagePng(int page) => _s._pagePng(page);
+  @override
+  Future<void> exportDocument(String kind) => _s._exportDocument(kind);
+  @override
+  Future<void> exportWithExtension(ExtensionService service, ({InstalledExtension extension, ExtensionExporter exporter}) choice) =>
+      _s._exportWithExtension(service, choice);
+  @override
+  void openLivePanel() => _s._openLivePanel();
+}
+
+extension _EditorDrawingToolWiring on _FixedPageNoteEditorState {
+  // Align
+  Offset _alignMoved(int page, Rect moving, {required Set<Object> exclude}) {
+    if (!_on(Feature.arrange) || HardwareKeyboard.instance.isAltPressed) {
+      _alignLines = const [];
+      return Offset.zero;
+    }
+    final targets = collectAlignTargets(
+      boxes: _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[],
+      images: _imagesPerPage[page] ?? const <ImageItem>[],
+      strokes: _strokesPerPage[page] ?? const <DrawingStroke>[],
+      exclude: exclude,
+      boxRect: _boxRect,
+      inGutter: _inGutter,
+      strokeEditable: _layers.editable,
+    );
+    final snap = alignWhileMoving(moving, targets, Size(_paperWidth, _heightOf(page)));
+    _alignLines = snap.lines;
+    _alignPage = page;
+    return snap.delta;
+  }
+
+  Widget _alignLinesLayer(double pageHeight) => IgnorePointer(
+        child: CustomPaint(
+          key: const ValueKey('align-lines'),
+          painter: AlignLinesPainter(_alignLines),
+          size: Size(_paperWidth, pageHeight),
+        ),
+      );
+
+  // Arrange
+  bool get _mayArrange => _on(Feature.arrange) && _selection.length + _groupBoxes.length + _groupImages.length >= 2;
+
+  List<ArrangeUnit> _arrangeUnits() => buildArrangeUnits(
+        strokes: _selection,
+        boxes: _groupBoxes,
+        images: _groupImages,
+        boxRect: _boxRect,
+      );
+
+  void _arrangeSelection({AlignTo? to, bool? horizontal}) {
+    final plan = planArrangeUnits(_arrangeUnits(), to: to, horizontal: horizontal);
+    if (plan == null) return;
+    setState(() => applyArrangeDeltas(plan.units, plan.deltas));
+    void put(ArrangeSnapshot at) {
+      setState(() => restoreArrangeSnapshot(plan.strokes, plan.boxes, plan.images, at));
+    }
+
+    _undoStack.push(UndoStep(() => put(plan.before), () => put(plan.after)));
+    _scheduleSave();
+  }
+
+  Widget _arrangeButton() {
+    PopupMenuEntry<String> item(String name, IconData icon, String label, {bool enabled = true}) => PopupMenuItem(
+          key: ValueKey('arrange-$name'),
+          value: name,
+          enabled: enabled,
+          child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(tr(label), overflow: TextOverflow.ellipsis))]),
+        );
+    return PopupMenuButton<String>(
+      key: const ValueKey('arrange-selection'),
+      tooltip: tr('Align and distribute'),
+      icon: const Icon(Symbols.align_horizontal_left),
+      padding: EdgeInsets.zero,
+      iconSize: 24,
+      onSelected: (name) {
+        final to = AlignTo.values.where((a) => a.name == name).firstOrNull;
+        if (to != null) return _arrangeSelection(to: to);
+        _arrangeSelection(horizontal: name == 'spaceAcross');
+      },
+      itemBuilder: (context) {
+        final units = _arrangeUnits().length;
+        return [
+          item('left', Symbols.align_horizontal_left, 'Align left', enabled: units >= 2),
+          item('centre', Symbols.align_horizontal_center, 'Align centres', enabled: units >= 2),
+          item('right', Symbols.align_horizontal_right, 'Align right', enabled: units >= 2),
+          item('top', Symbols.align_vertical_top, 'Align tops', enabled: units >= 2),
+          item('middle', Symbols.align_vertical_center, 'Align middles', enabled: units >= 2),
+          item('bottom', Symbols.align_vertical_bottom, 'Align bottoms', enabled: units >= 2),
+          const PopupMenuDivider(),
+          item('spaceAcross', Symbols.horizontal_distribute, 'Space evenly across', enabled: units >= 3),
+          item('spaceDown', Symbols.vertical_distribute, 'Space evenly down', enabled: units >= 3),
+        ];
+      },
+    );
+  }
+
+  // Groups
+  bool get _groupsOn => _on(Feature.arrange);
+
+  void _takeWholeGroups(int page) {
+    if (!_groupsOn || _selectedStrokePage != page) return;
+    final groups = selectedGroupIds(strokes: _selection, boxes: _groupBoxes, images: _groupImages);
+    final extra = missingGroupMembers(
+      groups: groups,
+      pageStrokes: _strokesPerPage[page] ?? const <DrawingStroke>[],
+      pageBoxes: _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[],
+      pageImages: _imagesPerPage[page] ?? const <ImageItem>[],
+      selectedStrokes: _selection,
+      selectedBoxes: _groupBoxes,
+      selectedImages: _groupImages,
+      strokeEditable: _layers.editable,
+      boxEditable: _boxEditable,
+      imageEditable: _imageEditable,
+    );
+    _selection.addAll(extra.strokes);
+    for (final b in extra.boxes) {
+      _groupBoxes.add(b);
+      if (identical(_activeSelectedBox, b)) _activeSelectedBox = null;
+    }
+    for (final m in extra.images) {
+      _groupImages.add(m);
+      if (identical(_selectedImage, m)) _selectedImage = null;
+    }
+  }
+
+  bool _selectGroupOf({TextBoxWidgetModel? box, ImageItem? image}) {
+    final id = box?.group ?? image?.group ?? noGroup;
+    if (!_groupsOn || id == noGroup) return false;
+    final page = box != null ? _pageOfBox(box) : _pageOfImage(image!);
+    if (page == null) return false;
+    final bundle = collectGroupMembers(
+      groupId: id,
+      pageStrokes: _strokesPerPage[page] ?? const <DrawingStroke>[],
+      pageBoxes: _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[],
+      pageImages: _imagesPerPage[page] ?? const <ImageItem>[],
+      strokeEditable: _layers.editable,
+      boxEditable: _boxEditable,
+      imageEditable: _imageEditable,
+    );
+    _activeSelectedBox = null;
+    _selectedImage = null;
+    _selection = bundle.strokes;
+    _groupBoxes = bundle.boxes;
+    _groupImages = bundle.images;
+    _selectedStrokePage = page;
+    return true;
+  }
+
+  bool get _mayGroup => _groupsOn && mayGroupElements(strokes: _selection, boxes: _groupBoxes, images: _groupImages);
+  bool get _mayUngroup => _groupsOn && mayUngroupElements(strokes: _selection, boxes: _groupBoxes, images: _groupImages);
+
+  void _setSelectionGroup(String id) {
+    final plan = planGroupChange(strokes: _selection, boxes: _groupBoxes, images: _groupImages, groupId: id);
+    void put(GroupSnapshot snapshot) => setState(() => applyGroupSnapshot(plan.strokes, plan.boxes, plan.images, snapshot));
+    put(plan.after);
+    _undoStack.push(UndoStep(() => put(plan.before), () => put(plan.after)));
+    _scheduleSave();
+  }
+
+  List<Widget> _groupButtons() => [
+        if (_mayGroup)
+          IconButton(
+            key: const ValueKey('group-selection'),
+            icon: const Icon(Symbols.workspaces),
+            tooltip: tr('Group: keep these together'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              if (_mayGroup) _setSelectionGroup(newElementId());
+            },
+          ),
+        if (_mayUngroup)
+          IconButton(
+            key: const ValueKey('ungroup-selection'),
+            icon: const Icon(Symbols.workspaces),
+            tooltip: tr('Ungroup'),
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              if (_mayUngroup) _setSelectionGroup(noGroup);
+            },
+          ),
+      ];
+
+  // Duplicate
+  ElementBundle _duplicate(
+    int page, {
+    List<DrawingStroke> strokes = const [],
+    List<TextBoxWidgetModel> boxes = const [],
+    List<ImageItem> images = const [],
+  }) {
+    final made = duplicateElements(
+      pageSize: Size(_paperWidth, _heightOf(page)),
+      boxRect: _boxRect,
+      strokes: strokes,
+      boxes: boxes,
+      images: images,
+      author: _authorship.current,
+    );
+    made.boxes.forEach(_attachBox);
+    void addAll() {
+      _strokesPerPage.putIfAbsent(page, () => []).addAll(made.strokes);
+      _textBoxesPerPage.putIfAbsent(page, () => []).addAll(made.boxes);
+      _imagesPerPage.putIfAbsent(page, () => []).addAll(made.images);
+    }
+
+    addAll();
+    _undoStack.push(UndoStep(
+      () {
+        for (final s in made.strokes) {
+          _strokesPerPage[page]?.remove(s);
+        }
+        for (final b in made.boxes) {
+          _textBoxesPerPage[page]?.remove(b);
+        }
+        for (final m in made.images) {
+          _imagesPerPage[page]?.remove(m);
+        }
+      },
+      addAll,
+    ));
+    _scheduleSave();
+    return made;
+  }
+
+  void _duplicateSelection() {
+    if (!_hasSelection) return;
+    final page = _selectedStrokePage;
+    setState(() {
+      final made = _duplicate(page, strokes: List.of(_selection), boxes: List.of(_groupBoxes), images: List.of(_groupImages));
+      _selection = made.strokes;
+      _groupBoxes = made.boxes;
+      _groupImages = made.images;
+      _activeSelectedBox = null;
+      _selectedImage = null;
+    });
+  }
+
+  void _duplicateImage(int page, ImageItem item) {
+    setState(() => _selectedImage = _duplicate(page, images: [item]).images.single);
+  }
+
+  void _duplicateTextBox(TextBoxWidgetModel box) {
+    final page = _pageOfBox(box);
+    if (page == null) return;
+    setState(() => _activeSelectedBox = _duplicate(page, boxes: [box]).boxes.single);
+  }
+
+  // Shape ops
+  bool get _mayCombine =>
+      _on(Feature.shapes) && selectedClosedShapes(_strokesPerPage[_selectedStrokePage] ?? const <DrawingStroke>[], _selection).length >= 2;
+
+  void _combineSelected(ShapeOp op) {
+    final page = _selectedStrokePage;
+    final list = _strokesPerPage.putIfAbsent(page, () => []);
+    final plan = planCombineShapes(pageStrokes: list, selection: _selection, op: op, author: _authorship.current);
+    if (plan == null) return;
+    void apply() {
+      setState(() {
+        applyCombineShapes(list, plan);
+        _selection = List.of(plan.made);
+      });
+    }
+
+    apply();
+    _undoStack.push(UndoStep(
+      () {
+        undoCombineShapes(list, plan);
+        _selection = List.of(plan.shapes);
+      },
+      apply,
+    ));
+  }
+
+  Widget _combineButton() => PopupMenuButton<ShapeOp>(
+        key: const ValueKey('combine-shapes'),
+        tooltip: tr('Put the shapes together'),
+        icon: const Icon(Symbols.join_full),
+        padding: EdgeInsets.zero,
+        iconSize: 24,
+        onSelected: _combineSelected,
+        itemBuilder: (_) => [
+          for (final op in ShapeOp.values) PopupMenuItem(key: ValueKey('combine-${op.name}'), value: op, child: Text(tr(op.label))),
+        ],
+      );
+
+  // Neaten
+  bool get _mayNeaten => _on(Feature.neaten) && _selection.any((s) => s.link == null && s.points.length >= 2);
+
+  void _neatenSelection() {
+    final plan = planNeatenStrokes(_selection);
+    if (plan == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Nothing to neaten'))));
+      return;
+    }
+    final page = _selectedStrokePage;
+    void put(List<List<Offset>> points) {
+      setState(() => applyNeatenPoints(plan.strokes, points));
+      _sel.changed(page);
+      _scheduleSave();
+    }
+
+    put(plan.after);
+    _undoStack.push(UndoStep(() => put(plan.before), () => put(plan.after)));
+  }
+
+  // Symmetry
+  bool get _repeatsLines => _on(Feature.symmetry) && !_symmetry.isOff && _activeDrawTool == null && _shape != ShapeTool.connector && !_connecting;
+  Offset _symmetryCentre(double pageHeight) => _sel.symmetryCentre(_paperWidth, pageHeight);
+
+  Widget _symmetryHandle(double pageHeight) {
+    final c = _symmetryCentre(pageHeight);
+    const half = 22.0;
+    final color = Theme.of(context).colorScheme.primary;
+    return Positioned(
+      left: c.dx - half,
+      top: c.dy - half,
+      width: 2 * half,
+      height: 2 * half,
+      child: ElementDragDetector(
+        key: const ValueKey('symmetry-handle'),
+        onDragUpdate: (delta) {
+          _sel.moveSymmetry(c + delta, _paperWidth, pageHeight);
+          _sel.changed();
+        },
+        onTap: () {
+          if (_sel.tapSymmetryHandle(DateTime.now())) _sel.changed();
+        },
+        child: Tooltip(
+          message: tr('Drag to move the centre of the symmetry'),
+          child: CustomPaint(painter: SymmetryHandlePainter(color)),
+        ),
+      ),
+    );
+  }
+
+  void _startSymmetry(DrawingStroke stroke, Offset centre) =>
+      _drawTools.startSymmetry(stroke, centre, _symmetry, enabled: _repeatsLines);
+  void _extendSymmetry(DrawingStroke stroke) => _drawTools.extendSymmetry(stroke);
+  void _remakeSymmetry(DrawingStroke stroke, [List<DrawingStroke>? copies]) => _drawTools.remakeSymmetry(stroke, copies);
+
+  // Guides
+  bool get _guidesOn => _on(Feature.guides);
+  bool get _guidesShown => _guidesOn && _sel.guidesShown;
+  List<Offset> _vanishingOn(Size size) => _sel.vanishingOn(size);
+
+  GuideSnapper? _startSnapper(int page, Offset start, Size size) => _drawTools.startSnapper(
+        guidesOn: _guidesOn,
+        snapToGuides: _snapToGuides,
+        page: page,
+        start: start,
+        pageSize: size,
+        aid: _aid,
+        vanishingPoints: _vanishing.isEmpty ? const [] : _vanishingOn(size),
+        hasActiveDrawTool: _activeDrawTool != null,
+      );
+
+  Offset _guided(DrawingStroke stroke, Offset pen) => _drawTools.guided(stroke, pen);
+
+  void _placeAid(AidKind kind) {
+    final (page, scrolled) = _visiblePage();
+    setState(() => _aid = createDrawingAid(kind, page, _paperWidth, scrolled));
+  }
+
+  List<Widget> _guideHandles(int pageIndex, double pageHeight) {
+    if (!_guidesOn || _mode != CanvasInteractionMode.draw || _currentActiveStroke != null) return const [];
+    final size = Size(_paperWidth, pageHeight);
+    final color = Theme.of(context).colorScheme.primary;
+    final out = <Widget>[];
+    Widget handle(Key key, Offset at, IconData icon, void Function(Offset delta) onDrag, {double radius = 16}) => Positioned(
+          left: at.dx - radius,
+          top: at.dy - radius,
+          width: 2 * radius,
+          height: 2 * radius,
+          child: ElementDragDetector(
+            key: key,
+            onDragUpdate: (d) {
+              onDrag(d);
+              _sel.changed();
+            },
+            child: Container(
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.14), shape: BoxShape.circle, border: Border.all(color: color.withValues(alpha: 0.8), width: 1.5)),
+              child: Icon(icon, size: radius, color: color),
+            ),
+          ),
+        );
+    for (var i = 0; i < _vanishing.length; i++) {
+      final at = Offset(_vanishing[i].dx * size.width, _vanishing[i].dy * size.height);
+      out.add(handle(ValueKey('vanishing-$i'), at, Symbols.adjust, (d) => _sel.moveVanishing(i, at + d, size), radius: 14));
+    }
+    final aid = _aid;
+    if (aid != null && aid.page == pageIndex) {
+      out.add(handle(const ValueKey('aid-pivot'), aid.origin, Symbols.open_with, (d) => _sel.moveAid(aid.origin + d, size)));
+      out.add(handle(const ValueKey('aid-turn'), aid.handle, Symbols.rotate_right, (d) => _sel.turnAid(aid.handle + d)));
+    }
+    return out;
+  }
+
+  Widget _guidesLayer(int pageIndex, double pageHeight) {
+    final size = Size(_paperWidth, pageHeight);
+    final scheme = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: CustomPaint(
+        key: const ValueKey('guides-layer'),
+        painter: GuidesPainter(
+          overlay: _guideOverlay,
+          vanishing: _vanishingOn(size),
+          aid: _aid != null && _aid!.page == pageIndex ? _aid : null,
+          color: scheme.primary,
+          paper: Colors.white,
+        ),
+        size: size,
+      ),
+    );
+  }
+
+  Widget _guidesButton() {
+    final scheme = Theme.of(context).colorScheme;
+    final on = _guidesShown;
+    PopupMenuItem<String> header(String text) => PopupMenuItem(enabled: false, height: 32, child: Text(tr(text), style: Theme.of(context).textTheme.labelSmall));
+    return PopupMenuButton<String>(
+      key: const ValueKey('guides-picker'),
+      tooltip: tr('Guides and rulers'),
+      position: PopupMenuPosition.under,
+      onSelected: (v) {
+        if (v.startsWith('o:')) {
+          setState(() => _guideOverlay = GuideOverlay.values.byName(v.substring(2)));
+        } else if (v.startsWith('p:')) {
+          setState(() => _vanishing = defaultVanishingPoints(int.parse(v.substring(2))));
+        } else if (v.startsWith('a:')) {
+          final name = v.substring(2);
+          if (name == 'none') {
+            setState(() => _aid = null);
+          } else {
+            _placeAid(AidKind.values.byName(name));
+          }
+        } else if (v == 'snap') {
+          setState(() => _snapToGuides = !_snapToGuides);
+        }
+      },
+      itemBuilder: (context) => [
+        header('Composition'),
+        for (final o in GuideOverlay.values) CheckedPopupMenuItem(key: ValueKey('guide-overlay-${o.name}'), value: 'o:${o.name}', checked: _guideOverlay == o, child: Text(tr(o.label))),
+        const PopupMenuDivider(),
+        header('Perspective'),
+        for (var n = 0; n <= 3; n++)
+          CheckedPopupMenuItem(
+            key: ValueKey('guide-perspective-$n'),
+            value: 'p:$n',
+            checked: _vanishing.length == n,
+            child: Text(n == 0 ? tr('None') : tr(n == 1 ? '{n} vanishing point' : '{n} vanishing points', {'n': '$n'})),
+          ),
+        const PopupMenuDivider(),
+        header('Ruler and set squares'),
+        CheckedPopupMenuItem(key: const ValueKey('guide-aid-none'), value: 'a:none', checked: _aid == null, child: Text(tr('None'))),
+        for (final k in AidKind.values) CheckedPopupMenuItem(key: ValueKey('guide-aid-${k.name}'), value: 'a:${k.name}', checked: _aid?.kind == k, child: Text(tr(k.label))),
+        const PopupMenuDivider(),
+        CheckedPopupMenuItem(key: const ValueKey('guide-snap'), value: 'snap', checked: _snapToGuides, child: Text(tr('Lines follow the guides'))),
+      ],
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: on ? scheme.secondaryContainer : null),
+        child: Icon(Symbols.straighten, size: 20, color: on ? scheme.onSecondaryContainer : null),
+      ),
+    );
+  }
+
+  // Onion skin
+  bool get _onionOn => _mode == CanvasInteractionMode.draw && !_infinite && _on(Feature.present) && (_onionBack > 0 || _onionNext);
+
+  List<Widget> _onionLayers(int pageIndex, double pageHeight) {
+    if (!_onionOn) return const [];
+    final ghosts = onionGhostsForPage(pageIndex, _strokesPerPage, back: _onionBack, next: _onionNext);
+    if (ghosts.isEmpty) return const [];
+    return [
+      IgnorePointer(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            key: ValueKey('onion-skin-$pageIndex'),
+            painter: OnionSkinPainter(ghosts, layers: _layers, pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6),
+            size: Size(_paperWidth, pageHeight),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  void _setOnion({int? back, bool? next}) {
+    setState(() {
+      if (back != null) _onionBack = back.clamp(0, 3);
+      if (next != null) _onionNext = next;
+    });
+    widget.repository.settings.set('onion_back', '$_onionBack');
+    widget.repository.settings.set('onion_next', _onionNext ? '1' : '0');
+  }
+
+  List<PopupMenuEntry<String>> _onionItems() => [
+        PopupMenuItem<String>(
+          enabled: false,
+          height: 32,
+          child: Text(tr('Onion skin: show the pages before and after this one faintly, to draw the frames of an animation'), style: Theme.of(context).textTheme.bodySmall),
+        ),
+        for (var n = 0; n <= 3; n++)
+          CheckedPopupMenuItem(
+            key: ValueKey('onion-back-$n'),
+            value: 'onion-$n',
+            checked: _onionBack == n,
+            child: Text(n == 0 ? tr('No earlier page') : trCount(n, '1 earlier page (red)', '{n} earlier pages (red)')),
+          ),
+        CheckedPopupMenuItem(key: const ValueKey('onion-next'), value: 'onion-next', checked: _onionNext, child: Text(tr('The next page (green)'))),
+      ];
+
+  void _onionSelected(String v) => v == 'onion-next' ? _setOnion(next: !_onionNext) : _setOnion(back: int.parse(v.substring('onion-'.length)));
+
+  // Eyedropper
+  bool get _pickingOn => _picking && _mode == CanvasInteractionMode.draw;
+  bool _picksWith(PointerEvent e) => _barrelHeld(e) && _barrelAction == BarrelAction.pickColor;
+
+  void _toggleEyedropper() {
+    if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
+    setState(() {
+      if (_drawTools.toggleEyedropper()) _lassoPath = null;
+    });
+  }
+
+  Widget _eyedropperLayer() => Positioned.fill(
+        child: Listener(
+          key: const ValueKey('eyedropper-layer'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _pickDown(e.position, e.pointer),
+          onPointerMove: (e) {
+            if (e.pointer == _pickPointer) _pickMove(e.position);
+          },
+          onPointerUp: (e) {
+            if (e.pointer == _pickPointer) unawaited(_pickUp());
+          },
+          onPointerCancel: (e) {
+            if (e.pointer == _pickPointer) _drawTools.resetPick();
+          },
+          child: const MouseRegion(cursor: SystemMouseCursors.precise, child: SizedBox.expand()),
+        ),
+      );
+
+  Widget _eyedropperLoupe() => Positioned.fill(
+        child: IgnorePointer(
+          child: LayoutBuilder(
+            builder: (context, box) => ValueListenableBuilder(
+              valueListenable: _pickLoupe,
+              builder: (context, loupe, _) => loupe == null ? const SizedBox.shrink() : Stack(children: [_loupeAt(loupe, box.biggest)]),
+            ),
+          ),
+        ),
+      );
+
+  Widget _loupeAt(EyedropperLoupeState loupe, Size room) {
+    const size = 76.0;
+    final top = loupe.at.dy - size - 28 < 0 ? loupe.at.dy + 28 : loupe.at.dy - size - 28;
+    final left = (loupe.at.dx - size / 2).clamp(0.0, math.max(0.0, room.width - size)).toDouble();
+    return Positioned(
+      left: left,
+      top: top,
+      child: CustomPaint(
+        key: const ValueKey('eyedropper-loupe'),
+        size: const Size.square(size),
+        painter: LoupePainter(loupe.color, _selectedPenColor, Theme.of(context).colorScheme.outline),
+      ),
+    );
+  }
+
+  void _pickDown(Offset global, int pointer) {
+    _pickPointer = pointer;
+    _pickShot = null;
+    final shooting = _shootSurface();
+    _pickShooting = shooting;
+    unawaited(shooting.then((_) {
+      if (mounted && _pickPointer == pointer) _pickMove(global);
+    }));
+    _pickMove(global);
+  }
+
+  void _pickMove(Offset global) {
+    final at = _localInArea(global);
+    _pickAt = global;
+    _pickLoupe.value = (at: at, color: sampleEyedropperShot(_pickShot, global, ground: Theme.of(context).scaffoldBackgroundColor));
+  }
+
+  Future<void> _pickUp() async {
+    final pointer = _pickPointer;
+    await _pickShooting;
+    if (!mounted || pointer != _pickPointer) return;
+    final picked = sampleEyedropperShot(_pickShot, _pickAt, ground: Theme.of(context).scaffoldBackgroundColor);
+    _drawTools.resetPick();
+    if (picked != null) _usePickedColor(picked);
+  }
+
+  Future<void> _shootSurface() async {
+    final boundary = _surfaceKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) return;
+    final shot = await captureEyedropperShot(boundary, devicePixelRatio: _devicePixelRatio, isStillMounted: () => mounted);
+    if (shot != null) _pickShot = shot;
+  }
+
+  void _usePickedColor(Color color) {
+    final known = [...drawColors, ..._customColors].any((c) => c.toARGB32() == color.toARGB32());
+    setState(() {
+      _selectedPenColor = color;
+      _picking = false;
+      _erasing = false;
+      _lassoing = false;
+      if (!known) {
+        _customColors.add(color);
+        if (_customColors.length > _maxCustomColors) _customColors.removeAt(0);
+      }
+    });
+    if (!known) unawaited(widget.repository.settings.setPenColors(_customColors));
+  }
+
+  // Fill bucket
+  bool get _bucketOn => _bucket && _mode == CanvasInteractionMode.draw && !_erasing && !_lassoing && _on(Feature.fillBucket);
+
+  void _toggleBucket() {
+    if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
+    setState(() {
+      if (_drawTools.toggleBucket()) {
+        _erasing = false;
+        _lassoing = false;
+        _lassoPath = null;
+        _highlighter = false;
+        _brush = penBrushId;
+        _chosenDrawTool = null;
+      }
+    });
+  }
+
+  void _fillAt(int pageIndex, Offset at, Size paper) {
+    if (!_drawingLayer.editable) return _layerBlocked();
+    final list = _strokesPerPage.putIfAbsent(pageIndex, () => []);
+    final result = planFillBucket(
+      pageStrokes: list,
+      at: at,
+      paper: paper,
+      infinite: _infinite,
+      fillGap: _fillGap,
+      fillColor: _selectedPenColor,
+      layer: _placeLayer,
+      strokeVisible: (s) => _layers.byId(s.layer).visible,
+      author: _authorship.current,
+    );
+    final plan = result.plan;
+    if (plan == null) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..clearSnackBars()
+        ..showSnackBar(SnackBar(key: const ValueKey('fill-bucket-message'), content: Text(tr(fillBucketProblemMessage(result.problem!)))));
+      return;
+    }
+    void apply() => setState(() => applyFillBucket(list, plan));
+    apply();
+    _undoStack.push(UndoStep(() => undoFillBucket(list, plan), apply));
+  }
+
+  Widget _fillGapButton() => PopupMenuButton<FillGap>(
+        key: const ValueKey('fill-gap'),
+        tooltip: tr('Gap closing: how big a gap in the lines still closes an area'),
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        icon: const Icon(Symbols.hdr_strong, size: 20),
+        onSelected: (gap) => setState(() => _fillGap = gap),
+        itemBuilder: (_) => [
+          for (final gap in FillGap.values) CheckedPopupMenuItem(key: ValueKey('fill-gap-${gap.name}'), value: gap, checked: gap == _fillGap, child: Text(tr(gap.label))),
+        ],
+      );
+
+  // Insert space
+  bool get _gapOn => _gapTool && _mode == CanvasInteractionMode.draw && !_erasing && !_lassoing && _on(Feature.insertSpace);
+
+  void _toggleGapTool() {
+    if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
+    setState(() {
+      if (_drawTools.toggleGapTool()) {
+        _erasing = false;
+        _lassoing = false;
+        _lassoPath = null;
+        _highlighter = false;
+        _brush = penBrushId;
+        _chosenDrawTool = null;
+      }
+    });
+  }
+
+  void _gapDown(int pageIndex, Offset at) {
+    _gapDrag = buildGapDrag(
+      pageIndex: pageIndex,
+      at: at,
+      pageHeight: _heightOf(pageIndex),
+      infinite: _infinite,
+      pageBoxes: _textBoxesPerPage[pageIndex] ?? const <TextBoxWidgetModel>[],
+      pageImages: _imagesPerPage[pageIndex] ?? const <ImageItem>[],
+      pageStrokes: _strokesPerPage[pageIndex] ?? const <DrawingStroke>[],
+      commentBoxIds: _commentBoxIds(),
+      boxEditable: _boxEditable,
+      imageEditable: _imageEditable,
+      strokeEditable: _layers.editable,
+      boxHeight: (box) {
+        final shown = _laidOutHeight(box);
+        return math.max(shown ?? measuredBoxHeight(context, box), 30.0);
+      },
+    );
+    _gapGuide.value = (page: pageIndex, y: at.dy, delta: 0, x: at.dx);
+  }
+
+  void _gapMove(Offset at) {
+    final drag = _gapDrag;
+    if (drag == null) return;
+    final delta = (at.dy - drag.startY).clamp(drag.minDelta, drag.maxDelta).toDouble();
+    if (delta == drag.delta) {
+      final g = _gapGuide.value;
+      if (g != null && g.x != at.dx) _gapGuide.value = (page: g.page, y: g.y, delta: g.delta, x: at.dx);
+      return;
+    }
+    placeGapDrag(drag, delta);
+    _gapGuide.value = (page: drag.page, y: drag.y, delta: delta, x: at.dx);
+    _sel.changed(drag.page);
+  }
+
+  void _gapUp() {
+    final drag = _gapDrag;
+    _drawTools.clearGapDrag();
+    setState(() => _penDown = false);
+    if (drag == null || drag.delta == 0) return;
+    final delta = drag.delta;
+    _undoStack.push(UndoStep(
+      () {
+        placeGapDrag(drag, 0);
+        _sel.changed(drag.page);
+      },
+      () {
+        placeGapDrag(drag, delta);
+        _sel.changed(drag.page);
+      },
+    ));
+    _scheduleSave();
+  }
+
+  void _gapCancel() {
+    final drag = _gapDrag;
+    if (drag == null) return;
+    _drawTools.clearGapDrag();
+    placeGapDrag(drag, 0);
+    setState(() => _penDown = false);
+  }
+
+  Widget _gapGuideLayer(int pageIndex, double pageHeight) => ValueListenableBuilder<GapGuideState?>(
+        valueListenable: _gapGuide,
+        builder: (context, g, _) => g == null || g.page != pageIndex
+            ? const SizedBox.shrink()
+            : IgnorePointer(
+                child: CustomPaint(
+                  key: const ValueKey('gap-guide'),
+                  painter: GapGuidePainter(g.y, g.delta, g.x, Theme.of(context).colorScheme.primary),
+                  size: Size(_paperWidth, pageHeight),
+                ),
+              ),
+      );
+
+  // Study tape
+  bool get _tapeOn => _tapeTool && _mode == CanvasInteractionMode.draw && !_erasing && !_lassoing && _on(Feature.studyTape);
+
+  void _toggleTapeTool() {
+    if (_mode != CanvasInteractionMode.draw) _selectMode(CanvasInteractionMode.draw);
+    setState(() {
+      if (_drawTools.toggleTapeTool()) {
+        _erasing = false;
+        _lassoing = false;
+        _lassoPath = null;
+        _highlighter = false;
+        _brush = penBrushId;
+        _chosenDrawTool = null;
+      }
+    });
+  }
+
+  void _peelTape(DrawingStroke tape) {
+    setState(() {
+      flipStudyTape(tape);
+      _undoStack.push(UndoStep(() => flipStudyTape(tape), () => flipStudyTape(tape)));
+    });
+    _scheduleSave();
+  }
+
+  void _tapeUp(int pageIndex, DrawingStroke stroke, bool tap) {
+    final list = _strokesPerPage.putIfAbsent(pageIndex, () => []);
+    if (tap) {
+      final hit = hitTestStudyTape(list, _downAt, strokeVisible: (s) => _layers.byId(s.layer).visible);
+      if (hit != null) _peelTape(hit);
+      return;
+    }
+    if (!isValidTapeArea(stroke.tapeArea)) return;
+    _clearSelection();
+    list.add(stroke);
+    _undoStack.push(UndoStep(() => _strokesPerPage[pageIndex]?.remove(stroke), () => _strokesPerPage.putIfAbsent(pageIndex, () => []).add(stroke)));
+  }
+
+  bool get _canTapeSelection => _on(Feature.studyTape) && _selectedStrokePage >= 0 && _tightSelectionBounds() != null;
+
+  void _tapeOverSelection() {
+    final page = _selectedStrokePage;
+    if (page < 0) return;
+    final tape = createTapeForSelection(_tightSelectionBounds(), Size(_paperWidth, _heightOf(page)), infinite: _infinite, layer: _drawingLayer.id, author: _authorship.current);
+    if (tape == null) return;
+    setState(() {
+      _clearSelection();
+      _strokesPerPage.putIfAbsent(page, () => []).add(tape);
+      _undoStack.push(UndoStep(() => _strokesPerPage[page]?.remove(tape), () => _strokesPerPage.putIfAbsent(page, () => []).add(tape)));
+    });
+    _scheduleSave();
+  }
+
+  void _setAllTape({required bool peel}) {
+    final page = _visiblePage().$1;
+    final changed = applyAllStudyTapes(_strokesPerPage[page] ?? const <DrawingStroke>[], peeled: peel);
+    if (changed.isEmpty) return;
+    setState(() {
+      _undoStack.push(UndoStep(() => applyAllStudyTapes(changed, peeled: !peel), () => applyAllStudyTapes(changed, peeled: peel)));
+    });
+    _scheduleSave();
+  }
+
+  bool get _canMakeTapeCards => widget.cards != null && _on(Feature.flashcards) && tapesOf(_strokesPerPage[_visiblePage().$1] ?? const <DrawingStroke>[]).isNotEmpty;
+
+  Future<void> _makeCardsFromTape() async {
+    final cards = widget.cards;
+    final page = _visiblePage().$1;
+    final tapes = tapesOf(_strokesPerPage[page] ?? const <DrawingStroke>[]);
+    if (cards == null) return;
+    final area = studyTapeCardsArea(tapes, Size(_paperWidth, _heightOf(page)), infinite: _infinite);
+    if (area == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final scale = (1200 / area.width).clamp(1.0, 3.0);
+    final width = (area.width * scale).round(), height = math.max(1, (area.height * scale).round());
+    final Uint8List png;
+    try {
+      png = await picturePage(_exports.exportScene(tape: StudyTapeInExport.none), page, ImagePreset.screen, seeThrough: false, area: area, across: width.toDouble());
+    } catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the picture: {error}', {'error': userMessage(e)}))));
+      return;
+    }
+    if (!mounted) return;
+    final picture = await cards.putPicture(png, width: width, height: height);
+    final base = RegionCard(picture: picture, width: width, height: height, note: widget.noteId, page: page, area: [area.left, area.top, area.width, area.height]);
+    final made = CardDraft(kind: CardDraftKind.covers, masks: tapeCovers(tapes, area), hideAll: true).cards(base);
+    final added = await cards.addAll(widget.noteId, made);
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(
+      key: const ValueKey('cards-made'),
+      content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
+    ));
+  }
+
+  Widget _tapeMenu() => PopupMenuButton<String>(
+        key: const ValueKey('study-tape-menu'),
+        tooltip: tr('Study tape: hide or show all, make cards'),
+        padding: EdgeInsets.zero,
+        iconSize: 20,
+        icon: const Icon(Symbols.more_vert, size: 20),
+        onSelected: (what) {
+          switch (what) {
+            case 'hide':
+              _setAllTape(peel: false);
+            case 'show':
+              _setAllTape(peel: true);
+            case 'cards':
+              unawaited(_makeCardsFromTape());
+            case 'export':
+              setState(() => _exportTape = !_exportTape);
+              unawaited(widget.repository.settings.set(exportStudyTapeSetting, _exportTape ? '1' : '0'));
+          }
+        },
+        itemBuilder: (_) => [
+          PopupMenuItem(key: const ValueKey('study-tape-hide-all'), value: 'hide', child: Text(tr('Hide all'))),
+          PopupMenuItem(key: const ValueKey('study-tape-show-all'), value: 'show', child: Text(tr('Show all'))),
+          if (_canMakeTapeCards) PopupMenuItem(key: const ValueKey('study-tape-cards'), value: 'cards', child: Text(tr('Make cards from tape'))),
+          CheckedPopupMenuItem(key: const ValueKey('study-tape-export'), value: 'export', checked: _exportTape, child: Text(tr('Include study tape'))),
+        ],
+      );
 }

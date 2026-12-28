@@ -150,8 +150,7 @@ class EditorExportCoordinator {
   String? get exportTo => _exportTo;
 
   /// Last error recorded by a failed export.
-  String? _exportError;
-  String? get exportError => _exportError;
+  String? exportError;
 
   /// What an export in progress says (shown in the bar at the bottom).
   final ValueNotifier<ExportProgress?> progress = ValueNotifier(null);
@@ -344,7 +343,7 @@ class EditorExportCoordinator {
 
   /// Tells in words that the export of [what] failed ("PDF", "pictures"...) and what to do; [retry] is offered when there is one.
   void showExportFailed(Object e, String what, {VoidCallback? retry}) {
-    _exportError = userMessage(e);
+    exportError = userMessage(e);
     if (!host.mounted) return;
     hideExportBar();
     host.setLoadingPdf(false);
@@ -582,14 +581,14 @@ class EditorExportCoordinator {
     await host.ready;
     if (!host.mounted) return 'the note was closed';
     _exportTo = path;
-    _exportError = null;
+    exportError = null;
     try {
       final pages = picturePages;
       await exportPictures(preset, allPages ? pages : [shownExportPage(pages)], seeThrough: seeThrough);
     } finally {
       _exportTo = null;
     }
-    if (_exportError != null) return _exportError;
+    if (exportError != null) return exportError;
     return File(path).existsSync() ? null : 'nothing was written';
   }
 
@@ -630,14 +629,14 @@ class EditorExportCoordinator {
     await host.ready;
     if (!host.mounted) return 'the note was closed';
     _exportTo = path;
-    _exportError = null;
+    exportError = null;
     try {
       final pages = picturePages;
       await exportSvgPages(allPages ? pages : [shownExportPage(pages)], seeThrough: seeThrough);
     } finally {
       _exportTo = null;
     }
-    if (_exportError != null) return _exportError;
+    if (exportError != null) return exportError;
     return File(path).existsSync() ? null : 'nothing was written';
   }
 
@@ -695,13 +694,13 @@ class EditorExportCoordinator {
     await host.ready;
     if (!host.mounted) return 'the note was closed';
     _exportTo = path;
-    _exportError = null;
+    exportError = null;
     try {
       await exportMarkdown();
     } finally {
       _exportTo = null;
     }
-    if (_exportError != null) return _exportError;
+    if (exportError != null) return exportError;
     return File(path).existsSync() ? null : 'nothing was written';
   }
 
@@ -741,14 +740,14 @@ class EditorExportCoordinator {
     await host.ready;
     if (!host.mounted) return 'the note was closed';
     _exportTo = path;
-    _exportError = null;
+    exportError = null;
     try {
       final pages = picturePages;
       await exportOraPages(preset, allPages ? pages : [shownExportPage(pages)], seeThrough: seeThrough);
     } finally {
       _exportTo = null;
     }
-    if (_exportError != null) return _exportError;
+    if (exportError != null) return exportError;
     return File(path).existsSync() ? null : 'nothing was written';
   }
 
