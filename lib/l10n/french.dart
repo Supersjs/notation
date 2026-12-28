@@ -7164,4 +7164,7 @@ const frenchTexts = <String, String>{
   'Form of the marking of an oral answer': 'Forme de la correction d\'une réponse orale',
   '{topic} is what the question should be about, {text} the words of the page': '{topic} est le sujet de la question, {text} le texte de la page',
   '{question} is the question and its follow-ups, {text} the words of the notes, {answer} what the student said': '{question} est la question avec ses relances, {text} le texte des notes, {answer} ce qui a été dit',
+  'This question is left out: its note was locked.': 'Cette question est laissée de côté : sa note a été verrouillée.',
+  '{n} question is left out: its note was locked.': '{n} question est laissée de côté : sa note a été verrouillée.',
+  '{n} questions are left out: their notes were locked.': '{n} questions sont laissées de côté : leurs notes ont été verrouillées.',
 };

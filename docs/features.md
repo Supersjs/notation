@@ -1572,7 +1572,7 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   (said, half right, missing, with a link to the page) and asks at most two follow-up questions; where the text would leave the device you
   are asked first. Without a model the questions come from headings, definitions and flashcards, and you compare with the page's own
   text and mark yourself. *End* stops at any time and keeps what was done. At the end you can make cards of what was missed. The sound is
-  held in memory only and dropped once written down, unless you keep it as a recording of the note. Locked notes are not asked about.
+  held in memory only and dropped once written down, unless you keep it as a recording of the note. Locked notes are not asked about; a note locked while the exam runs has its questions passed over, and none of its words stay on the screen.
   Where a course says *draft first*, you may look at an example answer first; the answer then counts as helped.
   `lib/review/oral_exam.dart`, `lib/screens/oral_exam_screen.dart`.
 * **Practise by hand**: written answers and gaps of a quiz, the answers of a practice exam and flashcards in the review can be written on a

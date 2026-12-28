@@ -83,6 +83,9 @@ class OralItem {
   /// The person's own mark.
   PointState? own;
 
+  /// Its note may not be read any more (locked or gone since the exam began): nothing of it is shown, kept or made a card of.
+  bool locked = false;
+
   OralItem(this.question);
 
   bool get answered => answers.isNotEmpty;
@@ -95,6 +98,7 @@ class OralItem {
   /// Right without help 1, with help (an example shown, or a follow-up that was needed) or half right 0.5, nothing 0; asked for the
   /// example and not answered 0; null: nothing to write down.
   double? get score {
+    if (locked) return null;
     if (!answered) return exampleShown ? 0 : null;
     final double s;
     if (own case final own?) {
@@ -303,11 +307,32 @@ class OralExam extends ChangeNotifier {
     }
   }
 
+  /// Looks again whether the note of [item] may be read; false: its words are not to be shown or used.
+  Future<bool> _check(OralItem item) async {
+    final locked = !await readable(item.question.place.noteId);
+    if (locked != item.locked) {
+      item.locked = locked;
+      _say();
+    }
+    return !locked;
+  }
+
+  /// Looks again at every question gone through and the one in front: a note may be locked while the exam is on the screen.
+  Future<void> recheck() async {
+    for (var i = 0; i <= _at && i < items.length; i++) {
+      await _check(items[i]);
+    }
+  }
+
   /// Has the question in front ready: a heading or a page becomes a question of the model's, when there is one.
   Future<void> prepare() async {
     if (over || _prepared || _busy) return;
     final item = current, q = item.question;
-    if (model != null && (q.from == OralFrom.heading || q.from == OralFrom.page)) {
+    _busy = true;
+    final may = await _check(item);
+    if (_disposed || over || !identical(item, current)) return;
+    _busy = false;
+    if (may && model != null && (q.from == OralFrom.heading || q.from == OralFrom.page)) {
       _busy = true;
       _say();
       final reply = await _ask(oralQuestionPrompt(q.place, q.prompt), 400);
@@ -325,9 +350,11 @@ class OralExam extends ChangeNotifier {
   }
 
   /// The example answer is looked at before answering (only where [offersExample]).
-  void showExample() {
+  Future<void> showExample() async {
     if (!offersExample) return;
-    current.exampleShown = true;
+    final item = current;
+    if (!await _check(item) || over || !identical(item, current) || item.answered) return;
+    item.exampleShown = true;
     _say();
   }
 
@@ -336,6 +363,11 @@ class OralExam extends ChangeNotifier {
     // (without a model an answer thought through is one too)
     if (over || _busy || (text.trim().isEmpty && model != null)) return;
     final item = current;
+    _busy = true;
+    final may = await _check(item);
+    if (_disposed || over || !identical(item, current)) return;
+    _busy = false;
+    if (!may) return;
     item.answers.add(text.trim());
     problem = null;
     if (model == null) {
@@ -348,7 +380,13 @@ class OralExam extends ChangeNotifier {
     final reply = await _ask(oralMarkPrompt(item), 600);
     final mark = reply == null ? null : parseOralMark(reply);
     if (_disposed || !identical(item, current)) return;
+    final still = await _check(item);
+    if (_disposed || !identical(item, current)) return;
     _busy = false;
+    if (!still) {
+      _say();
+      return;
+    }
     if (mark == null) {
       item.selfCheck = true; // (no verdict: the person compares)
     } else {
@@ -363,12 +401,13 @@ class OralExam extends ChangeNotifier {
   void stopMarking() => _cancel?.cancel();
 
   void markOwn(PointState state) {
-    if (over || !current.selfCheck) return;
+    if (over || !current.selfCheck || current.locked) return;
     current.own = state;
     _say();
   }
 
   Future<void> _keep(OralItem item) async {
+    if (!await _check(item)) return;
     final score = item.score;
     if (score == null || !_logged.add(item)) return;
     try {
@@ -385,8 +424,10 @@ class OralExam extends ChangeNotifier {
     _cancel?.cancel();
     _busy = false;
     await _keep(current);
+    final last = _at + 1 >= items.length || left == Duration.zero;
+    if (last) await recheck(); // (before the summary shows their words)
     _moving = false;
-    if (_at + 1 >= items.length || left == Duration.zero) {
+    if (last) {
       _over = true;
     } else {
       _at++;
@@ -399,16 +440,22 @@ class OralExam extends ChangeNotifier {
 
   /// Stops now; what was answered is kept.
   Future<void> end() async {
-    if (over) return;
+    if (over || _moving) return;
+    _moving = true;
     _cancel?.cancel();
     _busy = false;
-    _over = true;
     await _keep(items[_at]);
+    await recheck(); // (before the summary shows their words)
+    _moving = false;
+    _over = true;
     _say();
   }
 
-  /// The questions that were answered or whose example was asked for, for the summary.
-  List<OralItem> get gone => [for (final (i, item) in items.indexed) if (i <= _at && (item.answered || item.exampleShown)) item];
+  /// The questions that were answered or whose example was asked for, for the summary; those of notes locked since are not among them.
+  List<OralItem> get gone => [for (final (i, item) in items.indexed) if (i <= _at && !item.locked && (item.answered || item.exampleShown)) item];
+
+  /// How many questions are left out because their note was locked.
+  int get leftOut => [for (final (i, item) in items.indexed) if (i <= _at && item.locked) item].length;
 
   @override
   void dispose() {

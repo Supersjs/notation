@@ -7190,4 +7190,7 @@ const germanTexts = <String, String>{
   'Form of the marking of an oral answer': 'Form der Bewertung einer mündlichen Antwort',
   '{topic} is what the question should be about, {text} the words of the page': '{topic} ist, worum es in der Frage gehen soll, {text} der Text der Seite',
   '{question} is the question and its follow-ups, {text} the words of the notes, {answer} what the student said': '{question} ist die Frage mit ihren Nachfragen, {text} der Text der Notizen, {answer} was gesagt wurde',
+  'This question is left out: its note was locked.': 'Diese Frage wird ausgelassen: Ihre Notiz wurde gesperrt.',
+  '{n} question is left out: its note was locked.': '{n} Frage wird ausgelassen: Ihre Notiz wurde gesperrt.',
+  '{n} questions are left out: their notes were locked.': '{n} Fragen werden ausgelassen: Ihre Notizen wurden gesperrt.',
 };

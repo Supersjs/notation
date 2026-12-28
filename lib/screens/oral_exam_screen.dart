@@ -10,6 +10,7 @@ import '../app_services.dart' show AppScope;
 import '../data/audio_repository.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
+import '../data/repo_changes.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/ai_role.dart';
@@ -95,6 +96,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
   bool _starting = false;
   String? _problem;
   Timer? _tick;
+  StreamSubscription<RepoChange>? _changes;
   final _field = TextEditingController();
   int _fieldFor = -1, _answersSeen = 0;
   int? _made;
@@ -102,7 +104,15 @@ class _OralExamScreenState extends State<OralExamScreen> {
   OralExamHost get host => widget.host;
 
   @override
+  void initState() {
+    super.initState();
+    // (a note locked while its question is on the screen)
+    _changes = RepoChanges.shared.stream.where((c) => c.kind == RepoKind.note).listen((_) => unawaited(_exam?.recheck()));
+  }
+
+  @override
   void dispose() {
+    _changes?.cancel();
     _tick?.cancel();
     _exam?.removeListener(_changed);
     _exam?.dispose();
@@ -188,6 +198,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
     final now = (host.clock ?? DateTime.now)();
     String two(int n) => n.toString().padLeft(2, '0');
     try {
+      // (nothing is added to a note locked in the meantime)
+      if (await host.repository.locks.lockModeOf(noteId) != 0) return;
       await host.audio?.add(noteId, audio, title: tr('Oral answer {date}', {'date': '${now.year}-${two(now.month)}-${two(now.day)} ${two(now.hour)}:${two(now.minute)}'}), duration: length);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(userMessage(e))));
@@ -288,12 +300,16 @@ class _OralExamScreenState extends State<OralExamScreen> {
       Text.verbatim(tr('Question {n} of {total}', {'n': exam.index + 1, 'total': exam.items.length}) + (minutes > 0 ? ' · ${tr('{n} min left', {'n': minutes})}' : ' · ${tr('time is up')}'),
           key: const ValueKey('oral-position'), style: _quiet),
       const SizedBox(height: Paper.gapM),
-      if (!exam.ready)
+      if (item.locked) ...[
+        const Text('This question is left out: its note was locked.', key: ValueKey('oral-locked')),
+        const SizedBox(height: Paper.gapL),
+        Align(alignment: AlignmentDirectional.centerEnd, child: OutlinedButton(key: const ValueKey('oral-next'), onPressed: () => unawaited(exam.next()), child: Text(last ? 'Finish' : 'Next question'))),
+      ] else if (!exam.ready)
         const Center(child: CircularProgressIndicator.adaptive())
       else ...[
         KeyedSubtree(key: const ValueKey('oral-prompt'), child: QuizText(q.prompt)),
         if (exam.offersExample)
-          Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: const ValueKey('oral-example'), onPressed: exam.showExample, child: const Text('Show an example answer first'))),
+          Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: const ValueKey('oral-example'), onPressed: () => unawaited(exam.showExample()), child: const Text('Show an example answer first'))),
         if (item.exampleShown && !item.selfCheck) _boxed(tr('Example answer'), exam.example, key: const ValueKey('oral-example-text')),
         for (final (i, a) in item.answers.indexed)
           if (a.isNotEmpty) _boxed(i == 0 ? tr('Your answer') : tr('Follow-up {n}: {question}', {'n': i, 'question': item.followUps[i - 1]}), a),
@@ -301,7 +317,7 @@ class _OralExamScreenState extends State<OralExamScreen> {
         if (item.followUpOpen && !exam.busy) _boxed(tr('Follow-up {n} of {total}', {'n': item.followUps.length, 'total': maxFollowUps}), item.followUps.last, key: const ValueKey('oral-follow-up')),
         if (exam.problem != null) Text.verbatim(exam.problem!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: Paper.gapM),
-        if (exam.busy)
+        if (exam.busy && exam.model != null)
           Wrap(spacing: Paper.gapM, crossAxisAlignment: WrapCrossAlignment.center, children: [
             const SizedBox(width: 16, height: 16, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
             Text('Marking...', style: _quiet),
@@ -366,6 +382,8 @@ class _OralExamScreenState extends State<OralExamScreen> {
     return QuizPage(children: [
       Text.verbatim(trCount(gone.where((i) => i.answered).length, '{n} question answered', '{n} questions answered'),
           key: const ValueKey('oral-summary'), style: Theme.of(context).textTheme.titleMedium),
+      if (exam.leftOut > 0)
+        Text.verbatim(trCount(exam.leftOut, '{n} question is left out: its note was locked.', '{n} questions are left out: their notes were locked.'), key: const ValueKey('oral-left-out'), style: _quiet),
       for (final item in gone) ...[
         const Divider(height: Paper.gapL * 2),
         QuizText(item.question.prompt),

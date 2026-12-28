@@ -706,11 +706,11 @@ class _GuidedSessionState extends State<GuidedSession> {
     await _keep();
     final titles = {for (final n in await repository.listNotes()) n.id: n.shownTitle};
     final ids = {for (final p in parts) if (titles.containsKey(p.unit.noteId)) p.unit.noteId};
-    // (a part of the written document has no pages: its note is asked about as a whole)
-    final whole = {for (final p in parts) if (p.unit.fromPage == null || p.unit.toPage == null) p.unit.noteId};
+    // (of a part spread over sessions only this one's share; a part of the written document has no pages, its note is asked about as a whole)
+    final whole = {for (final p in parts) if (!p.unit.hasPages) p.unit.noteId};
     final pages = {
       for (final id in ids)
-        if (!whole.contains(id)) id: [for (final p in parts) if (p.unit.noteId == id) (p.unit.fromPage!, p.unit.toPage!)],
+        if (!whole.contains(id)) id: [for (final p in parts) if (p.unit.noteId == id) ?pagesOfShare(p.unit, p.from, p.to)],
     };
     if (!mounted) return;
     final open = widget.onOpenNote;

@@ -7164,4 +7164,7 @@ const italianTexts = <String, String>{
   'Form of the marking of an oral answer': 'Forma della valutazione di una risposta orale',
   '{topic} is what the question should be about, {text} the words of the page': '{topic} è l\'argomento della domanda, {text} il testo della pagina',
   '{question} is the question and its follow-ups, {text} the words of the notes, {answer} what the student said': '{question} è la domanda con gli approfondimenti, {text} il testo delle note, {answer} quello che è stato detto',
+  'This question is left out: its note was locked.': 'Questa domanda viene saltata: la sua nota è stata bloccata.',
+  '{n} question is left out: its note was locked.': '{n} domanda viene saltata: la sua nota è stata bloccata.',
+  '{n} questions are left out: their notes were locked.': '{n} domande vengono saltate: le loro note sono state bloccate.',
 };

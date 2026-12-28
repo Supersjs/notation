@@ -71,17 +71,72 @@ void main() {
     final rows = <(String, double)>[];
     final exam = _exam(rows, role: AiRole.draftFirst);
     await exam.prepare();
-    exam.showExample();
+    await exam.showExample();
     await exam.answer('mine');
     exam.markOwn(PointState.said);
     await exam.next();
-    exam.showExample();
+    await exam.showExample();
     await exam.end();
     expect(rows.map((r) => r.$2).toList(), [0.5, 0.0]);
     final first = _exam(rows);
     expect(first.offersExample, false);
     exam.dispose();
     first.dispose();
+  });
+
+  test('a note locked while the exam runs: its question is passed, logged nowhere and left out', () async {
+    var open = true;
+    final rows = <String>[];
+    var asked = 0;
+    final exam = OralExam(
+      pickQuestions(const [_place], const [], MasteryIndex.empty, DateTime.now(), 2),
+      minutes: 10,
+      model: (p, {maxTokens = 900, cancel}) async {
+        asked++;
+        return 'MISSING: b';
+      },
+      log: (item, score) async => rows.add(item.question.prompt),
+      roleOf: (_) => AiRole.draftFirst,
+      readable: (_) async => open,
+    );
+    await exam.prepare();
+    open = false;
+    await exam.answer('mine');
+    expect(exam.current.locked, true);
+    expect(exam.current.answers, isEmpty);
+    expect(asked, 0);
+    await exam.next();
+    expect(exam.current.locked, true);
+    await exam.showExample();
+    expect(exam.current.exampleShown, false);
+    await exam.next();
+    expect(exam.over, true);
+    expect(rows, isEmpty);
+    expect(exam.gone, isEmpty);
+    expect(exam.leftOut, 2);
+    expect(missedCards(exam.gone), isEmpty);
+    exam.dispose();
+  });
+
+  test('a note locked after an answer was marked keeps its words out of the summary and the cards', () async {
+    var open = true;
+    final rows = <String>[];
+    final exam = OralExam(
+      pickQuestions(const [_place], const [], MasteryIndex.empty, DateTime.now(), 1),
+      minutes: 10,
+      model: (p, {maxTokens = 900, cancel}) async => 'MISSING: b',
+      log: (item, score) async => rows.add(item.question.prompt),
+      readable: (_) async => open,
+    );
+    await exam.prepare();
+    await exam.answer('mine');
+    open = false;
+    await exam.end();
+    expect(rows, isEmpty);
+    expect(exam.gone, isEmpty);
+    expect(exam.leftOut, 1);
+    expect(missedCards(exam.gone), isEmpty);
+    exam.dispose();
   });
 
   test('a routine with an oral exam is kept, and a step of an unknown kind is left out', () {

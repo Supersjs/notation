@@ -7164,4 +7164,7 @@ const spanishTexts = <String, String>{
   'Form of the marking of an oral answer': 'Forma de la corrección de una respuesta oral',
   '{topic} is what the question should be about, {text} the words of the page': '{topic} es el tema de la pregunta, {text} el texto de la página',
   '{question} is the question and its follow-ups, {text} the words of the notes, {answer} what the student said': '{question} es la pregunta con sus repreguntas, {text} el texto de las notas, {answer} lo que se dijo',
+  'This question is left out: its note was locked.': 'Esta pregunta se omite: su nota se ha bloqueado.',
+  '{n} question is left out: its note was locked.': 'Se omite {n} pregunta: su nota se ha bloqueado.',
+  '{n} questions are left out: their notes were locked.': 'Se omiten {n} preguntas: sus notas se han bloqueado.',
 };
