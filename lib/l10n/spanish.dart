@@ -7196,7 +7196,6 @@ const spanishTexts = <String, String>{
   '{problem} is the text of the problem': '{problem} es el texto del problema',
   'In your notes: {place}': 'En tus notas: {place}',
   'It is not in my notes there': 'No está ahí en mis notas',
-  'Reading the new slides…': 'Leyendo las diapositivas nuevas…',
   '{n} taken out': '{n} quitadas',
   'You wrote on it, so it stays, marked “old slide”.': 'Escribiste en ella, así que se queda, marcada como «diapositiva anterior».',
   'Quotes': 'Citas',

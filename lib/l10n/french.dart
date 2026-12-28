@@ -7196,7 +7196,6 @@ const frenchTexts = <String, String>{
   '{problem} is the text of the problem': '{problem} est le texte de l’exercice',
   'In your notes: {place}': 'Dans vos notes : {place}',
   'It is not in my notes there': 'Ce n’est pas là dans mes notes',
-  'Reading the new slides…': 'Lecture des nouvelles diapositives…',
   '{n} taken out': '{n} retirées',
   'You wrote on it, so it stays, marked “old slide”.': 'Vous avez écrit dessus, elle reste donc, marquée « ancienne diapositive ».',
   'Quotes': 'Citations',

@@ -7222,7 +7222,6 @@ const germanTexts = <String, String>{
   '{problem} is the text of the problem': '{problem} ist der Text der Aufgabe',
   'In your notes: {place}': 'In deinen Notizen: {place}',
   'It is not in my notes there': 'Dort steht es nicht in meinen Notizen',
-  'Reading the new slides…': 'Die neuen Folien werden gelesen …',
   '{n} taken out': '{n} entfernt',
   'You wrote on it, so it stays, marked “old slide”.': 'Du hast darauf geschrieben, sie bleibt als „alte Folie“ markiert.',
   'Quotes': 'Zitate',

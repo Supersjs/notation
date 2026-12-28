@@ -7196,7 +7196,6 @@ const italianTexts = <String, String>{
   '{problem} is the text of the problem': '{problem} è il testo dell’esercizio',
   'In your notes: {place}': 'Nelle tue note: {place}',
   'It is not in my notes there': 'Non è lì nelle mie note',
-  'Reading the new slides…': 'Lettura delle nuove diapositive…',
   '{n} taken out': '{n} rimosse',
   'You wrote on it, so it stays, marked “old slide”.': 'Ci hai scritto sopra, quindi resta, segnata come «diapositiva precedente».',
   'Quotes': 'Citazioni',
