@@ -1403,6 +1403,9 @@ at once, and in the folders a selected note that is dragged onto a folder takes 
   faster one) is downloaded on request in the Settings. The encoder is kept in full precision: the 8-bit one makes the small model
   write nonsense. `lib/speech/`; checked against the reference implementation (`test/whisper_audio_test.dart`) and run with the real model
   (`integration_test/whisper_onnx_test.dart`).
+* **Answering aloud**: the tutor's written questions and the written questions of a quiz have a microphone (*Answer aloud*). What was said
+  is written down on the device and put into the answer field, where you correct it before it is marked. Typing always works. A recording
+  of a note that is running is not disturbed: stop it first. `lib/screens/speak_answer.dart`.
 * **Reading a note aloud** uses the voices of the system (`flutter_tts`; on Linux `spd-say` or `espeak-ng`).
 
 ## Reminders and notifications
@@ -1564,6 +1567,14 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   renamed, retaken (a new exam; the old result stays), its questions changed (a handed-in exam is left as it was and a new one started) and deleted,
   which also takes away the cards that existed only for it.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
+* **Oral exam** (hub, *Quizzes* tab, or as a step of a study routine): you choose notes and minutes; questions about the places you know
+  least come first. Answer aloud or in writing. With an AI model it asks about the pages, marks your answer against the words of your notes
+  (said, half right, missing, with a link to the page) and asks at most two follow-up questions; where the text would leave the device you
+  are asked first. Without a model the questions come from headings, definitions and flashcards, and you compare with the page's own
+  text and mark yourself. *End* stops at any time and keeps what was done. At the end you can make cards of what was missed. The sound is
+  held in memory only and dropped once written down, unless you keep it as a recording of the note. Locked notes are not asked about.
+  Where a course says *draft first*, you may look at an example answer first; the answer then counts as helped.
+  `lib/review/oral_exam.dart`, `lib/screens/oral_exam_screen.dart`.
 * **Practise by hand**: written answers and gaps of a quiz, the answers of a practice exam and flashcards in the review can be written on a
   pad instead of typed (*Type it* / *Write it*; typing is the default, and for flashcards the choice is remembered for each deck on this
   device). The pad is a strip with the pen as on a page (predicted ink, pressure, a resting palm does not write, the eraser end and side
