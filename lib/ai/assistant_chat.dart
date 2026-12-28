@@ -1100,6 +1100,11 @@ class AssistantChat extends ChangeNotifier {
     String text;
     try {
       text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
+      // (nothing at all came back, which happens now and then: asked once more)
+      if (text.trim().isEmpty && !cancel.cancelled) {
+        cancel.cutOff = false;
+        text = await ai.generate(prompt, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);
+      }
     } on ImagesNotSupported {
       final fallback = answer.prompt = _stripImages(prompt);
       text = await ai.generate(fallback, maxTokens: ai.answerTokens, cancel: cancel, whole: false, onPartial: partial);

@@ -676,6 +676,10 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async =>
       _editor._agentEdit(() => moveNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart, atEnd: atEnd));
 
+  /// (not marked as written by the AI either, for the same reason)
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async => _editor._agentEdit(() => arrangeNoteText(_editor._agentTexts(), text));
+
   @override
   Future<String> placeOfText(String text) async => _editor.mounted ? placeOfNoteText(_editor._agentTexts(), text) : '';
 

@@ -3511,6 +3511,8 @@ const germanTexts = <String, String>{
   'The language of the note, when it is not that of the message': 'Die Sprache der Notiz, wenn sie nicht die der Nachricht ist',
   'Assistant: no change worked': 'Assistent: keine Änderung hat geklappt',
   'This line is in the note already: "{text}"': 'Diese Zeile steht schon in der Notiz: „{text}“',
+  'Put the lines of the note in a new order': 'Die Zeilen der Notiz neu ordnen',
+  'The new order does not have the same lines as the note.': 'Die neue Reihenfolge hat nicht dieselben Zeilen wie die Notiz.',
   'Move "{text}"': '„{text}“ verschieben',
   'Replace "{text}"': '„{text}“ ersetzen',
   'Format the whole note': 'Die ganze Notiz formatieren',

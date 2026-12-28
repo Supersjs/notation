@@ -252,6 +252,9 @@ abstract class PlacingApi {
   /// Moves the passage [text] names (see [moveNoteText]); false when it stands there already.
   Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false});
 
+  /// Puts lines of the note in the order of [text] (see [arrangeNoteText]).
+  Future<({bool changed, List<String> apart})> arrangeText(String text);
+
   /// Where [text] stands, with the lines around it (see [placeOfNoteText]).
   Future<String> placeOfText(String text);
 }
@@ -328,6 +331,12 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   if (r.mixed > 0 && r.undone == 0 && r.stay == 0) return 'Nothing was taken back yet: an earlier request of the user had a part in the same place. If the user wants the note as it was before all of your changes, call note.undo with "all": true. If only the last change is meant, take it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
   if (left == 0) return 'Done: everything the last request changed in the note is as it was before. What it had taken out is there again, what it had added is gone.';
   return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
+}
+
+/// The typed lines note.arrange is given, in their new order.
+({String text, bool ink}) _orderOf(Map<String, Object?> args) {
+  final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
+  return (text: _plainHeadings(text), ink: ink);
 }
 
 /// Where note.moveText is to put the text: exactly one place.
@@ -407,9 +416,44 @@ final agentTools = <AgentTool>[
         await api.insertText(text);
       }
       final told = await _withPlace(api, 'Done: the text was added.', text);
+      if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) return told;
+      final next = told.split('${text.trim()}\n').last.split('\n').first;
+      // (a heading put after another one goes below the lines that one has: a model that wanted it over them does not see that by itself)
+      if (next == '(end)' || next.startsWith('#')) {
+        return after is String && after.isNotEmpty ? '$told\nThis heading has no lines under it: it stands below the lines that were there. Is it meant to be over some of them? Then move it with note.moveText, "before" the first of them. Lines that belong under it and stand elsewhere: move them "after" it.' : told;
+      }
       // (a heading put into a note catches all the lines down to the next one)
-      final heads = RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()), next = told.split('${text.trim()}\n').last.split('\n').first;
-      return heads && next != '(end)' && !next.startsWith('#') && told.contains('${text.trim()}\n') ? '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText.' : told;
+      return '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText.';
+    },
+  ),
+  AgentTool(
+    name: 'note.arrange',
+    usage: 'note.arrange {"text"} : puts the note, or a part of it, in order in one step: to sort lines, group what belongs together under headings, or give a note a structure. '
+        '"text" is all the lines of that part in their new order, each copied as it is, with the headings (## ...) you add between them. '
+        'Only headings can be new, and no line may be missing: the app checks that, and keeps the formatting. Use it instead of many calls of note.moveText and note.insertText.',
+    parameters: _schema({'text': _string('All the lines in their new order, each copied from the note, with new headings between them.')}, required: ['text']),
+    permission: ExtensionPermission.noteWrite,
+    preview: (copies, args) => _changed(copies, () => arrangeNoteText(copies, _orderOf(args).text)),
+    describe: (args) {
+      _text(args, 'text', lone: true);
+      return AgentAction(tr('Put the lines of the note in a new order'));
+    },
+    run: (api, args) async {
+      if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+      final (:text, :ink) = _orderOf(args);
+      try {
+        final (:changed, :apart) = await (api as PlacingApi).arrangeText(text);
+        final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
+        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$rest${ink ? _inkStays : ''}';
+      } on ArrangeError catch (e) {
+        String list(List<String> lines) => '${lines.take(20).map((l) => '- $l').join('\n')}${lines.length > 20 ? '\n- ... (${lines.length - 20} more)' : ''}';
+        throw ToldError(e.message, [
+          'Nothing was changed.',
+          if (e.missing.isNotEmpty) 'These lines of the note are missing in your text:\n${list(e.missing)}',
+          if (e.added.isNotEmpty) 'These lines are not in the typed text of the note (only headings can be new, and every line is copied as it is):\n${list(e.added)}',
+          'Call note.arrange again with all the lines.',
+        ].join('\n'));
+      }
     },
   ),
   AgentTool(
@@ -1237,7 +1281,7 @@ final agentTools = <AgentTool>[
 /// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
 /// own rules.
 const agentFreeInNote = {
-  'note.insertText', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
   'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
   'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
 };
@@ -1278,7 +1322,7 @@ StepChange? stepChange(String name, Map<String, Object?> args) {
   return switch (name) {
     'note.insertText' => StepChange(StepChangeKind.added, words(text('text'))),
     'note.deleteText' => StepChange(StepChangeKind.removed, words(text('text'))),
-    'note.moveText' => StepChange(StepChangeKind.moved, words(text('text'))),
+    'note.arrange' || 'note.moveText' => StepChange(StepChangeKind.moved, words(text('text'))),
     'note.replaceText' => said(args['replacement']).isEmpty ? StepChange(StepChangeKind.removed, words(args['find'])) : StepChange(StepChangeKind.reworded, words(args['replacement'])),
     'note.format' => StepChange(StepChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
     'note.setTitle' => StepChange(StepChangeKind.reworded, words(text('title'))),
@@ -1540,7 +1584,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
 };
 

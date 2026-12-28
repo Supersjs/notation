@@ -357,7 +357,7 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false, lessRoom = false, reminded = false;
+    var shrunk = false, lessRoom = false, reminded = false, silent = false;
     // (an answer that was held back because it may say that something was done)
     var unseen = '';
     var room = math.max(1200, ai.answerTokens);
@@ -499,6 +499,12 @@ extension _Rounds on AssistantChat {
         if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
         user = AiTexts.nothingTried.fill();
         userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (nothing at all came back, which happens now and then: asked once more, the same way)
+      if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
+        silent = true;
         answer.text = '';
         continue;
       }

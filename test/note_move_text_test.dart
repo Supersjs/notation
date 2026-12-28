@@ -80,4 +80,44 @@ void main() {
     expect(placeOfNoteText([_text()], 'A stored query.'), '## Views\nA stored query.\n(end)');
     expect(placeOfNoteText([_text()], 'not there'), '');
   });
+
+  group('lines in a new order', () {
+    const note = 'Biologie 12.3.\n- Zelle\n- **Membran**: Lipide\nHausaufgabe: Seite 34\n- Ribosomen: Proteine\nHausaufgabe: Seite 41';
+
+    test('the lines of the note stand in the new order under new headings, a title becomes the heading', () {
+      final c = _text(note);
+      final r = arrangeNoteText([c], '## Biologie 12.3.\n### Zellteile\n- Zelle\n- Membran: Lipide\n- Ribosomen: Proteine\n\n### Aufgaben\n- Hausaufgabe: Seite 34\n- Hausaufgabe: Seite 41');
+      expect(r.changed, isTrue);
+      expect(r.apart, isEmpty);
+      expect(c.text, '## Biologie 12.3.\n### Zellteile\n- Zelle\n- **Membran**: Lipide\n- Ribosomen: Proteine\n\n### Aufgaben\n- Hausaufgabe: Seite 34\n- Hausaufgabe: Seite 41');
+      expect(arrangeNoteText([c], c.text).changed, isFalse);
+    });
+
+    test('a line that is missing or made up: nothing changes, and it is said which', () {
+      final c = _text(note);
+      expect(
+        () => arrangeNoteText([c], '## Aufgaben\nHausaufgabe: Seite 34\nHausaufgabe: Seite 41\n## Zelle\n- Zelle\n- Kern: DNA\nBiologie 12.3.'),
+        throwsA(isA<ArrangeError>().having((e) => e.missing, 'missing', ['- **Membran**: Lipide', '- Ribosomen: Proteine']).having((e) => e.added, 'added', ['- Kern: DNA'])),
+      );
+      expect(() => arrangeNoteText([c], 'Something else'), throwsA(isA<ArrangeError>()));
+      expect(c.text, note);
+    });
+
+    test('a part alone: what stands above and below stays, lines that are there twice stay twice', () {
+      final c = _text('# Week\nIntro.\nb\na\na\n## End\nLast.');
+      final r = arrangeNoteText([c], 'a\na\nb');
+      expect(c.text, '# Week\nIntro.\na\na\nb\n## End\nLast.');
+      expect(r.apart, ['# Week', 'Intro.', '## End', 'Last.']);
+      expect(() => arrangeNoteText([c], 'b\na'), throwsA(isA<ArrangeError>().having((e) => e.missing, 'missing', ['a'])));
+    });
+
+    test('the look of the words goes with their line', () {
+      final c = _text('one\ntwo red\nthree');
+      c.attributes.add(TextSpanAttribute(start: 8, end: 11, type: AttributeType.color, value: '#D32F2F'));
+      arrangeNoteText([c], '## Two\ntwo red\none\nthree');
+      expect(c.text, '## Two\ntwo red\none\nthree');
+      final a = c.attributes.single;
+      expect(c.text.substring(a.start, a.end), 'red');
+    });
+  });
 }

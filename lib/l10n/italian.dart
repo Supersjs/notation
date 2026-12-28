@@ -3341,6 +3341,8 @@ const italianTexts = <String, String>{
   'The language of the note, when it is not that of the message': 'La lingua della nota, quando non è quella del messaggio',
   'Assistant: no change worked': 'Assistente: nessuna modifica riuscita',
   'This line is in the note already: "{text}"': 'Questa riga è già nella nota: «{text}»',
+  'Put the lines of the note in a new order': 'Mettere le righe della nota in un nuovo ordine',
+  'The new order does not have the same lines as the note.': 'Il nuovo ordine non ha le stesse righe della nota.',
   'Move "{text}"': 'Sposta «{text}»',
   'Replace "{text}"': 'Sostituisci «{text}»',
   'Format the whole note': 'Formatta tutta la nota',

@@ -160,8 +160,9 @@ final _phrases = [
   r'^double the (?:space|spacing|gap)\b',
   // (back to how it was; "go back to the previous question" is none)
   r'^(?:take|put|bring|change|turn|switch|set) (?:that|it|this|everything|all of it|all that) back\b|^bring back (?:the|my) (?:\w+ )?(?:version|text|table|section|paragraph|list|line|heading|note)\b',
-  r'^(?:go|get|return|switch|roll) back to (?:the|my|that) (?:\w+ )?(?:version|state|text)\b|^(?:go|get|return|switch) back to how (?:it|the note|everything) (?:was|looked)\b|^roll (?:that|it|this|everything) back\b',
+  r'^(?:go|get|return|switch|roll) back to (?:the|my|that) (?:\w+ )?(?:version|state|text)\b|^(?:(?:actually|ok|okay|no|please|sorry|hmm) )*(?:go|get|return|switch|change|take|put|bring|set) (?:it |this |that |everything |all of it |the note |all )?back to (?:how|the way) (?:it|this|that|the note|everything|things) (?:was|were|looked|stood)\b|^roll (?:that|it|this|everything) back\b',
   r'^(?:geh |zuruck |zurueck |wieder ){1,2}(?:zur|zum|zu der) (?:\w+ )?(?:version|fassung|stand)\b',
+  r'^(?:(?:bitte|nein|ok|doch) )*(?:mach|mache|stell|stelle|setz|setze|andere|aendere|bring) (?:\w+ ){0,3}?(?:wieder|zuruck|zurueck)?\s?(?:so )?wie (?:es |das |die notiz |sie |alles )?(?:am anfang|vorher|zuvor|zu beginn|es war|es vorher war|es am anfang war|ganz am anfang|ursprunglich|urspruenglich)\b',
   r'^remets? (?:tout |le |la |les |ca )?(?:\w+ )?comme avant\b|^revien[st] a la version\b|^(?:vuelve|volver) a la version\b|^torna alla versione\b',
   r'^reverse (?:the|this|that|my) (?:order|list|rows|columns|lines|steps|words)\b',
   // ("Use g instead of a", "it should say g, not a")

@@ -27,7 +27,7 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
 
   /// The tools that work inside the open note, offered beside them in a turn that may change it.
   static const openNoteTools = {
-    'work.check', 'note.get', 'note.insertText', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
+    'work.check', 'note.get', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
     'note.moveToFolder', 'cards.add', 'pages.list', 'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.list', 'textBoxes.add', //
     'textBoxes.move', 'textBoxes.delete', 'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes',
   };
@@ -154,6 +154,14 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
     final api = inner;
     if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
     return (api as PlacingApi).moveText(text, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  }
+
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async {
+    _check(null);
+    final api = inner;
+    if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+    return (api as PlacingApi).arrangeText(text);
   }
 
   @override

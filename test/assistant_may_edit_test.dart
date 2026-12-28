@@ -182,6 +182,17 @@ void main() {
     expect(api.did, ['title Core']);
   });
 
+  test('a model that says nothing at all is asked once more, and only then it is an error', () async {
+    model.replies.addAll([const AiToolReply(''), const AiToolReply('They make ATP.')]);
+    final c = chat();
+    await c.ask('What do mitochondria do?');
+    expect((c.messages.last.text, c.messages.last.failed), ('They make ATP.', false));
+    model.replies.addAll([const AiToolReply(''), const AiToolReply('')]);
+    await c.ask('And what do ribosomes do?');
+    expect((c.messages.last.text, c.messages.last.failed), ('The model gave no answer.', true));
+    expect(model.replies, isEmpty);
+  });
+
   test('an answer that was held back is not lost when only asking again failed', () async {
     // (no second reply: the model throws, as a service at its limit does)
     model.replies.add(const AiToolReply('Mitochondria make ATP.'));

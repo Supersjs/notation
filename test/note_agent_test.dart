@@ -24,6 +24,8 @@ class _Editor extends _Note implements PlacingApi {
   @override
   Future<bool> moveText(String t, {String? after, String? before, bool atStart = false, bool atEnd = false}) async => moveNoteText([body], t, after: after, before: before, atStart: atStart, atEnd: atEnd);
   @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async => arrangeNoteText([body], text);
+  @override
   Future<String> placeOfText(String t) async => placeOfNoteText([body], t);
 }
 
@@ -278,9 +280,23 @@ void main() {
       expect(await tool.run(note, {'text': '## Sources\nThe book.', 'before': '## Dates'}), isNot(contains('note.moveText')));
       expect(await tool.run(note, {'text': '## Questions'}), isNot(contains('note.moveText')));
       expect(await tool.run(note, {'text': '## Rooms', 'before': '## Dates'}), isNot(contains('note.moveText')));
+      // (after another heading it stands below the lines that one has: the model is told that it is empty, and how it gets lines)
+      final parent = _Editor('## Biology\n- Cells\n- Ribosomes: proteins');
+      expect(await tool.run(parent, {'text': '### Parts of a cell', 'after': '## Biology'}), allOf(contains('no lines under it'), contains('"before" the first of them')));
+      expect(parent.body.text, endsWith('proteins\n### Parts of a cell'));
       // (a long section is not told whole)
       final long = _Editor([for (var i = 0; i < 40; i++) 'Line $i.'].join('\n'));
       expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));
+    });
+
+    test('the note is put in order in one call, and the model is told which lines it lost', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.arrange');
+      final note = _Editor('Biology\n- Cells\nHomework: page 34\n- Ribosomes: proteins');
+      const wanted = '## Biology\n- Cells\n- Ribosomes: proteins\n### Homework\n';
+      await expectLater(tool.run(note, {'text': wanted}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', allOf(contains('missing'), contains('- Homework: page 34'), isNot(contains('- - Cells'))))));
+      expect(note.body.text, startsWith('Biology\n- Cells\nHomework'));
+      expect(await tool.run(note, {'text': 'Title: Notes\n$wanted✎ by hand\nHomework: page 34'}), allOf(startsWith('Done'), contains('handwriting')));
+      expect(note.body.text, '## Biology\n- Cells\n- Ribosomes: proteins\n### Homework\nHomework: page 34');
     });
 
     test('a place that is not there: the model is told which lines are, the person is not shown them', () async {

@@ -84,6 +84,8 @@ void main() {
     expect(gapAtEnd('- one', '1. one'), '\n\n');
     expect(gapAtEnd('Unité 3\nla maison = house\nle jardin = garden', 'le toit = roof'), '\n');
     expect(gapAtEnd('Unité 3\nla maison = house\nle jardin = garden', '## Verbs'), '\n\n');
+    expect(gapAtEnd('Unité 3\nla fenêtre = ?\nla cuisine = ?\nle jardin = garden', 'le toit = roof'), '\n');
+    expect(gapAtEnd('Who came?\nWhy so late?\nWhat now?', 'Nobody knows'), '\n\n');
     expect(gapAtEnd('A join combines the rows.\nA key names each row.\nIt is never empty.', 'An index is fast.'), '\n\n');
     expect(gapAtEnd('- one\n- two\n\n', '- three'), '');
     expect(gapAtEnd('- one', 'A sentence.'), '\n\n');

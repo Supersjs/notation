@@ -764,7 +764,8 @@ String gapAtEnd(String now, String text) {
   if (now.trim().isEmpty) return '';
   final lines = now.trimRight().split('\n'), first = text.trimLeft().split('\n').first;
   final apart = now.endsWith('\n\n') || now.endsWith('\n ');
-  bool short(String l) => l.trim().isNotEmpty && l.length <= 60 && !RegExp(r'^\s*(?:[#|>$`{\[]|---)|[.!?:;|`$]\s*$').hasMatch(l);
+  // ("la porte = ?" is a word to learn too)
+  bool short(String l) => l.trim().isNotEmpty && l.length <= 60 && !RegExp(r'^\s*(?:[#|>$`{\[]|---)|[.!:;|`$]\s*$|(?<![=:\u2013-]\s?)\?\s*$').hasMatch(l);
   final mark = _listKind(lines.last);
   final goesOn = mark != null ? mark == _listKind(first) : lines.length > 2 && !text.trim().contains('\n') && _listKind(first) == null && short(first) && lines.sublist(lines.length - 3).every(short);
   if (goesOn && !apart) return now.endsWith('\n') ? '' : '\n';
@@ -912,6 +913,108 @@ bool moveNoteText(List<RichInlineTextController> texts, String what, {String? af
   // (tried on copies first: a place that is not there must not cost the text)
   if (!move([for (final c in texts) scratchCopy(c)])) return false;
   return move(texts);
+}
+
+/// Puts the lines of the one of [texts] that has them in the order in which [wanted] has them, with the headings that [wanted] adds.
+/// The lines stay those of the note, with their formatting: of [wanted] only the order, the headings and the empty lines are taken, and
+/// the list mark or indentation of a line that had none. Every line between the first and the last one that is named has to be there, and
+/// nothing but headings may be new: otherwise it fails with an [ArrangeError], and nothing has changed. Lines above and below that were
+/// not named stay where they are, and are given back ([apart]).
+({bool changed, List<String> apart}) arrangeNoteText(List<RichInlineTextController> texts, String wanted) {
+  final lines = wanted.trim().split('\n').map((l) => l.trimRight()).toList();
+  RichInlineTextController? c;
+  var most = 0;
+  var placed = <int, int>{};
+  for (final t in texts) {
+    final found = _placedLines(t.text.split('\n'), lines);
+    if (found.length > most) (c, most, placed) = (t, found.length, found);
+  }
+  if (c == null) throw ArrangeError(missing: const [], added: [for (final l in lines) if (l.trim().isNotEmpty) l]);
+  final t = c.text, old = t.split('\n');
+  final first = placed.values.reduce(math.min), last = placed.values.reduce(math.max), named = placed.values.toSet();
+  final missing = [for (var i = first; i <= last; i++) if (old[i].trim().isNotEmpty && !named.contains(i)) old[i].trim()];
+  // (the title and the names of the parts, which only stand in what the model read)
+  bool label(int i) => i == 0 && lines[i].startsWith('Title: ') || RegExp(r'^\[[^\]]+\]$').hasMatch(lines[i].trim());
+  final added = [for (final (i, l) in lines.indexed) if (l.trim().isNotEmpty && !placed.containsKey(i) && _headingLevel(l) == 0 && !label(i)) l.trim()];
+  if (missing.isNotEmpty || added.isNotEmpty) throw ArrangeError(missing: missing, added: added);
+
+  final starts = <int>[0];
+  for (final l in old) {
+    starts.add(starts.last + l.length + 1);
+  }
+  final start = starts[first], end = starts[last] + old[last].length;
+  final out = StringBuffer();
+  final looks = [
+    for (final a in c.attributes)
+      if (a.start < start) a.moved(a.start, math.min(a.end, start)),
+  ];
+  var empty = true;
+  for (final (i, l) in lines.indexed) {
+    final from = placed[i];
+    if (from == null && (l.trim().isEmpty ? empty : _headingLevel(l) == 0)) continue;
+    empty = l.trim().isEmpty;
+    if (out.isNotEmpty) out.write('\n');
+    if (from == null) {
+      out.write(l.trim());
+      continue;
+    }
+    final was = old[from], level = _headingLevel(l), marks = lineMarkLength(was);
+    final String mark;
+    final int cut;
+    if (level > 0 && level != _headingLevel(was)) {
+      (mark, cut) = ('${'#' * level} ', marks);
+    } else if (level == 0 && marks == 0 && was == was.trimLeft() && lineMarkLength(l) > 0) {
+      (mark, cut) = (l.substring(0, lineMarkLength(l)), 0);
+    } else {
+      (mark, cut) = ('', 0);
+    }
+    final to = start + out.length + mark.length, own = starts[from] + cut, stop = starts[from] + was.length;
+    out.write('$mark${was.substring(cut)}');
+    for (final a in c.attributes) {
+      if (a.start < stop && a.end > own) looks.add(a.moved(math.max(a.start, own) - own + to, math.min(a.end, stop) - own + to));
+    }
+  }
+  final apart = [for (final (i, l) in old.indexed) if ((i < first || i > last) && l.trim().isNotEmpty) l.trim()];
+  final now = out.toString().trimRight();
+  if (now == t.substring(start, end)) return (changed: false, apart: apart);
+  final shift = now.length - (end - start);
+  looks.addAll([for (final a in c.attributes) if (a.end > end) a.moved(math.max(a.start, end) + shift, a.end + shift)]);
+  c.replaceRanges([(start: start, end: end, text: now)]);
+  c.attributes
+    ..clear()
+    ..addAll(looks);
+  c.attributesChanged();
+  return (changed: true, apart: apart);
+}
+
+/// Which line of [old] each line of [wanted] is: the same line, or one with the same words (a model writes marks differently). A heading
+/// is looked for last: it may be new and have the words of a line that is there too.
+Map<int, int> _placedLines(List<String> old, List<String> wanted) {
+  String plain(String l) => RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(l.toLowerCase()).map((m) => m[0]).join(' ');
+  final placed = <int, int>{}, taken = <int>{};
+  void look(bool Function(String line) which, String Function(String line) key) {
+    final open = <String, List<int>>{};
+    for (final (i, l) in old.indexed) {
+      if (l.trim().isNotEmpty && !taken.contains(i)) (open[key(l)] ??= []).add(i);
+    }
+    for (final (i, l) in wanted.indexed) {
+      if (l.trim().isEmpty || placed.containsKey(i) || !which(l) || key(l).isEmpty) continue;
+      final there = open[key(l)];
+      if (there == null || there.isEmpty) continue;
+      taken.add(placed[i] = there.removeAt(0));
+    }
+  }
+
+  look((l) => true, (l) => l.trim());
+  look((l) => _headingLevel(l) == 0, plain);
+  look((l) => _headingLevel(l) > 0, plain);
+  return placed;
+}
+
+/// Lines that were lost or made up in a new order of the lines of a note (see [arrangeNoteText]).
+class ArrangeError extends ExtensionError {
+  final List<String> missing, added;
+  ArrangeError({required this.missing, required this.added}) : super(tr('The new order does not have the same lines as the note.'));
 }
 
 const _underHeading = 15;

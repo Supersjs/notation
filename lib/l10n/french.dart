@@ -3341,6 +3341,8 @@ const frenchTexts = <String, String>{
   'The language of the note, when it is not that of the message': 'La langue de la note, quand ce n’est pas celle du message',
   'Assistant: no change worked': 'Assistant : aucune modification n’a abouti',
   'This line is in the note already: "{text}"': 'Cette ligne est déjà dans la note : « {text} »',
+  'Put the lines of the note in a new order': 'Mettre les lignes de la note dans un nouvel ordre',
+  'The new order does not have the same lines as the note.': 'Le nouvel ordre n’a pas les mêmes lignes que la note.',
   'Move "{text}"': 'Déplacer « {text} »',
   'Replace "{text}"': 'Remplacer « {text} »',
   'Format the whole note': 'Mettre en forme toute la note',

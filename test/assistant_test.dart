@@ -43,6 +43,9 @@ class _Provider extends ChangeNotifier implements TextModelProvider, ContextSize
   Completer<void>? hold;
   Object? failWith;
 
+  /// How many answers come back with nothing in them first.
+  int empty = 0;
+
   @override
   String get id => 'fake';
   @override
@@ -59,6 +62,10 @@ class _Provider extends ChangeNotifier implements TextModelProvider, ContextSize
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
     prompts.add(prompt);
     if (failWith != null) throw failWith!;
+    if (empty > 0) {
+      empty--;
+      return '';
+    }
     var shown = '';
     for (final w in answer.split(' ')) {
       if (cancel?.cancelled ?? false) break;
@@ -245,6 +252,14 @@ void main() {
       expect(sent.history, isEmpty);
       expect(chat.messages.last.pages.first, 40);
       expect(chat.busy, isFalse);
+    });
+
+    test('an answer that comes back empty is asked for once more', () async {
+      provider.empty = 1;
+      await chat.ask('When is the final exam?');
+      expect(chat.messages.last.failed, isFalse);
+      expect(chat.messages.last.text, 'It is about entropy (p. 1).');
+      expect(provider.prompts, hasLength(2));
     });
 
     test('the answer is checked against the passages it names', () async {
