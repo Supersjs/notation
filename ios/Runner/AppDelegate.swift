@@ -96,6 +96,7 @@ import WidgetKit
           }
           result(
             fastInk.begin(
+              line: (args["line"] as? NSNumber)?.intValue ?? 0,
               color: color,
               width: width,
               scale: scale,
@@ -107,7 +108,7 @@ import WidgetKit
             )
           )
         case "end":
-          fastInk.end()
+          fastInk.end(line: ((call.arguments as? [String: Any])?["line"] as? NSNumber)?.intValue ?? 0)
           result(nil)
         case "cancel":
           fastInk.cancel()

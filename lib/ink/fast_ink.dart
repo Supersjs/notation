@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
@@ -37,6 +38,35 @@ class FastInk {
   static void reset() {
     _available = null;
     _asking = null;
+    rastered = _rastered;
+  }
+
+  static int _line = 0;
+
+  /// The number of the line begun last: `end` says with it which line is over, as the next one may have begun by then.
+  static int get line => _line;
+
+  /// Completes once the raster thread is through with the frames built so far; tests put their own here (a test has no raster thread).
+  static Future<void> Function() rastered = _rastered;
+
+  /// The raster thread takes its work in order, so a picture asked for now is made after the frame just built. Twice, because a frame
+  /// that waited behind another one is put in the queue again only when that one is done. Never waits for long (an app put away draws
+  /// nothing).
+  static Future<void> _rastered() async {
+    Future<void> once() async {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder);
+      final picture = recorder.endRecording();
+      try {
+        (await picture.toImage(1, 1)).dispose();
+      } finally {
+        picture.dispose();
+      }
+    }
+
+    try {
+      await once().then((_) => once()).timeout(const Duration(milliseconds: 500));
+    } catch (_) {}
   }
 
   /// A line begins: [color], the [width] it has in the page, [scale] (screen units per page unit) and [pixelRatio] (pixels per
@@ -44,8 +74,10 @@ class FastInk {
   /// and `pressureFactor`; a [sensitivity] of 0 gives one width all along). Completes with whether native draws the line: when it does
   /// not (or the call fails) the caller shows the line itself.
   static Future<bool> begin({required Color color, required double width, required double scale, required double pixelRatio, required double sensitivity, required double curve, required double tilt}) async {
+    final line = ++_line;
     try {
       final ok = await channel.invokeMethod<bool>('begin', {
+        'line': line,
         'color': color.toARGB32(),
         'width': width,
         'scale': scale,
@@ -60,10 +92,12 @@ class FastInk {
     }
   }
 
-  /// The line is over and Flutter has painted it (or it was dropped): native takes its drawing away.
-  static Future<void> end() async {
+  /// The line with the number [line] is over and the frame with what it became is built: once that frame is drawn too, native is told,
+  /// which takes its drawing away when the frame has had time to reach the screen.
+  static Future<void> end(int line) async {
+    await rastered();
     try {
-      await channel.invokeMethod<void>('end');
+      await channel.invokeMethod<void>('end', {'line': line});
     } catch (_) {}
   }
 
