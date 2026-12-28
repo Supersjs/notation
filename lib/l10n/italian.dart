@@ -4998,6 +4998,7 @@ const italianTexts = <String, String>{
   '(new websites: {hosts})': '(nuovi siti: {hosts})',
   'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Il catalogo dello store è firmato con una chiave sostituita. Non è stato usato nulla.',
   'The files of {device} in the cloud folder are older than ones seen before, so they were not taken (the folder may have been put back to an earlier state). To accept them anyway, take {device} out of the profile and add it again.': 'I file di {device} nella cartella cloud sono più vecchi di quelli già visti, quindi non sono stati presi (la cartella potrebbe essere stata riportata a uno stato precedente). Per accettarli comunque, rimuovi {device} dal profilo e aggiungilo di nuovo.',
+  'added by a device that was taken out of the profile, waiting for your approval. Keep it only if it is yours.': 'aggiunto da un dispositivo rimosso dal profilo, in attesa della tua approvazione. Tienilo solo se è tuo.',
   'signed in with the recovery key, waiting for your approval (you can revoke it for a week)': 'acceduto con la chiave di recupero, in attesa della tua approvazione (revocabile per una settimana)',
   'Revoke': 'Revoca',
   '{device} wants to delete {n} notes and folders here. Delete them?': '{device} vuole eliminare qui {n} note e cartelle. Eliminarle?',

@@ -4998,6 +4998,7 @@ const frenchTexts = <String, String>{
   '(new websites: {hosts})': '(nouveaux sites : {hosts})',
   'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'Le catalogue du magasin est signé avec une clé qui a été remplacée. Rien n\'a été utilisé.',
   'The files of {device} in the cloud folder are older than ones seen before, so they were not taken (the folder may have been put back to an earlier state). To accept them anyway, take {device} out of the profile and add it again.': 'Les fichiers de {device} dans le dossier cloud sont plus anciens que ceux déjà vus, ils n\'ont donc pas été repris (le dossier a peut-être été remis dans un état antérieur). Pour les accepter quand même, retire {device} du profil puis ajoute-le à nouveau.',
+  'added by a device that was taken out of the profile, waiting for your approval. Keep it only if it is yours.': 'ajouté par un appareil retiré du profil, en attente de votre approbation. Ne le gardez que s’il est à vous.',
   'signed in with the recovery key, waiting for your approval (you can revoke it for a week)': 'connecté avec la clé de récupération, en attente de votre approbation (révocable pendant une semaine)',
   'Revoke': 'Révoquer',
   '{device} wants to delete {n} notes and folders here. Delete them?': '{device} veut supprimer ici {n} notes et dossiers. Les supprimer ?',

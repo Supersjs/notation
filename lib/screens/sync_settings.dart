@@ -386,6 +386,19 @@ class _SyncPeersState extends State<SyncPeers> {
                     ),
                   ]),
                 ),
+            for (final d in s.heldDevices)
+              ListTile(
+                key: ValueKey('sync-held-${d.id}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(Symbols.warning, size: 18, color: scheme.error),
+                title: Text.verbatim(d.name),
+                subtitle: const Text('added by a device that was taken out of the profile, waiting for your approval. Keep it only if it is yours.'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  TextButton(key: ValueKey('sync-held-keep-${d.id}'), onPressed: () => s.approveDevice(d.id), child: const Text('Keep')),
+                  TextButton(key: ValueKey('sync-held-remove-${d.id}'), onPressed: () => s.removeDevice(d.id), child: const Text('Remove')),
+                ]),
+              ),
             for (final r in s.bulkDelete.requests)
               Card(
                 key: ValueKey('sync-bulk-delete'),

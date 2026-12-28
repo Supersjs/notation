@@ -244,7 +244,7 @@ void main() {
     final key = Uint8List(32);
 
     /// Puts a manifest in the shared folder as the device [as] (anyone who can write in the folder can).
-    Future<void> plant(String as, {List<Map<String, Object?>> notes = const [], List<Map<String, Object?>> folders = const [], List<Map<String, Object?>> tombs = const [], List<Map<String, Object?>> settings = const [], Map<String, Uint8List> files = const {}}) async {
+    Future<void> plant(String as, {List<Map<String, Object?>> notes = const [], List<Map<String, Object?>> folders = const [], List<Map<String, Object?>> tombs = const [], List<Map<String, Object?>> settings = const [], Map<String, Uint8List> files = const {}, Map<String, String> noteFiles = const {}, Map<String, Object?> images = const {}}) async {
       final folder = hub.folderOf('alice', place);
       final dir = FolderSync.directory(key, as, false);
       folder.files['p/$as'] = Uint8List.fromList(utf8.encode(jsonEncode({'id': as, 'name': 'Mallory'})));
@@ -256,8 +256,8 @@ void main() {
         'device': as,
         'name': 'Mallory',
         'm': {'folders': folders, 'notes': notes, 'settings': settings, 'tombs': tombs},
-        'notes': {for (final k in files.keys) k.split('.').first: 'n/$k'},
-        'images': {},
+        'notes': {for (final k in files.keys) k.split('.').first: 'n/$k', ...noteFiles},
+        'images': images,
       })));
     }
 
@@ -293,6 +293,63 @@ void main() {
       expect(await noteIds(bob), isNot(contains('offside')));
       expect(await noteIds(bob), isNot(contains('toplevel')));
       expect(await bob.settings.get('app_accent'), isNull);
+    });
+
+    group('a file name in a manifest that leads out of the share', () {
+      // (a real service resolves the `..`, so the name reaches any file of the account; here the file is simply kept under that path)
+      for (final name in ['../../../Documents/passport.pdf', 'f/../../private.pdf', '/Documents/passport.pdf', r'..\..\passport.pdf', './f/x.png', 'f//x.png', '']) {
+        test('is not read as the picture of the folder, nor given on to the others: "$name"', () async {
+          final f = await alice.repo.createFolder('Physics');
+          await grant('bob', ShareRole.editor);
+          final out = given(ShareKind.folder, f), inn = received(ShareKind.folder, f);
+          await run(alice, 'alice', out);
+          await run(bob, 'bob', inn);
+          final secret = Uint8List.fromList(utf8.encode('the passport of alice'));
+          final folder = hub.folderOf('alice', place);
+          final dir = FolderSync.directory(key, 'mallory', false);
+          await plant('mallory',
+              folders: [{'id': f, 'parent': null, 'name': 'Physics', 'color': null, 'sort': 0, 'at': DateTime.now().millisecondsSinceEpoch + 100000}],
+              images: {f: {'f': name, 'e': 'png'}});
+          folder.files['$dir/$name'] = secret;
+
+          await runner(alice, 'alice', out).run();
+
+          expect(await alice.library.folderImage(f), isNull);
+          final copies = [for (final e in folder.files.entries) if (utf8.decode(e.value, allowMalformed: true).contains('the passport of alice')) e.key];
+          expect(copies, ['$dir/$name'], reason: 'only where it was: not written into the share');
+        });
+      }
+
+      test('is not read as a note', () async {
+        final id = await alice.note('Optics', 'light');
+        await grant('bob', ShareRole.editor);
+        final out = given(ShareKind.note, id);
+        await run(alice, 'alice', out);
+        final diary = await alice.note('Diary', 'dear diary');
+        final folder = hub.folderOf('alice', place);
+        final dir = FolderSync.directory(key, 'mallory', false);
+        const name = '../../../Notation Sync/Diary.notation';
+        await plant('mallory', notes: [noteLine(id)], noteFiles: {id: name});
+        folder.files['$dir/$name'] = (await alice.library.noteBytes(diary))!;
+
+        final r = await runner(alice, 'alice', out).run();
+
+        expect(await alice.text(id), 'light');
+        expect(r.sync.problems, isNotEmpty, reason: 'it is said that something was not taken');
+      });
+
+      test('while a picture under a plain name is still taken', () async {
+        final f = await alice.repo.createFolder('Physics');
+        await grant('bob', ShareRole.editor);
+        final out = given(ShareKind.folder, f);
+        await run(alice, 'alice', out);
+        await plant('mallory',
+            folders: [{'id': f, 'parent': null, 'name': 'Physics', 'color': null, 'sort': 0, 'at': DateTime.now().millisecondsSinceEpoch + 100000}],
+            images: {f: {'f': 'f/banner.png', 'e': 'png'}});
+        hub.folderOf('alice', place).files['${FolderSync.directory(key, 'mallory', false)}/f/banner.png'] = Uint8List.fromList([1, 2, 3]);
+        await run(alice, 'alice', out);
+        expect((await alice.library.folderImage(f))?.bytes, [1, 2, 3]);
+      });
     });
 
     test('a deletion reaches only what belongs to the share', () async {

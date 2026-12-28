@@ -32,11 +32,21 @@ class PairedDevice {
   /// of the profile approves it (see `CloudSignIn.pending`).
   final bool recovery;
 
-  const PairedDevice({required this.id, required this.name, required this.publicKey, required this.addedAt, this.removedAt, this.namedAt = 0, this.approvedBy, this.approval, this.recovery = false});
+  /// A browser on a computer that may not be the person's, connected for a while only: it is never given the cloud accounts.
+  final bool visitor;
 
-  bool get active => removedAt == null || addedAt > removedAt!;
+  /// This device does not count the entry as one of the profile until a person says yes (see [DeviceBook.held]). Only kept here, never
+  /// told to other devices nor taken from them.
+  final bool held;
 
-  PairedDevice _with({String? name, int? removedAt, int? namedAt, int? addedAt, String? approvedBy, Uint8List? approval, bool? recovery}) => PairedDevice(
+  const PairedDevice({required this.id, required this.name, required this.publicKey, required this.addedAt, this.removedAt, this.namedAt = 0, this.approvedBy, this.approval, this.recovery = false, this.visitor = false, this.held = false});
+
+  /// It was taken out of the profile (and not added again since).
+  bool get takenOut => removedAt != null && addedAt <= removedAt!;
+
+  bool get active => !takenOut && !held;
+
+  PairedDevice _with({String? name, int? removedAt, int? namedAt, int? addedAt, String? approvedBy, Uint8List? approval, bool? recovery, bool? visitor, bool? held}) => PairedDevice(
         id: id,
         name: name ?? this.name,
         publicKey: publicKey,
@@ -46,6 +56,8 @@ class PairedDevice {
         approvedBy: approvedBy ?? this.approvedBy,
         approval: approval ?? this.approval,
         recovery: recovery ?? this.recovery,
+        visitor: visitor ?? this.visitor,
+        held: held ?? this.held,
       );
 
   PairedDevice removed(int at) => _with(removedAt: at);
@@ -66,6 +78,7 @@ class PairedDevice {
         if (approvedBy != null && approval != null) 'by': approvedBy,
         if (approvedBy != null && approval != null) 'ok': base64.encode(approval!),
         if (recovery) 'rec': true,
+        if (visitor) 'visit': true,
       };
 
   static PairedDevice? fromJson(Object? j) {
@@ -75,7 +88,7 @@ class PairedDevice {
     try {
       final bytes = base64.decode(key);
       if (bytes.length != 32) return null;
-      return PairedDevice(id: id, name: name, publicKey: Uint8List.fromList(bytes), addedAt: added, removedAt: j['removed'] as int?, namedAt: j['named'] is int ? j['named'] as int : 0, approvedBy: j['by'] is String && j['ok'] is String ? j['by'] as String : null, approval: j['by'] is String && j['ok'] is String ? Uint8List.fromList(base64.decode(j['ok'] as String)) : null, recovery: j['rec'] == true);
+      return PairedDevice(id: id, name: name, publicKey: Uint8List.fromList(bytes), addedAt: added, removedAt: j['removed'] as int?, namedAt: j['named'] is int ? j['named'] as int : 0, approvedBy: j['by'] is String && j['ok'] is String ? j['by'] as String : null, approval: j['by'] is String && j['ok'] is String ? Uint8List.fromList(base64.decode(j['ok'] as String)) : null, recovery: j['rec'] == true, visitor: j['visit'] == true);
     } on FormatException {
       return null;
     }
@@ -97,6 +110,14 @@ class DeviceBook {
   /// Everything on the list, also devices that were removed (the removal is told to the others).
   List<PairedDevice> get all => List.unmodifiable(_devices.values);
 
+  /// What other devices are told of the list: everything but the devices that are [held] here (the removal of one is told).
+  List<PairedDevice> get published => [for (final d in _devices.values) if (!d.held || d.takenOut) d];
+
+  /// The devices that wait for a person's yes on this device: they came in on the word of a device that has since been taken out, and a
+  /// device that knows of that removal does not have them on its list. (Someone who holds a stolen device can add another one with it, on
+  /// a device that has not heard of the removal yet.) Until the yes ([approve]) they are not met, synced with or given a new secret.
+  List<PairedDevice> get held => [for (final d in _devices.values) if (d.held && !d.takenOut) d];
+
   /// The devices that are part of the profile.
   List<PairedDevice> get active => [for (final d in _devices.values) if (d.active) d];
 
@@ -112,7 +133,7 @@ class DeviceBook {
     try {
       for (final j in jsonDecode(text) as List) {
         final d = PairedDevice.fromJson(j);
-        if (d != null) _devices[d.id] = d;
+        if (d != null) _devices[d.id] = (j as Map)['held'] == true ? d._with(held: true) : d;
       }
       syncDiag('book loaded: ${describe()}');
     } on FormatException {
@@ -121,12 +142,12 @@ class DeviceBook {
     }
   }
 
-  Future<void> _save() => _write(settingKey, jsonEncode([for (final d in _devices.values) d.toJson()]));
+  Future<void> _save() => _write(settingKey, jsonEncode([for (final d in _devices.values) {...d.toJson(), if (d.held) 'held': true}]));
 
   /// One line with every device on the list: id, name, start of the key, active or removed.
   String describe() => [
     for (final d in _devices.values)
-      '${d.id}(${d.name},${keyTag(d.publicKey)},${d.active ? 'on' : 'removed'})',
+      '${d.id}(${d.name},${keyTag(d.publicKey)},${d.active ? 'on' : d.takenOut ? 'removed' : 'held'})',
   ].join(' ');
 
   Future<void> add(PairedDevice device) async {
@@ -173,12 +194,69 @@ class DeviceBook {
     return DeviceApproval.verify(approver.publicKey, t.id, t.publicKey, t.addedAt, sig);
   }
 
+  /// Why the device [d] on this list has nobody left to stand for it: the id of the device that was taken out and on whose word it came
+  /// in (itself, or the device that approved the one that approved it, and so on), '' when the approvals only lead in a circle, or null
+  /// when there is nothing to doubt: an approver that is this device, or that the device [from] is or has on its list [theirs], stands.
+  String? _doubt(PairedDevice d, Map<String, PairedDevice> theirs, String from, String? self) {
+    final seen = {d.id};
+    var at = d;
+    while (true) {
+      final by = at.approvedBy;
+      final next = by == null ? null : _devices[by];
+      if (next == null) return null; // (added by a person here, before approvals existed, or by one this device never knew)
+      if (next.takenOut) return next.id;
+      if (next.id == self || next.id == from || (theirs[next.id]?.active ?? false)) return null;
+      if (!seen.add(next.id)) return '';
+      at = next;
+    }
+  }
+
+  /// Looks at the devices here with the whole list [theirs] of the device [from], after it was merged: one whose approval leads to a device
+  /// that was taken out is held when [from] knows of that removal and does not list the device. The device that took the other one out has
+  /// every device the person can see there on its list (and signs for them anew, see [vouchFor]). Returns whether anything changed.
+  Future<bool> _holdDoubtful(Map<String, PairedDevice> theirs, String from, String? self) async {
+    var changed = false;
+    for (final d in _devices.values.toList()) {
+      if (d.takenOut || d.id == from || d.id == self) continue;
+      final t = theirs[d.id];
+      if (d.held || (_devices[d.approvedBy]?.takenOut ?? false)) {
+        // (another device stands for it now: the one that took its approver out, or one where a person said yes)
+        if (t != null && t.active && t.addedAt == d.addedAt && t.approvedBy != d.approvedBy && _same(t.publicKey, d.publicKey) && await _approved(t)) {
+          _devices[d.id] = d._with(approvedBy: t.approvedBy, approval: t.approval, held: false);
+          changed = true;
+          continue;
+        }
+      }
+      if (d.held || t != null) continue;
+      final cause = _doubt(d, theirs, from, self);
+      if (cause == null || (cause.isNotEmpty && !(theirs[cause]?.takenOut ?? false))) continue;
+      syncDiag('book merge: HOLDING ${d.id} (${d.name}): it came in through ${cause.isEmpty ? 'devices that only approved each other' : '$cause, which was taken out'}, and $from does not list it');
+      _devices[d.id] = d._with(held: true);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /// This device took [removed] out: it signs for the devices that [removed] had approved and that stay on the list here, where the
+  /// person sees them, so that the others do not doubt them (see [held]).
+  Future<void> vouchFor(String removed, DeviceIdentity me) async {
+    var changed = false;
+    for (final d in _devices.values.toList()) {
+      if (d.approvedBy != removed || !d.active || d.id == me.id) continue;
+      _devices[d.id] = await d.approvedWith(me);
+      changed = true;
+    }
+    if (changed) await _save();
+  }
+
   /// Takes in the list of another device of the profile: a removal that is later than the addition is followed, and a device it knows
   /// of that this one does not is added only when it carries the approval of a device that is on this list - a peer that lists a
   /// device is not enough (see [DeviceApproval]). [trusted] is for a list that comes with the person's yes (the device that let this one
-  /// in, the devices a recovery key vouched for): there the entries are taken as they are. Returns whether anything changed.
-  Future<bool> merge(Iterable<PairedDevice> theirs, {bool trusted = false}) async {
+  /// in, the devices a recovery key vouched for): there the entries are taken as they are. [from] is the device whose whole list this is
+  /// (null: only some entries), [self] this device: what a removal on it leaves in doubt is [held]. Returns whether anything changed.
+  Future<bool> merge(Iterable<PairedDevice> theirs, {bool trusted = false, String? from, String? self}) async {
     var changed = false;
+    if (from != null) theirs = theirs.toList();
     for (final t in theirs) {
       final mine = _devices[t.id];
       if (mine == null) {
@@ -208,11 +286,17 @@ class DeviceBook {
             approvedBy: readded ? t.approvedBy : mine.approvedBy,
             approval: readded ? t.approval : mine.approval,
             recovery: readded ? t.recovery : mine.recovery,
+            visitor: mine.visitor || t.visitor,
+            held: !readded && mine.held,
           );
           changed = true;
         } else if (mine.approval == null && t.approval != null && t.addedAt == mine.addedAt && await _approved(t)) {
           // (the approval of a device that is on the list already: a recovery device that a device of the profile confirmed)
           _devices[t.id] = mine._with(approvedBy: t.approvedBy, approval: t.approval);
+          changed = true;
+        }
+        if (t.visitor && !_devices[t.id]!.visitor) {
+          _devices[t.id] = _devices[t.id]!._with(visitor: true);
           changed = true;
         }
       } else {
@@ -222,16 +306,17 @@ class DeviceBook {
       }
       // another key under a known id is not taken over: the id is already someone's
     }
+    if (from != null && await _holdDoubtful({for (final t in theirs) t.id: t}, from, self)) changed = true;
     if (changed) await _save();
     return changed;
   }
 
-  /// Puts the approval of [approver] on the device [id] that is on the list (a device that signed in with the recovery key, which a device of
-  /// the profile confirms): the other devices take the approval at their next merge.
+  /// Puts the approval of [approver] on the device [id] that is on the list (a device that signed in with the recovery key, or one that is
+  /// [held], which a device of the profile confirms): the other devices take the approval at their next merge.
   Future<bool> approve(String id, DeviceIdentity approver) async {
-    final d = find(id);
-    if (d == null || id == approver.id) return false;
-    _devices[id] = await d.approvedWith(approver);
+    final d = _devices[id];
+    if (d == null || d.takenOut || id == approver.id) return false;
+    _devices[id] = (await d.approvedWith(approver))._with(held: false);
     await _save();
     return true;
   }

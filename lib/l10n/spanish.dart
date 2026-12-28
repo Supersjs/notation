@@ -4998,6 +4998,7 @@ const spanishTexts = <String, String>{
   '(new websites: {hosts})': '(sitios nuevos: {hosts})',
   'The store\'s catalogue is signed with a key that has been replaced. Nothing was used.': 'El catálogo de la tienda está firmado con una clave que fue reemplazada. No se usó nada.',
   'The files of {device} in the cloud folder are older than ones seen before, so they were not taken (the folder may have been put back to an earlier state). To accept them anyway, take {device} out of the profile and add it again.': 'Los archivos de {device} en la carpeta de la nube son más antiguos que otros ya vistos, por lo que no se tomaron (la carpeta puede haber vuelto a un estado anterior). Para aceptarlos de todos modos, quita {device} del perfil y añádelo de nuevo.',
+  'added by a device that was taken out of the profile, waiting for your approval. Keep it only if it is yours.': 'añadido por un dispositivo que se quitó del perfil, esperando tu aprobación. Consérvalo solo si es tuyo.',
   'signed in with the recovery key, waiting for your approval (you can revoke it for a week)': 'iniciado con la clave de recuperación, esperando tu aprobación (revocable durante una semana)',
   'Revoke': 'Revocar',
   '{device} wants to delete {n} notes and folders here. Delete them?': '{device} quiere eliminar aquí {n} notas y carpetas. ¿Eliminarlas?',

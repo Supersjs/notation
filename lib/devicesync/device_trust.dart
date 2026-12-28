@@ -15,6 +15,10 @@ import 'sync_library.dart' show SyncManifest;
 /// list. Another device that hears of a new entry from a peer takes it in only when it carries a valid approval of a device that is on
 /// its own list: a peer that merely lists a device, or a forged entry, adds nothing. A device a person added by hand (the pairing on this
 /// very device, the sign-in with the recovery key) is a different door and does not need it.
+///
+/// An approval is worth as much as the device that gave it. When that one is taken out, the device that takes it out signs anew for those it
+/// had approved and that stay; one that is not on that list was added behind the person's back, and is held until they say yes (see
+/// `DeviceBook.held`).
 class DeviceApproval {
   DeviceApproval._();
 
