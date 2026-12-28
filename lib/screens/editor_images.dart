@@ -16,7 +16,10 @@ extension _EditorImages on _FixedPageNoteEditorState {
         '${widget.noteId}-${DateTime.now().millisecondsSinceEpoch}${p.extension(picked)}',
       );
       await File(picked).copy(copy);
-      await widget.repository.setNoteThemeImage(widget.noteId, copy);
+      await _saveCtrl.enqueue(() async {
+        await widget.repository.setNoteThemeImage(widget.noteId, copy);
+        await _refreshDbStamp();
+      });
       _deleteImageFile(_themeImage);
       if (mounted) setState(() => _themeImage = copy);
     } catch (e) {
@@ -29,7 +32,10 @@ extension _EditorImages on _FixedPageNoteEditorState {
   }
 
   Future<void> _removeThemeImage() async {
-    await widget.repository.setNoteThemeImage(widget.noteId, null);
+    await _saveCtrl.enqueue(() async {
+      await widget.repository.setNoteThemeImage(widget.noteId, null);
+      await _refreshDbStamp();
+    });
     _deleteImageFile(_themeImage);
     if (mounted) setState(() => _themeImage = null);
   }

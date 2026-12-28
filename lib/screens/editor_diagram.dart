@@ -62,8 +62,10 @@ extension _EditorDiagram on _FixedPageNoteEditorState {
   Future<void> _keepDiagramSource(String group, DiagramSource source) async {
     final key = DiagramSource.keyOf(group);
     if (key == null) return;
-    await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: DiagramSource.kind, key: key, content: source.toJson(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
-    await _adoptStamp();
+    await _saveCtrl.enqueue(() async {
+      await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: DiagramSource.kind, key: key, content: source.toJson(), model: NoteAiRow.handModel, createdAt: DateTime.now()));
+      await _refreshDbStamp();
+    });
   }
 
   /// Opens the text the selected diagram was made from, and makes the diagram again from what it is changed to, where the old one was,

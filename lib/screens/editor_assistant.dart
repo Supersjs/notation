@@ -370,7 +370,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       },
       onAddText: _addGenerated,
       onAddTask: widget.onAddTask,
-      onEdited: () => unawaited(_adoptStamp()),
+      onEdited: () => unawaited(_saveCtrl.enqueue(_refreshDbStamp)),
       cards: widget.cards,
       unread: _unreadInk(),
     );
@@ -401,7 +401,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         },
         top: widget.ai == null || _assistant == null ? null : SourcesMadeList(chat: _assistant!, noteAi: NoteAi(widget.repository, widget.ai!), noteId: widget.noteId, onAdd: onAdd ?? _addGenerated, onPlayMoment: onPlay ?? _openCitedMoment),
         onOpen: (kind) => _openNoteAi(kind),
-        onEdited: () => unawaited(_adoptStamp()),
+        onEdited: () => unawaited(_saveCtrl.enqueue(_refreshDbStamp)),
         onFlashcards: _on(Feature.flashcards) && _assistant != null
             ? () {
                 _assistantMade.value = false;
@@ -409,13 +409,6 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               }
             : null,
       );
-
-  /// What the person wrote of what the AI made moved the note's time on (that is how the sync hears of it): it is this editor's own
-  /// change, not a newer copy to be read again (see [refreshFromStore]).
-  Future<void> _adoptStamp() async {
-    final t = await widget.repository.noteTimes(widget.noteId);
-    if (mounted && t != null && _dbStamp != null) _dbStamp = t.edited;
-  }
 
   /// Goes to [page] and lights up [quote], a few words of an answer's source, there (the assistant stays open).
   void _showPassage(int page, String quote) => unawaited(_showCitation(page, quote));
@@ -599,14 +592,16 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
     final answer = _assistant?.messages.where((m) => !m.fromUser && webWritten(m.text, m.web).trim() == text).lastOrNull;
     final cites = await citedPlacesOf(widget.repository, widget.noteId, text, sources: answer?.check?.sources ?? const []);
     final others = {for (final c in cites) c.noteId, ...?answer?.drew}..remove(widget.noteId);
-    if (others.isEmpty) {
-      await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
-    } else {
-      // (it may say what is in another note, and has to go into the block of that one if it is locked)
-      final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
-      await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
-    }
-    await _adoptStamp();
+    await _saveCtrl.enqueue(() async {
+      if (others.isEmpty) {
+        await widget.repository.keepAi(NoteAiRow(noteId: widget.noteId, kind: keptKind, key: DateTime.now().microsecondsSinceEpoch.toString(), content: kept, createdAt: DateTime.now(), cites: cites));
+      } else {
+        // (it may say what is in another note, and has to go into the block of that one if it is locked)
+        final drawn = {...others, widget.noteId}..removeAll([for (final c in cites) c.noteId]);
+        await keepMade(widget.repository, keptKind, kept, [...cites, for (final id in drawn) CitedPlace(id)], noteId: widget.noteId);
+      }
+      await _refreshDbStamp();
+    });
     _generatedTick.value++;
     if (!mounted) return;
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;

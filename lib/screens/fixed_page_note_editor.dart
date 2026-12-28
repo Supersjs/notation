@@ -140,6 +140,7 @@ import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
 import '../collab/collab_service.dart';
 import '../collab/invite.dart';
+import '../collab/note_delta.dart';
 import '../collab/replica.dart';
 import '../collab/session.dart';
 import '../collab/shared_pdf_files.dart';
@@ -885,7 +886,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _inSettings(Feature.handwriting) &&
         widget.handwriting != null &&
         (await widget.repository.settings.get(inkIndexSetting) != '0' || await widget.repository.settings.get(pdfInkTextSetting) != '0' || _spellInkOn),
-    saveIndex: widget.repository.text.saveInkText,
+    saveIndex: (noteId, read, alive) => _saveCtrl.enqueue(() async {
+      await widget.repository.text.saveInkText(noteId, read, alive);
+      if (noteId == widget.noteId) await _refreshDbStamp();
+    }),
     saveReads: (id, reads) => widget.repository.text.saveInkReads(id, reads, reader: _reader.readerTag),
     loadSaved: (id) async {
       // (what another reader made, before a new adapter was trained or the old one removed, is not taken: it is read again when needed;
@@ -3038,6 +3042,27 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @visibleForTesting
   bool debugUndo() => _undoStack.undo();
 
+  @visibleForTesting
+  DateTime? get debugDbStamp => _dbStamp;
+
+  @visibleForTesting
+  set debugDbStamp(DateTime? value) => _dbStamp = value;
+
+  @visibleForTesting
+  Future<void> debugRefreshDbStamp() => _refreshDbStamp();
+
+  /// Refreshes [_dbStamp] from the database after an internal auxiliary write
+  /// (theme image, kept AI output, handwriting correction, lock metadata) so
+  /// subsequent saves and [refreshFromStore] see our own stamp.
+  Future<void> _refreshDbStamp() async {
+    try {
+      final t = await widget.repository.noteTimes(widget.noteId);
+      if (mounted && t != null) _dbStamp = t.edited;
+    } catch (e) {
+      debugPrint('refreshing note timestamp failed: $e');
+    }
+  }
+
   Future<void> _saveNow() {
     _rememberCurrentImagePaths();
     final sig = _signature();
@@ -3065,12 +3090,49 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // one save at a time, in order
     return _saveCtrl.enqueue(() async {
       var committed = false;
+      var conflicted = false;
+      var deleted = false;
+      final expected = _dbStamp?.millisecondsSinceEpoch;
+      final prevSavedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
       try {
-        await widget.repository.saveNote(note);
-        committed = true;
-        if (changes > _confirmedChanges) _confirmedChanges = changes;
-        _savedNow();
-        _saveCtrl.recordSuccess(sig);
+        await widget.repository.saveNote(
+          note,
+          expectedUpdatedAt: expected,
+          onConflict: () => conflicted = true,
+        );
+        if (conflicted) {
+          committed = await _resolveSaveConflict(note, sig, changes);
+        } else {
+          final savedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
+          if (savedMs != null && savedMs != prevSavedMs) {
+            _dbStamp = DateTime.fromMillisecondsSinceEpoch(savedMs);
+            committed = true;
+          } else {
+            // Either saved within the same millisecond, skipped because the note
+            // row was deleted externally, or a test override omitted lastSavedUpdatedAt.
+            try {
+              final t = await widget.repository.noteTimes(widget.noteId);
+              if (t == null) {
+                deleted = true;
+              } else {
+                _dbStamp = t.edited;
+                committed = true;
+              }
+            } catch (e) {
+              debugPrint('reading note timestamp after save failed: $e');
+              committed = true;
+            }
+          }
+          if (committed) {
+            if (changes > _confirmedChanges) _confirmedChanges = changes;
+            _savedNow();
+            _saveCtrl.recordSuccess(sig);
+          } else if (deleted) {
+            _saveCtrl.recordFailure();
+            if (mounted) _saveState.value = NoteSaveState.failed;
+            _noteDeletedElsewhere();
+          }
+        }
       } catch (e) {
         _saveCtrl.recordFailure(); // try again on the next change
         debugPrint('saving note failed: $e');
@@ -3082,11 +3144,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _settleSaveState();
       }
       if (committed) {
-        try {
-          _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
-        } catch (e) {
-          debugPrint('reading note timestamp after save failed: $e');
-        }
         // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
         if (_modeSettingsChanged) {
           try {
@@ -3097,6 +3154,125 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
     });
+  }
+
+  Future<bool> _resolveSaveConflict(NoteData note, int sig, int changes) async {
+    // Read remoteTimes before loadNote so any write occurring between the two
+    // queries is caught by the retry's expectedUpdatedAt guard.
+    final remoteTimes = await widget.repository.noteTimes(widget.noteId);
+    final remote = await widget.repository.loadNote(widget.noteId);
+    if (remote == null) {
+      _saveCtrl.recordFailure();
+      if (mounted) _saveState.value = NoteSaveState.failed;
+      _noteDeletedElsewhere();
+      return false;
+    }
+
+    var madeCopy = false;
+    try {
+      final differs = !mapEquals(NoteDelta.digests(remote), NoteDelta.digests(note));
+      if (differs) {
+        final folderId = (await widget.repository.noteInfo(widget.noteId))?.folderId;
+        final copyTitle = '${remote.title.isEmpty ? tr('Untitled') : remote.title} (${tr('conflict copy')})';
+        final copyId = await widget.repository.createNote(title: copyTitle, folderId: folderId);
+        final copy = NoteData(
+          id: copyId,
+          title: copyTitle,
+          background: remote.background,
+          layers: remote.layers,
+          pageFormat: remote.pageFormat,
+          landscape: remote.landscape,
+          themeImage: remote.themeImage,
+          marginLeft: remote.marginLeft,
+          marginRight: remote.marginRight,
+          marginTop: remote.marginTop,
+          marginBottom: remote.marginBottom,
+          documentText: remote.documentText,
+          documentSpans: remote.documentSpans,
+          pdfName: remote.pdfName,
+          pdfPath: remote.pdfPath,
+          pdfSha256: remote.pdfSha256,
+          pdfPageCount: remote.pdfPageCount,
+          pdfs: remote.pdfs,
+          nativePages: remote.nativePages,
+          documentPage: remote.documentPage,
+          formValues: remote.formValues,
+          inkLooks: remote.inkLooks,
+          strokes: remote.strokes,
+          textBoxes: remote.textBoxes,
+          highlights: remote.highlights,
+          images: remote.images,
+        );
+        await widget.repository.saveNote(copy);
+        if (remote.themeImage != null) {
+          await widget.repository.setNoteThemeImage(copyId, remote.themeImage);
+        }
+        madeCopy = true;
+      }
+    } finally {
+      for (final boxes in remote.textBoxes.values) {
+        for (final b in boxes) {
+          b.dispose();
+        }
+      }
+    }
+
+    var secondConflict = false;
+    final prevSavedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
+    await widget.repository.saveNote(
+      note,
+      expectedUpdatedAt: remoteTimes?.edited.millisecondsSinceEpoch,
+      onConflict: () => secondConflict = true,
+    );
+    if (secondConflict) {
+      _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
+      _saveCtrl.recordFailure();
+      if (mounted) _saveState.value = NoteSaveState.failed;
+      _saveFailed(StateError('conflict'));
+      return false;
+    }
+
+    final savedMs = widget.repository.lastSavedUpdatedAt(widget.noteId);
+    if (savedMs != null && savedMs != prevSavedMs) {
+      _dbStamp = DateTime.fromMillisecondsSinceEpoch(savedMs);
+    } else {
+      try {
+        final t = await widget.repository.noteTimes(widget.noteId);
+        if (t == null) {
+          _saveCtrl.recordFailure();
+          if (mounted) _saveState.value = NoteSaveState.failed;
+          _noteDeletedElsewhere();
+          return false;
+        }
+        _dbStamp = t.edited;
+      } catch (e) {
+        debugPrint('reading note timestamp after conflict save failed: $e');
+      }
+    }
+    if (changes > _confirmedChanges) _confirmedChanges = changes;
+    _savedNow();
+    _saveCtrl.recordSuccess(sig);
+    if (madeCopy && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(tr('This note was changed elsewhere; the other version was kept as a copy.'))),
+      );
+    }
+    return true;
+  }
+
+  /// Tells the person once when the note was deleted externally; does not resurrect or retry endlessly.
+  void _noteDeletedElsewhere() {
+    _saveCtrl.cancelTimers();
+    if (!mounted) {
+      _saveFailures++;
+      return;
+    }
+    if (_saveFailures == 0) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(tr('This note was deleted elsewhere.'))),
+      );
+    }
+    _saveFailures++;
   }
 
   /// A save did not go through (no room left on the device, the database is locked): the person is told, once, and it is tried again

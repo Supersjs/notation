@@ -44,8 +44,9 @@ extension _EditorLock on _FixedPageNoteEditorState {
             afterEncrypting: () => widget.onLeave?.call(),
           );
           if (mode != null && mounted) {
+            if (!_sealedAway) await _saveCtrl.enqueue(_refreshDbStamp);
             _agentChanges.clear(); // (the edits stay; the marks, which hold the old words, go)
-            setState(() => _lockMode = mode);
+            if (mounted) setState(() => _lockMode = mode);
           }
         case 'encrypt':
           if (_live != null) {
@@ -67,10 +68,12 @@ extension _EditorLock on _FixedPageNoteEditorState {
           widget.onLeave?.call();
         case 'change':
           final ok = await changeSecretDialog(context, locks, widget.noteId);
+          if (ok && mounted && !_sealedAway) await _saveCtrl.enqueue(_refreshDbStamp);
           if (ok) messenger.showSnackBar(SnackBar(content: Text('The lock was changed.')));
         case 'remove':
           if (await removeLockAsking(context, locks, widget.noteId) && mounted) {
-            setState(() => _lockMode = LockMode.none);
+            await _saveCtrl.enqueue(_refreshDbStamp);
+            if (mounted) setState(() => _lockMode = LockMode.none);
             messenger.showSnackBar(SnackBar(content: Text('The lock was taken off.')));
           }
       }
