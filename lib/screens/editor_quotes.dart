@@ -136,7 +136,7 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     if (shared == null) await roles.load();
     final role = roles.roleIn(_quoteScope, {for (final f in folders) f.id: f.parentId}, courses);
     if (shared == null) roles.dispose();
-    final draft = _noteCitationText();
+    final draft = withoutDataPlots(_noteCitationText()); // (the source of a chart is no part of the argument)
     final room = provider is ContextSized ? (provider as ContextSized).contextChars : 24000;
     if (draft.length > room) throw StateError('the draft is too long for the model');
     final prompt = essayLookPrompt(draft, data.quotes, role: role, names: data.names, room: room);
