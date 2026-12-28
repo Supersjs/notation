@@ -113,17 +113,17 @@ extension _EditorPages on _FixedPageNoteEditorState {
       // the bookmarks stay on the pages they were on
       final marksBefore = _bookmarks.value, movedMarks = moveBookmarks(marksBefore, to);
       final marksAfter = marks?.call(movedMarks) ?? movedMarks;
-      _applyBookmarks(marksAfter);
+      _panelActions.applyBookmarks(marksAfter);
       _undoStack.push(UndoStep(
         () {
           _setPageContents(before);
-          _applyBookmarks(marksBefore);
+          _panelActions.applyBookmarks(marksBefore);
           turnMove();
           onUndo?.call();
         },
         () {
           _setPageContents(after);
-          _applyBookmarks(marksAfter);
+          _panelActions.applyBookmarks(marksAfter);
           turnMove();
           onRedo?.call();
         },
@@ -910,14 +910,14 @@ extension _EditorPages on _FixedPageNoteEditorState {
           const PopupMenuDivider(),
         ],
         if (!_isBlank && !_infinite && _pdfTable == null && _pdfFilePath != null) _replaceSlidesItem(null, key: const ValueKey('replace-slides'), label: tr('Replace the slides...')),
-        if (_sheet case final sheet? when !sheet.shown)
+        if (_studyTools.sheet case final sheet? when !sheet.shown)
           PopupMenuItem(key: const ValueKey('use-as-sheet'), value: () => unawaited(sheet.use(_totalPages)), child: Text(tr('Use as a problem sheet'))),
-        PopupMenuItem(key: const ValueKey('replay-writing'), value: _replayWriting, child: Text(tr('Replay writing'))),
+        PopupMenuItem(key: const ValueKey('replay-writing'), value: _panelActions.replayWriting, child: Text(tr('Replay writing'))),
         if (_canShapePages) PopupMenuItem(value: () => _deletePage(page), enabled: !document, child: Text(tr('Delete page'))),
-        if (_cardsOn) ...[
+        if (_studyTools.cardsOn) ...[
           const PopupMenuDivider(),
-          PopupMenuItem(key: const ValueKey('practise-page'), value: () => unawaited(_practisePage(page)), child: Text(tr('Practise this page'))),
-          if (_lockMode == LockMode.none) PopupMenuItem(key: const ValueKey('cards-from-note'), value: () => unawaited(_askForCards()), child: Text(tr('Cards from definitions and formulas...'))),
+          PopupMenuItem(key: const ValueKey('practise-page'), value: () => unawaited(_studyTools.practisePage(page)), child: Text(tr('Practise this page'))),
+          if (_lockMode == LockMode.none) PopupMenuItem(key: const ValueKey('cards-from-note'), value: () => unawaited(_studyTools.askForCards()), child: Text(tr('Cards from definitions and formulas...'))),
         ],
       ],
     );

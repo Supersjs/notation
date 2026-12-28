@@ -167,7 +167,7 @@ extension _EditorDocumentWords on _FixedPageNoteEditorState {
       items: [
         if (look != null)
           for (final (name, color) in highlightColors)
-            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_highlightName(name, color))])),
+            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_refs.highlightName(name, color))])),
         PopupMenuItem(value: Colors.transparent, child: Row(children: [const Icon(Symbols.format_color_reset, size: 16), const SizedBox(width: 8), Text(tr('Remove highlight'))])),
       ],
     ).then((picked) {

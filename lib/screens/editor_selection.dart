@@ -496,7 +496,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
                       visualDensity: VisualDensity.compact,
                       onPressed: () => unawaited(_continueOnNextPage(b)),
                     ),
-                  _handWriteButton(b),
+                  _studyTools.handWriteButton(b),
                   IconButton(
                     key: const ValueKey('duplicate-text-box'),
                     icon: const Icon(Symbols.copy_all, size: 20),
@@ -770,7 +770,7 @@ extension _EditorSelection on _FixedPageNoteEditorState {
           builder: (context) => _RecognizedTextDialog(
             initialText: text,
             math: math,
-            onSolve: (current) => _solveDialog(context, current),
+            onSolve: (current) => _refs.solveDialog(context, current),
           ),
         );
     if (choice == null || choice.text.trim().isEmpty || !mounted) return;

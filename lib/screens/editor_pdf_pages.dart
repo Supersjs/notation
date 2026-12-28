@@ -505,9 +505,9 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
         _wordsNotifier(index).value = words;
         _trimWords();
         // (what the page says counts for the echoes when it is on screen)
-        if (!_infinite && _echoesOn) {
+        if (!_infinite && _refs.echoesOn) {
           final (first, last) = _screenPages();
-          if (index >= first && index <= last) _echoesOnView();
+          if (index >= first && index <= last) _refs.echoesOnView();
         }
       }
       return words;
@@ -715,7 +715,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       items: [
         for (final (name, color) in highlightColors)
           if (color != hit.color)
-            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_highlightName(name, color))])),
+            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_refs.highlightName(name, color))])),
         PopupMenuItem(value: Colors.transparent, child: Row(children: [const Icon(Symbols.format_color_reset, size: 16), const SizedBox(width: 8), Text(tr('Remove highlight'))])),
       ],
     ).then((picked) {
@@ -751,7 +751,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             child: Row(children: [
               Icon(color == _highlightColor ? Symbols.check_circle : Symbols.circle, color: color.withValues(alpha: 1), size: 16),
               const SizedBox(width: 8),
-              Text.verbatim(_highlightName(name, color)),
+              Text.verbatim(_refs.highlightName(name, color)),
             ]),
           ),
       ],

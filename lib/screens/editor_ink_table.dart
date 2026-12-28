@@ -121,7 +121,7 @@ extension _EditorInkTable on _FixedPageNoteEditorState {
     }
     if (cancelled || !mounted) return;
     if (vocabulary) {
-      await _keepVocabulary(vocabularyFromRows(rows), page: page);
+      await _studyTools.keepVocabulary(vocabularyFromRows(rows), page: page);
       return;
     }
     _putInkTable(table, rows, page, replace: replace);

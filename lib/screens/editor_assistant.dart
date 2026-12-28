@@ -114,7 +114,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       ..restoreCards()
       ..restoreChat();
     if (widget.student case final student?) tellTutor(chat, student, noteId: id);
-    chat.checker = _checkForChat;
+    chat.checker = _math.checkForChat;
     return chat;
   }
 
@@ -384,7 +384,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// What the AI made of the note: the "Made" tab of the assistant, opened at once.
   void _showMade() {
     _assistantMade.value = true;
-    if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
+    if (!_assistantOpen || !_panelActions.roomForSidePanel) _toggleAssistant();
   }
 
   /// The "Made" tab of the assistant: what the AI made of the note and kept with it, and what it can make.
@@ -438,8 +438,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   void _toggleAssistant() {
     final chat = _assistant;
     if (chat == null) return;
-    if (_roomForSidePanel) {
-      _toggleSidePanel(SidePanel.assistant);
+    if (_panelActions.roomForSidePanel) {
+      _panelActions.toggleSidePanel(SidePanel.assistant);
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -502,7 +502,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
               Navigator.pop(context);
               // (once the note is laid out again under it)
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _showWorkLine(line);
+                if (mounted) _math.showWorkLine(line);
               });
             },
             made: (_) => _generatedPanel(onAdd: (text, target, {title}) {
@@ -636,11 +636,14 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi implements WorkCheckApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
   _EditorAgentApi(this._editor);
+
+  @override
+  Future<String> checkWork(int? page) => _editor._math.checkWork(page);
 
   @override
   bool get writesAreAi => true;

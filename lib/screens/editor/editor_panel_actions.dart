@@ -158,7 +158,7 @@ abstract interface class EditorPanelActionsHost {
   NoteData liveNote();
   Future<void> takeHistoryPages(PdfPagesChange pages);
   void attachBox(TextBoxWidgetModel box);
-  void takeNoteField(String key, Object? value);
+  void takeNoteField(String key, Map<String, Object?> value);
 
   // Navigation & item actions
   void jumpToPage(int page);

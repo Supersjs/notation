@@ -337,13 +337,13 @@ extension _EditorImages on _FixedPageNoteEditorState {
       final bytes = await File(item.path).readAsBytes();
       if (!mounted) return;
       final PictureEditResult? answer;
-      if (_roomForSidePanel) {
+      if (_panelActions.roomForSidePanel) {
         // beside the note: the page stays in view and can be scrolled while the picture is edited
         _endPictureEdit(null);
         final done = Completer<PictureEditResult?>();
         _closeFindForPanel();
         setState(() {
-          _closeSidePanels();
+          _panelActions.closeSidePanels();
           _pictureEditing = (bytes: bytes, done: done);
         });
         answer = await done.future;

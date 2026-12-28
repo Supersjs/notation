@@ -131,7 +131,8 @@ extension _EditorLayers on _FixedPageNoteEditorState {
       unawaited(FastInk.cancel());
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end()));
+    final line = FastInk.line; // (the next line may have begun when this one is on the screen)
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end(line)));
     WidgetsBinding.instance.scheduleFrame();
   }
 
@@ -245,8 +246,8 @@ extension _EditorLayers on _FixedPageNoteEditorState {
 
   /// The layers beside the note on a wide screen (the button opens and shuts them), else in a dialog.
   Future<void> _openLayers({bool toggle = false}) async {
-    if (_roomForSidePanel) {
-      if (toggle || !_layersOpen) _toggleSidePanel(SidePanel.layers);
+    if (_panelActions.roomForSidePanel) {
+      if (toggle || !_layersOpen) _panelActions.toggleSidePanel(SidePanel.layers);
       return;
     }
     await showDialog<void>(

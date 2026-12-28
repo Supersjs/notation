@@ -47,9 +47,9 @@ extension _EditorInkPrefetch on _FixedPageNoteEditorState {
       _inkRefreshDue = false;
       if (!mounted) return;
       if (_checkOn) {
-        _marks = _currentMarks();
+        _math.marks = _math.currentMarks();
       } else if (_reader.checksForOthers) {
-        _currentMarks(); // (the lines that look wrong are read again here, for the guests that check: see [_currentMarks])
+        _math.currentMarks(); // (the lines that look wrong are read again here, for the guests that check: see [EditorMathCoordinator.currentMarks])
       }
       _refreshInkSpelling();
       _followCorrections(); // (text shown over the ink says what the person corrected)

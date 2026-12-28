@@ -139,12 +139,12 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
               return prepareAiImage(png, label: tr('Page {n}', {'n': page + 1}));
             },
       background: ai == null ? null : () => _pageBackground(page, ids),
-      pictureCards: _canMakeCards
+      pictureCards: _studyTools.canMakeCards
           ? () {
               // (only of what is still selected: that is what the picture is made of)
               if (_selection.length != strokes.length || !_selection.every(strokes.contains)) return;
               _closeCard();
-              unawaited(_makeCardsFromSelection());
+              unawaited(_studyTools.makeCardsFromSelection());
             }
           : null,
       corrected: (text, {required bool maths}) {
@@ -152,13 +152,13 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
         if (key == null) return;
         if (maths) {
           _ink?.correct(key, text);
-          _refreshMarks();
+          _math.refreshMarks();
         } else if (_ink?.correctText(key, text) ?? false) {
           _refreshInkSpelling();
           _reader.sendCorrection(key);
         }
       },
-      solutionShown: () => unawaited(_hintMastery('card/${reading.strokeIds.join(',')}', page < 0 ? 0 : page)),
+      solutionShown: () => unawaited(_math.recordHintMastery('card/${reading.strokeIds.join(',')}', page < 0 ? 0 : page)),
     );
   }
 
@@ -233,7 +233,7 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       checkOn: _on(Feature.checkMaths),
       solveOn: _on(Feature.solve),
       drawing: ink && _selectionIsDrawing,
-      language: _translateTo,
+      language: _refs.translateTo,
     );
     // (from a sheet or a page over the note: the card stands on the note)
     final route = ModalRoute.of(context);
@@ -297,7 +297,7 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     // (of something that was said, the card rests on the moment)
     final added = await cards.addAll(widget.noteId, [card], anchor: r.at != null ? CitedPlace.momentAnchor(r.audioId, r.at!) : (r.strokeIds.toList()..sort()).join(','));
     if (!mounted) return;
-    _offerMoreCards();
+    _studyTools.offerMoreCards();
     messenger.showSnackBar(SnackBar(
       key: const ValueKey('cards-made'),
       content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review')),
@@ -318,8 +318,8 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     if (chat.cardMode) chat.openFlashcards(false);
     if (!r.isEmpty) _assistantQuote.value = r;
     _assistantMade.value = false;
-    if (_roomForSidePanel) {
-      if (!_assistantOpen) _toggleSidePanel(SidePanel.assistant);
+    if (_panelActions.roomForSidePanel) {
+      if (!_assistantOpen) _panelActions.toggleSidePanel(SidePanel.assistant);
     } else {
       _toggleAssistant();
     }

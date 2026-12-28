@@ -841,6 +841,9 @@ class EditorMathCoordinator extends ChangeNotifier implements WorkCheckApi {
     ];
   }
 
+  /// Records a low mastery mark for a line where the student revealed the corrected line (level 3).
+  Future<void> recordHintMastery(String key, int page) => _hintMastery(key, page);
+
   Future<void> _hintMastery(String key, int page) async {
     final log = host.masteryLog;
     if (log == null || !_HintKept.instance.once('${host.noteId}/$key')) return;

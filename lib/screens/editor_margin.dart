@@ -40,14 +40,14 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         keepInk: (page, p) => _showInk(p.look),
       ))
       ..register(EchoMarks(
-        echoes: () => _echoes,
-        titles: () => _echoTitles,
-        hidden: () => _echoHidden,
+        echoes: () => _refs.echoes,
+        titles: () => _refs.echoTitles,
+        hidden: () => _refs.echoHidden,
         page: () => _textView ? _marginDocPage : _screenPages().$1,
         open: (e) => widget.onOpenNoteAt != null ? widget.onOpenNoteAt!(e.noteId, e.page) : widget.onOpenNote?.call(e.noteId),
-        more: (e, at) => unawaited(_echoMenu(e, at)),
+        more: (e, at) => unawaited(_refs.echoMenu(e, at)),
         hide: () {
-          _echoHidden = true;
+          _refs.hideEchoes();
           _margin.refresh();
         },
       ))
@@ -55,9 +55,13 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         noteId: widget.noteId,
         pageCount: () => _pageCount,
         index: () => widget.mastery?.index,
-        practise: widget.cards == null ? null : (page) => unawaited(_practisePage(page)),
+        practise: widget.cards == null ? null : (page) => unawaited(_studyTools.practisePage(page)),
       ))
-      ..register(CardOfferMarks(offered: _offeredCards, choose: () => unawaited(_chooseCards(_offeredCards())), putAway: () => unawaited(_putAwayCards(_offeredCards()))))
+      ..register(CardOfferMarks(
+        offered: _studyTools.offeredCards,
+        choose: () => unawaited(_studyTools.chooseCards(_studyTools.offeredCards())),
+        putAway: () => unawaited(_studyTools.putAwayCards(_studyTools.offeredCards())),
+      ))
       ..register(UsedMarks(
         entries: () => _usedIn,
         blocks: () => [for (final r in _ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
@@ -71,7 +75,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
         blocks: _saidBlocks,
         play: (audioId, ms) => unawaited(_playMoment(audioId, ms)),
       ))
-      ..register(_workMarks)
+      ..register(_math.workMarks)
       ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
     for (final changes in [widget.repository.cited.changes, LearningRepository(widget.repository.database).changes, ?widget.cards?.changes]) {
       _usedSubs.add(changes.listen((_) => unawaited(_loadUsedIn())));
@@ -106,9 +110,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   }
 
   void _disposeMargin() {
-    _workCancel?.cancel();
     _marginPrefsSub?.cancel();
-    _noteCardsSub?.cancel();
     for (final s in _usedSubs) {
       s.cancel();
     }
@@ -166,18 +168,18 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     if (!mounted) return;
     final echoWas = _margin.prefs.shows('echo');
     _margin.prefs = prefs;
-    if (!echoWas && prefs.shows('echo')) _echoesOnView(); // (the notes are looked for again now that they are shown)
+    if (!echoWas && prefs.shows('echo')) _refs.echoesOnView(); // (the notes are looked for again now that they are shown)
   }
 
   /// Keeps what the person chose for the margin (on this device).
   void _setMarginPrefs(MarginPrefs prefs) {
     _margin.prefs = prefs;
     unawaited(widget.repository.settings.set(MarginPrefs.settingKey, prefs.encode()));
-    if (prefs.shows('echo')) _echoesOnView();
+    if (prefs.shows('echo')) _refs.echoesOnView();
   }
 
   Future<void> _askAboutReading(String text) async {
-    if (!_assistantOpen || !_roomForSidePanel) _toggleAssistant();
+    if (!_assistantOpen || !_panelActions.roomForSidePanel) _toggleAssistant();
     await _assistant?.ask(tr('Explain what I wrote: “{text}”', {'text': text}));
   }
 

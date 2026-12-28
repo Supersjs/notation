@@ -112,7 +112,7 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
       if (!mounted) return;
       final math = await renderMathImages(context, mathIn([text]), fontSize: DocumentSheet.fontSize);
       final bytes = await documentPdf(written, _documentPages,
-          fontSize: DocumentSheet.fontSize, math: math, citations: _citationsFor(text), pictures: pictures, blockPictures: await renderBlockPictures(text, width: _documentPages.textWidth));
+          fontSize: DocumentSheet.fontSize, math: math, citations: _refs.citationsFor(text), pictures: pictures, blockPictures: await renderBlockPictures(text, width: _documentPages.textWidth));
       if (!mounted) return;
       _setLoadingPdf(false);
       await PrintPreview.show(context, pdf: bytes, title: _titleController.text.trim(), onSave: () => unawaited(_saveDocumentFile(bytes, 'pdf')));
@@ -129,7 +129,7 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
     if (kind == 'preview') return _printPreview();
     try {
       _setLoadingPdf(true);
-      final cites = _citationsFor(_documentController.text);
+      final cites = _refs.citationsFor(_documentController.text);
       final written = originCopy(_documentController, await originFootnotes(widget.repository, widget.noteId));
       final text = written.text;
       final pages = _documentPages;

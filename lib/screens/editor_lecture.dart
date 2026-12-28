@@ -103,7 +103,7 @@ extension _EditorLecture on _FixedPageNoteEditorState {
       messenger.showSnackBar(SnackBar(content: Text(tr('This recording is not there any more'))));
       return;
     }
-    if (!_audioOpen || !_roomForSidePanel) unawaited(_openAudio());
+    if (!_audioOpen || !_panelActions.roomForSidePanel) unawaited(_openAudio());
     try {
       await _sounds.play(file.path, from: Duration(milliseconds: ms), length: sound!.duration);
       if (mounted) setState(() {});

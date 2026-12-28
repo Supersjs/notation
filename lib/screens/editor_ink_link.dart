@@ -60,7 +60,7 @@ extension _EditorInkLink on _FixedPageNoteEditorState {
             ],
           ),
         );
-        if (ok == true && mounted) await _openPage(uri);
+        if (ok == true && mounted) await _refs.openPage(uri);
     }
   }
 

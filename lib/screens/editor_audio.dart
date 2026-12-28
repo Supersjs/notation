@@ -115,8 +115,8 @@ extension _EditorAudio on _FixedPageNoteEditorState {
   Future<void> _openAudio() async {
     final audio = widget.audio;
     if (audio == null) return;
-    if (_roomForSidePanel) {
-      _toggleSidePanel(SidePanel.audio);
+    if (_panelActions.roomForSidePanel) {
+      _panelActions.toggleSidePanel(SidePanel.audio);
       return;
     }
     final reader = widget.readAloud;

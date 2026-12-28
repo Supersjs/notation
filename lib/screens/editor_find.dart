@@ -57,7 +57,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
       }
     }
     setState(() {
-      if (_roomForSidePanel && !keepPanels) _closeSidePanels();
+      if (_panelActions.roomForSidePanel && !keepPanels) _panelActions.closeSidePanels();
       _findOpen = true;
       if (replace) _replaceOpen = true;
     });
@@ -328,9 +328,9 @@ extension _EditorFind on _FixedPageNoteEditorState {
     });
     if (nav.citationFor(widget.noteId) != null) unawaited(_takeCitation());
     _fragmentSub = nav.fragmentRequests.listen((id) {
-      if (id == widget.noteId) unawaited(_takeQuoteFragment());
+      if (id == widget.noteId) unawaited(_refs.takeQuoteFragment());
     });
-    if (nav.fragmentFor(widget.noteId) != null) unawaited(_takeQuoteFragment());
+    if (nav.fragmentFor(widget.noteId) != null) unawaited(_refs.takeQuoteFragment());
     _coachSub = nav.coachRequests.listen((id) {
       if (id == widget.noteId) unawaited(_takeCoach());
     });
@@ -612,7 +612,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
 
   /// Shuts the search when another panel is to stand beside the note in its place (call it before the setState that opens the other).
   void _closeFindForPanel() {
-    if (_findOpen && _roomForSidePanel) _closeFind();
+    if (_findOpen && _panelActions.roomForSidePanel) _closeFind();
   }
 
   /// The search beside the note on a wide screen: the same words, switches and replacing as the bar, and the list of what was found

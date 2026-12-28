@@ -98,43 +98,6 @@ class _SelectionScopedState extends State<_SelectionScoped> {
   }
 }
 
-/// Tells the editor while a page is built (on screen or about to be): the work for a page that is shown is never dropped.
-class _BuiltPage extends StatefulWidget {
-  final int index;
-  final void Function(int index, bool shown) onShown;
-  final Widget child;
-  const _BuiltPage({required this.index, required this.onShown, required this.child});
-
-  @override
-  State<_BuiltPage> createState() => _BuiltPageState();
-}
-
-class _BuiltPageState extends State<_BuiltPage> {
-  @override
-  void initState() {
-    super.initState();
-    widget.onShown(widget.index, true);
-  }
-
-  @override
-  void didUpdateWidget(_BuiltPage old) {
-    super.didUpdateWidget(old);
-    if (old.index != widget.index) {
-      old.onShown(old.index, false);
-      widget.onShown(widget.index, true);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.onShown(widget.index, false);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
 /// The picture of a PDF page. It keeps a handle of the image of its own, so that the page being let go of by the editor (it is far from
 /// the one in view) or read again (the PDF changed) does not take the picture from under it; until the new picture is there the old
 /// one stays.
@@ -177,25 +140,9 @@ class _PageImageState extends State<_PageImage> {
   @override
   Widget build(BuildContext context) {
     final image = _image;
-    if (image == null) return const _PageSpinner();
+    if (image == null) return const EditorPageSpinner();
     return RawImage(image: image, width: widget.width, height: widget.height, fit: BoxFit.fill, filterQuality: widget.quality);
   }
-}
-
-class _PageSpinner extends StatelessWidget {
-  final String? label;
-  const _PageSpinner({this.label});
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: Colors.white,
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(width: 28, height: 28, child: CircularProgressIndicator.adaptive(strokeWidth: 3)),
-            if (label != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text.verbatim(label!, style: const TextStyle(color: Colors.black54))),
-          ]),
-        ),
-      );
 }
 
 /// The paper of each sheet of a written document, with nothing of the gaps between them.
@@ -246,10 +193,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
         }),
     ];
     buttonItems.addAll(
-      _lookupItems(_currentSelectedText, hide),
+      _refs.lookupItems(_currentSelectedText, hide),
     );
     buttonItems.addAll(_extensionItemsForReading(_currentSelectedText, hide));
-    buttonItems.addAll(_summarizeItems(
+    buttonItems.addAll(_refs.summarizeItems(
       picked,
       hide,
       () async {
@@ -347,7 +294,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     final stacking = _stackingOf(index);
     return Stack(
       children: [
-        _quoteTarget(DocumentSheet(
+        _refs.quoteTarget(DocumentSheet(
           controller: _documentController,
           width: _paperWidth,
           minHeight: basePageHeight,
@@ -356,10 +303,10 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
           marginRight: _marginRight,
           marginTop: _marginTop,
           marginBottom: _marginBottom,
-          menuBuilder: (context, menu) => _calculateMenu(_MenuOn.blocks(menu), _documentController),
+          menuBuilder: (context, menu) => _refs.calculateMenu(EditorMenuOn.blocks(menu), _documentController),
           selectionControls: selectionControlsAtZoom(() => _pageScale),
-          onLink: _openLink,
-          onCitation: (run) => _editCitation(_documentController, run),
+          onLink: _refs.openLink,
+          onCitation: (run) => _refs.editCitation(_documentController, run),
           spell: widget.spell,
           pageHeight: _pageless ? null : basePageHeight,
           shadow: !_pageless,
@@ -1339,7 +1286,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             if (_penPath != null) _penToolBar(pageIndex, pageHeight),
 
             // what the maths check found, beside the lines
-            ..._markWidgets(pageIndex),
+            ..._math.markWidgets(pageIndex),
 
             // the words of the handwriting that are not spelled right
             ..._spellWidgets(pageIndex),

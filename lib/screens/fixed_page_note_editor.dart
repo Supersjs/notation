@@ -3,21 +3,12 @@ import '../ai/student_context.dart';
 import '../ai/study_makers.dart';
 import 'job_desk.dart';
 import 'tutor_wiring.dart';
-import '../ai/ai_texts.dart';
 import '../coach/coach_controller.dart';
 import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';
-import 'hand_in_dialog.dart';
-import 'problem_borders.dart';
-import 'problem_help.dart';
-import '../review/ai_role.dart';
-import 'problem_strip.dart';
-import '../pdf/question_split.dart';
-import '../pdf/sheet_read.dart';
 import '../review/problem_sheet.dart';
-import '../review/mock_paper.dart' show drawAreas;
 import 'written_answer.dart';
 import '../review/step_questions.dart';
 import '../automations/note_sorter.dart';
@@ -49,9 +40,7 @@ import '../export/export_scene.dart';
 import '../export/note_pictures.dart' show picturePage;
 export '../export/note_pdf_export.dart' show exportBoxHeight;
 import '../export/image_export.dart';
-import 'card_offer_dialog.dart';
 import 'card_from_selection.dart';
-import 'practise_page.dart';
 import 'quiz_launch.dart';
 import 'selection_actions.dart';
 import 'selection_card_controller.dart';
@@ -80,9 +69,7 @@ import 'pdf_form_layer.dart';
 import 'pdf_forms_controller.dart';
 import 'color_swatches.dart';
 import '../pdf/pdf_stand_in_fonts.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyDownEvent, KeyboardInsertedContent, LogicalKeyboardKey, MissingPluginException, SystemChrome, SystemUiMode;
-import 'package:flutter_math_fork/flutter_math.dart' show Math;
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyDownEvent, KeyboardInsertedContent, LogicalKeyboardKey, MissingPluginException;
 import 'package:pasteboard/pasteboard.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -90,19 +77,15 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/agent_changes.dart';
 import '../ai/ai_image_util.dart';
-import '../ai/ai_prompt.dart' show AiImage, AiPrompt, AiTask, aiContextFor, hasWords, worthSummarizing;
-import '../citations/cite_picker.dart';
+import '../ai/ai_prompt.dart' show AiImage, aiContextFor;
 import '../citations/citation_repository.dart' show CitationRepository;
 import '../citations/citation_service.dart';
 import '../citations/citation_document.dart';
-import '../markdown/markdown_parser.dart' show MdBlockType, MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
+import '../markdown/markdown_parser.dart' show MdMarkup, MdMarkupKind, MdRun, blockAt, parsedMarkdown, parseMarkdown, withoutParagraphFormats;
 import '../markdown/note_embeds.dart' show anchorOf, offsetOfFragment;
 import '../markdown/document_dialogs.dart' show showCommentDialog;
 import 'document_words.dart';
-import '../citations/citation_library_screen.dart';
 import '../citations/citation_style.dart';
-import '../citations/lookup.dart';
-import '../citations/source.dart';
 import '../ai/ai_service.dart';
 import '../ai/assistant_chat.dart';
 import '../ai/tutor.dart' show TutorDesk;
@@ -113,19 +96,8 @@ import '../ai/origin.dart';
 import '../editor/origin_spans.dart';
 import '../margin/margin_ai.dart';
 import '../ai/document_index.dart';
-import '../ai/flashcards.dart' show Flashcard, RegionCard, clozeCards;
-import '../ai/cloze.dart' show clozeAround;
+import '../ai/flashcards.dart' show Flashcard, RegionCard;
 import '../ai/note_ai.dart';
-import '../algebra/calculator.dart';
-import '../algebra/checker.dart';
-import '../algebra/math_hint.dart';
-import '../algebra/latex_parser.dart' show normalizeLatex;
-import '../algebra/logic.dart' show looksLogical;
-import '../algebra/truth_table.dart';
-import '../algebra/equation_solver.dart';
-import '../algebra/mistake_card.dart';
-import '../algebra/plot.dart';
-import '../algebra/text_equation.dart';
 import '../models/editor_handles.dart';
 import '../mcp/agent_editable.dart';
 import '../collab/collab_service.dart';
@@ -144,30 +116,13 @@ import '../data/audio_repository.dart';
 import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
 import '../data/page_move_repository.dart';
-import '../core/data_plot_blocks.dart';
 import '../core/page_moves.dart';
-import 'outline_panel.dart';
 import '../data/card_repository.dart';
-import '../graph/echo_prefs.dart';
-import '../graph/echoes.dart';
 import '../data/link_repository.dart';
-import '../outline/outline.dart';
 import '../reminders/reminder.dart';
 import '../reminders/reminder_service.dart';
 import 'reminders_screen.dart';
 import '../ai/text_provider.dart';
-import '../ai/translation.dart';
-import 'translate_dialog.dart';
-import 'diagram_dialog.dart';
-import 'speaker_notes.dart';
-import 'truth_table_dialog.dart';
-import 'presentation_view.dart';
-import '../diagram/advanced.dart' show DiagramMode, buildAdvanced;
-import '../diagram/diagram_source.dart';
-import '../diagram/diagram.dart';
-import '../diagram/diagram_layout.dart';
-import '../diagram/place_layout.dart';
-import '../diagram/ink_diagram.dart';
 import '../data/note_data.dart';
 import '../data/note_file_service.dart';
 import '../data/brush_library.dart';
@@ -204,8 +159,6 @@ import '../data/tag_repository.dart';
 import '../data/task_repository.dart';
 import '../sync/calendar_access.dart';
 import '../history/note_history.dart';
-import '../ink/hand_synth.dart';
-import 'hand_calibration_screen.dart';
 import '../ink/ink_clusters.dart';
 import '../ink/ink_grouping.dart' show strokeBounds;
 import '../ink/ink_looks.dart';
@@ -214,7 +167,6 @@ import '../ink/ink_recognizer.dart';
 import '../ink/fast_ink.dart';
 import '../ink/ink_predictor.dart';
 import '../ink/ink_spelling.dart';
-import '../ink/math_marks.dart';
 import '../data/ink_read.dart' show sameInkReader;
 import '../ink/note_ink_reader.dart';
 import '../block_editor/block_editor.dart';
@@ -225,11 +177,9 @@ import '../lock/note_lock_service.dart';
 import '../markdown/block_svg.dart';
 import '../markdown/markdown_table.dart';
 import '../markdown/markdown_formatting.dart';
-import '../markdown/markdown_toolbar.dart';
 import '../markdown/writing_shortcuts.dart';
 import '../markdown/markdown_view.dart';
 import '../markdown/math_images.dart';
-import '../markdown/mention.dart';
 import '../models/arrange.dart';
 import '../models/authorship.dart';
 import '../models/bezier.dart';
@@ -237,7 +187,6 @@ import '../models/brush.dart';
 import '../models/canvas_models.dart';
 import '../models/gradient.dart';
 import '../models/stroke_cut.dart';
-import '../models/stroke_label.dart';
 import '../models/canvas_view.dart';
 import '../models/collage.dart';
 import '../models/free_transform.dart';
@@ -266,7 +215,6 @@ import '../models/guides.dart';
 import '../models/image_item.dart';
 import '../models/layers.dart';
 import 'layers_dialog.dart';
-import 'stamps_dialog.dart';
 import 'palette_dialog.dart';
 import 'picture_edit_dialog.dart';
 import '../models/page_background.dart';
@@ -277,7 +225,6 @@ import '../editor/text_box_editing.dart';
 import '../models/rich_text.dart';
 import '../models/shape_ops.dart';
 import '../models/shapes.dart';
-import '../models/stamps.dart';
 import '../models/shape_snap.dart';
 import '../models/stabilizer.dart';
 import '../models/symmetry.dart';
@@ -305,9 +252,7 @@ import '../style/color_names.dart';
 import '../shortcuts/shortcut_action.dart';
 import '../shortcuts/shortcut_service.dart';
 import '../style/stylus_settings.dart';
-import 'ideas_dialog.dart';
 import 'page_arrange_dialog.dart';
-import 'label_dialog.dart';
 import 'assistant_panel.dart';
 import 'unread_ink_line.dart';
 import 'collab_ui.dart';
@@ -318,7 +263,6 @@ import '../app_services.dart';
 import '../navigation_requests.dart';
 import '../review/quiz.dart';
 import '../review/quiz_generate.dart' show QuizModel;
-import '../review/card_worthy.dart';
 import '../review/vocabulary.dart';
 import '../review/focus.dart';
 import 'focus_widgets.dart';
@@ -334,7 +278,6 @@ import 'replace_slides_dialog.dart';
 import '../review/mastery_service.dart' show MasteryService;
 import '../margin/margin_cards.dart';
 import '../margin/margin_marks.dart';
-import '../margin/margin_work.dart';
 import '../ai/work_check.dart';
 import '../margin/margin_overlay.dart';
 import '../margin/margin_prefs.dart';
@@ -346,7 +289,6 @@ import '../ink/question_mark.dart';
 import '../margin/margin_echo_recall.dart';
 import 'print_preview.dart';
 import '../markdown/live_markdown.dart';
-import '../markdown/grammar.dart';
 import '../style/tool_columns.dart';
 import '../style/zoomed_selection.dart';
 import 'page_list.dart';
@@ -355,22 +297,16 @@ import '../markdown/latex_export.dart';
 import '../markdown/document_images.dart';
 import '../markdown/docx_import.dart';
 import '../markdown/document_import.dart';
-import '../markdown/document_toolbar.dart';
 import 'element_drag_detector.dart';
-import 'history_panel.dart';
 import 'image_item_widget.dart';
-import 'lock_dialogs.dart';
 import 'lookup_panel.dart';
 import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
-import 'place_finder.dart';
 import '../widgets/note_picker_dialog.dart';
-import 'board_card.dart';
 import 'board_controller.dart';
 import '../models/note_card.dart';
 import 'page_scrollbar.dart';
 import 'plot_dialog.dart';
-import 'scan_screen.dart';
 import 'shape_style_dialog.dart';
 import 'speech_recorder.dart';
 import 'table_editor.dart';
@@ -389,30 +325,24 @@ import '../style/touch_size.dart';
 import '../style/platform_look.dart';
 import '../widgets/paper.dart';
 import '../widgets/overflow_strip.dart';
-import '../widgets/needs_model.dart';
 import '../widgets/pen_tip.dart';
 import 'review_bar.dart';
-import 'replay_screen.dart';
 
 import '../editor/canvas_arrange_ops.dart' hide boundsOfPoints;
 import '../editor/drawing_tools_controller.dart';
 export '../editor/drawing_tools_controller.dart' show exportStudyTapeSetting, measuredBoxHeight;
 import 'editor/editor_export_coordinator.dart';
-import '../review/essay_look.dart';
-import 'essay_look_box.dart';
-import '../review/quote_reader.dart';
-import '../review/quotes.dart';
-import 'quotes_panel.dart';
+import 'editor/editor_math_coordinator.dart';
+import 'editor/editor_panel_actions.dart';
+import 'editor/editor_reference_coordinator.dart';
+import 'editor/editor_study_tools.dart';
 part 'editor_document_words.dart';
-part 'editor_card_offer.dart';
 part 'editor_selection.dart';
 part 'editor_comments.dart';
 part 'editor_assistant.dart';
 part 'editor_margin.dart';
 part 'editor_margin_places.dart';
 part 'editor_origin.dart';
-part 'editor_lookup.dart';
-part 'editor_citations.dart';
 part 'editor_zoom.dart';
 part 'editor_images.dart';
 part 'editor_undo.dart';
@@ -420,13 +350,8 @@ part 'editor_pages.dart';
 part 'editor_replace_slides.dart';
 part 'editor_draw_bar.dart';
 part 'editor_layers.dart';
-part 'editor_side_panels.dart';
 part 'editor_coach.dart';
-part 'editor_ideas.dart';
-part 'editor_cards.dart';
 part 'editor_lecture.dart';
-part 'editor_echoes.dart';
-part 'editor_labels.dart';
 part 'editor_pdf_pages.dart';
 part 'editor_pdf_edit.dart';
 part 'editor_agent_changes.dart';
@@ -435,45 +360,29 @@ part 'editor_text_chains.dart';
 part 'editor_shortcuts.dart';
 part 'editor_page_tile.dart';
 part 'editor_collab.dart';
-part 'editor_history.dart';
 part 'editor_ink_looks.dart';
 part 'editor_ink_prefetch.dart';
-part 'editor_math_check.dart';
-part 'editor_work_check.dart';
 part 'editor_ink_spelling.dart';
 part 'editor_keyboard.dart';
 part 'editor_extensions.dart';
 part 'editor_find.dart';
-part 'editor_scan.dart';
 part 'editor_document_files.dart';
-part 'editor_split.dart';
-part 'editor_lock.dart';
-part 'editor_outline.dart';
-part 'editor_quotes.dart';
-part 'editor_present.dart';
-part 'editor_problem_sheet.dart';
-part 'editor_diagram.dart';
-part 'editor_truth_table.dart';
 part 'editor_connectors.dart';
 part 'editor_audio.dart';
-part 'editor_replay.dart';
-part 'editor_translate.dart';
-part 'editor_hand_write.dart';
 part 'editor_layout.dart';
 part 'editor_toolbar.dart';
 part 'editor_canvas.dart';
 part 'editor_pen_tool.dart';
-part 'editor_stamps.dart';
-part 'editor_vocabulary.dart';
 part 'editor_zoom_box.dart';
 part 'editor_free_transform.dart';
-part 'editor_board.dart';
 part 'editor_semantics.dart';
-part 'editor_math_hint.dart';
 part 'editor_ink_table.dart';
 part 'editor_ink_link.dart';
 part 'editor_selection_actions.dart';
 part 'editor_selection_card.dart';
+
+// Forwarding typedef kept until Wave 4C moves editor_text_boxes.dart.
+typedef _MenuOn = EditorMenuOn;
 
 /// What the clipboard holds that a note can take: a picture, files (pictures
 /// copied in a file manager) or text.
@@ -893,9 +802,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// What is shown of the handwriting reader's work: the marks of the maths check, the underlines of misspelled words and the timers
   /// and flags that bring them up to date (see [InkReaderController]).
   final _inkView = InkReaderController();
-  MathMarker get _marker => _inkView.marker;
-  List<MathMark> get _marks => _inkView.marks;
-  set _marks(List<MathMark> v) => _inkView.marks = v;
   List<InkMisspelling> get _inkSpelling => _inkView.spelling;
   set _inkSpelling(List<InkMisspelling> v) => _inkView.spelling = v;
   Timer? get _spellTimer => _inkView.spellTimer;
@@ -905,8 +811,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   set _inkRefreshDue(bool v) => _inkView.refreshDue = v;
   bool get _inkChipHidden => _inkView.chipHidden;
   set _inkChipHidden(bool v) => _inkView.chipHidden = v;
-  Timer? get _marksTimer => _inkView.marksTimer;
-  set _marksTimer(Timer? v) => _inkView.marksTimer = v;
   int get _inkSeen => _inkView.seen;
   set _inkSeen(int v) => _inkView.seen = v;
 
@@ -934,6 +838,19 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Completer<void> _ready = Completer<void>();
 
   late final _exports = EditorExportCoordinator(_ExportHost(this));
+  late final _studyTools = EditorStudyTools(_StudyHost(this));
+  late final _math = EditorMathCoordinator(_MathHost(this));
+  late final _refs = EditorReferenceCoordinator(_ReferenceHost(this));
+  late final _panelActions = EditorPanelActions(_PanelActionsHost(this));
+
+  // Forwarding shims kept until Wave 4C moves editor_text_boxes.dart (and editor_text_chains.dart).
+  bool get _isBoard => _panelActions.isBoard;
+  Widget? _boardCardBody(TextBoxWidgetModel box, bool isSelected) => _panelActions.boardCardBody(box, isSelected);
+  Future<void> _editCitation(TextEditingController controller, MdRun run) => _refs.editCitation(controller, run);
+  void _echoesSoon(String Function() text) => _refs.echoesSoon(text);
+  Future<void> _openLink(String target) => _refs.openLink(target);
+  Widget _calculateMenu(EditorMenuOn state, TextEditingController controller) => _refs.calculateMenu(state, controller);
+  void _applyState(VoidCallback fn) => setState(fn);
   String? get _exportTo => _exports.exportTo;
   set _exportError(String? v) => _exports.exportError = v;
   Set<String> _commentBoxIds() => _exports.commentBoxIds();
@@ -1347,7 +1264,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   set _pdfEditWork(Future<void>? v) => _pdfEdit.work = v;
   Map<int, List<PdfEditObject>> get _pdfEditObjects => _pdfEdit.objects;
   Set<int> get _pdfEditLoading => _pdfEdit.loading;
-  final Map<String, int> _hintLevels = {}; // (how far the hints of a wrong line of maths went, while the note is open; see editor_math_hint.dart)
   (int, PdfEditObject)? get _pdfEditSelected => _pdfEdit.selected;
   set _pdfEditSelected((int, PdfEditObject)? v) => _pdfEdit.selected = v;
   (int, PdfEditObject, TextEditingController, FocusNode)? get _pdfInline => _pdfEdit.inline;
@@ -1864,16 +1780,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     );
   }
 
-  List<NoteSummary> _noteChoices = const [];
-  bool _choicesLoaded = false;
-
   /// The word(s) being looked up in the side panel, if any.
   ({String term, LookupSource source, Uri? address})? get _lookup => _panels.lookup;
-
-  /// The language "Translate" goes to: the saved choice, else the device's.
-  String _translateTo = translateLanguages.containsKey(ui.PlatformDispatcher.instance.locale.languageCode)
-      ? ui.PlatformDispatcher.instance.locale.languageCode
-      : 'en';
 
 
 
@@ -2192,10 +2100,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_schedulePrefetch);
     _pageScroll.addListener(_announceView);
     _pageScroll.addListener(_lookForSheets);
-    _pageScroll.addListener(_echoesOnView);
+    _pageScroll.addListener(_refs.echoesOnView);
     _initMargin();
     _listenForCitations();
-    unawaited(_readColourNames());
+    unawaited(_refs.readColourNames());
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2204,24 +2112,19 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _panelsSeen = _panels.look;
     _panels.addListener(_panelsChanged);
     widget.extensions?.addListener(_onBrushesChanged);
-    widget.repository.settings.get('translate_to').then((v) {
-      if (mounted && v != null && translateLanguages.containsKey(v)) setState(() => _translateTo = v);
-    });
-    // (what was asked the last time a note was translated: the dialog starts from it)
-    widget.repository.settings.get(translateLanguageKey).then((v) => _translateLast = v);
-    widget.repository.settings.get(translateGlossaryKey).then((v) => _translateWords = v ?? '');
+    _refs.loadTranslatePrefs();
     _shortcuts.addHandler(_onShortcut);
     WidgetsBinding.instance.addObserver(this);
-    widget.features?.addListener(_syncMathCheck);
+    widget.features?.addListener(_math.syncMathCheck);
     widget.spell?.addListener(_inkDictionaryChanged);
-    _syncMathCheck();
+    _math.syncMathCheck();
     _documentController.useSpelling(widget.spell);
     _titleController = TextEditingController();
     _documentController.addListener(_scheduleSave);
     _documentController.addListener(() => _documentThere.value = _documentController.text.isNotEmpty);
     _documentController.addListener(_documentHeldChanged);
     _initOrigin();
-    _documentController.addListener(() => _echoesSoon(() => withoutParagraphFormats(_documentController.text)));
+    _documentController.addListener(() => _refs.echoesSoon(() => withoutParagraphFormats(_documentController.text)));
     if (widget.ai != null) _assistant = _newAssistant();
     if (widget.collab != null) {
       // someone opened a copy of this note: the session is started here, with the note as it is on screen
@@ -2272,21 +2175,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool get _layersOpen => _panels.layersOpen;
   bool get _outlineOpen => _panels.outlineOpen;
   bool get _quotesOpen => _panels.isOpen(SidePanel.quotes);
-  QuoteReader? _quoteReaderKept;
-
-  /// The folder whose quotes can be shown beside the note's own, and its name (see `_readQuoteScope`).
-  String? _quoteScope, _quoteScopeName;
-
-  /// What the highlight colours mean in the note's course (see `_readColourNames`).
-  Map<int, String> _colourNames = const {};
   bool get _audioOpen => _panels.audioOpen;
 
-  /// The stamp library is open beside the note; [_stampsTick] counts up when a stamp was added.
+  /// The stamp library is open beside the note.
   bool get _stampsOpen => _panels.stampsOpen;
 
   /// The picture being edited in the panel beside the note, and what waits for the answer.
   ({Uint8List bytes, Completer<PictureEditResult?> done})? _pictureEditing;
-  final _stampsTick = ValueNotifier<int>(0);
 
   /// [_generatedTick] counts up when what the AI made of the note changed; [_assistantMade]: the assistant shows that ("Made") rather than the conversation.
   final _generatedTick = ValueNotifier<int>(0);
@@ -2311,14 +2206,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       }
     }
     if (old.features != widget.features) {
-      old.features?.removeListener(_syncMathCheck);
-      widget.features?.addListener(_syncMathCheck);
+      old.features?.removeListener(_math.syncMathCheck);
+      widget.features?.addListener(_math.syncMathCheck);
     }
     if (old.extensions != widget.extensions) {
       old.extensions?.removeListener(_onBrushesChanged);
       widget.extensions?.addListener(_onBrushesChanged);
     }
-    if (old.features != widget.features || old.math != widget.math || old.handwriting != widget.handwriting) _syncMathCheck();
+    if (old.features != widget.features || old.math != widget.math || old.handwriting != widget.handwriting) _math.syncMathCheck();
     // the AI was switched off or on while the note is open
     if (widget.ai == null && _assistant != null) {
       final gone = _assistant!;
@@ -2355,13 +2250,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   int? get _followPage => _audio.followedPage;
   set _followPage(int? v) => _audio.followedPage = v;
 
-  /// Other notes that have facts about what was written last (see [EchoIndex]), and the text that is looked through.
-  List<Echo> _echoes = const [];
-  EchoIndex? _echoIndex;
-  DateTime? _echoIndexAt;
-  EchoPrefs _echoPrefs = EchoPrefs.standard;
-  Timer? _echoTimer;
-
   /// Where the text the assistant put into the note came from (see editor_origin.dart).
   Map<String, OriginRecord> _originRecords = const {};
   Map<String, String> _originNames = const {};
@@ -2376,17 +2264,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   // ignore: cancel_subscriptions
   StreamSubscription<RepoChange>? _originLocks; // (the same)
   late final OriginMemory _originMemory = OriginMemory(_originTexts);
-
-  /// The marks of "Check my work", the lines of each page, what was read of them for it, and the check that is going (see
-  /// editor_work_check.dart).
-  late final WorkMarks _workMarks = WorkMarks(
-    lines: _workLines,
-    changed: _workChanged,
-    onAskTutor: widget.ai == null ? null : (question, page) => unawaited(_askTutorAbout(question, page)),
-  );
-  final _workClusters = PageClusters();
-  final _workRead = <String, String>{};
-  AiCancel? _workCancel;
 
   /// For what adds its own marks to the margin (see [DocBlock]), in the tests.
   @visibleForTesting
@@ -2417,31 +2294,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   // ignore: cancel_subscriptions
   StreamSubscription<String>? _marginPrefsSub; // (cancelled in _disposeMargin)
 
-  // the offer of cards (editor_card_offer.dart): whether "Make cards" was chosen, what it is filtered by (read only when it is offered),
-  // and the blocks already named when the note was left
-  bool _cardsAsked = false, _cardsHeldLoading = false, _cardsHeldStale = false;
-  ({List<ReviewCard> cards, Set<String> anchored, Set<String> away})? _heldCards;
-  // ignore: cancel_subscriptions (cancelled in _disposeMargin)
-  StreamSubscription<void>? _noteCardsSub;
-  final _cardsSaid = <String>{};
-  final _worthySeen = <String, Worthy?>{}; // (what was read, and what it is worth a card for)
-
   @override
-  Future<String?>? cardOfferOnLeave() {
-    if (!mounted || !_loaded || !_cardsOn || _infinite || !_margin.prefs.shows('cards') || _lockMode != LockMode.none || (_lecture == null && _soundMarks.isEmpty)) return null;
-    // (taken now, from what is in memory: the editor may be gone by the time the cards are looked up)
-    final candidates = _cardCandidates();
-    return candidates.isEmpty ? null : _worthyOnLeave(candidates);
-  }
-  String? _translateLast;
-  String _translateWords = '';
-  String Function()? _echoText;
-  String? _echoLooked;
-  Map<String, String> _echoTitles = const {};
-  bool _echoHidden = false;
-
-  /// The notes the person said are not related to this one (kept in the settings as `echo_dismissed`: ids of this note and the other).
-  Set<String>? _echoDismissed;
+  Future<String?>? cardOfferOnLeave() => _studyTools.offerCardsOnLeave();
 
   /// The note is being presented: its pages are not drawn here (the presentation draws them, with the same keys).
   bool _presenting = false;
@@ -2613,7 +2467,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _lastSavedSignature = _signature();
         _dbStamp = stamp;
         _metaBase = _captureMeta();
-        _readCitationStyle();
+        _refs.readCitationStyle();
         _loadSoundMarks();
         widget.repository.isFavorite(widget.noteId).then((v) {
           if (mounted && v != _favorite) setState(() => _favorite = v);
@@ -2747,14 +2601,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         if (mounted) _inkMaybeChanged(); // the writing that changed is read again, a moment later
       });
     }
-    if (_questionMarksOn || _workMarks.hasMarks) _margin.refreshSoon(); // (a question mark or a checked line written, erased or undone)
+    if (_questionMarksOn || _math.workMarks.hasMarks) _margin.refreshSoon(); // (a question mark or a checked line written, erased or undone)
     _refreshInkSpellingSoon();
-    if (_checkOn) {
-      _marksTimer?.cancel();
-      _marksTimer = Timer(const Duration(milliseconds: 300), () {
-        if (mounted && _checkOn) _refreshMarks();
-      });
-    }
+    if (_checkOn) _math.scheduleRefreshMarks(const Duration(milliseconds: 300));
     _live?.localChanged(); // what changed goes to the others, a moment later
   }
 
@@ -2902,10 +2751,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   ValueNotifier<PdfPageWords?> debugWordsOf(int page) => _wordsNotifier(page);
 
   @visibleForTesting
-  String debugVisibleEchoText() => _visibleEchoText();
+  String debugVisibleEchoText() => _refs.visibleEchoText();
 
   @visibleForTesting
-  void debugEchoesOnView() => _echoesOnView();
+  void debugEchoesOnView() => _refs.echoesOnView();
 
   @visibleForTesting
   Map<int, List<TextBoxWidgetModel>> get debugTextBoxesPerPage => _textBoxesPerPage;
@@ -3220,7 +3069,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   void didChangeDependencies() {
     super.didChangeDependencies();
     // (asking for the library makes this run again when it changes: after a sync, or a folder was given a style)
-    if (CitationScope.maybeOf(context) != null && _loaded) _readCitationStyle();
+    if (CitationScope.maybeOf(context) != null && _loaded) _refs.readCitationStyle();
   }
 
   @override
@@ -3228,7 +3077,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _endFastInk(cancel: true);
     _inkCheckTimer?.cancel();
     _pencilSub?.cancel();
-    _sheet?.dispose();
+    _studyTools.dispose();
+    _math.dispose();
+    _refs.dispose();
+    _panelActions.dispose();
     _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
     _mouseMenu.remove();
@@ -3243,7 +3095,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _card?.dispose();
     _card = null;
     _finishLectureOnClose();
-    _echoTimer?.cancel();
     _bookmarks.dispose();
     _boardCards.dispose();
     _exports.dispose();
@@ -3259,9 +3110,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _generatedTick.dispose();
     _assistantMade.dispose();
     _assistantQuote.dispose();
-    _stampsTick.dispose();
     _endPictureEdit(null);
-    widget.features?.removeListener(_syncMathCheck);
+    widget.features?.removeListener(_math.syncMathCheck);
     _reader.dispose();
     _saveCtrl.dispose();
     _pageSaveTimer?.cancel();
@@ -3271,7 +3121,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _jobs.dispose();
     _pdfLinks.dispose();
     _pageScroll.removeListener(_schedulePrefetch);
-    _pageScroll.removeListener(_echoesOnView);
+    _pageScroll.removeListener(_refs.echoesOnView);
     _pageScroll.removeListener(_announceView);
     _pageScroll.removeListener(_lookForSheets);
     _pageScroll.removeListener(_scheduleSavePage);
@@ -3297,7 +3147,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _tools.removeListener(_toolsChanged);
     _tools.dispose();
     _viewTick.dispose();
-    _marksTimer?.cancel();
     _spellTimer?.cancel();
     widget.spell?.removeListener(_inkDictionaryChanged);
     _metaTimer?.cancel();
@@ -3400,7 +3249,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
-    _watchSheetPdf();
+    _studyTools.watchSheetPdf();
     _toolsSeen = _toolsLook();
     if (!_loaded) {
       if (_loadError != null) {
@@ -3473,7 +3322,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     final narrow = phone && screenWidth < 390; // (the title needs the room of the save icon)
     return CitationStyleScope(
       style: _citationStyle,
-      wholeText: _noteCitationText,
+      wholeText: _refs.noteCitationText,
       child: FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: Scaffold(
       appBar: _FingerBar(
         theme: phone ? _fingerTheme(context) : null,
@@ -3528,8 +3377,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       body: _withDrawBar(
         Column(
           children: [
-            if (_sheet case final sheet? when !_presenting) _sheetStrip(sheet),
-            if (_findOpen && !_roomForSidePanel) _findBar(),
+            if (_studyTools.sheet case final sheet? when !_presenting) _studyTools.sheetStrip(sheet),
+            if (_findOpen && !_panelActions.roomForSidePanel) _findBar(),
             Expanded(
               child: Stack(
                 key: _areaKey,
@@ -3566,7 +3415,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
             ),
             _zoomBoxStrip(),
             _agentReviewBar(),
-            if (_coachOpen && !_roomForSidePanel) _coachDock(),
+            if (_coachOpen && !_panelActions.roomForSidePanel) _coachDock(),
           ],
         ),
       ),
@@ -3576,16 +3425,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   final UndoStack _undoStack = UndoStack();
-
-  /// What is known of the note as a problem sheet (see editor_problem_sheet.dart); null: it is none that could be one.
-  SheetController? _sheet;
-
-  /// The PDF the strip was made for, as last seen (see `_watchSheetPdf`).
-  NotePdfDocument? _sheetDoc;
-  String? _sheetFile;
-
-  /// The help the model gave for problems of the sheet, while the note is open.
-  final Map<String, SheetHelpText> _sheetHelp = {};
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()
@@ -3772,7 +3611,7 @@ class _ExportHost implements EditorExportHost {
   @override
   bool inGutter(TextBoxWidgetModel box) => _s._inGutter(box);
   @override
-  CitationDocument? citationsFor(String text) => _s._citationsFor(text);
+  CitationDocument? citationsFor(String text) => _s._refs.citationsFor(text);
   @override
   Future<Uint8List> pagePng(int page) => _s._pagePng(page);
   @override
@@ -3782,6 +3621,667 @@ class _ExportHost implements EditorExportHost {
       _s._exportWithExtension(service, choice);
   @override
   void openLivePanel() => _s._openLivePanel();
+}
+
+class _StudyHost implements EditorStudyHost {
+  final _FixedPageNoteEditorState _s;
+  const _StudyHost(this._s);
+
+  @override
+  BuildContext get context => _s.context;
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  String get noteId => _s.widget.noteId;
+  @override
+  bool get loaded => _s._loaded;
+  @override
+  bool get isBlank => _s._isBlank;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  double get paperWidth => _s._paperWidth;
+  @override
+  double heightOf(int page) => _s._heightOf(page);
+  @override
+  int get totalPages => _s._totalPages;
+  @override
+  int get pageCount => _s._pageCount;
+  @override
+  CanvasInteractionMode get mode => _s._mode;
+  @override
+  (int, double) visiblePage() => _s._visiblePage();
+  @override
+  double get visibleLeft => _s._visibleLeft;
+  @override
+  bool isOn(Feature feature) => _s._on(feature);
+  @override
+  LockMode get lockMode => _s._lockMode;
+  @override
+  bool get hasLecture => _s._lecture != null;
+  @override
+  bool get hasSoundMarks => _s._soundMarks.isNotEmpty;
+  @override
+  bool get marginShowsCards => _s._margin.prefs.shows('cards');
+  @override
+  void refreshMarginSoon() => _s._margin.refreshSoon();
+  @override
+  NoteRepository get repository => _s.widget.repository;
+  @override
+  CardRepository? get cards => _s.widget.cards;
+  @override
+  AiService? get ai => _s.widget.ai;
+  @override
+  MasteryRepository? get masteryLog => _s.widget.masteryLog;
+  @override
+  InkRecognizer? get mathReader => _s.widget.math;
+  @override
+  InkPrefetcher? get ink => _s._ink;
+  @override
+  EditorSaveController get saveCtrl => _s._saveCtrl;
+  @override
+  Future<void> refreshDbStamp() => _s._refreshDbStamp();
+  @override
+  TextEditingController get titleController => _s._titleController;
+  @override
+  LiveMarkdownController get documentController => _s._documentController;
+  @override
+  bool get hasDocument => _s._hasDocument;
+  @override
+  int? get documentAt => _s._documentAt;
+  @override
+  LayerStack get layers => _s._layers;
+  @override
+  bool get drawingLayerEditable => _s._drawingLayer.editable;
+  @override
+  void layerBlocked() => _s._layerBlocked();
+  @override
+  String get placeLayer => _s._placeLayer;
+  @override
+  String? get currentAuthor => _s._authorship.current;
+  @override
+  Color get selectedPenColor => _s._selectedPenColor;
+  @override
+  double get strokeWidth => _s._strokeWidth;
+  @override
+  String get brush => _s._brush;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  Map<int, List<ImageItem>> get imagesPerPage => _s._imagesPerPage;
+  @override
+  List<DrawingStroke> get selection => _s._selection;
+  @override
+  List<TextBoxWidgetModel> get groupBoxes => _s._groupBoxes;
+  @override
+  List<ImageItem> get groupImages => _s._groupImages;
+  @override
+  TextBoxWidgetModel? get activeSelectedBox => _s._activeSelectedBox;
+  @override
+  int get selectedStrokePage => _s._selectedStrokePage;
+  @override
+  Rect? selectionBounds() => _s._selectionBounds();
+  @override
+  String? get currentSelectedText => _s._currentSelectedText;
+  @override
+  bool get mayMakeTableFromInk => _s._mayMakeTableFromInk;
+  @override
+  bool boxEditable(TextBoxWidgetModel box) => _s._boxEditable(box);
+  @override
+  int? pageOfBox(TextBoxWidgetModel box) => _s._pageOfBox(box);
+  @override
+  void attachBox(TextBoxWidgetModel box) => _s._attachBox(box);
+  @override
+  void addTextBoxAt(int page, Offset position, {String initialText = '', double? width}) =>
+      _s._addTextBoxAt(page, position, initialText: initialText, width: width ?? 260);
+  @override
+  void setDiagramSelection({
+    required List<DrawingStroke> strokes,
+    required List<TextBoxWidgetModel> groupBoxes,
+    required int selectedStrokePage,
+  }) {
+    _s._selection = strokes;
+    _s._groupBoxes = groupBoxes;
+    _s._activeSelectedBox = null;
+    _s._selectedImage = null;
+    _s._selectedStrokePage = selectedStrokePage;
+  }
+  @override
+  void clearSelection() => _s._clearSelection();
+  @override
+  NotePdfDocument? get pdfDocument => _s._pdfDocument;
+  @override
+  String? get pdfFilePath => _s._pdfFilePath;
+  @override
+  bool get canShapePages => _s._canShapePages;
+  @override
+  Future<void> insertPage(int at) => _s._insertPage(at);
+  @override
+  Future<String?> exportPdf({List<int>? onlyPages, String? name, VoidCallback? saved}) =>
+      _s._exportPdf(onlyPages: onlyPages, name: name, saved: saved);
+  @override
+  Future<Uint8List> picturePage(int page, ImagePreset preset, {required bool seeThrough, Rect? area, double? across}) =>
+      _s._picturePage(page, preset, seeThrough: seeThrough, area: area, across: across);
+  @override
+  Future<DocumentIndex> documentIndex() => _s._documentIndex();
+  @override
+  Future<List<WorkRow>> workRows(int page, Rect? area, AiCancel? cancel) => _s._math.workRows(page, area, cancel);
+  @override
+  Future<AiImage?> workPicture(int page, Rect area) => _s._math.workPicture(page, area);
+  @override
+  Future<bool> workMaySend() => _s._math.workMaySend();
+  @override
+  Future<void> keepColours(List<Color> colours) => _s._keepColours(colours);
+  @override
+  void addAnswerToNote(String text) => _s._addAnswerToNote(text);
+  @override
+  void showAdded(String message) => _s._showAdded(message);
+  @override
+  void showPageMessage(String message) => _s._showPageMessage(message);
+  @override
+  void scrollTo(int page, double y) => _s._scrollTo(page, y);
+  @override
+  void jumpToPage(int page) => _s._jumpToPage(page);
+  @override
+  void mutate(VoidCallback fn) => _s._applyState(fn);
+  @override
+  void inkShows(VoidCallback fn) => _s._inkShows(fn);
+  @override
+  void pushUndo(UndoStep step) => _s._undoStack.push(step);
+  @override
+  void scheduleSave() => _s._scheduleSave();
+}
+
+class _MathHost implements EditorMathHost {
+  final _FixedPageNoteEditorState _s;
+  const _MathHost(this._s);
+
+  @override
+  BuildContext get context => _s.context;
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  Future<void> get ready => _s.ready;
+  @override
+  String get noteId => _s.widget.noteId;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  double get paperWidth => _s._paperWidth;
+  @override
+  double heightOf(int page) => _s._heightOf(page);
+  @override
+  int get pageCount => _s._pageCount;
+  @override
+  CanvasInteractionMode get mode => _s._mode;
+  @override
+  (int, double) visiblePage() => _s._visiblePage();
+  @override
+  double pageTop(int page) => _s._pageTop(page);
+  @override
+  double get rulerExtent => _s._rulerExtent;
+  @override
+  double get pageScale => _s._pageScale;
+  @override
+  ScrollController get pageScroll => _s._pageScroll;
+  @override
+  bool isOn(Feature feature) => _s._on(feature);
+  @override
+  LockMode get lockMode => _s._lockMode;
+  @override
+  NoteRepository get repository => _s.widget.repository;
+  @override
+  CardRepository? get cards => _s.widget.cards;
+  @override
+  AiService? get ai => _s.widget.ai;
+  @override
+  MasteryRepository? get masteryLog => _s.widget.masteryLog;
+  @override
+  InkRecognizer? get mathReader => _s.widget.math;
+  @override
+  NoteInkReader get reader => _s._reader;
+  @override
+  InkPrefetcher? get ink => _s._ink;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  List<DrawingStroke> get selection => _s._selection;
+  @override
+  int get selectedStrokePage => _s._selectedStrokePage;
+  @override
+  Future<void> startInk() => _s._startInk();
+  @override
+  void wantLiveMathCheck(bool want) => _s._checkOn = want;
+  @override
+  void inkShows(VoidCallback fn) => _s._inkShows(fn);
+  @override
+  Future<Uint8List> picturePage(int page, ImagePreset preset, {required bool seeThrough, Rect? area, double? across}) =>
+      _s._picturePage(page, preset, seeThrough: seeThrough, area: area, across: across);
+  @override
+  MarginModel get margin => _s._margin;
+  @override
+  void scrollTo(int page, double y) => _s._scrollTo(page, y);
+  @override
+  bool get assistantOpen => _s._assistantOpen;
+  @override
+  bool get roomForSidePanel => _s._panelActions.roomForSidePanel;
+  @override
+  void toggleAssistant() => _s._toggleAssistant();
+  @override
+  AssistantChat? get assistant => _s._assistant;
+  @override
+  Widget truthTableButton(String latex) => _s._studyTools.truthTableButton(latex);
+}
+
+class _ReferenceHost implements EditorReferenceHost {
+  final _FixedPageNoteEditorState _s;
+  const _ReferenceHost(this._s);
+
+  @override
+  BuildContext get context => _s.context;
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  void setState(VoidCallback fn) => _s._applyState(fn);
+  @override
+  String get noteId => _s.widget.noteId;
+  @override
+  NoteRepository get repository => _s.widget.repository;
+  @override
+  Future<void> get ready => _s.ready;
+  @override
+  bool get loaded => _s._loaded;
+  @override
+  AiService? get ai => _s.widget.ai;
+  @override
+  NoteKnowledge? get knowledge => _s.widget.knowledge;
+  @override
+  NoteHistory? get history => _s.widget.history;
+  @override
+  OcrService? get ocr => _s.widget.ocr;
+  @override
+  SpellService? get spell => _s.widget.spell;
+  @override
+  CardRepository? get cards => _s.widget.cards;
+  @override
+  WebPageBuilder? get webPage => _s.widget.webPage;
+  @override
+  NavigationRequests? get navigation => _s.widget.navigation;
+  @override
+  ValueChanged<String>? get onOpenNote => _s.widget.onOpenNote;
+  @override
+  void Function(String noteId, int? page)? get onOpenNoteAt => _s.widget.onOpenNoteAt;
+  @override
+  ValueChanged<String>? get onOpenBeside => _s.widget.onOpenBeside;
+  @override
+  bool isFeatureOn(Feature feature) => _s._on(feature);
+  @override
+  CanvasInteractionMode get mode => _s._mode;
+  @override
+  bool get isBlank => _s._isBlank;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  bool get hasDocument => _s._hasDocument;
+  @override
+  int? get documentAt => _s._documentAt;
+  @override
+  bool get writesDocument => _s._writesDocument;
+  @override
+  bool get textView => _s._textView;
+  @override
+  bool get pageViewChosen => _s._pageViewChosen;
+  @override
+  set pageViewChosen(bool value) => _s._pageViewChosen = value;
+  @override
+  LiveMarkdownController get documentController => _s._documentController;
+  @override
+  GlobalKey<BlockEditorState> get documentEditor => _s._documentEditor;
+  @override
+  TextEditingController get titleController => _s._titleController;
+  @override
+  TextBoxWidgetModel? get activeSelectedBox => _s._activeSelectedBox;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  Map<int, List<PdfHighlight>> get highlightsPerPage => _s._highlightsPerPage;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  Set<int> get nativePages => _s._nativePages;
+  @override
+  Map<int, ValueNotifier<PdfPageWords?>> get wordsOf => _s._wordsOf;
+  @override
+  Iterable<({InkCluster block, String? text, String? latex})> get inkReadings => _s._ink?.readings() ?? const [];
+  @override
+  String? get importedPdfName => _s._importedPdfName;
+  @override
+  String? get pdfFilePath => _s._pdfFilePath;
+  @override
+  String? get pdfSha256 => _s._pdfSha256;
+  @override
+  bool get pdfEditable => _s._pdfEditable;
+  @override
+  int get totalPages => _s._totalPages;
+  @override
+  NotePdfs? get pdfTable => _s._pdfTable;
+  @override
+  Map<String, PdfDocument> get tableDocs => _s._tableDocs;
+  @override
+  CitationStyle? get citationStyle => _s._citationStyle;
+  @override
+  set citationStyle(CitationStyle? value) => _s._citationStyle = value;
+  @override
+  CitationStyle? get ownCitationStyle => _s._ownCitationStyle;
+  @override
+  set ownCitationStyle(CitationStyle? value) => _s._ownCitationStyle = value;
+  @override
+  (int page, double scrolled) visiblePage() => _s._visiblePage();
+  @override
+  (int first, int last) screenPages() => _s._screenPages();
+  @override
+  double get visibleLeft => _s._visibleLeft;
+  @override
+  double get viewportW => _s._viewportW;
+  @override
+  double get viewportH => _s._viewportH;
+  @override
+  double get pageScale => _s._pageScale;
+  @override
+  Offset get viewCorner => _s._viewCorner;
+  @override
+  bool get roomForSidePanel => _s._panelActions.roomForSidePanel;
+  @override
+  bool get quotesOpen => _s._quotesOpen;
+  @override
+  PanelController get panels => _s._panels;
+  @override
+  MarginModel get margin => _s._margin;
+  @override
+  UndoStack get undoStack => _s._undoStack;
+  @override
+  void addTextBoxAt(int page, Offset position, {String initialText = '', String? id, double? width}) =>
+      _s._addTextBoxAt(page, position, initialText: initialText, id: id, width: width ?? 260);
+  @override
+  void jumpToPage(int page) => _s._jumpToPage(page);
+  @override
+  void jumpToText(int offset) => _s._jumpToText(offset);
+  @override
+  void flushMeta() => _s._flushMeta();
+  @override
+  void recordMeta() => _s._recordMeta();
+  @override
+  void scheduleSave() => _s._scheduleSave();
+  @override
+  Future<void> saveNow() => _s._saveNow();
+  @override
+  Future<bool> documentPageAfterPdf() => _s._documentPageAfterPdf();
+  @override
+  void toggleSidePanel(SidePanel panel) => _s._panelActions.toggleSidePanel(panel);
+  @override
+  void closeSidePanels() => _s._panelActions.closeSidePanels();
+  @override
+  void closeFindForPanel() => _s._closeFindForPanel();
+  @override
+  Widget? noteToolsButton() => _s._noteToolsButton();
+  @override
+  void insertTable() => _s._insertTable();
+  @override
+  Future<void> insertDocumentPicture() => _s._insertDocumentPicture();
+  @override
+  Future<void> importWordDocument() => _s._importWordDocument();
+  @override
+  Future<void> openOriginLink(String id, int n) => _s._openOriginLink(id, n);
+  @override
+  Future<void> placeImage(Uint8List bytes) => _s._placeImage(bytes);
+  @override
+  void closePdfEditor() => _s._closePdfEditor();
+  @override
+  void showPdf(String path, String sha, PdfDocument doc) => _s._showPdf(path, sha, doc);
+  @override
+  void showTableFile(int index, NotePdf file, PdfDocument doc) => _s._showTableFile(index, file, doc);
+  @override
+  void announcePdfContent() => _s._announcePdfContent();
+  @override
+  Future<void> openPdfEditor() => _s._openPdfEditor();
+  @override
+  void pdfEditMessage(Object error) => _s._pdfEditMessage(error);
+  @override
+  EditorCardAnchor atMenu(Offset primary, Offset? secondary) => _s._atMenu(primary, secondary);
+  @override
+  EditorCardAnchor onWords(RichInlineTextController controller, int start, int end, EditorCardAnchor fallback) =>
+      _s._onWords(controller, start, end, fallback);
+  @override
+  List<ContextMenuButtonItem> sharedMenuItems(
+    SelectionReading reading,
+    VoidCallback hide, {
+    FutureOr<void Function(String summary)> Function()? prepare,
+    String around = '',
+    int start = 0,
+    int end = 0,
+    EditorCardAnchor? anchor,
+    EditorTextPlace? replace,
+  }) =>
+      _s._sharedMenuItems(
+        reading,
+        hide,
+        prepare: prepare,
+        around: around,
+        start: start,
+        end: end,
+        anchor: anchor,
+        replace: replace,
+      );
+  @override
+  List<ContextMenuButtonItem> extensionItems(TextEditingController controller, TextSelection selection, VoidCallback hide) =>
+      _s._extensionItems(controller, selection, hide);
+  @override
+  Future<void> helpWith(
+    SelectionReading reading,
+    SelectionHelp help, {
+    FutureOr<void Function(String summary)> Function()? prepare,
+    String around = '',
+    int start = 0,
+    int end = 0,
+    EditorCardAnchor? anchor,
+  }) =>
+      _s._helpWith(
+        reading,
+        help,
+        prepare: prepare,
+        around: around,
+        start: start,
+        end: end,
+        anchor: anchor,
+      );
+}
+
+class _PanelActionsHost implements EditorPanelActionsHost {
+  final _FixedPageNoteEditorState _s;
+  const _PanelActionsHost(this._s);
+
+  @override
+  BuildContext get context => _s.context;
+  @override
+  bool get mounted => _s.mounted;
+  @override
+  void setState(VoidCallback fn) => _s._applyState(fn);
+  @override
+  String get noteId => _s.widget.noteId;
+  @override
+  NoteRepository get repository => _s.widget.repository;
+  @override
+  Future<void> get ready => _s.ready;
+  @override
+  NoteLockService? get locks => _s.widget.locks;
+  @override
+  NoteHistory? get history => _s.widget.history;
+  @override
+  BookmarkRepository? get bookmarks => _s.widget.bookmarks;
+  @override
+  LinkRepository? get links => _s.widget.links;
+  @override
+  AudioRepository? get audio => _s.widget.audio;
+  @override
+  OcrService? get ocr => _s.widget.ocr;
+  @override
+  StylusSettings? get stylus => _s.widget.stylus;
+  @override
+  VoidCallback? get onLeave => _s.widget.onLeave;
+  @override
+  ValueChanged<String>? get onOpenNote => _s.widget.onOpenNote;
+  @override
+  void Function(String noteId, int? page)? get onOpenNoteAt => _s.widget.onOpenNoteAt;
+  @override
+  ValueChanged<String>? get onOpenBeside => _s.widget.onOpenBeside;
+  @override
+  EditorSaveController get saveCtrl => _s._saveCtrl;
+  @override
+  int get saveFailures => _s._saveFailures;
+  @override
+  Future<void> saveNow() => _s._saveNow();
+  @override
+  Future<void> refreshDbStamp() => _s._refreshDbStamp();
+  @override
+  void scheduleSave() => _s._scheduleSave();
+  @override
+  void flushMeta() => _s._flushMeta();
+  @override
+  void recordMeta() => _s._recordMeta();
+  @override
+  LockMode get lockMode => _s._lockMode;
+  @override
+  set lockMode(LockMode value) => _s._lockMode = value;
+  @override
+  bool get sealedAway => _s._sealedAway;
+  @override
+  set sealedAway(bool value) => _s._sealedAway = value;
+  @override
+  CollabSession? get live => _s._live;
+  @override
+  AgentChanges get agentChanges => _s._agentChanges;
+  @override
+  PanelController get panels => _s._panels;
+  @override
+  void closeFindForPanel() => _s._closeFindForPanel();
+  @override
+  void endPictureEdit(Object? reason) => _s._endPictureEdit(reason as PictureEditResult?);
+  @override
+  bool get outlineOpen => _s._outlineOpen;
+  @override
+  bool get stampsOpen => _s._stampsOpen;
+  @override
+  bool get isBlank => _s._isBlank;
+  @override
+  PageFormat get pageFormat => _s._pageFormat;
+  @override
+  bool get infinite => _s._infinite;
+  @override
+  bool get hasDocument => _s._hasDocument;
+  @override
+  int? get documentAt => _s._documentAt;
+  @override
+  int get pageCount => _s._pageCount;
+  @override
+  double get paperWidth => _s._paperWidth;
+  @override
+  double heightOf(int page) => _s._heightOf(page);
+  @override
+  bool isDocumentPage(int page) => _s._isDocumentPage(page);
+  @override
+  double get visibleLeft => _s._visibleLeft;
+  @override
+  (int page, double scrolled) visiblePage() => _s._visiblePage();
+  @override
+  ScrollController get pageScroll => _s._pageScroll;
+  @override
+  TextEditingController get titleController => _s._titleController;
+  @override
+  LiveMarkdownController get documentController => _s._documentController;
+  @override
+  NotePdfDocument? get pdfDocument => _s._pdfDocument;
+  @override
+  Set<int> get nativePages => _s._nativePages;
+  @override
+  ValueNotifier<List<PageBookmark>> get bookmarksList => _s._bookmarks;
+  @override
+  Map<int, List<DrawingStroke>> get strokesPerPage => _s._strokesPerPage;
+  @override
+  Map<int, List<TextBoxWidgetModel>> get textBoxesPerPage => _s._textBoxesPerPage;
+  @override
+  Map<int, List<ImageItem>> get imagesPerPage => _s._imagesPerPage;
+  @override
+  Map<String, GlobalKey> get boxKeys => _s._boxKeys;
+  @override
+  List<DrawingStroke> get selection => _s._selection;
+  @override
+  set selection(List<DrawingStroke> value) => _s._selection = value;
+  @override
+  set selectedStrokePage(int value) => _s._selectedStrokePage = value;
+  @override
+  set activeSelectedBox(TextBoxWidgetModel? value) => _s._activeSelectedBox = value;
+  @override
+  void clearSelection() => _s._clearSelection();
+  @override
+  UndoStack get undoStack => _s._undoStack;
+  @override
+  Authorship get authorship => _s._authorship;
+  @override
+  NoteLayer get drawingLayer => _s._drawingLayer;
+  @override
+  String get placeLayer => _s._placeLayer;
+  @override
+  void layerBlocked() => _s._layerBlocked();
+  @override
+  BoardController get boardCards => _s._boardCards;
+  @override
+  bool get presenting => _s._presenting;
+  @override
+  set presenting(bool value) => _s._presenting = value;
+  @override
+  set lookPeek(String? value) => _s._lookPeek = value;
+  @override
+  int get onionBack => _s._onionBack;
+  @override
+  bool get onionNext => _s._onionNext;
+  @override
+  void onionSelected(String value) => _s._onionSelected(value);
+  @override
+  List<PopupMenuEntry<String>> onionItems() => _s._onionItems();
+  @override
+  void pageBuilt(int index, bool shown) => _s._pageBuilt(index, shown);
+  @override
+  Future<PdfPageData> getOrLoadPage(int index) => _s._getOrLoadPage(index);
+  @override
+  Widget buildDocumentEditorPage(int index) => _s._buildDocumentEditorPage(index);
+  @override
+  Widget buildPageTile(int index, PdfPageData? data) => _s._buildPageTile(index, data);
+  @override
+  NoteData snapshot() => _s._snapshot();
+  @override
+  NoteData liveNote() => _s._liveNote();
+  @override
+  Future<void> takeHistoryPages(PdfPagesChange pages) => _s._takeHistoryPages(pages);
+  @override
+  void attachBox(TextBoxWidgetModel box) => _s._attachBox(box);
+  @override
+  void takeNoteField(String key, Map<String, Object?> value) => _s._takeNoteField(key, value);
+  @override
+  void jumpToPage(int page) => _s._jumpToPage(page);
+  @override
+  void jumpToText(int offset) => _s._jumpToText(offset);
+  @override
+  Future<void> openLink(String target) => _s._refs.openLink(target);
+  @override
+  void addTextBoxAt(int page, Offset position, {String initialText = '', String? id, double? width}) =>
+      _s._addTextBoxAt(page, position, initialText: initialText, id: id, width: width ?? 260);
+  @override
+  void deleteTextBox(TextBoxWidgetModel box) => _s._deleteTextBox(box);
+  @override
+  Future<ImageItem?> placeImage(Uint8List bytes, {bool isPng = true, bool isJpeg = false, double maxWidth = 400}) =>
+      _s._placeImage(bytes, isPng: isPng, isJpeg: isJpeg, maxWidth: maxWidth);
 }
 
 extension _EditorDrawingToolWiring on _FixedPageNoteEditorState {
