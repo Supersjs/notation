@@ -6111,6 +6111,7 @@ const germanTexts = <String, String>{
   'The equation is not balanced': 'Die Gleichung ist nicht ausgeglichen',
   'Balanced:': 'Ausgeglichen:',
   'Fast ink on Android (test)': 'Schnelle Tinte auf Android (Test)',
+  'Fast ink on iOS (test)': 'Schnelle Tinte auf iOS (Test)',
   'The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.': 'Die Linie, die gerade geschrieben wird, zeichnet eine native Ebene näher am Bildschirm, für weniger Verzögerung. Nur für den normalen Stift, ohne Lineal, Symmetrie oder Stabilisator; alles andere wird wie gewohnt gezeichnet.',
   'Notes that say the same': 'Notizen, die dasselbe sagen',
   'While you write, other notes about the same thing are named. Choose how readily.': 'Beim Schreiben werden andere Notizen zum selben Thema genannt. Wähle, wie schnell.',

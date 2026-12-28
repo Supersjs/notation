@@ -98,11 +98,11 @@ class StylusSettingsCard extends StatelessWidget {
               ),
             ),
           ]),
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS))
           SwitchListTile.adaptive(
             key: const ValueKey('stylus-fast-ink'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('Fast ink on Android (test)'),
+            title: Text(defaultTargetPlatform == TargetPlatform.iOS ? 'Fast ink on iOS (test)' : 'Fast ink on Android (test)'),
             subtitle: const Text('The line being written is drawn by a native layer that is closer to the screen, for less lag. Only for the plain pen, with no ruler, symmetry or stabiliser; everything else is drawn as usual.'),
             value: settings.fastInk,
             onChanged: settings.setFastInk,

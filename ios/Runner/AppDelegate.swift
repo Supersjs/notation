@@ -8,6 +8,8 @@ import WidgetKit
   // whether the network is paid by the amount (a mobile network, a phone's hotspot) or the person asked for low data use
   private let paths = NWPathMonitor()
   private var metered: Bool?
+  private var fastInk: FastInkOverlay?
+  private var pencilHandler: PencilInteractionHandler?
 
   override func application(
     _ application: UIApplication,
@@ -20,7 +22,91 @@ import WidgetKit
     }
     answerDeviceBudget()
     shareTasksWithWidgets()
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    let launched = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    installPenSupport()
+    return launched
+  }
+
+  // installs NotationWindow (for observing raw Apple Pencil touches without consuming them), the Metal FastInk overlay
+  // (lib/ink/fast_ink.dart), and UIPencilInteraction gestures (lib/ink/apple_pencil.dart)
+  private func installPenSupport() {
+    guard let existingWindow = self.window else { return }
+    let notationWindow: NotationWindow
+    if let existing = existingWindow as? NotationWindow {
+      notationWindow = existing
+    } else {
+      let root = existingWindow.rootViewController
+      let replacement = NotationWindow(frame: existingWindow.frame)
+      replacement.windowScene = existingWindow.windowScene
+      replacement.backgroundColor = existingWindow.backgroundColor
+      replacement.tintColor = existingWindow.tintColor
+      existingWindow.rootViewController = nil
+      replacement.rootViewController = root
+      self.window = replacement
+      replacement.makeKeyAndVisible()
+      notationWindow = replacement
+    }
+
+    guard let flutterVC = notationWindow.rootViewController as? FlutterViewController else { return }
+    let messenger = flutterVC.binaryMessenger
+
+    if fastInk == nil {
+      let overlay = FastInkOverlay()
+      overlay.attach(to: notationWindow)
+      fastInk = overlay
+    }
+    notationWindow.fastInk = fastInk
+
+    if let fastInk = fastInk {
+      let fastInkChannel = FlutterMethodChannel(name: "notation/fastink", binaryMessenger: messenger)
+      fastInkChannel.setMethodCallHandler { [weak fastInk] call, result in
+        guard let fastInk = fastInk else {
+          result(false)
+          return
+        }
+        switch call.method {
+        case "available":
+          result(fastInk.available())
+        case "begin":
+          guard let args = call.arguments as? [String: Any] else {
+            result(false)
+            return
+          }
+          let color = (args["color"] as? NSNumber)?.uint32Value ?? 0
+          let width = (args["width"] as? NSNumber)?.doubleValue ?? 1.0
+          let scale = (args["scale"] as? NSNumber)?.doubleValue ?? 1.0
+          let pixelRatio = (args["pixelRatio"] as? NSNumber)?.doubleValue ?? 1.0
+          let sensitivity = (args["sensitivity"] as? NSNumber)?.doubleValue ?? 0.0
+          let curve = (args["curve"] as? NSNumber)?.doubleValue ?? 0.0
+          let tilt = (args["tilt"] as? NSNumber)?.doubleValue ?? 0.0
+          result(
+            fastInk.begin(
+              color: color,
+              width: width,
+              scale: scale,
+              pixelRatio: pixelRatio,
+              sensitivity: sensitivity,
+              curve: curve,
+              tilt: tilt
+            )
+          )
+        case "end":
+          fastInk.end()
+          result(nil)
+        case "cancel":
+          fastInk.cancel()
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    if pencilHandler == nil {
+      let handler = PencilInteractionHandler(messenger: messenger)
+      handler.attach(to: flutterVC.view)
+      pencilHandler = handler
+    }
   }
 
   // today's to-dos for the home-screen widgets (lib/home_widgets/widget_data.dart): kept in the defaults of the App Group, which the widget

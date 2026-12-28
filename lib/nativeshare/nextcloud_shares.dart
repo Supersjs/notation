@@ -75,7 +75,21 @@ class NextcloudShares extends NativeShareProvider {
       );
       final to = r.headers.value('location');
       if (const [301, 302, 303, 307, 308].contains(r.statusCode) && to != null && hops < 5) {
-        url = Uri.parse(url).resolve(to).toString();
+        final cur = Uri.parse(url);
+        final next = cur.resolve(to);
+        final sameHost = next.host.toLowerCase() == cur.host.toLowerCase();
+        final curScheme = cur.scheme.toLowerCase();
+        final nextScheme = next.scheme.toLowerCase();
+        final validScheme =
+            (nextScheme == 'http' || nextScheme == 'https') &&
+            (nextScheme == curScheme || (curScheme == 'http' && nextScheme == 'https'));
+        final validPort = nextScheme == curScheme
+            ? next.port == cur.port
+            : (next.port == cur.port || (cur.port == 80 && next.port == 443));
+        if (!sameHost || !validScheme || !validPort) {
+          throw const NativeShareException('Refused redirect to a different origin or insecure scheme.');
+        }
+        url = next.toString();
         continue;
       }
       return r;

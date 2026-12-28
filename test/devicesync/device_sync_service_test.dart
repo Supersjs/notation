@@ -7,6 +7,7 @@ import 'package:notes/cloudsync/cloud_sync_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_sync_service.dart';
 import 'package:notes/collab/secure_box.dart';
+import 'package:notes/devicesync/device_trust.dart';
 import 'package:notes/devicesync/sync_devices.dart';
 import 'package:notes/devicesync/sync_keys.dart';
 import 'package:notes/devicesync/sync_link.dart';
@@ -1000,6 +1001,53 @@ void main() {
     await until(() => cb.lastRun != null && !cb.running);
     await cb.syncNow();
     expect(await b.text(id), 'new place text');
+  });
+
+  test('reloading after removing a device preserves saved.tell and previousSecret even when owed is empty', () async {
+    final keys = MemorySyncKeys();
+    final first = DeviceSyncService(
+      settings: a.settings,
+      keys: keys,
+      library: a.library,
+      profile: a.profile,
+      serverOf: () => 'wss://signal.example',
+      openRoom: (srv, secret) async => roomOf[a] = FakeRoom(server, (await secret.roomKeys()).room),
+      makeLinker: (room, me) => FakeLinker(server, (room as FakeRoom).name, me),
+      graceEvery: const Duration(seconds: 30),
+      graceFor: const Duration(milliseconds: 200),
+    );
+    await first.load();
+    await first.ensureProfile();
+    final removedId = b.identity.id;
+    await first.book.add(PairedDevice(id: removedId, name: 'Tablet', publicKey: b.identity.publicKey, addedAt: 1));
+    await first.removeDevice(removedId);
+
+    final oldSecret = await keys.previousSecret();
+    expect(oldSecret, isNotNull);
+    final savedBefore = RotationState.parse(await a.settings.get(RotationState.settingKey));
+    expect(savedBefore, isNotNull);
+    expect(savedBefore!.owed, isEmpty);
+    expect(savedBefore.tell, {removedId});
+    first.dispose();
+
+    final reloaded = DeviceSyncService(
+      settings: a.settings,
+      keys: keys,
+      library: a.library,
+      profile: a.profile,
+      serverOf: () => 'wss://signal.example',
+      openRoom: (srv, secret) async => roomOf[a] = FakeRoom(server, (await secret.roomKeys()).room),
+      makeLinker: (room, me) => FakeLinker(server, (room as FakeRoom).name, me),
+      graceEvery: const Duration(seconds: 30),
+      graceFor: const Duration(milliseconds: 200),
+    );
+    addTearDown(reloaded.dispose);
+    await reloaded.load();
+
+    final savedAfter = RotationState.parse(await a.settings.get(RotationState.settingKey));
+    expect(savedAfter, isNotNull);
+    expect(savedAfter!.tell, {removedId});
+    expect(await keys.previousSecret(), oldSecret);
   });
 
 }

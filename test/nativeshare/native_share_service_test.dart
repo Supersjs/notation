@@ -477,5 +477,59 @@ void main() {
       await carry(bobDev, bob2Dev, bob2);
       expect(bob2.received.single.id, inn.id, reason: 'same id as before, newer than the note of its end');
     });
+
+    test('merging a newer profile entry without liveSecret or shareKey preserves local secrets', () async {
+      const shareKey = 'c2hhcmUta2V5LTMydi1ieXRlcy1zZWNyZXQ';
+      const liveSecret = 'bGl2ZS1zZWNyZXQtYmFzZTY0';
+      final local = NativeShare(
+        id: 'sealed123456',
+        providerId: 'fake',
+        direction: ShareDirection.outgoing,
+        kind: ShareKind.note,
+        rootId: 'note-abc',
+        name: 'Original Name',
+        place: 'Notation Shares/Original',
+        liveSecret: liveSecret,
+        shareKey: shareKey,
+        createdAt: 1000,
+        updatedAt: 2000,
+      );
+      await ShareStore(aliceDev.db).save(local);
+
+      final scrubbedIncoming = {
+        'v': 1,
+        'shares': [
+          {
+            'id': local.id,
+            'provider': local.providerId,
+            'direction': local.direction.id,
+            'kind': local.kind.name,
+            'root': local.rootId,
+            'state': local.state.name,
+            'created': local.createdAt,
+            'data': {
+              'name': 'Renamed Share',
+              'place': local.place,
+              'recipients': [],
+              'role': 'editor',
+              'owner': '',
+              'shareId': '',
+              'at': 3000,
+            },
+          },
+        ],
+        'gone': {},
+      };
+      await aliceDev.settings.setFromSync('native_shares', jsonEncode(scrubbedIncoming), 3000);
+      await alice.load();
+
+      final merged = alice.shares.singleWhere((s) => s.id == local.id);
+      expect(merged.name, 'Renamed Share');
+      expect(merged.liveSecret, liveSecret);
+      expect(merged.shareKey, shareKey);
+      final republished = await aliceDev.settings.get('native_shares');
+      expect(republished, contains(liveSecret));
+      expect(republished, contains(shareKey));
+    });
   });
 }

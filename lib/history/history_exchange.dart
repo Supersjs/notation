@@ -93,7 +93,7 @@ extension HistoryExchange on NoteHistory {
       final file = File(p.join(folder, blob));
       if (await file.exists()) bytes += await file.length();
     }
-    // (a file is opened within limits, of which the note itself needs some)
+    // (history/ entries are skipped by decodeNoteFile and read separately with their own caps)
     return versions * 2 + blobs.length <= 8000 && bytes <= 700 << 20;
   }
 
