@@ -29,6 +29,7 @@ void main() {
       builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.8)), child: child!),
       home: OralExamScreen(host: OralExamHost(repository: repository), notes: const [(id: 'n1', title: 'Linear algebra: rank of a matrix')]),
     ));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('oral-minutes-5')), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(const ValueKey('oral-minutes-5')));
     await tester.pump();
     await tester.scrollUntilVisible(find.byKey(const ValueKey('oral-start')), 200, scrollable: find.byType(Scrollable).first);
