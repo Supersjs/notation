@@ -3331,6 +3331,7 @@ const italianTexts = <String, String>{
   'Read the note': 'Leggi la nota',
   'Add text to the note': 'Aggiungi testo alla nota',
   'Delete "{text}"': 'Elimina «{text}»',
+  'Move "{text}"': 'Sposta «{text}»',
   'Replace "{text}"': 'Sostituisci «{text}»',
   'Format the whole note': 'Formatta tutta la nota',
   'Format the selection': 'Formatta la selezione',

@@ -3501,6 +3501,7 @@ const germanTexts = <String, String>{
   'Read the note': 'Die Notiz lesen',
   'Add text to the note': 'Text zur Notiz hinzufügen',
   'Delete "{text}"': '„{text}“ löschen',
+  'Move "{text}"': '„{text}“ verschieben',
   'Replace "{text}"': '„{text}“ ersetzen',
   'Format the whole note': 'Die ganze Notiz formatieren',
   'Format the selection': 'Die Auswahl formatieren',

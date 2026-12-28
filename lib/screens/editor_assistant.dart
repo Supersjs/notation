@@ -641,7 +641,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi implements UndoApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi implements UndoApi, PlacingApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
@@ -670,6 +670,14 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) =>
       _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all)));
+
+  /// (not marked as written by the AI: the words are the person's, they only stand elsewhere)
+  @override
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async =>
+      _editor._agentEdit(() => moveNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart, atEnd: atEnd));
+
+  @override
+  Future<String> placeOfText(String text) async => _editor.mounted ? placeOfNoteText(_editor._agentTexts(), text) : '';
 
   @override
   Future<String> formatText(Map<String, Object?> options) async {

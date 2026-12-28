@@ -80,6 +80,22 @@ void main() {
     expect((await _saved(tester, at.repo, at.id)).documentText, 'Alpha stays.\n\nBeta is old.');
   });
 
+  testWidgets('moved text is not marked as written by the AI, and the move can be taken back', (tester) async {
+    const text = '## A\n\nAlpha stays.\nBeta moves.\n\n## B\n\nGamma stays.';
+    final at = await _assistantDoes(tester, (note) => note.documentText = text, ['<tool>{"name":"note.moveText","args":{"text":"Beta moves.","after":"Gamma stays."}}</tool>', 'Changed.', '<tool>{"name":"note.undo","args":{}}</tool>']);
+    final moved = await _saved(tester, at.repo, at.id);
+    expect(moved.documentText, '## A\n\nAlpha stays.\n\n## B\n\nGamma stays.\nBeta moves.');
+    expect(moved.documentSpans.where((a) => a.type == AttributeType.origin), isEmpty);
+    await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'Undo that');
+    await tester.tap(find.byKey(const ValueKey('assistant-send')));
+    for (var i = 0; i < 60 && _changes(tester).open.isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect((await _saved(tester, at.repo, at.id)).documentText, text);
+  });
+
   testWidgets('a change of the assistant is marked; undo puts the words back and leaves what was typed; the note\'s undo still goes', (tester) async {
     final at = await _assistantDoes(tester, (note) => note.documentText = 'Alpha stays.\n\nBeta is old.', [_replace]);
     expect(find.byKey(const ValueKey('review-bar')), findsOneWidget);

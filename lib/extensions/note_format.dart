@@ -459,6 +459,11 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
   for (final c in texts) {
     final found = findInText(c.text, find);
     if (found == null) continue;
+    // (a line that is deleted leaves no empty line behind)
+    if (replacement.isEmpty && !find.contains('\n') && find.trim().isNotEmpty && _lineStart(c.text, found.start) == found.start && _lineEnd(c.text, found.end) == found.end) {
+      _cut(c, found.start, found.end, lines: true);
+      return 1;
+    }
     c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, replacement), selection: TextSelection.collapsed(offset: found.start + replacement.length));
     return 1;
   }
@@ -704,6 +709,24 @@ int _endOfPlace(String t, int end, String text) {
   return at;
 }
 
+/// Where in [texts] something goes that starts with the words of [text]: at the end of a line ([after]) or at the start of one.
+({RichInlineTextController c, int at, bool after}) _gapFor(List<RichInlineTextController> texts, String text, {String? after, String? before}) {
+  final quote = after ?? before;
+  if (quote == null) throw ExtensionError('Say where: "after", "before" or "at".');
+  final place = _placeOf(texts, quote, first: after == null);
+  if (place == null) throw TextNotFound(quote, texts);
+  final (c, found) = place;
+  final t = c.text;
+  if (after == null) return (c: c, at: _lineStart(t, found.start), after: false);
+  return (c: c, at: _endOfPlace(t, _lineEnd(t, found.end), text), after: true);
+}
+
+int _lineStart(String t, int at) => at == 0 ? 0 : t.lastIndexOf('\n', at - 1) + 1;
+int _lineEnd(String t, int at) {
+  final nl = t.indexOf('\n', at);
+  return nl < 0 ? t.length : nl;
+}
+
 /// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
 /// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.
 void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
@@ -712,18 +735,143 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
     c.replaceRanges([(start: 0, end: 0, text: c.text.isEmpty ? text : '$text\n')]);
     return;
   }
-  final quote = after ?? before;
-  if (quote == null) throw ExtensionError('Say where: "after", "before" or "at".');
-  final place = _placeOf(texts, quote, first: after == null);
-  if (place == null) throw TextNotFound(quote, texts);
-  final (c, found) = place;
-  final t = c.text;
-  if (after != null) {
-    final nl = t.indexOf('\n', found.end);
-    final end = _endOfPlace(t, nl < 0 ? t.length : nl, text);
-    c.replaceRanges([(start: end, end: end, text: '\n$text')]);
-  } else {
-    final start = found.start == 0 ? 0 : t.lastIndexOf('\n', found.start - 1) + 1;
-    c.replaceRanges([(start: start, end: start, text: '$text\n')]);
+  final gap = _gapFor(texts, text, after: after, before: before);
+  gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '\n$text' : '$text\n')]);
+}
+
+/// What of [t] is meant by the words at [found] when they are to be moved, and whether that is whole lines: a heading stands for its
+/// whole section, whole sentences for themselves, and a few words for the line they are in.
+({int start, int end, bool lines}) _passageAt(String t, TextRange found) {
+  final top = _lineStart(t, found.start);
+  final bottom = _lineEnd(t, math.max(found.start, found.end - 1));
+  final line = t.substring(top, bottom);
+  if (line.contains('\n')) return (start: top, end: bottom, lines: true);
+  if (_headingLevel(line) > 0) return (start: top, end: _endOfPlace(t, bottom, line), lines: true);
+  bool mark(int i) => '*~`='.contains(t[i]);
+  var a = found.start, b = found.end;
+  while (a > top && mark(a - 1)) {
+    a--;
   }
+  while (b < bottom && mark(b)) {
+    b++;
+  }
+  final lead = t.substring(math.min(top + lineMarkLength(line), a), a).trimRight(), rest = t.substring(b, bottom).trim();
+  final ends = RegExp(r'[.!?\u2026][*~`="\u201d\u00bb)]*$');
+  final sentences = (lead.isEmpty || ends.hasMatch(lead)) && (rest.isEmpty || ends.hasMatch(t.substring(a, b).trimRight()));
+  return sentences && (lead.isNotEmpty || rest.isNotEmpty) ? (start: a, end: b, lines: false) : (start: top, end: bottom, lines: true);
+}
+
+/// Takes [start] to [end] out of [c]: whole lines with their line break and, between two empty lines or at the end, the empty ones that would be left over.
+void _cut(RichInlineTextController c, int start, int end, {required bool lines}) {
+  final t = c.text;
+  if (!lines) {
+    if (end < t.length && t[end] == ' ') {
+      end++;
+    } else if (start > 0 && t[start - 1] == ' ') {
+      start--;
+    }
+  } else {
+    if (end < t.length) {
+      end++;
+    } else {
+      while (start > 0 && t[start - 1] == '\n') {
+        start--;
+      }
+    }
+    if (start == 0 || start > 1 && t[start - 1] == '\n' && t[start - 2] == '\n') {
+      while (end < t.length && t[end] == '\n') {
+        end++;
+      }
+    }
+  }
+  c.replaceRanges([(start: start, end: end, text: '')]);
+}
+
+/// Moves the passage of [texts] that [what] names (see [_passageAt]) after or before the line that is named, or to the start or the end
+/// of the text it is in, with its formatting. False when it stands there already. When something is not there it fails with an
+/// [ExtensionError], and nothing has changed.
+bool moveNoteText(List<RichInlineTextController> texts, String what, {String? after, String? before, bool atStart = false, bool atEnd = false}) {
+  bool move(List<RichInlineTextController> texts) {
+    var from = -1;
+    TextRange? found;
+    for (var i = 0; i < texts.length && found == null; i++) {
+      found = findInText(texts[i].text, what);
+      from = i;
+    }
+    if (found == null && !what.trim().contains('\n')) {
+      final near = _placeOf(texts, what, first: true);
+      if (near != null) {
+        from = texts.indexOf(near.$1);
+        found = near.$2;
+      }
+    }
+    if (found == null) throw TextNotFound(what, texts);
+    final source = texts[from], was = source.text;
+    final p = _passageAt(was, found);
+    final moved = was.substring(p.start, p.end);
+    final looks = [
+      for (final a in source.attributes)
+        if (a.start < p.end && a.end > p.start) a.moved(math.max(a.start, p.start) - p.start, math.min(a.end, p.end) - p.start),
+    ];
+    _cut(source, p.start, p.end, lines: p.lines);
+    final RichInlineTextController c;
+    final int at;
+    final bool below;
+    if (atStart || atEnd) {
+      c = source;
+      at = atStart ? 0 : c.text.trimRight().length;
+      below = !atStart;
+    } else {
+      try {
+        final gap = _gapFor(texts, moved, after: after, before: before);
+        c = gap.c;
+        at = gap.at;
+        below = gap.after;
+      } on TextNotFound {
+        if (findInText(moved, after ?? before!) != null) throw ExtensionError('The place you named is in the text that is to be moved: name a line outside of it.');
+        rethrow;
+      }
+    }
+    // (a section has an empty line between it and what it stands next to)
+    final gap = c.text.isEmpty ? '' : (_headingLevel(moved.split('\n').first) > 0 ? '\n\n' : '\n');
+    final added = below ? '$gap$moved' : '$moved$gap';
+    c.replaceRanges([(start: at, end: at, text: added)]);
+    final start = at + (below ? gap.length : 0);
+    // (it keeps its own look: that of the text it now stands behind ends where that text does)
+    final kept = [for (final a in c.attributes) a.start < at && a.end == at + added.length ? a.moved(a.start, at) : a];
+    c.attributes
+      ..clear()
+      ..addAll(kept)
+      ..addAll([for (final a in looks) a.moved(a.start + start, a.end + start)]);
+    c.attributesChanged();
+    return !identical(c, source) || c.text != was;
+  }
+
+  // (tried on copies first: a place that is not there must not cost the text)
+  if (!move([for (final c in texts) scratchCopy(c)])) return false;
+  return move(texts);
+}
+
+/// The place in [texts] where [text] stands, for who put it there: its section, and the lines above and below it. Empty when it is
+/// not found.
+String placeOfNoteText(List<RichInlineTextController> texts, String text) {
+  String short(String l) => l.length > 90 ? '${l.substring(0, 90)}...' : l;
+  for (final c in texts) {
+    final t = c.text;
+    final at = t.lastIndexOf(text.trim());
+    if (text.trim().isEmpty || at < 0) continue;
+    final own = t.substring(_lineStart(t, at), _lineEnd(t, at + text.trim().length)).split('\n').where((l) => l.trim().isNotEmpty).toList();
+    final above = t.substring(0, _lineStart(t, at)).split('\n').where((l) => l.trim().isNotEmpty).toList();
+    final below = t.substring(_lineEnd(t, at + text.trim().length)).split('\n').where((l) => l.trim().isNotEmpty);
+    final section = above.reversed.where((l) => _headingLevel(l) > 0).firstOrNull;
+    return [
+      if (section != null && section != above.last) '${short(section)}\n...',
+      if (above.isNotEmpty) short(above.last) else '(start)',
+      short(own.first),
+      if (own.length > 2) '...',
+      if (own.length > 1) short(own.last),
+      if (below.isNotEmpty) short(below.first) else '(end)',
+    ].join('\n');
+  }
+  return '';
 }

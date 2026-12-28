@@ -225,6 +225,22 @@ abstract class UndoApi {
   Future<String> undoAssistant();
 }
 
+/// What can move text in the open note, and tell where a text stands.
+abstract class PlacingApi {
+  /// Moves the passage [text] names (see [moveNoteText]); false when it stands there already.
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false});
+
+  /// Where [text] stands, with the lines around it (see [placeOfNoteText]).
+  Future<String> placeOfText(String text);
+}
+
+/// [done], and how the note reads where [text] is now: the model need not read the note again to see it.
+Future<String> _withPlace(ExtensionApi api, String done, String text) async {
+  if (api is! PlacingApi) return done;
+  final place = await (api as PlacingApi).placeOfText(text);
+  return place.isEmpty ? done : '$done The note reads there now:\n$place';
+}
+
 /// What the model is told came of [UndoApi.undoAssistant].
 String toldUndone(({int undone, int stay, int mixed}) r) {
   const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
@@ -232,6 +248,15 @@ String toldUndone(({int undone, int stay, int mixed}) r) {
   final left = r.stay + r.mixed;
   if (left == 0) return 'Done: everything the last request changed in the note is as it was before.';
   return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
+}
+
+/// Where note.moveText is to put the text: exactly one place.
+({String? after, String? before, bool start, bool end}) _moveTo(Map<String, Object?> args) {
+  String? named(String key) => args[key] is String && (args[key] as String).trim().isNotEmpty ? args[key] as String : null;
+  final after = named('after'), before = after == null ? named('before') : null;
+  final at = after == null && before == null ? args['at'] : null;
+  if (after == null && before == null && at != 'start' && at != 'end') throw ExtensionError('Say where the text goes: "after", "before", or "at": "start" or "end".');
+  return (after: after, before: before, start: at == 'start', end: at == 'end');
 }
 
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
@@ -296,7 +321,34 @@ final agentTools = <AgentTool>[
       } else {
         await api.insertText(text);
       }
-      return 'Done: the text was added.';
+      return _withPlace(api, 'Done: the text was added.', text);
+    },
+  ),
+  AgentTool(
+    name: 'note.moveText',
+    usage: 'note.moveText {"text", "after"? or "before"? or "at"?} : moves text of the note to another place, with its formatting. "text" is copied exactly from the typed text of the note; '
+        'a heading moves its whole section. "after" / "before" are a few words copied from the line it goes next to (after a heading: to the start of that section); "at" is "start" or "end" of the note. '
+        'Use this to move, swap or reorder, never adding and deleting.',
+    parameters: _schema({
+      'text': _string('The text to move, copied exactly from the note. A heading moves its whole section.'),
+      'after': _string('A few words copied from the line it goes after.'),
+      'before': _string('A few words copied from the line it goes before.'),
+      'at': _string('Or the start or the end of the note.', values: ['start', 'end']),
+    }, required: ['text']),
+    preview: (copies, args) => _changed(copies, () {
+      final to = _moveTo(args);
+      moveNoteText(copies, _text(args, 'text'), after: to.after, before: to.before, atStart: to.start, atEnd: to.end);
+    }),
+    permission: ExtensionPermission.noteWrite,
+    describe: (args) {
+      _moveTo(args);
+      return AgentAction(tr('Move "{text}"', {'text': _shortened(_text(args, 'text'))}));
+    },
+    run: (api, args) async {
+      if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+      final text = _text(args, 'text'), to = _moveTo(args);
+      final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
+      return _withPlace(api, moved ? 'Done: the text was moved.' : 'Nothing changed: the text stands there already.', text);
     },
   ),
   AgentTool(
@@ -1076,7 +1128,7 @@ final agentTools = <AgentTool>[
 /// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
 /// own rules.
 const agentFreeInNote = {
-  'note.insertText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'note.insertText', 'note.moveText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
   'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
   'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
 };
@@ -1116,6 +1168,7 @@ StepChange? stepChange(String name, Map<String, Object?> args) {
   String page() => tr('page {n}', {'n': '${args['page'] ?? args['at'] ?? ''}'});
   return switch (name) {
     'note.insertText' => StepChange(StepChangeKind.added, words(text('text'))),
+    'note.moveText' => StepChange(StepChangeKind.moved, words(text('text'))),
     'note.replaceText' => said(args['replacement']).isEmpty ? StepChange(StepChangeKind.removed, words(args['find'])) : StepChange(StepChangeKind.reworded, words(args['replacement'])),
     'note.format' => StepChange(StepChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
     'note.setTitle' => StepChange(StepChangeKind.reworded, words(text('title'))),
@@ -1377,7 +1430,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.moveText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
 };
 

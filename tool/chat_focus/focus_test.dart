@@ -233,6 +233,10 @@ const _cases = [
   _Case('note', 'say-formula', 'Add the formula for the area of a circle at the end.', look: _Look.place, need: [[r'\pi', 'π'], [r'$']]),
   _Case('note', 'say-move', 'Move the sentence about left joins to the end of the section about keys.', look: _Look.whole, order: ['A join combines the rows', '## Keys', 'The third normal form', 'left join', '## Transactions']),
   _Case('note', 'say-swap', 'Swap the sections Keys and Transactions.', look: _Look.whole, order: ['## Joins', '## Transactions', 'runs completely', '## Keys', 'A primary key names', 'The third normal form']),
+  _Case('note', 'say-moveup', 'Put the line about the third normal form before the one about the primary key.', look: _Look.whole, order: ['## Keys', 'The third normal form', 'A primary key names', '## Transactions']),
+  _Case('note', 'say-first', 'The section about transactions should come first.', look: _Look.whole, order: ['## Transactions', 'runs completely', '## Joins', 'left join', '## Keys', 'The third normal form']),
+  _Case('note', 'say-heading', 'Rename the heading "Keys" to "Keys and normal forms".', look: _Look.whole, order: ['## Joins', '## Keys and normal forms', 'A primary key names', '## Transactions']),
+  _Case('note', 'say-split', 'Give the third normal form a section of its own, right after Keys.', look: _Look.whole, need: [['normal form']], order: ['## Keys', 'A primary key names', 'every column depends on the key', '## Transactions']),
   _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),
   _Case('note', 'say-quote', 'What does "add a primary key" mean?', look: _Look.same, need: [['key']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
@@ -321,7 +325,7 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
   }
 }
 
-class _Note extends ExtensionApi implements UndoApi {
+class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   _Note({bool long = false, this.course = false}) : body = RichInlineTextController()..text = course ? _course : [..._pages, if (long) _longText].join('\n\n');
   final bool course;
   final changes = AgentChanges();
@@ -344,6 +348,10 @@ class _Note extends ExtensionApi implements UndoApi {
   Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: '\n\n$text')]);
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
+  @override
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async => moveNoteText([body], text, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  @override
+  Future<String> placeOfText(String text) async => placeOfNoteText([body], text);
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
   @override
