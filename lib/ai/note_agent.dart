@@ -202,8 +202,30 @@ class ToldError extends ExtensionError {
 
 /// [e], with what is in the note, so that the next try does not have to guess.
 ExtensionError _whatIsThere(TextNotFound e, [String or = '']) => ToldError(e.message, e.lines.isEmpty
-    ? '${e.message} The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed. Tell the user so.'
-    : '${e.message} Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it, and cannot be changed: if that is what was meant, tell the user so).$or\n${e.lines.map((l) => '- $l').join('\n')}');
+    ? '${e.message} Nothing was changed. The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed. Tell the user so.'
+    : '${e.message} Nothing was changed. Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it, and cannot be changed: if that is what was meant, tell the user so).$or\n${e.lines.map((l) => '- $l').join('\n')}');
+
+bool _isInk(String line) => line.trimLeft().startsWith(handwritingMark.trim());
+
+/// The typed lines of [quote], a passage of the note as the model read it, and whether handwritten ones stood among them: those are only
+/// read as if they were in the text, and stay where they are when the text around them goes. A quote of handwriting alone stays as it is.
+({String text, bool ink}) _typedOf(String quote) {
+  final lines = quote.split('\n'), typed = [for (final l in lines) if (!_isInk(l)) l];
+  return typed.length == lines.length || typed.every((l) => l.trim().isEmpty) ? (text: quote, ink: false) : (text: typed.join('\n').trimRight(), ink: true);
+}
+
+/// [text] without the mark of handwriting, which only says to the model what is handwritten.
+String _unmarked(String text) => !text.contains(handwritingMark.trim()) ? text : [for (final l in text.split('\n')) _isInk(l) ? l.replaceFirst(RegExp('${handwritingMark.trim()}\\s*'), '') : l].join('\n');
+
+/// What goes in the place of the text [args] name in note.replaceText.
+String _replacementOf(Map<String, Object?> args) {
+  final to = args['replacement'];
+  if (to is! String) throw ExtensionError('"replacement" has to be text.');
+  // (the handwriting stays: a copy of it is not put beside it)
+  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _unmarked(to);
+}
+
+const _inkStays = ' The handwritten lines (✎) in it were left where they are: handwriting cannot be changed from here. Tell the user so in a few words.';
 
 Future<T> _told<T>(Future<T> Function() change) async {
   try {
@@ -239,6 +261,19 @@ Future<String> _withPlace(ExtensionApi api, String done, String text) async {
   if (api is! PlacingApi) return done;
   final place = await (api as PlacingApi).placeOfText(text);
   return place.isEmpty ? done : '$done The note reads there now:\n$place';
+}
+
+/// Fails when a line of [text] is in the note already: a text is moved, not added once more.
+Future<void> _notThere(ExtensionApi api, String text) async {
+  if (api is! PlacingApi) return;
+  for (final line in text.split('\n').map((l) => l.trim()).where((l) => l.length >= 25).take(30)) {
+    final start = line.length > 90 ? line.substring(0, 90) : line;
+    if (!(await (api as PlacingApi).placeOfText(line)).split('\n').any((l) => l.trim().startsWith(start))) continue;
+    throw ToldError(
+      tr('This line is in the note already: "{text}"', {'text': _shortened(line)}),
+      'Nothing was added: the note has this line already: "$line". To move it, use note.moveText (a new heading is added by itself first, then the lines are moved under it). Otherwise add only what is new, or call this again with "twice": true if the line is to stand there twice.',
+    );
+  }
 }
 
 /// What the model is told came of [UndoApi.undoAssistant].
@@ -293,6 +328,7 @@ final agentTools = <AgentTool>[
       'after': _string('A few words copied from one line of the typed text of the note: the new text goes after that line. Leave it out to add at the end.'),
       'before': _string('A few words copied from one line of the typed text of the note: the new text goes before that line. Leave it out to add at the end.'),
       'at': _string('Where else: the start of the note (the end is the default).', values: ['start', 'end']),
+      'twice': _flag('Only when a line of the text is in the note already and is to stand there twice.'),
     }, required: ['text']),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
@@ -303,8 +339,9 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = _text(args, 'text', lone: true);
+      final text = _unmarked(_text(args, 'text', lone: true));
       final after = args['after'], before = args['before'], at = args['at'];
+      if (args['twice'] != true) await _notThere(api, text);
       if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {
         try {
           await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
@@ -337,18 +374,19 @@ final agentTools = <AgentTool>[
     }, required: ['text']),
     preview: (copies, args) => _changed(copies, () {
       final to = _moveTo(args);
-      moveNoteText(copies, _text(args, 'text'), after: to.after, before: to.before, atStart: to.start, atEnd: to.end);
+      moveNoteText(copies, _typedOf(_text(args, 'text')).text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end);
     }),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
       _moveTo(args);
-      return AgentAction(tr('Move "{text}"', {'text': _shortened(_text(args, 'text'))}));
+      return AgentAction(tr('Move "{text}"', {'text': _shortened(_typedOf(_text(args, 'text')).text)}));
     },
     run: (api, args) async {
       if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
-      final text = _text(args, 'text'), to = _moveTo(args);
+      final (:text, :ink) = _typedOf(_text(args, 'text'));
+      final to = _moveTo(args);
       final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
-      return _withPlace(api, moved ? 'Done: the text was moved.' : 'Nothing changed: the text stands there already.', text);
+      return _withPlace(api, moved ? 'Done: the text was moved.${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
     },
   ),
   AgentTool(
@@ -359,20 +397,20 @@ final agentTools = <AgentTool>[
       'replacement': _string('What to put there instead (empty: delete it).'),
       'all': _flag('Replace it everywhere, not only the first place.'),
     }, required: ['find', 'replacement']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _text(args, 'find'), args['replacement'] as String, all: args['all'] == true)),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true)),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
-      final find = _text(args, 'find');
-      final to = args['replacement'];
-      if (to is! String) throw ExtensionError('"replacement" has to be text.');
+      final find = _typedOf(_text(args, 'find')).text;
+      final to = _replacementOf(args);
       return AgentAction(
         to.isEmpty ? tr('Delete "{text}"', {'text': _shortened(find)}) : tr('Replace "{text}"', {'text': _shortened(find)}),
         to.isEmpty ? null : to,
       );
     },
     run: (api, args) async {
-      final n = await _told(() => api.replaceText(_text(args, 'find'), args['replacement'] as String, all: args['all'] == true));
-      return 'Done: replaced in $n ${n == 1 ? 'place' : 'places'}.';
+      final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
+      final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${find.ink ? _inkStays : ''}';
     },
   ),
   AgentTool(

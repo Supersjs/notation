@@ -18,6 +18,15 @@ RichInlineTextController text(String t) => RichInlineTextController()..text = t;
 
 NoteFormat fmt(Map<String, Object?> json) => NoteFormat.fromJson(json);
 
+/// A note in which text can be moved too, as in the one that is open.
+class _Editor extends _Note implements PlacingApi {
+  _Editor(super.t);
+  @override
+  Future<bool> moveText(String t, {String? after, String? before, bool atStart = false, bool atEnd = false}) async => moveNoteText([body], t, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  @override
+  Future<String> placeOfText(String t) async => placeOfNoteText([body], t);
+}
+
 /// A note in memory: the API an assistant works on in these tests.
 class _Note extends ExtensionApi {
   final RichInlineTextController body;
@@ -235,13 +244,13 @@ void main() {
       const note = '# Joins\nTwo tables.\n## Inner\nPartners.\n\n# Keys\nOne row.';
       final section = text(note);
       insertNoteText([section], '# Views\nA stored query.', after: 'Joins');
-      expect(section.text, '# Joins\nTwo tables.\n## Inner\nPartners.\n# Views\nA stored query.\n\n# Keys\nOne row.');
+      expect(section.text, '# Joins\nTwo tables.\n## Inner\nPartners.\n\n# Views\nA stored query.\n\n# Keys\nOne row.');
       final line = text(note);
       insertNoteText([line], 'In short.', after: 'Joins');
       expect(line.text, startsWith('# Joins\nIn short.\nTwo tables.'));
       final last = text(note);
       insertNoteText([last], '# Views', after: '# Keys');
-      expect(last.text, endsWith('One row.\n# Views'));
+      expect(last.text, endsWith('One row.\n\n# Views'));
       final table = text('| a | b |\n|---|---|\n| 1 | 2 |\nEnd');
       insertNoteText([table], 'Under it', after: 'a | b');
       expect(table.text, '| a | b |\n|---|---|\n| 1 | 2 |\nUnder it\nEnd');
@@ -257,6 +266,22 @@ void main() {
       expect(note.body.text, '# Joins\nTwo tables.');
       // (next to handwriting nothing can go: the text goes to the end, and the model is to say so)
       final mixed = _Note('# Locks\nTyped.');
+      // (a line that is there is not added once more, unless it is to stand there twice)
+      final twice = _Editor('## Keys\nA primary key names each row.');
+      const again = {'text': '## Rows\nA primary key names each row.'};
+      await expectLater(tool.run(twice, again), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.moveText'))));
+      expect(twice.body.text, '## Keys\nA primary key names each row.');
+      expect(await tool.run(twice, {...again, 'twice': true}), startsWith('Done'));
+      // (handwriting in a passage does not keep its typed lines from being moved or deleted)
+      final move = agentTools.firstWhere((t) => t.name == 'note.moveText'), replace = agentTools.firstWhere((t) => t.name == 'note.replaceText');
+      final inked = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
+      const section = {'## Locks\nAll or nothing.\n✎ ask in the exercise'};
+      expect(await move.run(inked, {'text': section.single, 'before': '## Joins'}), allOf(startsWith('Done'), contains('handwritten lines')));
+      expect(inked.body.text, '## Locks\nAll or nothing.\n\n## Joins\nTables.');
+      expect(await replace.run(inked, {'find': section.single, 'replacement': '## Locks\nA lock waits.\n✎ ask in the exercise'}), allOf(startsWith('Done: replaced'), contains('handwritten lines')));
+      expect(inked.body.text, '## Locks\nA lock waits.\n\n## Joins\nTables.');
+      expect(await replace.run(inked, {'find': '## Locks\nA lock waits.\n✎ ask in the exercise', 'replacement': ''}), startsWith('Done: deleted'));
+      expect(inked.body.text.trim(), '## Joins\nTables.');
       expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
       expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
       // (a note of handwriting only has no line to go next to)

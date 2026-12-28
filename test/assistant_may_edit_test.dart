@@ -147,6 +147,21 @@ void main() {
     expect(asking(c), isEmpty);
   });
 
+  test('a change that did not work is never told as done: the model is told once that nothing changed', () async {
+    // (this note cannot replace text: the call fails)
+    AiToolReply replace(String id) => AiToolReply('', [_c(id, 'note_replaceText', {'find': 'nucleus', 'replacement': 'core'})]);
+    model.replies.addAll([replace('1'), const AiToolReply('I replaced it.', []), const AiToolReply('It was not replaced: it cannot be done here.', [])]);
+    final c = chat();
+    await c.ask('Replace nucleus with core');
+    expect(c.messages.last.text, 'It was not replaced: it cannot be done here.');
+    expect(model.prompts.last.user, contains('still as it was'));
+    // (once only, and not when a change worked)
+    model.replies.addAll([replace('2'), AiToolReply('', [_c('3', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is changed.', [])]);
+    await c.ask('Replace nucleus with core, also in the title');
+    expect(c.messages.last.text, 'The title is changed.');
+    expect(model.replies, isEmpty);
+  });
+
   test('three tasks are one card, and each runs with its own result', () async {
     model.replies.addAll([
       AiToolReply('', [for (var i = 1; i <= 3; i++) _c('$i', 'tasks_add', {'title': 'T$i'})]),

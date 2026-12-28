@@ -459,8 +459,8 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
   for (final c in texts) {
     final found = findInText(c.text, find);
     if (found == null) continue;
-    // (a line that is deleted leaves no empty line behind)
-    if (replacement.isEmpty && !find.contains('\n') && find.trim().isNotEmpty && _lineStart(c.text, found.start) == found.start && _lineEnd(c.text, found.end) == found.end) {
+    // (whole lines that are deleted leave no empty line behind)
+    if (replacement.isEmpty && find == find.trim() && _lineStart(c.text, found.start) == found.start && _lineEnd(c.text, found.end) == found.end) {
       _cut(c, found.start, found.end, lines: true);
       return 1;
     }
@@ -736,7 +736,9 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
     return;
   }
   final gap = _gapFor(texts, text, after: after, before: before);
-  gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '\n$text' : '$text\n')]);
+  // (a new section has an empty line around it where the sections of the note have one)
+  final space = _headingLevel(text.trimLeft().split('\n').first) > 0 && RegExp(r'\n\n#{1,6} ').hasMatch(gap.c.text) ? '\n\n' : '\n';
+  gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$space$text' : '$text$space')]);
 }
 
 /// What of [t] is meant by the words at [found] when they are to be moved, and whether that is whole lines: a heading stands for its

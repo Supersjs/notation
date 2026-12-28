@@ -53,6 +53,14 @@ void main() {
     expect({for (final a in c.attributes) a.type: c.text.substring(a.start, a.end)}, {AttributeType.underline: 'One', AttributeType.color: 'Three'});
   });
 
+  test('a new section has an empty line around it, as the others have', () {
+    final c = _text();
+    insertNoteText([c], '## Normal forms\nThree of them.', after: '## Keys');
+    expect(c.text, contains('It is never empty.\n\n## Normal forms\nThree of them.\n\n## Views'));
+    insertNoteText([c], '## Before', before: '## Joins');
+    expect(c.text, contains('# Databases\n\n## Before\n\n## Joins'));
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

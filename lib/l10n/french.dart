@@ -3331,6 +3331,8 @@ const frenchTexts = <String, String>{
   'Read the note': 'Lire la note',
   'Add text to the note': 'Ajouter du texte à la note',
   'Delete "{text}"': 'Supprimer « {text} »',
+  'Assistant: no change worked': 'Assistant : aucune modification n’a abouti',
+  'This line is in the note already: "{text}"': 'Cette ligne est déjà dans la note : « {text} »',
   'Move "{text}"': 'Déplacer « {text} »',
   'Replace "{text}"': 'Remplacer « {text} »',
   'Format the whole note': 'Mettre en forme toute la note',

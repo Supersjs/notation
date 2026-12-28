@@ -355,7 +355,7 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false, lessRoom = false;
+    var shrunk = false, lessRoom = false, reminded = false;
     var room = math.max(1200, ai.answerTokens);
     void stopped() {
       // (what was shown already stays)
@@ -462,6 +462,16 @@ extension _Rounds on AssistantChat {
         return false;
       }
       if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
+      // (a change was asked for and none worked: the answer must not say that it was made. Once, the model is told so)
+      if (calls.isEmpty && directly && !reminded && !cancel.cutOff && round + 1 < rounds && _noChangeWorked(answer)) {
+        reminded = true;
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingChanged.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       if (calls.isEmpty) {
         answer.text = split.text.trim();
         answer.next = split.next;
@@ -603,6 +613,12 @@ extension _Rounds on AssistantChat {
     if (tool == null || !tool.onlyReads || tool.name == 'note.view' || tool.name == _webSearchName || tool.name == _webReadName) return false;
     final permission = tool.permissionFor(call.args);
     return permission == null || _covered(permission) || (readOnly && permission == ExtensionPermission.noteRead);
+  }
+
+  /// Whether changes of the note were tried in this turn, and every one of them failed (not: was refused by the person).
+  static bool _noChangeWorked(ChatMessage answer) {
+    final changes = answer.steps.where((s) => s.tool?.changesNote ?? false);
+    return changes.isNotEmpty && changes.every((s) => s.state == AgentStepState.failed);
   }
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.

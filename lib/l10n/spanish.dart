@@ -3331,6 +3331,8 @@ const spanishTexts = <String, String>{
   'Read the note': 'Leer la nota',
   'Add text to the note': 'Añadir texto a la nota',
   'Delete "{text}"': 'Borrar «{text}»',
+  'Assistant: no change worked': 'Asistente: ningún cambio funcionó',
+  'This line is in the note already: "{text}"': 'Esta línea ya está en la nota: «{text}»',
   'Move "{text}"': 'Mover «{text}»',
   'Replace "{text}"': 'Reemplazar «{text}»',
   'Format the whole note': 'Dar formato a toda la nota',
