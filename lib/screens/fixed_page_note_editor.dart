@@ -3102,6 +3102,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   Widget _titleBox(bool phone, double width, Widget field) => phone ? Expanded(child: field) : SizedBox(width: width, child: field);
 
+  /// [field] with what is being saved over its end, on a phone too narrow to give the icon a place of its own: nothing is shown once
+  /// the note is saved.
+  Widget _withSaveState(Widget field) => Stack(alignment: AlignmentDirectional.centerEnd, children: [
+        field,
+        ValueListenableBuilder<NoteSaveState>(
+          valueListenable: _saveState,
+          builder: (context, state, _) => state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true),
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     _toolsSeen = _toolsLook();
@@ -3127,6 +3137,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
     // (on a phone the title row holds no tools, in any mode: they are below the page)
     final phone = _phoneBars;
+    final narrow = phone && screenWidth < 390; // (the title needs the room of the save icon)
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
@@ -3143,7 +3154,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         centerTitle: phone ? false : null,
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
-         _titleBox(phone, titleWidth, TextField(
+         _titleBox(phone, titleWidth, (narrow ? _withSaveState : (Widget field) => field)(TextField(
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();
@@ -3162,10 +3173,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               // (a finger needs the 48 dp of the bar to land in)
               contentPadding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 10.5 : 0),
             ),
-          )),
+          ))),
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
-         Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
          if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),

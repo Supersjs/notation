@@ -54,7 +54,7 @@ void main() {
     print('back $back field $fieldRect undo $undo');
     // the title starts right after the back button, and the field ends where the first action begins
     expect(fieldRect.left - back.right, lessThan(24));
-    // (the quiet save icon, 32 dp with its gap, sits between the field and the first action)
+    // (on a phone this narrow the save icon takes no place of its own: it is over the end of the title while there is something to say)
     expect(undo.left - fieldRect.right, lessThan(40));
     final editable = tester.widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText)));
     expect(editable.controller.text, 'Lecture 4 — Eigenvalues');

@@ -9,6 +9,7 @@ import 'package:notes/screens/document_sheet.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/shortcuts/shortcut_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'close_editor.dart';
 import 'pick_mode.dart';
 
 /// The editor of a new note on a screen of [size] (logical pixels).
@@ -123,6 +124,7 @@ void main() {
       expect(top(), select, reason: mode);
       expect(find.byKey(const ValueKey('note-tools-plus')), findsOneWidget, reason: mode);
     }
+    await closeEditor(tester); // (the mode the note was left in is written as it closes)
   });
 
   group('draw tools on a phone', () {
