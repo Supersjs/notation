@@ -401,6 +401,8 @@ class _QuoteRow extends StatelessWidget {
     if (quote.text.isEmpty || (panel.onInsert == null && panel.onPutUnder == null)) return row;
     return LongPressDraggable<Quote>(
       data: quote,
+      // (where the finger or pointer is, not where the picture of the quote starts: that is the line it goes to)
+      dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: Material(
         elevation: 2,
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: Padding(padding: const EdgeInsets.all(Paper.gapM), child: Text.verbatim('“${quote.text}”', maxLines: 3, overflow: TextOverflow.ellipsis))),

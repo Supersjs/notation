@@ -308,3 +308,32 @@ String? headingOfQuote(Quote q, String document) {
   }
   return found();
 }
+
+/// Where the paragraph that [offset] is in ends.
+int paragraphEnd(String document, int offset) {
+  final blank = RegExp(r'\n[ \t]*\n').firstMatch(document.substring(offset.clamp(0, document.length)));
+  return blank == null ? document.length : offset.clamp(0, document.length) + blank.start;
+}
+
+/// Where the part under [heading] ends: before the next heading; null when there is no such heading.
+int? sectionEnd(String document, String heading) {
+  var at = 0;
+  var found = false;
+  for (final line in document.split('\n')) {
+    final m = RegExp(r'^#{1,6}\s+(.*)$').firstMatch(line);
+    if (m != null) {
+      if (found) return at;
+      found = m[1]!.trim() == heading;
+    }
+    at += line.length + 1;
+  }
+  return found ? document.length : null;
+}
+
+/// [document] with [block] as a paragraph of its own at [at] (the end of a paragraph or a part; null: the end of the text).
+String insertParagraph(String document, String block, {int? at}) {
+  final end = (at ?? document.length).clamp(0, document.length);
+  final before = document.substring(0, end).trimRight();
+  final after = document.substring(end).replaceFirst(RegExp(r'^\n+'), '');
+  return '${before.isEmpty ? '' : '$before\n\n'}$block\n${after.isEmpty ? '' : '\n$after'}';
+}

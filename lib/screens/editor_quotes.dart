@@ -62,6 +62,8 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
         _goToQuote(q);
       },
       onType: (q, text) => _quoteReader.store.saveTypedText(q.anchor, text),
+      onInsert: _insertQuote,
+      onPutUnder: (q, heading) => _quoteReader.store.putUnder(widget.noteId, q.anchor, heading),
     );
   }
 
@@ -119,6 +121,60 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
       sources: sources,
     );
   }
+
+  /// Puts [q] into the written document as a block quote with its source: under [heading], else after the paragraph at [at] (the
+  /// cursor while the document is written), else at the end.
+  Future<void> _insertQuote(Quote q, String? heading, {int? at}) async {
+    final key = await _sourceForQuote(q);
+    if (!mounted || (key != null && key.isEmpty)) return; // (the person gave no source after all)
+    _flushMeta();
+    final mark = _undoStack.mark;
+    if (!_isBlank && !await _documentPageAfterPdf()) return;
+    if (!mounted) return;
+    final now = _documentController.text;
+    final cursor = _documentController.selection;
+    var place = heading == null ? null : sectionEnd(now, heading);
+    place ??= at != null ? paragraphEnd(now, at) : (_mode == CanvasInteractionMode.document && cursor.isValid ? paragraphEnd(now, cursor.end) : null);
+    final all = insertParagraph(now, quoteBlock(q, key: key), at: place);
+    setState(() => _documentController.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length)));
+    _recordMeta();
+    _undoStack.joinSince(mark);
+  }
+
+  /// The key [q]'s file is cited as: asked for once for each PDF and remembered. Null: citations have no library here (the file's name
+  /// stands in the text); empty: the person shut the form.
+  Future<String?> _sourceForQuote(Quote q) async {
+    final service = CitationScope.maybeOf(context);
+    if (service == null) return null;
+    final kept = await _quoteReader.store.sourceOf(q.fileKey);
+    if (kept != null && service.has(kept)) return kept;
+    final doi = CitationLookup.doiIn(await widget.repository.text.pdfStartText(q.noteId));
+    CitationSource? found;
+    if (doi != null) {
+      try {
+        found = await CitationLookup().fromDoi(doi);
+      } catch (_) {} // offline: the form opens without it
+    }
+    if (!mounted) return '';
+    final name = q.fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[_]+'), ' ');
+    final made = await addSourceByHand(context, service, initial: found ?? CitationSource(id: '', title: name, doi: doi ?? ''));
+    if (made == null) return '';
+    await _quoteReader.store.saveSource(q.fileKey, made.id);
+    return made.id;
+  }
+
+  /// The written document takes a quote that is dragged onto it.
+  Widget _quoteTarget(Widget sheet) => !_quotesOn
+      ? sheet
+      : DragTarget<Quote>(
+          onAcceptWithDetails: (d) {
+            final writing = _documentEditor.currentState;
+            final box = _documentEditor.currentContext?.findRenderObject() as RenderBox?;
+            final at = writing == null || box == null ? null : writing.offsetAtHeight(box.globalToLocal(d.offset).dy);
+            unawaited(_insertQuote(d.data, null, at: at));
+          },
+          builder: (context, _, _) => sheet,
+        );
 
   /// Shows where [q] was marked.
   void _goToQuote(Quote q) {

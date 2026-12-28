@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/models/pdf_models.dart';
+import 'package:notes/review/quote_reader.dart';
 import 'package:notes/review/quotes.dart';
 
 /// Passages from marks and the words under them, on invented pages.
@@ -102,6 +104,32 @@ void main() {
       expect(isUsed(quote, plainQuote('# Is lying permitted?')), isFalse);
       expect(headingOfQuote(quote, document), 'An objection');
       expect([for (final h in headingsOf(document)) h.title], ['Is lying permitted?', 'An objection']);
+    });
+  });
+
+  group('putting a quote in', () {
+    const quote = Quote(noteId: 'n', marks: [QuoteMark(page: 4, rect: Rect.zero, color: 1)], text: 'not everyone could follow', pageLabel: '31', anchor: 'k:4:0,0,1,1', fileName: 'Kant.pdf');
+    const document = '# One\n\nFirst.\n\n# Two\n\nSecond.\n';
+
+    test('under a heading it goes before the next one, and is used until it is taken out again', () {
+      final all = insertParagraph(document, quoteBlock(quote, key: 'kant'), at: sectionEnd(document, 'One'));
+      expect(all, startsWith('# One\n\nFirst.\n\n> “not everyone could follow” [@kant, p. 31]'));
+      expect(all, endsWith('\n\n# Two\n\nSecond.\n'));
+      expect(headingOfQuote(quote, all), 'One');
+      expect(isUsed(quote, plainQuote(document)), isFalse); // (as after undo)
+    });
+
+    test('at a place it goes after that paragraph; with none, at the end', () {
+      expect(insertParagraph(document, 'Q', at: paragraphEnd(document, document.indexOf('First'))), '# One\n\nFirst.\n\nQ\n\n# Two\n\nSecond.\n');
+      expect(insertParagraph(document, 'Q'), '# One\n\nFirst.\n\n# Two\n\nSecond.\n\nQ\n');
+      expect(insertParagraph('', 'Q'), 'Q\n');
+    });
+
+    test('its place is found by file and page after the pages were moved', () {
+      final table = NotePdfs(const [NotePdf(name: 'a.pdf', path: 'a', sha256: 'k', pages: 9)], const [PdfPageRef.blank(), PdfPageRef(0, 4)]);
+      expect(pageOfAnchor(quote.anchor, table), 1);
+      expect(pageOfAnchor(quote.anchor, null), 4);
+      expect(pageOfAnchor('other:1:0,0,1,1', table), isNull);
     });
   });
 }
