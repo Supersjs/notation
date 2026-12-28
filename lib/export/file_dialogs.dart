@@ -25,6 +25,9 @@ const _mimeTypes = {
 
 bool get _computer => !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
+/// Whether [saveWithDialog], which gave [path], put a file somewhere. A browser downloads it and names no place.
+bool fileWasSaved(String? path, {bool web = kIsWeb}) => web || path != null;
+
 /// Asks where to put [bytes] and puts them there. Returns where they went (a path on a computer, what the system says on a phone), or
 /// null when the person cancelled. The picker writes the file itself; what it does not do on a computer is give the file the
 /// [extension] a person leaves out, so that is done here.

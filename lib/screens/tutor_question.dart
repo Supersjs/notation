@@ -10,6 +10,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/paper_tokens.dart';
 import 'quiz_editor.dart' show QuizText;
+import 'speak_answer.dart';
 import 'written_answer.dart';
 
 /// A question of the tutor under its message: answered here by typing, writing or choosing, with the hint, the step and the answer
@@ -123,7 +124,10 @@ class _TutorQuestionCardState extends State<TutorQuestionCard> with AutomaticKee
       if (q.kind == TutorKind.choice)
         for (final (i, option) in q.options.indexed) _option(context, i, option, idle)
       else ...[
-        Align(alignment: AlignmentDirectional.centerStart, child: TypeWriteSwitch(write: _write, onChanged: idle ? (v) => setState(() => _write = v) : null)),
+        Wrap(spacing: Paper.gapM, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          TypeWriteSwitch(write: _write, onChanged: idle ? (v) => setState(() => _write = v) : null),
+          if (!_write) SpeakButton(field: _typed, enabled: idle),
+        ]),
         if (pad != null)
           WrittenAnswer(answer: pad, writable: idle, editable: idle)
         else

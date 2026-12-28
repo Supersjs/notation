@@ -17,6 +17,9 @@ import '../review/mock_exam.dart';
 import '../review/mastery.dart' show MasteryIndex;
 import '../review/mastery_repository.dart';
 import '../review/mock_paper.dart';
+import '../review/problem_sheet.dart';
+import '../review/unsolved_problems.dart';
+import '../pdf/question_split.dart';
 import '../review/study_generate.dart' show StudyMaterialMaker;
 import 'exam_questions.dart';
 import 'card_picture.dart';
@@ -81,6 +84,8 @@ Future<void> startMockExam(
   final all = await examPool(cards, noteIds: noteIds, decks: decks);
   final papers = tools.papers == null ? const <PaperNote>[] : await tools.papers!.pdfNotes(noteIds);
   final maker = tools.maker != null && tools.maker!.ready ? tools.maker : null;
+  final unsolved = tools.papers == null ? const <UnsolvedProblem>[] : await unsolvedProblems(ProblemSheetRepository(cards.learning), noteIds.toSet());
+  var withUnsolved = false;
   if (!context.mounted) return;
   final sources = [
     if (all.length >= 2) ExamSource.cards,
@@ -141,7 +146,7 @@ Future<void> startMockExam(
           Text(
               switch (source) {
                 ExamSource.cards => 'Questions are cards you already have, the ones you know least first. You answer with no help and a clock running, then mark yourself against the cards.',
-                ExamSource.paper => 'Each page of the paper is a question. You answer with a clock running (on paper, or type notes), then mark each page yourself against the mark scheme. The pages you miss stay as cards.',
+                ExamSource.paper => 'Each question of the paper is one, or each page where the questions cannot be told apart. You answer with a clock running (on paper, or type notes), then mark each one yourself against the mark scheme. Those you miss stay as cards.',
                 ExamSource.assistant => 'The assistant writes exam questions from the notes of this course, with a model answer for each. The ones you miss stay as cards.',
               },
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -178,6 +183,18 @@ Future<void> startMockExam(
               onChanged: (v) => setState(() => useCount(v.round())),
             ),
           ],
+          if (unsolved.isNotEmpty)
+            CheckboxListTile.adaptive(
+              key: const ValueKey('exam-unsolved'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: withUnsolved,
+              title: Text.verbatim(tr('Add the sheet problems you have not solved ({n})', {'n': unsolved.length})),
+              onChanged: (v) => setState(() {
+                withUnsolved = v ?? false;
+                minutes = (minutes + (withUnsolved ? 1 : -1) * 10 * unsolved.length).clamp(1, 180);
+              }),
+            ),
           Text.verbatim(tr('Time: {n} minutes', {'n': minutes})),
           Slider.adaptive(
             key: const ValueKey('exam-minutes'),
@@ -214,13 +231,14 @@ Future<void> startMockExam(
         ids.addAll([for (final c in pickQuestions(all, count, now: now)) c.id]);
       case ExamSource.paper:
         final p = paper!;
-        final drawn = await _busy(context, tr('Drawing the pages of the paper...'), tools.papers!.pages(p.id, pages.start.round() - 1, pages.end.round() - 1));
+        final from = pages.start.round() - 1, to = pages.end.round() - 1;
+        final drawn = await _busy(context, tr('Drawing the pages of the paper...'), _paperQuestions(tools.papers!, p.id, from, to));
         if (drawn == null || drawn.isEmpty) throw StateError(tr('The pages of this PDF could not be drawn.'));
         final before = {for (final c in await cards.all(source: p.id)) c.id};
         final made0 = <Flashcard>[];
-        for (final (i, page) in drawn.indexed) {
-          final picture = await cards.putPicture(page.png, width: page.width, height: page.height);
-          made0.add(RegionCard(picture: picture, width: page.width, height: page.height, note: p.id, page: pages.start.round() - 1 + i)
+        for (final page in drawn) {
+          final picture = await cards.putPicture(page.picture.png, width: page.picture.width, height: page.picture.height);
+          made0.add(RegionCard(picture: picture, width: page.picture.width, height: page.picture.height, note: p.id, page: page.page)
               .card(answer: tr('Check your answer against the mark scheme.')));
         }
         await cards.addAll(p.id, made0);
@@ -238,6 +256,17 @@ Future<void> startMockExam(
           made.addAll(kept.made);
         }
     }
+    if (withUnsolved && context.mounted) {
+      final wanted = <String, Set<String>>{};
+      for (final u in unsolved.take(30)) {
+        (wanted[u.sheet.noteId] ??= {}).add(u.problem.id);
+      }
+      final more = await _busy(context, tr('Drawing the pages of the paper...'), questionCards(tools.papers!, cards, wanted));
+      if (more != null) {
+        ids.addAll([for (final id in more.ids) if (!ids.contains(id)) id]);
+        made.addAll(more.made);
+      }
+    }
   } catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
     return;
@@ -245,6 +274,42 @@ Future<void> startMockExam(
   final exam = await saveMockExam(cards, exams, courseId: course?.folderId, title: title, minutes: minutes, ids: ids, made: made, startedAt: now);
   if (!context.mounted) return;
   await openMockExam(context, exam: exam, cards: cards, exams: exams, courses: courses, tools: tools, clock: clock);
+}
+
+/// The questions of the paper [noteId] that begin on the pages [from] to [to], each with the page it begins on: those read from its
+/// numbering, or else each of the pages.
+Future<List<({PaperPage picture, int page})>> _paperQuestions(PaperReader reader, String noteId, int from, int to) async {
+  final split = splitSheet(await reader.lines(noteId));
+  final wanted = [for (var i = 0; i < split.cuts.length; i++) if (split.cuts[i].page >= from && split.cuts[i].page <= to) i];
+  if (split.cuts.length >= 2 && wanted.isNotEmpty) {
+    final drawn = await reader.questions(noteId, split.cuts, wanted.take(30));
+    if (drawn.isNotEmpty) return [for (final d in drawn) (picture: d.picture, page: split.cuts[d.index].page)];
+  }
+  final drawn = await reader.pages(noteId, from, to);
+  return [for (final (i, p) in drawn.indexed) (picture: p, page: from + i)];
+}
+
+/// The cards of the questions [wanted] (ids of problems, by the note they are in): each a picture of the question, kept on the
+/// question so that what marking it shows goes to the places it is about.
+Future<({List<String> ids, Set<String> made})> questionCards(PaperReader reader, CardRepository cards, Map<String, Set<String>> wanted) async {
+  final sheets = ProblemSheetRepository(cards.learning);
+  final ids = <String>[];
+  final made = <String>{};
+  for (final MapEntry(key: noteId, value: questions) in wanted.entries) {
+    final sheet = await sheets.of(noteId);
+    if (sheet == null) continue;
+    final drawn = await reader.questions(noteId, sheet.cuts, [for (var i = 0; i < sheet.problems.length; i++) if (questions.contains(sheet.problems[i].id)) i], pages: sheet.pages > 0 ? sheet.pages : null);
+    for (final d in drawn) {
+      final question = sheet.problems[d.index];
+      final picture = await cards.putPicture(d.picture.png, width: d.picture.width, height: d.picture.height);
+      final Flashcard card = RegionCard(picture: picture, width: d.picture.width, height: d.picture.height, note: noteId, page: question.cut.page).card(answer: tr('Check your answer against the mark scheme.'));
+      final kept = await keepExamCards(cards, noteId, [card]);
+      ids.addAll([for (final id in kept.ids) if (!ids.contains(id)) id]);
+      made.addAll(kept.made);
+      await sheets.setCard(question, kept.ids.first);
+    }
+  }
+  return (ids: ids, made: made);
 }
 
 /// Opens an exam that is under way, to be marked, or marked.
@@ -486,7 +551,9 @@ class _MockExamScreenState extends State<MockExamScreen> {
     for (final id in _exam.cardIds) {
       final card = _byId[id], mark = _exam.marks[id];
       if (card == null || mark == null || !MasteryIndex.isNoteSource(card.source)) continue;
-      evidence.add(MasteryEntry.now(card.source, mark.share, page: card.card.page, kind: MasteryEntry.mock, ref: _exam.id, at: now));
+      // (a question of a sheet or a past paper counts where it is about: the row names it, see `MasteryRepository`)
+      final problem = await ProblemSheetRepository(widget.cards.learning).problemOfCard(card.source, id);
+      evidence.add(MasteryEntry.now(card.source, mark.share, page: card.card.page, kind: MasteryEntry.mock, ref: problem ?? _exam.id, at: now));
     }
     await widget.mastery?.addAll(evidence);
     for (final id in _exam.cardIds) {

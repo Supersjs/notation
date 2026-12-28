@@ -27,6 +27,7 @@ import 'note_pages.dart';
 import 'review_view.dart';
 import 'slide_pager.dart';
 import 'study_session_screen.dart';
+import 'oral_exam_screen.dart';
 
 /// The clock of a guided session and where it is. A planned session is kept by the planner ([PlannedGuidedRun]), one without a plan only
 /// as long as it is open ([MemoryGuidedRun]). It notifies when anything the screen shows changes.
@@ -637,6 +638,7 @@ class _GuidedSessionState extends State<GuidedSession> {
         StepKind.mistakes => _mistakes(context, step.parts),
         StepKind.quiz || StepKind.warmup => widget.steps.of(step.kind!)!.build(context, _request(step.step!, step.parts, step.id)),
         StepKind.own => _own(context, step.step!),
+        StepKind.oral => _oralStep(context, step.step!, step.parts),
         null => _also(context, step.items),
       };
 
@@ -695,6 +697,41 @@ class _GuidedSessionState extends State<GuidedSession> {
             },
     );
   }
+
+  /// An oral exam on [parts], each note asked about on the pages its parts cover.
+  Future<void> _takeOral(List<GuidedPart> parts, int minutes) async {
+    final repository = widget.planner.noteRepository;
+    if (repository == null) return;
+    if (!widget.run.started) await widget.run.start();
+    await _keep();
+    final titles = {for (final n in await repository.listNotes()) n.id: n.shownTitle};
+    final ids = {for (final p in parts) if (titles.containsKey(p.unit.noteId)) p.unit.noteId};
+    // (of a part spread over sessions only this one's share; a part of the written document has no pages, its note is asked about as a whole)
+    final whole = {for (final p in parts) if (!p.unit.hasPages) p.unit.noteId};
+    final pages = {
+      for (final id in ids)
+        if (!whole.contains(id)) id: [for (final p in parts) if (p.unit.noteId == id) ?pagesOfShare(p.unit, p.from, p.to)],
+    };
+    if (!mounted) return;
+    final open = widget.onOpenNote;
+    final host = await OralExamHost.of(context, repository: repository, cards: widget.cards, onOpenNote: open);
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => OralExamScreen(host: host, notes: [for (final id in ids) (id: id, title: titles[id]!)], pages: pages, minutes: minutes)));
+  }
+
+  Widget _oralStep(BuildContext context, RoutineStep step, List<GuidedPart> parts) => _list([
+        for (final p in parts) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text.verbatim(_partTitle(p), style: Theme.of(context).textTheme.titleMedium)),
+        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            key: const ValueKey('guided-oral-start'),
+            icon: const Icon(Symbols.mic),
+            label: const Text('Start the oral exam'),
+            onPressed: () => _takeOral(parts, step.minutes),
+          ),
+        ),
+      ]);
 
   Widget _coachStep(BuildContext context, List<GuidedPart> parts) {
     final theme = Theme.of(context);

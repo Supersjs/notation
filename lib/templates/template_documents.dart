@@ -325,6 +325,24 @@ String readingText(DateTime d) => _join([
       '- ',
     ]);
 
+/// A brief of a case. The headings of rule and holding are how an outline finds them (see `briefHeadings`).
+String caseBriefText(DateTime d) => _join([
+      tr('# Case brief'),
+      '',
+      '${tr('**Citation:**')} ',
+      '',
+      tr('## Facts'),
+      '',
+      tr('## Issue'),
+      '',
+      tr('## Rule'),
+      '',
+      tr('## Holding'),
+      '',
+      tr('## Reasoning'),
+      '',
+    ]);
+
 String labText(DateTime d) => _join([
       '# ${tr('Lab report')}',
       '',

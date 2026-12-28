@@ -30,6 +30,9 @@ enum StepKind {
 
   /// A text of the person's own.
   own,
+
+  /// An oral exam on the parts. (Added after the others: a version that does not know it leaves the step out of the routine.)
+  oral,
 }
 
 /// What a warm-up asks about.
@@ -52,7 +55,7 @@ class RoutineStep {
   /// The warm-up questions are asked again in the quiz ([StepKind.quiz]).
   final bool again;
 
-  /// What a step of the person's own says, and how long it is meant to take.
+  /// What a step of the person's own says, and how long it (or an oral exam) is meant to take.
   final String text;
   final int minutes;
 
@@ -71,7 +74,7 @@ class RoutineStep {
         if (kind == StepKind.cards && todayOnly) 'today': true,
         if (kind == StepKind.quiz) 'again': again,
         if (kind == StepKind.own) 'text': text,
-        if (kind == StepKind.own) 'min': minutes,
+        if (kind == StepKind.own || kind == StepKind.oral) 'min': minutes,
       };
 
   /// Null: a step of a kind this version does not know, or not a step.

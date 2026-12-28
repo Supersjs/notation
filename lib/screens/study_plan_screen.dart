@@ -29,6 +29,7 @@ import 'study_plan_detail.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_editor.dart';
 import 'study_session_screen.dart';
+import 'problem_parts.dart';
 import 'study_unit_editor.dart';
 import 'study_weeks.dart';
 
@@ -727,13 +728,14 @@ class _StudyPlanSetupState extends State<StudyPlanSetup> {
                       OutlinedButton.icon(key: const ValueKey('study-add-note'), onPressed: _reading ? null : _addNote, icon: const Icon(Symbols.add), label: Text('Add a note')),
                       OutlinedButton.icon(key: const ValueKey('study-add-folder'), onPressed: _reading ? null : _addFolder, icon: const Icon(Symbols.create_new_folder), label: Text('Add a folder')),
                       OutlinedButton.icon(key: const ValueKey('study-add-part'), onPressed: _addPart, icon: const Icon(Symbols.edit_note), label: Text('Write a part')),
+                      AddProblemParts(planner: widget.planner, parts: _e.units, clock: widget.clock, onAdd: (edits) => edits.forEach(_edit)),
                       if (_e.units.isNotEmpty)
                         OutlinedButton.icon(
                           key: const ValueKey('study-edit-parts'),
                           onPressed: _splitting != null || _making
                               ? null
                               : () => openUnitEditor(context, _e,
-                                  onChanged: (e) => setState(() => _e = e), noteTitles: {for (final n in _notes.values) n.id: n.shownTitle}, clock: widget.clock),
+                                  onChanged: (e) => setState(() => _e = e), noteTitles: {for (final n in _notes.values) n.id: n.shownTitle}, clock: widget.clock, planner: widget.planner),
                           icon: const Icon(Symbols.edit),
                           label: Text('Edit the parts'),
                         ),

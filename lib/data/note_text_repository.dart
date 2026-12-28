@@ -6,6 +6,7 @@ import 'dart:ui';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../core/data_plot_blocks.dart';
 import '../search/search_query.dart';
 import 'document_page.dart';
 import 'ink_read.dart';
@@ -66,7 +67,7 @@ class NoteTextRepository {
     final parts = <String>[
       n['title'] as String,
       if (n['pdf_name'] != null) (n['pdf_name'] as String).replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[_\-]+'), ' '),
-      n['document_text'] as String,
+      withoutDataPlots(n['document_text'] as String),
       for (final b in await _db.query('text_boxes', columns: ['text'], where: 'note_id = ?', whereArgs: [id], orderBy: 'page_index, seq')) b['text'] as String,
       for (final b in await _db.query('pdf_text', columns: ['text'], where: 'note_id = ?', whereArgs: [id], orderBy: 'page_index')) b['text'] as String,
       for (final b in await _db.query('ink_text', columns: ['text'], where: 'note_id = ?', whereArgs: [id], orderBy: 'page_index, top, left')) b['text'] as String,
@@ -133,7 +134,7 @@ class NoteTextRepository {
       add(SearchPlace.title, -1, n['title'] as String);
       final pdfName = n['pdf_name'] as String?;
       if (pdfName != null) add(SearchPlace.pdfName, -1, pdfName);
-      add(SearchPlace.document, 0, n['document_text'] as String);
+      add(SearchPlace.document, 0, withoutDataPlots(n['document_text'] as String));
 
       for (final b in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, seq')) {
         add(SearchPlace.textBox, b['page_index'] as int, b['text'] as String);
@@ -261,7 +262,7 @@ class NoteTextRepository {
       final id = n['id'] as String;
       sources.add(SearchSource(id, SearchPlace.title, n['title'] as String));
       if (n['pdf_name'] != null) sources.add(SearchSource(id, SearchPlace.pdfName, n['pdf_name'] as String));
-      if ((n['document_text'] as String).isNotEmpty) sources.add(SearchSource(id, SearchPlace.document, n['document_text'] as String, page: 0));
+      if ((n['document_text'] as String).isNotEmpty) sources.add(SearchSource(id, SearchPlace.document, withoutDataPlots(n['document_text'] as String), page: 0));
     }
     final live = noteId == null ? 'note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)' : 'note_id = ?';
     for (final b in await _db.query('text_boxes', columns: ['note_id', 'page_index', 'text'], where: live, whereArgs: args, orderBy: 'note_id, page_index, seq')) {

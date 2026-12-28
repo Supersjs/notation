@@ -145,7 +145,7 @@ List<String> columnAligns(String separator) => [
     ];
 
 /// What can be done to the table the caret is in.
-enum TableAction { rowAbove, rowBelow, deleteRow, columnLeft, columnRight, deleteColumn, alignLeft, alignCenter, alignRight, sortAscending, sortDescending, totals }
+enum TableAction { rowAbove, rowBelow, deleteRow, columnLeft, columnRight, deleteColumn, alignLeft, alignCenter, alignRight, sortAscending, sortDescending, totals, plot }
 
 /// [rows] (the head first) with the rows under the head put in order of column [column] (zero-based): numbers by value, other text
 /// alphabetically without regard to case, empty cells last. Rows of equal key stay in their order. Rows at the end that add up a
@@ -163,7 +163,7 @@ List<List<String>> sortedTable(List<List<String>> rows, int column, {bool descen
     final ta = text(a).trim(), tb = text(b).trim();
     // (empty cells are last whichever way it goes)
     if (ta.isEmpty || tb.isEmpty) return ta.isEmpty && tb.isEmpty ? 0 : (ta.isEmpty ? 1 : -1);
-    final na = parseCellNumber(ta), nb = parseCellNumber(tb);
+    final na = cellValue(ta), nb = cellValue(tb);
     int c;
     if (na != null && nb != null) {
       c = na.compareTo(nb);
@@ -212,7 +212,7 @@ List<List<String>> withTotals(List<List<String>> rows) {
   final last = rows.length; // the spreadsheet number of the last row
   bool numbers(int c) {
     final cells = [for (var r = 1; r < rows.length; r++) if (c < shown[r].length && shown[r][c].trim().isNotEmpty) shown[r][c]];
-    return cells.isNotEmpty && cells.every((t) => parseCellNumber(t) != null);
+    return cells.isNotEmpty && cells.every((t) => cellValue(t) != null);
   }
 
   final total = <String>[
@@ -295,6 +295,9 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
   }
   var row = t.row, column = t.column.clamp(0, width - 1);
   switch (action) {
+    // (a figure is set up in a dialog of its own, see insertDataPlot)
+    case TableAction.plot:
+      return null;
     case TableAction.rowAbove:
       if (row == 0) return null;
       rows.insert(row, List.filled(width, ''));

@@ -40,6 +40,7 @@ import 'settings_repository.dart';
 import 'template_repository.dart';
 import 'point_codec.dart';
 import '../util/whole_number.dart';
+import '../core/quote_keys.dart';
 import '../core/hlc.dart';
 import '../review/mastery_repository.dart';
 
@@ -772,6 +773,9 @@ class NoteRepository {
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('settings', where: 'key IN (?, ?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id']);
+      // (and the words of it that were kept about quotes)
+      final typed = '$quoteTextPrefix$id/';
+      await txn.delete('settings', where: 'key = ? OR substr(key, 1, ?) = ?', whereArgs: ['$quoteHeadingsPrefix$id', typed.length, typed]);
       await LearningRepository.forgetCoach(txn, id);
       await txn.delete('sync_stubs', where: 'id = ?', whereArgs: [id]);
       final pendingBlobs = <String>[];
@@ -822,10 +826,13 @@ class NoteRepository {
     }
     // quizzes whose every question is about this note (a quiz over several notes stays; its questions just point at nothing)
     final groups = <String>{};
-    // what was made from several notes: what is kept with this one, and what was made from it alone
-    for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc', 'data'], where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')")) {
-      final cites = CitedPlace.listFrom(LearningRepository.decodeData(r['data'])['cites']);
-      if (r['grp'] != '${LearningRepository.noteMadePrefix}$id' && !(cites.isNotEmpty && cites.every((c) => c.noteId == id))) continue;
+    // what was made from several notes: what is kept with this one, and what was made from it alone; and the lines of exam sheets
+    // that were taken from it
+    for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc', 'data'], where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:', 'xs:')")) {
+      final data = LearningRepository.decodeData(r['data']);
+      final cites = CitedPlace.listFrom(data['cites']);
+      final line = (r['grp'] as String).startsWith(LearningRepository.examSheetPrefix) && data['noteId'] == id;
+      if (!line && r['grp'] != '${LearningRepository.noteMadePrefix}$id' && !(cites.isNotEmpty && cites.every((c) => c.noteId == id))) continue;
       final hlc = Hlc.tick(wholeNumber(r['hlc']));
       await txn.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
       // (a row replaced fires no trigger)

@@ -22,6 +22,7 @@ String stepName(StepKind kind) => switch (kind) {
       StepKind.quiz => tr('Quiz'),
       StepKind.mistakes => tr('Mistakes'),
       StepKind.own => tr('Your own step'),
+      StepKind.oral => tr('Oral exam'),
     };
 
 /// What a kind of step does.
@@ -34,6 +35,7 @@ String stepExplanation(StepKind kind) => switch (kind) {
       StepKind.quiz => tr('Questions on the parts of the session'),
       StepKind.mistakes => tr('Lines of maths you got wrong before'),
       StepKind.own => tr('A text of your own, such as "take a break"'),
+      StepKind.oral => tr('Answer questions on the parts aloud or in writing'),
     };
 
 IconData _stepIcon(StepKind kind) => switch (kind) {
@@ -45,6 +47,7 @@ IconData _stepIcon(StepKind kind) => switch (kind) {
       StepKind.quiz => Symbols.quiz,
       StepKind.mistakes => Symbols.rule,
       StepKind.own => Symbols.edit_note,
+      StepKind.oral => Symbols.mic,
     };
 
 /// Whether a built-in routine is not as it was.
@@ -441,6 +444,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
             value: step.again,
             onChanged: (v) => _setStep(at, step.copyWith(again: v)),
           ),
+        ],
+      StepKind.oral => [
+          chips([for (final m in const [5, 10, 15, 20]) choice('step-oral-$m', tr('{n} min', {'n': m}), step.minutes == m, () => _setStep(at, step.copyWith(minutes: m)))]),
         ],
       StepKind.own => [
           Padding(

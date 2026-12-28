@@ -260,6 +260,9 @@ class MdRun {
   /// Where a `[text](target)` link goes (`note:<id>` for another note), else null.
   final String? link;
 
+  /// The small link a quote keeps to its place in a PDF (see `quoteLink`): of use in the app only, exports leave it out.
+  bool get isQuoteLink => link != null && link!.startsWith('note:') && link!.contains('#quote=');
+
   /// For a citation, `[@smith2020, p. 42]`: what it cites ([text] is the citation as it was written, which is what shows
   /// while there is no library to read it with); else null.
   final List<CiteRef>? cite;
@@ -430,7 +433,8 @@ class MdBlock {
 
   /// How many words the block has as it reads (its Markdown and layout not counted); counted once for a block.
   int get words => _words ??= () {
-        if (type == MdBlockType.code) return _word.allMatches(code).length;
+        // (the block of a data plot is settings, not words)
+        if (type == MdBlockType.code) return lang.toLowerCase() == 'dataplot' ? 0 : _word.allMatches(code).length;
         var count = 0;
         if (type == MdBlockType.table) {
           for (final row in _rows) {

@@ -94,6 +94,7 @@ String stepName(StepKind? kind) => switch (kind) {
       StepKind.quiz => tr('Quiz'),
       StepKind.mistakes => tr('Mistakes'),
       StepKind.own => tr('Your own step'),
+      StepKind.oral => tr('Oral exam'),
       null => tr('Also planned'),
     };
 
@@ -102,6 +103,7 @@ List<GuidedPart> _partsFor(RoutineStep s, List<GuidedPart> parts, FlowFacts fact
       StepKind.overview => parts,
       StepKind.warmup => [for (final p in parts) if (facts.warmup.contains(p.id)) p],
       StepKind.slides || StepKind.coach => [for (final p in parts) if (p.read && !p.unit.manual) p],
+      StepKind.oral => [for (final p in parts) if (!p.unit.manual) p],
       StepKind.quiz => [for (final p in parts) if (facts.quiz.contains(p.id)) p],
       StepKind.mistakes => [for (final p in parts) if (facts.mistakes.contains(p.id)) p],
       StepKind.cards || StepKind.own => const [],

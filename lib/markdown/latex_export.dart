@@ -1,3 +1,6 @@
+import '../algebra/data_plot.dart';
+import '../extensions/extension_service.dart' show BlockDrawing;
+import 'block_svg.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -57,6 +60,34 @@ String latexText(String s) {
   return b.toString();
 }
 
+/// The signs of a plot that pdflatex does not take as they are.
+const _signs = {
+  '²': r'\textsuperscript{2}', '³': r'\textsuperscript{3}', '·': r'$\cdot$', '±': r'$\pm$', '−': r'$-$', 'χ': r'$\chi$', 'ν': r'$\nu$',
+  'π': r'$\pi$', 'μ': r'$\mu$', 'Ω': r'$\Omega$', 'Δ': r'$\Delta$', 'λ': r'$\lambda$', 'θ': r'$\theta$', 'ω': r'$\omega$',
+};
+
+/// A drawing of lines and texts as a TikZ picture (vector), no wider than a column of text.
+String _tikz(BlockDrawing d) {
+  final unit = d.width > 340 ? 340 / d.width : 1.0;
+  String n(num v) => v.toStringAsFixed(2);
+  String words(String s) => [for (final c in latexText(s).split('')) _signs[c] ?? c].join();
+  final b = StringBuffer('\\begin{tikzpicture}[x=${unit.toStringAsFixed(4)}pt,y=-${unit.toStringAsFixed(4)}pt,line cap=round,line join=round]\n');
+  for (final s in d.strokes) {
+    final path = [for (final p in (s['points'] as List)) '(${n(p[0] as num)},${n(p[1] as num)})'].join(' -- ');
+    final color = s['faint'] == true ? 'black!12' : (s['accent'] == true ? 'blue!60!black' : 'black');
+    final width = ((s['width'] as num?) ?? 1.2) * unit;
+    b.writeln('\\${s['solid'] == true ? 'filldraw' : 'draw'}[$color,line width=${n(width)}pt] $path;');
+  }
+  for (final t in d.texts) {
+    final side = switch (t['anchor']) { 'middle' => '', 'end' => ' east', _ => ' west' };
+    final size = ((t['size'] as num?) ?? 12) * unit;
+    b.writeln('\\node[anchor=north${t['up'] == true ? '' : side},${t['up'] == true ? 'rotate=90,' : ''}inner sep=0,font=\\fontsize{${n(size)}}{${n(size * 1.2)}}\\selectfont] '
+        'at (${n(t['x'] as num)},${n(t['y'] as num)}) {${words(t['text'] as String)}};');
+  }
+  b.writeln('\\end{tikzpicture}');
+  return b.toString();
+}
+
 /// The listings language for a language named after a code fence, or null when listings has no such one.
 String? _listingsLanguage(String lang) => switch (lang.toLowerCase()) {
       'python' || 'py' => 'Python',
@@ -95,6 +126,7 @@ LatexDocument documentLatex(
   String title = '',
   CitationDocument? citations,
   Map<String, Uint8List> pictures = const {},
+  Map<String, BlockPicture> blockPictures = const {},
 }) {
   final blocks = parseMarkdown(text);
   final notes = footnoteNumbers(blocks);
@@ -120,6 +152,7 @@ LatexDocument documentLatex(
   String runs(List<MdRun> list, {bool allowNotes = true}) {
     final b = StringBuffer();
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.comment || r.deleted) continue;
       if (r.ref != null) {
         final label = latexText(refs[r.ref] ?? r.ref!);
@@ -199,7 +232,7 @@ LatexDocument documentLatex(
     }
   }
 
-  var usesCode2 = false;
+  var usesCode2 = false, usesTikz = false;
 
   for (final b in blocks) {
     final listKind = switch (b.type) { MdBlockType.bullet || MdBlockType.task => 'itemize', MdBlockType.numbered => 'enumerate', _ => null };
@@ -252,6 +285,13 @@ LatexDocument documentLatex(
       case MdBlockType.math:
         body.writeln('\\[\n${b.runs.single.text}\n\\]\n');
       case MdBlockType.code:
+        if (isDataPlot(b)) {
+          if (blockPictures[pictureKeyOf(b)]?.drawing case final drawn?) {
+            usesTikz = true;
+            body.writeln('\\begin{center}\n${_tikz(drawn)}\\end{center}\n');
+            break;
+          }
+        }
         usesCode2 = true;
         final language = _listingsLanguage(b.lang);
         body.writeln('\\begin{lstlisting}${language == null ? '' : '[language=$language]'}\n${b.code.replaceAll(r'\end{lstlisting}', r'\end {lstlisting}')}\n\\end{lstlisting}\n');
@@ -308,6 +348,7 @@ LatexDocument documentLatex(
     ..writeln(r'\usepackage{graphicx}')
     ..writeln(r'\usepackage{textcomp}')
     ..writeln(r'\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue]{hyperref}');
+  if (usesTikz) pre.writeln(r'\usepackage{tikz}');
   if (usesAdjust) pre.writeln(r'\usepackage{adjustbox}');
   if (usesUlem) pre.writeln(r'\usepackage[normalem]{ulem}');
   if (usesEnumitem) pre.writeln(r'\usepackage{enumitem}');

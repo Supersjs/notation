@@ -19,6 +19,8 @@ import '../review/mock_exam.dart';
 import '../review/study_planner.dart';
 import '../review/weekly_review_service.dart';
 import '../reminders/reminder_service.dart';
+import '../style/paper_tokens.dart';
+import 'hub/mistakes.dart';
 import 'hub/cards_tab.dart';
 import 'hub/common.dart';
 import 'hub/courses.dart';
@@ -271,6 +273,9 @@ class _LearningHubState extends State<LearningHub> {
     );
   }
 
+  /// The hub shows what went wrong instead of the chosen tab.
+  bool _mistakes = false;
+
   @override
   Widget build(BuildContext context) {
     final planner = widget.planner;
@@ -312,13 +317,28 @@ class _LearningHubState extends State<LearningHub> {
             key: const ValueKey('hub-tabs'),
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            onTap: (i) => setState(() => _tab = tabs[i]),
+            onTap: (i) => setState(() {
+              _tab = tabs[i];
+              _mistakes = false;
+            }),
             tabs: [for (final t in tabs) Tab(key: ValueKey('hub-tab-${t.name}'), text: _tabName(t))],
           ),
         ),
         body: Column(key: const ValueKey('learning-hub'), children: [
-          if (hasCourses) _courseFilter(context, scope),
-          Expanded(child: KeyedSubtree(key: ValueKey('hub-page-${shown.name}'), child: _content(shown, scope))),
+          if (hasCourses || widget.cards != null)
+            Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (hasCourses) _courseFilter(context, scope),
+              if (widget.cards != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Paper.gapL, Paper.gapS, Paper.gapL, 0),
+                  child: FilterChip(key: const ValueKey('hub-mistakes-filter'), label: const Text('Mistakes'), selected: _mistakes, onSelected: (v) => setState(() => _mistakes = v)),
+                ),
+            ]),
+          Expanded(
+            child: _mistakes && widget.cards != null
+                ? HubMistakes(repository: widget.repository, scope: scope, cards: widget.cards!, exams: widget.exams, onOpenNoteAt: widget.onOpenNoteAt)
+                : KeyedSubtree(key: ValueKey('hub-page-${shown.name}'), child: _content(shown, scope)),
+          ),
         ]),
       ),
     );

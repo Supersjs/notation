@@ -9,6 +9,15 @@ import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';
+import 'hand_in_dialog.dart';
+import 'problem_borders.dart';
+import 'problem_help.dart';
+import '../review/ai_role.dart';
+import 'problem_strip.dart';
+import '../pdf/question_split.dart';
+import '../pdf/sheet_read.dart';
+import '../review/problem_sheet.dart';
+import '../review/mock_paper.dart' show drawAreas;
 import 'written_answer.dart';
 import '../review/step_questions.dart';
 import '../automations/note_sorter.dart';
@@ -141,6 +150,7 @@ import '../data/audio_repository.dart';
 import '../transcript/recording_transcription.dart';
 import '../data/bookmark_repository.dart';
 import '../data/page_move_repository.dart';
+import '../core/data_plot_blocks.dart';
 import '../core/page_moves.dart';
 import 'outline_panel.dart';
 import '../data/card_repository.dart';
@@ -363,6 +373,7 @@ import 'lock_dialogs.dart';
 import 'lookup_panel.dart';
 import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
+import 'place_finder.dart';
 import 'note_file_actions.dart';
 import 'note_picker_dialog.dart';
 import 'board_card.dart';
@@ -394,6 +405,11 @@ import '../widgets/pen_tip.dart';
 import 'review_bar.dart';
 import 'replay_screen.dart';
 
+import '../review/essay_look.dart';
+import 'essay_look_box.dart';
+import '../review/quote_reader.dart';
+import '../review/quotes.dart';
+import 'quotes_panel.dart';
 part 'editor_pdf_export.dart';
 part 'editor_document_words.dart';
 part 'editor_card_offer.dart';
@@ -448,7 +464,9 @@ part 'editor_document_files.dart';
 part 'editor_split.dart';
 part 'editor_lock.dart';
 part 'editor_outline.dart';
+part 'editor_quotes.dart';
 part 'editor_present.dart';
+part 'editor_problem_sheet.dart';
 part 'editor_diagram.dart';
 part 'editor_truth_table.dart';
 part 'editor_connectors.dart';
@@ -2204,6 +2222,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_echoesOnView);
     _initMargin();
     _listenForCitations();
+    unawaited(_readColourNames());
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2279,6 +2298,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   bool get _historyOpen => _panels.historyOpen;
   bool get _layersOpen => _panels.layersOpen;
   bool get _outlineOpen => _panels.outlineOpen;
+  bool get _quotesOpen => _panels.isOpen(SidePanel.quotes);
+  QuoteReader? _quoteReaderKept;
+
+  /// The folder whose quotes can be shown beside the note's own, and its name (see `_readQuoteScope`).
+  String? _quoteScope, _quoteScopeName;
+
+  /// What the highlight colours mean in the note's course (see `_readColourNames`).
+  Map<int, String> _colourNames = const {};
   bool get _audioOpen => _panels.audioOpen;
 
   /// The stamp library is open beside the note; [_stampsTick] counts up when a stamp was added.
@@ -2477,7 +2504,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// The handwriting an answer cites, outlined for a moment (see [_showCitation]).
   ({int page, Rect area})? _cited;
   Timer? _citedTimer;
-  StreamSubscription<String>? _citationSub, _momentSub, _coachSub;
+  StreamSubscription<String>? _citationSub, _momentSub, _coachSub, _fragmentSub;
 
   Timer? _findDebounce;
   int _findRun = 0;
@@ -2965,6 +2992,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _sheet?.dispose();
     _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
     _mouseMenu.remove();
@@ -3016,6 +3044,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _citedTimer?.cancel();
     _citationSub?.cancel();
     _momentSub?.cancel();
+    _fragmentSub?.cancel();
     _coachSub?.cancel();
     _hover.dispose();
     _pickLoupe.dispose();
@@ -3129,6 +3158,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    _watchSheetPdf();
     _toolsSeen = _toolsLook();
     if (!_loaded) {
       return Scaffold(
@@ -3208,6 +3238,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       body: _withDrawBar(
         Column(
           children: [
+            if (_sheet case final sheet? when !_presenting) _sheetStrip(sheet),
             if (_findOpen && !_roomForSidePanel) _findBar(),
             Expanded(
               child: Stack(
@@ -3255,6 +3286,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   final UndoStack _undoStack = UndoStack();
+
+  /// What is known of the note as a problem sheet (see editor_problem_sheet.dart); null: it is none that could be one.
+  SheetController? _sheet;
+
+  /// The PDF the strip was made for, as last seen (see `_watchSheetPdf`).
+  NotePdfDocument? _sheetDoc;
+  String? _sheetFile;
+
+  /// The help the model gave for problems of the sheet, while the note is open.
+  final Map<String, SheetHelpText> _sheetHelp = {};
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()

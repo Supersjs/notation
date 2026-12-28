@@ -19,6 +19,7 @@ import '../sync/caldav_remote.dart';
 import 'mastery.dart';
 import 'mastery_service.dart';
 import '../core/page_moves.dart';
+import 'problem_sheet.dart';
 import 'routine.dart';
 import 'study_calendar.dart';
 import 'study_edits.dart';
@@ -632,6 +633,9 @@ class StudyPlanner extends ChangeNotifier {
 
   /// The saved routines the sessions are gone through with.
   late final RoutineRepository routines = RoutineRepository(_cards.learning);
+
+  /// The problem sheets, whose unsolved problems a plan can be given as parts.
+  late final ProblemSheetRepository problemSheets = ProblemSheetRepository(_cards.learning);
 
   /// The notes, to show the pages of a part in a session (null: they cannot be shown there).
   NoteRepository? noteRepository;

@@ -87,6 +87,11 @@ class LearningRepository {
   static const coachPrefix = 'coach:';
   static String coachGroup(String noteId) => '$coachPrefix$noteId';
 
+  /// The group of a problem sheet, the state of its problems row by row: `ps:<noteId>` (see `ProblemSheetRepository`). A version of the
+  /// app that does not know it takes none of its rows from a sync and leaves the other device's alone.
+  static const sheetPrefix = 'ps:';
+  static String sheetGroup(String noteId) => '$sheetPrefix$noteId';
+
   /// The group the [CardMeta] of the card [cardId] travels in: `cm:` and the first hex digit of the id; `cm:_` for an id that does not
   /// start with one.
   static String cardGroup(String cardId) {
@@ -94,12 +99,17 @@ class LearningRepository {
     return 'cm:${RegExp(r'^[0-9a-f]$').hasMatch(c) ? c : '_'}';
   }
 
+  /// The group of an exam sheet and the lines chosen for it: `xs:<sheetId>` (see `ExamSheetRepository`).
+  static const examSheetPrefix = 'xs:';
+
   /// The kinds of rows a group of `learning_items` holds; empty: not a group of that table.
   static Set<String> kindsOf(String grp) {
     if (grp == decksGroup) return const {'deck'};
     if (grp == routinesGroup) return const {'routine', 'choice'};
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith(coachPrefix)) return const {'page', 'place'};
+    if (grp.startsWith(sheetPrefix)) return const {'sheet', 'problem'};
+    if (grp.startsWith(examSheetPrefix)) return const {'sheet', 'line'};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
     if (isMade(grp)) return const {'made'};
@@ -161,9 +171,31 @@ class LearningRepository {
   /// The groups that changed, after every write to this database.
   Stream<Set<String>> get changes => _feedOf(_db).stream;
 
-  /// Lets go of what the coach kept of [noteId] (it is deleted or locked), as a removal that the other devices take too.
+  /// [put] for what belongs to the work on one note (a problem sheet): nothing once the note is gone, or locked and put away. With
+  /// [version] the row is only made where there is none, also not a removed one, with that version (see [insertAll]).
+  Future<void> putWithNote(String noteId, String grp, String kind, Map<String, Object?> data, {required String id, int? version}) async {
+    final text = encodeData(data);
+    if (text == null || !kindsOf(grp).contains(kind) || id.length > maxId) return;
+    var wrote = false;
+    await _db.transaction((txn) async {
+      if ((await txn.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [noteId])).isEmpty) return;
+      if ((await txn.query('note_locks', columns: ['note_id'], where: 'note_id = ? AND open = 0', whereArgs: [noteId])).isNotEmpty) return;
+      final old = await txn.query('learning_items', columns: ['hlc'], where: 'id = ?', whereArgs: [id]);
+      if (version != null) {
+        if (old.isNotEmpty) return;
+        await txn.insert('learning_items', {'id': id, 'grp': grp, 'kind': kind, 'data': text, 'hlc': version, 'updated_at': Hlc.ms(version), 'removed': 0});
+      } else {
+        await _write(txn, id, grp, kind, text, old.isEmpty ? null : wholeNumber(old.single['hlc']), false);
+      }
+      wrote = true;
+    });
+    if (wrote) announce(_db, {grp});
+  }
+
+  /// Lets go of what is kept with [noteId] alone, what the coach kept and the state of its problem sheet (the note is deleted, or taken
+  /// out of a copy because it is locked), as a removal that the other devices take too.
   static Future<void> forgetCoach(DatabaseExecutor on, String noteId) async {
-    for (final r in await on.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: 'grp = ? AND removed = 0', whereArgs: [coachGroup(noteId)])) {
+    for (final r in await on.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc'], where: 'grp IN (?, ?) AND removed = 0', whereArgs: [coachGroup(noteId), sheetGroup(noteId)])) {
       final hlc = Hlc.tick(wholeNumber(r['hlc']));
       await on.insert('learning_items', {'id': r['id'], 'grp': r['grp'], 'kind': r['kind'], 'data': '{}', 'hlc': hlc, 'updated_at': Hlc.ms(hlc), 'removed': 1}, conflictAlgorithm: ConflictAlgorithm.replace);
     }
