@@ -26,6 +26,7 @@ import '../review/mock_exam.dart';
 import '../review/timetable.dart';
 import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
+import 'problem_strip.dart';
 import 'review_view.dart';
 
 /// The badge of a course whose folder is shared with people: who gave it, or that the person gives it. [owner] is who gave a received share.
@@ -293,6 +294,7 @@ class _CourseHeaderState extends State<CourseHeader> {
                   key: const ValueKey('course-next-lecture'), style: quiet),
             ),
           if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
+          CourseSheetLines(course: c, noteIds: widget.noteIds, clock: _now),
           if (widget.onStudyNow != null || widget.onAsk != null)
             Wrap(spacing: 8, children: [
               if (widget.onStudyNow != null) TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),

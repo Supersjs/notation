@@ -9,6 +9,11 @@ import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';
+import 'problem_borders.dart';
+import 'problem_strip.dart';
+import '../pdf/question_split.dart';
+import '../pdf/sheet_read.dart';
+import '../review/problem_sheet.dart';
 import 'written_answer.dart';
 import '../review/step_questions.dart';
 import '../automations/note_sorter.dart';
@@ -449,6 +454,7 @@ part 'editor_split.dart';
 part 'editor_lock.dart';
 part 'editor_outline.dart';
 part 'editor_present.dart';
+part 'editor_problem_sheet.dart';
 part 'editor_diagram.dart';
 part 'editor_truth_table.dart';
 part 'editor_connectors.dart';
@@ -2597,6 +2603,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _loaded = true;
         _originChanged();
         _applyStartMode();
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openSheet());
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
         _dbStamp = stamp;
@@ -2965,6 +2972,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _sheet?.dispose();
     _lookPeekTimer?.cancel();
     _recordingOfferSub?.cancel();
     _mouseMenu.remove();
@@ -3201,6 +3209,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       body: _withDrawBar(
         Column(
           children: [
+            if (_sheet case final sheet? when !_presenting) _sheetStrip(sheet),
             if (_findOpen && !_roomForSidePanel) _findBar(),
             Expanded(
               child: Stack(
@@ -3248,6 +3257,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   }
 
   final UndoStack _undoStack = UndoStack();
+
+  /// What is known of the note as a problem sheet (see editor_problem_sheet.dart); null: it is none that could be one.
+  SheetController? _sheet;
 
   /// What the assistant changed and the person has not yet kept or taken back (see editor_agent_changes.dart).
   late final AgentChanges _agentChanges = AgentChanges()

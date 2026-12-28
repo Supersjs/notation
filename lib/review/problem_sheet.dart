@@ -34,8 +34,8 @@ enum ProblemState {
 /// How much help was shown for a problem.
 enum ProblemHelp { none, hint, step, answer }
 
-/// What a check of the person's own work on a problem, or asking for the solution, showed.
-enum ProblemResult { right, wrong, shown }
+/// What a check or a mark of the person's work on a problem, or asking for its solution, showed.
+enum ProblemResult { right, partly, wrong, shown }
 
 /// One problem of a sheet. Pages are those of the note as it is now.
 class SheetProblem {
@@ -45,9 +45,6 @@ class SheetProblem {
   final SheetCut cut;
 
   final ProblemState state;
-
-  /// How long was worked on it.
-  final int seconds;
 
   /// Where in the person's notes it is about, and whether they chose that themselves (what the search suggested is replaced by theirs).
   final List<Place> places;
@@ -61,7 +58,7 @@ class SheetProblem {
   /// The page of its own, after the sheet; null: it has none.
   final int? ownPage;
 
-  const SheetProblem({required this.id, required this.cut, this.state = ProblemState.open, this.seconds = 0, this.places = const [], this.placesByHand = false, this.help = ProblemHelp.none, this.scored = const {}, this.ownPage});
+  const SheetProblem({required this.id, required this.cut, this.state = ProblemState.open, this.places = const [], this.placesByHand = false, this.help = ProblemHelp.none, this.scored = const {}, this.ownPage});
 
   String get label => cut.label;
 
@@ -91,13 +88,28 @@ class ProblemSheet {
 
   int get done => problems.where((p) => p.state == ProblemState.done).length;
 
-  int get seconds => problems.fold(0, (sum, p) => sum + p.seconds);
-
-  /// The problem at [y] on [page]: the one with that page of its own, else the one that begins above there; null above the first one.
-  SheetProblem? at(int page, double y, {int column = 0}) {
-    for (final p in problems) {
-      if (p.ownPage == page) return p;
+  /// The pages after the sheet that belong to [p], of a note with [total] pages: its own page and those after it, up to the page of
+  /// the next problem that has one.
+  List<int> workPages(SheetProblem p, int total) {
+    final own = p.ownPage;
+    if (own == null) return const [];
+    var end = total;
+    for (final other in problems) {
+      final at = other.ownPage;
+      if (at != null && at > own && at < end) end = at;
     }
+    return [for (var i = own; i < end; i++) i];
+  }
+
+  /// The problem at [y] on [page]: after the sheet the one whose pages these are, on it the one that begins above there; null above
+  /// the first one.
+  SheetProblem? at(int page, double y, {int column = 0}) {
+    SheetProblem? of;
+    for (final p in problems) {
+      final own = p.ownPage;
+      if (own != null && own <= page && (of == null || own > of.ownPage!)) of = p;
+    }
+    if (of != null) return of;
     final i = problemAt(cuts, page, y, column: column);
     return i < 0 ? null : problems[i];
   }
@@ -112,6 +124,8 @@ double? evidenceScore(SheetProblem p, ProblemResult result) {
     case ProblemResult.right:
       if (p.help == ProblemHelp.answer) return null;
       return p.help == ProblemHelp.none && !p.scored.contains(0) ? 1 : 0.5;
+    case ProblemResult.partly:
+      return solved ? null : 0.5;
     case ProblemResult.wrong:
     case ProblemResult.shown:
       return solved ? null : 0;
@@ -174,7 +188,6 @@ class ProblemSheetRepository {
           points: _number(d['pts']),
         ),
         state: ProblemState.byName(d['st']),
-        seconds: d['sec'] is int ? d['sec'] as int : 0,
         places: [
           for (final p in d['at'] is List ? d['at'] as List : const [])
             if (p is Map && p['n'] is String) ?_placeNow(p, moves),
@@ -243,12 +256,6 @@ class ProblemSheetRepository {
 
   /// Sets the state, which only the person does.
   Future<void> setState(SheetProblem p, ProblemState state) => _change(p.id, {'st': state.name});
-
-  Future<void> addTime(SheetProblem p, Duration time) async {
-    final old = await learning.get(p.id);
-    if (old == null || time.inSeconds <= 0) return;
-    await _change(p.id, {'sec': (old.data['sec'] is int ? old.data['sec'] as int : 0) + time.inSeconds});
-  }
 
   /// Keeps where [p] is about. [byHand]: the person chose it, and no search replaces it.
   Future<void> setPlaces(String noteId, SheetProblem p, List<Place> places, {bool byHand = false}) async {
