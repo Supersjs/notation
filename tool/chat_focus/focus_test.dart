@@ -500,19 +500,22 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
 
   chat.addListener(listen);
   final watch = Stopwatch()..start();
+  var late = false;
   try {
     for (final (q, a) in c.before) {
       chat.adopt(question: q, answer: a, drew: c.all ? const {} : null);
     }
     for (final q in c.first) {
       turn = Object();
-      await chat.ask(q).timeout(const Duration(minutes: 4), onTimeout: chat.stop);
-      if (chat.messages.last.failed) break;
+      await chat.ask(q).timeout(const Duration(minutes: 4), onTimeout: () {
+        late = true;
+        chat.stop();
+      });
+      if (late || chat.messages.last.failed) break;
     }
     turn = Object();
     if (c.look == _Look.web) chat.webOnce = true;
-    var late = false;
-    if (!(chat.messages.lastOrNull?.failed ?? false)) {
+    if (!late && !(chat.messages.lastOrNull?.failed ?? false)) {
       await chat.ask(c.question, quote: c.selected.isEmpty ? null : SelectionReading(kind: SelectionKind.documentText, text: c.selected)).timeout(const Duration(minutes: 6), onTimeout: () {
         late = true;
         chat.stop();
@@ -522,13 +525,14 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     final added = [for (final l in note.body.text.split('\n')) if (l.trim().isNotEmpty && !before.contains(l)) l].join('\n');
     final looked = switch (c.look) { _Look.whole => 'Title: ${note.title}\n${note.body.text}', _Look.answer || _Look.same => m.text, _Look.edit || _Look.place => added, _Look.web => words.join(' | ') };
     final why = [
-      if (late) 'took more than 6 minutes',
+      if (late) 'took too long',
       if (m.failed) 'the request failed: ${m.text}',
       if (!m.failed && looked.trim().isEmpty) switch (c.look) { _Look.answer || _Look.same || _Look.whole => 'no answer', _Look.edit || _Look.place => 'wrote nothing into the note', _Look.web => 'did not search' },
       if (!m.failed && looked.trim().isNotEmpty) ...[
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
         ..._disordered(note.body.text, c.order),
+        if (c.look == _Look.whole && !chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false)))) 'never changed the note',
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
         if (c.look == _Look.same && (note.body.text != start || note.title != named)) 'changed the note',
         if (c.look == _Look.place || c.look == _Look.edit)

@@ -59,7 +59,7 @@ if [ "${FOCUS_DRY:-}" != 1 ]; then
 fi
 
 out="$HOME/notation-chat-test"; mkdir -p "$out"
-export FOCUS_OUT="$out/$(date +%Y%m%d-%H%M%S).json" FOCUS_RUNS="${RUNS:-1}" FOCUS_ONLY="${ONLY:-}"
+export FOCUS_OUT="$out/$(date +%Y%m%d-%H%M%S)-$$.json" FOCUS_RUNS="${RUNS:-1}" FOCUS_ONLY="${ONLY:-}"
 code=0; flutter test --no-pub --reporter expanded tool/chat_focus/focus_test.dart || code=$?
 [ -s "$FOCUS_OUT" ] && echo "Details (without the key): $FOCUS_OUT"
 exit $code
