@@ -510,6 +510,11 @@ class _CourseDialogState extends State<_CourseDialog> {
         child: TextField(key: key, controller: c, keyboardType: keyboard, decoration: InputDecoration(labelText: tr(label), hintText: hint == null ? null : tr(hint), border: const OutlineInputBorder(), isDense: true)),
       );
 
+  /// A dropdown's box, as high as its value needs: with `isDense: false` and `itemHeight: null` a long value wraps (in the box and in
+  /// the menu) instead of being cut. The box is as high as a text field while the value takes one line.
+  static InputDecoration _choice(String label) =>
+      InputDecoration(labelText: tr(label), border: const OutlineInputBorder(), isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2));
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -540,7 +545,9 @@ class _CourseDialogState extends State<_CourseDialog> {
             key: const ValueKey('course-scale'),
             initialValue: _scale,
             isExpanded: true,
-            decoration: InputDecoration(labelText: tr('Grades'), border: const OutlineInputBorder(), isDense: true),
+            isDense: false,
+            itemHeight: null,
+            decoration: _choice('Grades'),
             items: [for (final s in GradeScale.values) DropdownMenuItem(value: s, child: Text(s.label))],
             onChanged: (s) => setState(() => _scale = s ?? _scale),
           ),
@@ -552,7 +559,9 @@ class _CourseDialogState extends State<_CourseDialog> {
               key: const ValueKey('course-ai-role'),
               initialValue: role,
               isExpanded: true,
-              decoration: InputDecoration(labelText: tr('How the assistant helps'), border: const OutlineInputBorder(), isDense: true),
+              isDense: false,
+              itemHeight: null,
+              decoration: _choice('How the assistant helps'),
               items: [for (final r in AiRole.values) DropdownMenuItem(value: r, child: Text(r.title))],
               onChanged: (r) => setState(() => _role = r ?? _role),
             ),

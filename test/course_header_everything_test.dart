@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/flashcards.dart';
 import 'package:notes/app_services.dart';
@@ -191,6 +192,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       for (final key in ['course-outline', 'course-ai-role', 'course-add-part', 'course-part-final', 'course-save']) {
         await reach(key);
+      }
+
+      // the long values of the two dropdowns are readable in full: in the box, and in the menu
+      for (final (key, value) in [('course-ai-role', AiRole.youFirst.title), ('course-scale', courses.of(folder)!.scale.label)]) {
+        await reach(key);
+        final field = find.byKey(ValueKey(key));
+        final said = find.descendant(of: field, matching: find.text(value));
+        final box = tester.getRect(field), words = tester.getRect(said);
+        expect(words.top >= box.top && words.bottom <= box.bottom && words.right <= box.right, isTrue, reason: '"$value" is inside its box');
+        expect(tester.renderObject<RenderParagraph>(find.descendant(of: said, matching: find.byType(RichText))).didExceedMaxLines, isFalse);
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'the menu of "$key"');
+        await tester.tap(find.text(value).last);
+        await tester.pumpAndSettle();
       }
       await tester.pumpWidget(const SizedBox());
     });
