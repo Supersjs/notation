@@ -81,13 +81,23 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
     for (var i = 0; i < parts.length; i++) {
       final words = _words(parts[i]);
       if (words.isNotEmpty) yield (words: words, question: m[2]!.contains('?'));
+      // ("The homework is done, take it out.": what is the matter, and then the request)
+      if (m[2]!.contains('?') || !_matter.hasMatch(parts[i].trim())) continue;
+      for (final later in parts[i].split(',').skip(1)) {
+        final words = _words(later);
+        if (words.isNotEmpty) yield (words: words, question: false);
+      }
     }
   }
 }
 
+/// A message that says of something of the note what is the matter with it, before the first comma.
+final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
+    r'(?:is|are|was|were|has|s|ist|sind|war|hat|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],');
+
 /// A message that starts with a place, up to the comma after it.
 final _placeFirst = RegExp(r'^\s*(?:(?:and|then|please|now|also|und|bitte|et|puis|y|luego|e|poi) )?'
-    r'(?:below|under|underneath|beneath|above|over|after|before|behind|next to|beside|between|at|in|on|to|'
+    r'(?:below|under|underneath|beneath|above|over|after|before|behind|next to|beside|between|at|in|on|to(?= (?:the|this|that|my)\b)|'
     r'unter|unterhalb|uber|ueber|oberhalb|nach|vor|hinter|neben|zwischen|am|im|bei|an|zu|'
     r'sous|dessous|au|aux|apres|avant|entre|dans|a|en|sur|debajo|bajo|encima|despues|antes|al|tras|sotto|sopra|dopo|prima|tra|nel|nella|alla)\b[^,]*,\s*(?:(?:please|bitte|s il te plait|por favor|per favore)\s+)?');
 const _counts = {'one', 'two', 'three', 'another', 'more', 'einen', 'zwei', 'drei', 'noch', 'deux', 'trois', 'dos', 'tres', 'due', 'tre', 'un', 'text', 'new'};
@@ -111,9 +121,56 @@ const _onText = {
   'resuelve', 'traduci', 'riassumi', 'spiega', 'rispondi', 'risolvi',
 };
 
+/// The parts of a note, as requests name them (without accents; the plural and other endings are allowed by what follows them).
+const _part = r'(?:note|section|introduction|conclusion|paragraph|sentence|line|list|heading|title|bullet|point|row|column|word|page|text|task|to do|todo|item|example|definition|abbreviation|entry|entries|box|topic|chapter|caption|'
+    r'notiz|abschnitt|absatz|absatze|satz|satze|zeile|liste|uberschrift|ueberschrift|titel|punkt|stichpunkt|spalte|wort|worter|seite|aufgabe|beispiel|kapitel|definition|'
+    r'phrase|paragraphe|ligne|titre|puce|colonne|mot|tache|exemple|definition|chapitre|'
+    r'nota|seccion|parrafo|frase|linea|lista|titulo|punto|columna|palabra|pagina|tarea|casilla|ejemplo|definicion|texto|'
+    r'sezione|paragrafo|riga|titolo|colonna|parola|compito|compiti|casella|esempio|definizione|testo)(?:s|es|n|en|e|i)?';
+const _than = r'(?:shorter|longer|simpler|clearer|bigger|smaller)';
+
+/// Requests that take more than their first word to tell: "get rid of the last paragraph", "bring some order into this", "give this note
+/// a title", "I'd like a heading above the list". Not for questions.
+final _phrases = [
+  // English
+  r'^(?:get rid of|leave out|take out|cross out|strike out|spell out|check off|tick off|jot down|note down|write down) \w+',
+  '^(?:cut|drop|combine|copy|switch|separate|fill|group|structure) (?:\\w+ ){0,4}?$_part\\b(?! (?:for me|in your)\\b)',
+  '^(?:take|leave) (?:\\w+ ){0,4}?$_part out\\b|^include (?:a|an|another) (?:\\w+ ){0,2}?$_part (?:under|below|above|after|before|at)\\b',
+  r'^break (?:the|this|that|it|each|every) (?:\w+ ){0,3}?(?:up )?into\b(?!.*\bfor me\b)|^flip the (?:order|list|rows|lines|columns)\b|^structure (?:it|this)$',
+  '^join (?:\\w+ ){0,4}?$_part\\b',
+  r'^(?:cut|break) (?:this|that|it) (?:up|down) (?:in|to)(?:to)? ',
+  r'^fill (?:in )?(?:the|this|my) (?:\w+ ){0,3}(?:table|gap|blanks|definition)s?\b',
+  r'^(?:check|uncheck|tick|untick) (?:the|this|that) (?:\w+ ){0,2}(?:box|to do|todo|task)\b',
+  r'^(?:start|begin) (?:a|another) new (?:section|paragraph|page|list|line|heading|table)\b',
+  r'^(?:bring|get|put) (?:some |more |a bit of )?(?:order|structure) (?:in|into|to)\b|^bring (?:the|this|these|my|both|all) .*\b(?:together|into|in|to|under|above|below)\b',
+  r'^give (?:it|this|that|the|my|each|every) (?:\w+ ){0,3}?(?:a|an|some|better|new) (?:\w+ ){0,2}(?:title|name|heading|structure|caption)s?\b',
+  r'^(?:use|clarify|summari[sz]e|include) .*\bin (?:this|my) note$',
+  r'^i (?:d like|would like|want|need) (?:a|an|another|some) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph|box)s? (?:\w+ ){0,6}?(?:above|below|under|before|after|at the (?:end|start|top|bottom)|in (?:the|my|this) note)\b',
+  r'^i (?:d like|would like|want|need) (?:the|my|this|these|it) (?:\w+ ){0,5}?(?:to be )?(?:sorted|shorter|longer|simpler|clearer|deleted|removed|gone|moved|bold|numbered|underlined|corrected|fixed)$',
+  r'^there should be (?:a|an|another) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph)\b',
+  '^(?:the|this|my) (?:\\w+ ){0,3}?$_part (?:should|must|needs to|has to|ought to) be (?:called|named|renamed|deleted|removed|moved|$_than)\\b|^the title (?:should|must) be ',
+  '^(?:the|this|my) (?:\\w+ ){0,3}?$_part needs? (?:a |an |some |more |better )*(?:heading|title|structure|order|table|example)s?\\b',
+  // German
+  r'^bring(?:e)? (?:\w+ )?(?:ordnung|struktur)\b|^bring(?:e)? (?:die|den|das|diese|diesen|dieses|meine) .*\b(?:reihenfolge|ordnung|form)\b|^schaffe? (?:\w+ )?(?:ordnung|struktur)\b',
+  r'^teile? (?:die|den|das|diese|diesen|dieses) .*\b(?:in|auf)\b',
+  r'^pack(?:e)? (?:die|den|das|diese|diesen|dieses|es|sie|ihn) .*\b(?:unter|uber|ueber|nach|vor|in|ans|an das)\b',
+  r'^(?:nimm|streich|streiche|lass) (?:\w+ ){1,8}(?:raus|heraus|weg|hinein|rein|auf|durch)$',
+  r'^notiere? (?:dass|die|den|das|dir)\b',
+  r'^gib (?:der|dem|dieser|diesem|meiner|meinem|ihr|ihm|jedem|jeder) .*\b(?:titel|namen|uberschrift|ueberschrift|struktur|uberschriften|ueberschriften)\b',
+  r'^ich (?:mochte|moechte|hatte gern|haette gern|will|brauche) (?:noch )?(?:einen|eine|ein) (?:\w+ ){0,2}(?:uberschrift|ueberschrift|tabelle|liste|titel|zeile|abschnitt|satz|beispiel) (?:\w+ ){0,5}?(?:uber|ueber|unter|vor|nach|am|in der notiz)\b',
+  r'^der titel (?:soll|sollte|muss) .*\b(?:heissen|lauten|sein)$',
+  // French, Spanish, Italian
+  r'^donne(?:z)? (?:\w+ ){1,4}(?:titre|nom|structure) (?:\w+ )?a (?:cette|ma|la|ce|cet|chaque)\b',
+  '^(?:divise|separe|combine|copie|coupe|marca|separa|divide|combina|copia|dividi|dai a) (?:\\w+ ){0,4}?$_part\\b',
+  r'^(?:da|dale|ponle) (?:\w+ ){0,3}titulo\b|^(?:dai|dagli|dalle|da) (?:\w+ ){0,3}(?:titolo|nome) (?:\w+ )?a (?:questa|questo|mia|la)\b',
+].map(RegExp.new).toList();
+
+/// "Can the second paragraph be shorter?"
+final _couldBe = RegExp('^(?:can|could) (?:the|this|that|my) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,2}?be (?:\\w+ )?$_than\\b');
+
 /// What may stand before the verb of a request: politeness and the small words that join sentences.
 const _before = [
-  'can you', 'could you', 'would you', 'will you', 'can u', 'i want you to', 'i would like you to', 'i d like you to', 'i need you to', 'let s', 'lets', //
+  'maybe', 'perhaps', 'possibly', 'vielleicht', 'peut etre', 'quizas', 'tal vez', 'forse', 'can you', 'could you', 'would you', 'will you', 'can u', 'i want you to', 'i would like you to', 'i d like you to', 'i need you to', 'let s', 'lets', //
   'please', 'pls', 'plz', 'kindly', 'just', 'now', 'then', 'and', 'also', 'ok', 'okay', 'so', 'great', 'thanks', 'thank you', 'hey', 'hi', 'yes', 'no', //
   'kannst du', 'konntest du', 'koenntest du', 'wurdest du', 'wuerdest du', 'konnen sie', 'koennen sie', 'konnten sie', 'wurden sie', 'kannst', //
   'bitte', 'mir', 'mal', 'jetzt', 'nun', 'dann', 'und', 'noch', 'auch', 'ja', 'doch', //
@@ -133,9 +190,9 @@ const _verbs = {
   'add', 'append', 'insert', 'write', 'create', 'make', 'fix', 'correct', 'tidy', 'clean', 'rewrite', 'reword', 'rephrase', 'improve', //
   'shorten', 'lengthen', 'delete', 'remove', 'erase', 'replace', 'rename', 'retitle', 'turn', 'convert', 'put', 'move', 'reorder', 'rearrange', //
   'organise', 'organize', 'reorganise', 'reorganize', 'restructure', 'format', 'reformat', 'underline', 'capitalise', 'capitalize', 'italicise', 'italicize', 'indent', //
-  'undo', 'revert', 'restore', 'swap', 'proofread', 'trash', 'schedule', 'simplify', 'condense', 'extend', 'paste', 'highlight', 'bold',
+  'prepend', 'alphabetise', 'alphabetize', 'untick', 'uncheck', 'undo', 'revert', 'restore', 'swap', 'proofread', 'trash', 'schedule', 'simplify', 'condense', 'extend', 'paste', 'highlight', 'bold',
   // German
-  'fuge', 'fuege', 'erganze', 'ergaenze', 'schreib', 'schreibe', 'erstelle', 'erstell', 'erzeuge', 'losche', 'loesche', 'entferne', 'ersetze', //
+  'strukturiere', 'streich', 'streiche', 'fuge', 'fuege', 'erganze', 'ergaenze', 'schreib', 'schreibe', 'erstelle', 'erstell', 'erzeuge', 'losche', 'loesche', 'entferne', 'ersetze', //
   'korrigiere', 'korrigier', 'verbessere', 'formatiere', 'gliedere', 'sortiere', 'benenne', 'verschiebe', 'zeichne', 'markiere', 'unterstreiche', //
   'wandle', 'uberarbeite', 'ueberarbeite', 'aufraumen', 'aufraeumen', 'raum', 'raume', 'ubernimm', 'uebernimm', 'vereinfache', 'vertausche',
   // French
@@ -154,12 +211,13 @@ const _verbs = {
 
 /// Words that are a verb of change only when an object follows ("number the headings"; not "number theory", "a short question").
 const _withObject = {
-  'change', 'edit', 'update', 'set', 'number', 'sort', 'file', 'tag', 'mark', 'order', 'split', 'merge', 'draw', 'star', //
+  'change', 'edit', 'update', 'set', 'number', 'sort', 'file', 'tag', 'mark', 'order', 'split', 'merge', 'polish', 'exchange', 'draw', 'star', //
   'complete', 'finish', 'adjust', 'expand', 'tick', 'andere', 'aendere', 'kurze', 'kuerze', 'ordne', 'lege', 'leg', 'setz', 'setze', 'trage', 'hake', //
-  'mach', 'mache', 'nimm', 'stelle', 'fa', 'sistema',
+  'mach', 'mache', 'hak', 'stelle', 'fa', 'sistema', //
+  'barre', 'coche', 'regroupe', 'fusionne', 'estructura', 'tacha', 'junta', 'struttura', 'unisci', 'spunta',
 };
 const _objects = {
-  'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'them', 'all', 'my', 'each', 'every', 'up', 'some', //
+  'the', 'a', 'an', 'both', 'beide', 'this', 'that', 'these', 'those', 'it', 'them', 'all', 'my', 'each', 'every', 'up', 'some', //
   'die', 'den', 'das', 'diese', 'diesen', 'dieses', 'es', 'ihn', 'sie', 'alle', 'meine', 'meinen', 'mein', 'meiner', 'der', 'dem', 'ein', 'eine', 'einen', //
   'daraus', 'hier', //
   'le', 'la', 'les', 'ce', 'cette', 'ces', 'un', 'une', 'mon', 'mes', 'el', 'los', 'las', 'este', 'esta', 'estos', 'estas', 'una', 'mi', 'mis', //
@@ -210,8 +268,10 @@ bool _asks(({List<String> words, bool question}) clause) {
   // ("correct me if I am wrong", "change of basis", "make sense of this", "expand on that", "move on", "put simply", "sort of")
   if (next == 'of' || next == 'sense' || next == 'simply' || next == 'differently' || next == 'me' && verb == 'correct' || next == 'on' && (verb == 'expand' || verb == 'move')) return false;
   if (_verbs.contains(verb)) return true;
+  if (_couldBe.hasMatch(whole)) return true;
   if (!clause.question || requested) {
     final asked = words.join(' ');
+    if (_phrases.any((p) => p.hasMatch(asked))) return true;
     if (_naming.hasMatch(asked) || _onText.contains(verb) && _inPlace.hasMatch(asked)) return true;
   }
   // ("remind me to ..."; "remind me what it was" is a question)
