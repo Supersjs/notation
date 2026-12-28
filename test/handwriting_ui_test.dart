@@ -82,9 +82,12 @@ void main() {
       await tester.ensureVisible(find.text('Remove'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove'));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (service.installed && DateTime.now().isBefore(limit)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
     });
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Model not installed'), findsOneWidget);
     expect(find.text('Download'), findsOneWidget);
   });
