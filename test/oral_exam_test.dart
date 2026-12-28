@@ -3,11 +3,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/learning_repository.dart';
+import 'package:notes/data/note_repository.dart';
 import 'package:notes/review/ai_role.dart';
 import 'package:notes/review/mastery.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/mastery_service.dart';
+import 'package:notes/pdf/question_split.dart';
 import 'package:notes/review/oral_exam.dart';
+import 'package:notes/review/problem_sheet.dart';
 import 'package:notes/review/routine.dart';
 import 'package:notes/review/study_material.dart';
 
@@ -25,6 +29,22 @@ OralExam _exam(List<(String, double)> rows, {bool model = false, AiRole role = A
 
 void main() {
   setUpAll(AppDatabase.initFfi);
+
+  test('a problem sheet is not asked about as lecture text', () async {
+    final dir = await Directory.systemTemp.createTemp('oral_sheet');
+    final db = await AppDatabase.open(path: '${dir.path}/a.db');
+    addTearDown(() async {
+      await db.close();
+      await deleteTree(dir);
+    });
+    final notes = NoteRepository(db);
+    final id = await notes.createNote(title: 'Sheet 4');
+    final note = (await notes.loadNote(id))!..documentText = _place.text;
+    await notes.saveNote(note);
+    expect((await oralPlaces(notes, [id], const {})).map((p) => p.text).join(), contains('Rank'));
+    await ProblemSheetRepository(LearningRepository(db)).mark(id, const SheetSplit([SheetCut(page: 0, y: 0.1, label: '1')], recognised: true), 1);
+    expect((await oralPlaces(notes, [id], const {})).map((p) => p.text).join(), isEmpty);
+  });
 
   test('definitions and headings give questions, the weakest place first', () {
     const strong = OralPlace(noteId: 'n2', noteTitle: 'Old', page: 0, text: 'Basis: a set that spans and is independent.');

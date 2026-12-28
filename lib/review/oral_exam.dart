@@ -16,6 +16,7 @@ import '../ai/ai_texts.dart';
 import '../ai/search_passages.dart';
 import '../ai/text_provider.dart';
 import '../data/card_repository.dart';
+import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../util/user_message.dart';
@@ -23,6 +24,7 @@ import 'ai_role.dart';
 import 'card_worthy.dart';
 import 'mastery.dart';
 import 'mastery_repository.dart';
+import 'problem_sheet.dart';
 import 'quiz_generate.dart' show QuizModel;
 
 /// How many follow-up questions one question gets at most.
@@ -216,11 +218,14 @@ List<OralQuestion> pickQuestions(List<OralPlace> places, Iterable<ReviewCard> ca
 }
 
 /// The pages of the notes [ids] with their words ([pages]: of a note only those, zero-based and inclusive). Locked notes and notes that
-/// are gone give nothing.
+/// are gone give nothing. A problem sheet or a past paper is no lecture: its pages come without words, so that only its cards are asked.
 Future<List<OralPlace>> oralPlaces(NoteRepository notes, Iterable<String> ids, Map<String, String> titles, {Map<String, List<(int, int)>> pages = const {}}) async {
   final out = <OralPlace>[];
+  final sheets = ProblemSheetRepository(LearningRepository(notes.database));
   for (final id in ids) {
     if (!await notes.noteExists(id)) continue;
+    final sheet = await sheets.of(id);
+    final questionsOnly = sheet != null && (sheet.on || sheet.past);
     final byPage = <int, List<String>>{};
     for (final c in await passagesForSearch(notes, id, spoken: false)) {
       final page = c.page;
@@ -230,7 +235,7 @@ Future<List<OralPlace>> oralPlaces(NoteRepository notes, Iterable<String> ids, M
       (byPage[page] ??= []).add(c.text);
     }
     for (final page in byPage.keys.toList()..sort()) {
-      out.add(OralPlace(noteId: id, noteTitle: titles[id] ?? tr('Untitled'), page: page, text: byPage[page]!.join('\n\n')));
+      out.add(OralPlace(noteId: id, noteTitle: titles[id] ?? tr('Untitled'), page: page, text: questionsOnly ? '' : byPage[page]!.join('\n\n')));
     }
   }
   return out;
