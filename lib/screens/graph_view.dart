@@ -14,6 +14,9 @@ import '../ai/text_provider.dart';
 import '../export/file_dialogs.dart';
 import '../graph/graph_diff.dart';
 import '../graph/graph_export.dart';
+import '../graph/concept_extractor.dart' show noConceptWriterMessage;
+import '../graph/fact_extractor.dart' show noFactWriterMessage;
+import '../graph/graph_changes.dart';
 import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
 import '../graph/graph_overview.dart';
@@ -46,6 +49,7 @@ export 'graph_painter.dart' show GraphSpatialGrid;
 part 'graph_concept_panel.dart';
 part 'graph_library.dart';
 part 'graph_side_panel.dart';
+part 'graph_update.dart';
 
 /// Where the graph is asked to look: a part of a plan (set by the plans' "Show in graph"), or one topic ([GraphFocus.topic], set by the
 /// hub's "Show in graph"). The graph takes it once: for a part it turns the "What I know" lens to that plan and chooses the part's weakest
@@ -158,6 +162,14 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
   KnowledgeGraph? _seenMade;
 
   int _seenFinished = 0;
+
+  /// What changed in the notes of a graph (see `graph_update.dart`), the graph that was last asked about and how often it was asked,
+  /// whether this view is in sight, and the graph being updated from here.
+  (int, GraphChanges)? _changes;
+  int? _askedFor, _updating;
+  int _looked = 0;
+  bool _seen = false;
+  late final AppLifecycleListener _lifecycle;
   bool get _generating => widget.service.runningMode != null;
   String get _what => widget.service.what;
   double? get _done => widget.service.done;
@@ -548,7 +560,17 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     widget.masteryService?.addListener(_knowledgeChanged);
     widget.planner?.addListener(_knowledgeChanged);
     widget.focus?.addListener(_applyFocus);
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_look()));
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final seen = TickerMode.valuesOf(context).enabled;
+    if (seen == _seen) return;
+    _seen = seen;
+    if (seen) unawaited(_look());
   }
 
   /// What is known (or a plan) changed: the colours and the panel are worked out again.
@@ -559,7 +581,10 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
   @override
   void didUpdateWidget(GraphView old) {
     super.didUpdateWidget(old);
-    if (old.graphId != widget.graphId) _clearView();
+    if (old.graphId != widget.graphId) {
+      _clearView();
+      unawaited(_look());
+    }
     if (!identical(old.masteryService, widget.masteryService)) {
       old.masteryService?.removeListener(_knowledgeChanged);
       widget.masteryService?.addListener(_knowledgeChanged);
@@ -586,6 +611,7 @@ class _GraphViewState extends State<GraphView> with SingleTickerProviderStateMix
     widget.masteryService?.removeListener(_knowledgeChanged);
     widget.planner?.removeListener(_knowledgeChanged);
     widget.focus?.removeListener(_applyFocus);
+    _lifecycle.dispose();
     _editor.dispose();
     _search.dispose();
     _glide.dispose();
@@ -607,6 +633,7 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     await _open(_id);
     if (mounted) setState(() => _loading = false);
     _applyFocus();
+    if (_askedFor != _id) unawaited(_look());
     // (only the filter by note needs them: the graph is not held up for them)
     final titles = await widget.service.noteTitles();
     if (mounted) setState(() => _noteTitles = titles);
@@ -1184,11 +1211,21 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     setState(() {
       if (widget.service.finished != _seenFinished) {
         _seenFinished = widget.service.finished;
+        _askedFor = null; // (what changed is another thing after a run)
+        _changes = null;
         final made =widget.service.lastMade,
             madeId = widget.service.lastMadeId;
         final here = _startedHere;
         _startedHere = false;
-        if (widget.pinned && made != null && madeId != null && madeId != _id) {
+        if (made != null && madeId != null && madeId == _updating && madeId == _viewOf && !identical(made, _seenMade)) {
+          // (updated in front of the person: what is chosen, filtered and looked at stays where its node still is)
+          _seenMade = made;
+          _compare = null;
+          final replaced = widget.service.lastReplaced == madeId;
+          unawaited(_read(madeId).then((_) async {
+            if (replaced && mounted) await _compareWithLatestVersion(madeId, keepFocus: true);
+          }));
+        } else if (widget.pinned && made != null && madeId != null && madeId != _id) {
           // (another graph was made: of this tab only if it was started here, then that graph gets the tab)
           if (here && !identical(made, _seenMade)) {
             _seenMade = made;
@@ -1207,17 +1244,19 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
       }
     }
     });
+    // (the tab in front is changed through the service: nothing else it says makes it look at the notes again)
+    if (_id != _askedFor) unawaited(_look());
   }
 
   /// Shows what differs between [before] and the graph in front, under the name [name].
   /// Both are the graphs as they were made, so that the person's edits are not told as differences.
-  Future<void> _showCompare(String name, KnowledgeGraph before) async {
+  Future<void> _showCompare(String name, KnowledgeGraph before, {bool keepFocus = false}) async {
     final id = _id;
     if (id == null) return;
     final now = await widget.service.loadRaw(id);
     if (now == null || !mounted || _id != id) return;
     setState(() {
-      _dropFocus();
+      if (!keepFocus) _dropFocus();
       _compare = (name: name, diff: diffGraphs(before, now), graphId: id, now: now);
     });
   }
@@ -1241,14 +1280,14 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
   }
 
   /// Compares graph [graphId] (in front) with the picture it had before it was made again last.
-  Future<void> _compareWithLatestVersion(int graphId) async {
+  Future<void> _compareWithLatestVersion(int graphId, {bool keepFocus = false}) async {
     final g = widget.service.graphs.where((g) => g.id == graphId).firstOrNull;
     if (g == null) return;
     final versions = await widget.service.versionsOf(g.uid);
     if (versions.isEmpty || !mounted) return;
     final before = await widget.service.loadVersion(versions.first.id);
     if (before == null || !mounted || _id != graphId || _graph == null) return;
-    _showCompare(tr('the picture before ({when})', {'when': agoText(versions.first.builtAt)}), before);
+    _showCompare(tr('the picture before ({when})', {'when': agoText(versions.first.builtAt)}), before, keepFocus: keepFocus);
   }
 
   /// Offers what the graph in front can be compared with: its earlier pictures and the other graphs of the same kind.
@@ -1804,6 +1843,7 @@ _graphMenu(g),
                       style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                     ),
                   ),
+                _updateLine(context),
                 if (_problem != null)
                   Padding(
                     padding: const EdgeInsets.all(12),
