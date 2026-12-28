@@ -12,7 +12,9 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
+import '../core/page_moves.dart';
 import '../data/learning_repository.dart';
+import '../data/page_move_repository.dart';
 
 /// Paper a sheet can be: width and height in millimetres.
 enum ExamPaper {
@@ -86,7 +88,8 @@ class ExamLine {
   final ExamLineKind kind;
   final String term, text;
 
-  /// Where it was taken from; null for the person's own.
+  /// Where it was taken from; null for the person's own. [page] is the page it is on now (see [PageMoves]); null also when that
+  /// page was deleted.
   final String? noteId;
   final int? page;
   final double order;
@@ -109,6 +112,9 @@ class ExamSheet {
   final List<ExamLine> lines;
 
   const ExamSheet({required this.id, this.title = '', this.courseId, this.partId, this.handNote, this.rules = const SheetRules(), this.lines = const []});
+
+  /// The line on the sheet that is [text] of the note [noteId], wherever in the note it is by now; null: it was not chosen.
+  ExamLine? lineOf(ExamLineKind kind, String noteId, String text) => lines.where((l) => l.kind == kind && l.noteId == noteId && l.text == text).firstOrNull;
 }
 
 class ExamSheetRepository {
@@ -124,7 +130,8 @@ class ExamSheetRepository {
   static String group(String id) => '$prefix$id';
   static String _headId(String id) => 'xs.$id';
 
-  /// The id of a line taken from a note: the same text of the same page is the same line, chosen on any device.
+  /// The id of a line taken from a note: the same text of the same page is the same line, chosen on any device. (The page it had
+  /// when it was chosen: whether a candidate is on the sheet is asked by [ExamSheet.lineOf], which does not go by the page.)
   static String lineId(String sheetId, ExamLineKind kind, String? noteId, int? page, String text) =>
       'xs.$sheetId.${sha1.convert(utf8.encode('${kind.name}\n${noteId ?? ''}\n${page ?? ''}\n$text')).toString().substring(0, 24)}';
 
@@ -136,6 +143,7 @@ class ExamSheetRepository {
     if (head == null) return null;
     // (a note locked on another device by an app that does not know these rows: its text is not shown all the same)
     final locked = {for (final r in await learning.database.query('notes', columns: ['id'], where: 'lock_mode != 0')) r['id'] as String};
+    final moves = await PageMoveStore(learning.database).all();
     final lines = <ExamLine>[];
     for (final r in rows) {
       if (r.kind != 'line') continue;
@@ -149,7 +157,7 @@ class ExamSheetRepository {
           term: d['term'] is String ? d['term'] as String : '',
           text: text,
           noteId: d['noteId'] is String ? d['noteId'] as String : null,
-          page: d['page'] is int ? d['page'] as int : null,
+          page: d['page'] is int ? (moves[d['noteId']] ?? PageMoves.empty).current(d['page'] as int, d['pt'] is int ? d['pt'] as int : 0) : null,
           order: d['o'] is num ? (d['o'] as num).toDouble() : 0,
           written: d['w'] == 1));
     }
@@ -192,7 +200,12 @@ class ExamSheetRepository {
       };
 
   /// Puts [line] on the sheet, also again after it was taken off.
-  Future<void> put(String sheetId, ExamLine line) => learning.put(group(sheetId), 'line', _data(line), id: line.id);
+  Future<void> put(String sheetId, ExamLine line) async {
+    // (the time the page number is of, to follow the page when pages are moved)
+    final note = line.noteId;
+    final at = note == null || line.page == null ? null : await PageMoveStore.stampIn(learning.database, note, DateTime.now().millisecondsSinceEpoch);
+    await learning.put(group(sheetId), 'line', {..._data(line), 'pt': ?at}, id: line.id);
+  }
 
   Future<void> remove(String lineId) => learning.remove(lineId);
 

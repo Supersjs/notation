@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/learning_repository.dart';
+import 'package:notes/data/page_move_repository.dart';
 import 'package:notes/devicesync/learning_sync.dart';
 import 'package:notes/review/exam_sheet.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -55,6 +56,24 @@ void main() {
     await a.update('notes', {'lock_mode': 1}, where: "id = 'diary'");
     now = (await onA.load(sheet.id))!;
     expect([for (final l in now.lines) l.text], ['a = b']);
+  });
+
+  test('the page of a line follows moved pages, a deleted page shows none, and a chosen line is still known as chosen', () async {
+    final db = await device();
+    final sheets = ExamSheetRepository(LearningRepository(db));
+    final sheet = await sheets.open('course', 'exam', 'Exam sheet');
+    await sheets.put(sheet.id, line(sheet.id, 'a = b'));
+    // a page is put in front
+    final moves = PageMoveStore(db);
+    await moves.record('lecture', 3, (page) => page + 1);
+    var now = (await sheets.load(sheet.id))!;
+    expect(now.lines.single.page, 1);
+    expect(now.lineOf(ExamLineKind.formula, 'lecture', 'a = b')!.id, now.lines.single.id);
+    // and that page is taken away
+    await moves.record('lecture', 4, (page) => page == 1 ? null : (page > 1 ? page - 1 : page));
+    now = (await sheets.load(sheet.id))!;
+    expect(now.lines.single.text, 'a = b');
+    expect(now.lines.single.page, isNull);
   });
 
   test('lines are never cut, a column that is full passes on, and what does not fit is named', () {

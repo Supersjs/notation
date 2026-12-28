@@ -147,7 +147,8 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
     });
   }
 
-  String _lineIdOf(ExamCandidate c) => ExamSheetRepository.lineId(widget.sheetId, c.kind, c.noteId, c.page, c.text);
+  /// The id [c] has on the sheet: that of its line when it was chosen (whatever page it was on then), else the one it would get.
+  String _lineIdOf(ExamCandidate c) => _sheet?.lineOf(c.kind, c.noteId, c.text)?.id ?? ExamSheetRepository.lineId(widget.sheetId, c.kind, c.noteId, c.page, c.text);
 
   ExamLine _lineOf(ExamCandidate c, double order, {bool written = false}) =>
       ExamLine(id: _lineIdOf(c), kind: c.kind, term: c.term, text: c.text, noteId: c.noteId, page: c.page, order: order, written: written);
