@@ -13,6 +13,7 @@ import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/style/stylus_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'pick_mode.dart';
 
 /// Counts what is drawn, leaves everything else alone.
 class _CountingCanvas implements Canvas {
@@ -517,9 +518,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, stylus: StylusSettings.inMemory())));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Draw'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
 
       final layer = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is InkLayerPainter);
@@ -586,9 +585,7 @@ void main() {
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, stylus: StylusSettings.inMemory())));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Draw'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
 
       final layer = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is InkLayerPainter);

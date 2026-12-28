@@ -14,6 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/fake_model.dart';
 import 'support/selection_more.dart';
 import 'close_editor.dart';
+import 'pick_mode.dart';
 
 class _Reader extends InkRecognizer {
   @override
@@ -148,7 +149,7 @@ void main() {
     }
 
     Future<void> lasso(WidgetTester tester) async {
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'));
       await tester.pumpAndSettle();
