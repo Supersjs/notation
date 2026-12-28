@@ -15,6 +15,7 @@ import '../graph/graph_diff.dart';
 import '../graph/graph_export.dart';
 import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
+import '../graph/join_reason.dart';
 import '../graph/graph_service.dart';
 import '../data/card_repository.dart';
 import '../review/mastery.dart';
@@ -27,13 +28,17 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../graph/study.dart';
 import 'graph_editor.dart';
+import 'graph_painter.dart';
 import 'graph_study.dart';
 import 'mastery_widgets.dart';
 import 'review_view.dart';
 import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 
+export 'graph_painter.dart' show GraphSpatialGrid;
+
 part 'graph_library.dart';
+part 'graph_side_panel.dart';
 
 /// Where the graph is asked to look: a part of a plan (set by the plans' "Show in graph"), or one topic ([GraphFocus.topic], set by the
 /// hub's "Show in graph"). The graph takes it once: for a part it turns the "What I know" lens to that plan and chooses the part's weakest
@@ -96,12 +101,6 @@ class GraphView extends StatefulWidget {
 
   @override
   State<GraphView> createState() => _GraphViewState();
-}
-
-Color _clusterColor(int cluster, Brightness brightness) {
-  if (cluster < 0) return brightness == Brightness.dark ? const Color(0xFF9AA0A6) : const Color(0xFF80868B);
-  final hue = (cluster * 47.0 + 12) % 360;
-  return HSLColor.fromAHSL(1, hue, 0.62, brightness == Brightness.dark ? 0.62 : 0.46).toColor();
 }
 
 /// Asks for a new name of a graph (the controller lives as long as the dialog, which is longer than the pop that closes it).
@@ -372,50 +371,8 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     await _open(id);
   }
 
-  /// Opens a note where [statements] were taken from: the handwriting that says one of them is outlined, else it opens at the page.
-  Future<void> _showInNote(String noteId, int? page, Iterable<String> statements) async {
-    final show = widget.onOpenCited;
-    if (show == null) return widget.onOpen(noteId, page);
-    final g = _graph;
-    final ink = await widget.service.inkFor(noteId, page, statements, through: g == null || page == null ? null : nextFactPage(g, noteId, page));
-    if (mounted) show(noteId, ink?.page ?? page, quote: ink?.text);
-  }
-
-  /// The most places a topic lists before "Show all".
-  static const _fewPlaces = 5;
-
   /// The topic whose places are all listed.
   int? _allPlacesOf;
-
-  /// The places in the notes that topic [cluster] rests on, each with a way there.
-  List<Widget> _citedPlaces(BuildContext context, KnowledgeGraph g, int cluster) {
-    final spots = citedSpotsOf(g, cluster, _noteTitles);
-    if (spots.isEmpty) return const [];
-    final faint = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return [
-      Padding(padding: const EdgeInsets.only(top: 8), child: Text('Cited places', style: faint)),
-      for (final s in _allPlacesOf == cluster ? spots : spots.take(_fewPlaces))
-        Padding(
-          key: ValueKey('graph-place-${s.noteId}-${s.page}'),
-          padding: const EdgeInsets.only(top: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text.verbatim([_noteTitles[s.noteId] ?? tr('another note'), if (s.page != null) tr('Page {n}', {'n': s.page! + 1})].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
-              if (g.mode == 'facts') Text.verbatim(s.nodes.map((n) => n.label).join(', '), maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
-              TextButton.icon(
-                key: ValueKey('graph-show-${s.noteId}-${s.page}'),
-                onPressed: () => _showInNote(s.noteId, s.page, [if (g.mode == 'facts') for (final n in s.nodes) n.detail]),
-                icon: const Icon(Symbols.open_in_new, size: 16),
-                label: const Text('Show in note'),
-              ),
-            ],
-          ),
-        ),
-      if (_allPlacesOf != cluster && spots.length > _fewPlaces)
-        Align(alignment: AlignmentDirectional.centerStart, child: TextButton(key: const ValueKey('graph-places-all'), onPressed: () => setState(() => _allPlacesOf = cluster), child: const Text('Show all'))),
-    ];
-  }
 
   static final _topicPlaces = Expando<TopicPlaces>();
 
@@ -504,55 +461,6 @@ final made = widget.service.lastMade, madeId = widget.service.lastMadeId;
     }
     _tintFor = key;
     return _tint = (tint: tint, faded: faded, marks: marks);
-  }
-
-  /// What is known of a topic, in the side panel: its recall and cards, where it is in the plans, and the cards due to go through.
-  Widget _knowledge(BuildContext context, KnowledgeGraph g, int cluster) {
-    final index = _index;
-    if (index == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final today = _now();
-    final places = MasteryIndex.placesOfTopic(g, cluster);
-    final m = index.recallAt(places, today);
-    final plan = _plan;
-    final atExam = plan == null ? null : index.recallAt(places, DateUtils.dateOnly(plan.exam));
-    final tp = _placesOf(g);
-    final inPlans = [
-      for (final p in _plans)
-        if (tp.unitsOf(cluster, [for (final u in p.units) if (u.included) u]) case final units when units.isNotEmpty) (p, units),
-    ];
-    final due = widget.cards == null ? const <String>{} : index.dueCardIds(places, today);
-    return Column(key: const ValueKey('graph-knowledge'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: recallColor(m.recall, theme.colorScheme, theme.brightness), shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Expanded(child: Text.verbatim(masteryLine(m), key: const ValueKey('graph-recall'), style: theme.textTheme.bodySmall)),
-      ]),
-      if (plan != null && atExam != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text.verbatim(
-            atExam.recall == null ? tr('On the exam day of {plan}: not tested yet', {'plan': plan.name}) : tr('On the exam day of {plan}: {r} %', {'plan': plan.name, 'r': (atExam.recall! * 100).round()}),
-            key: const ValueKey('graph-recall-exam'),
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
-      for (final (p, units) in inPlans)
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text.verbatim(tr('In plan {plan}: {part}', {'plan': p.name, 'part': units.map((u) => u.title).join(', ')}), key: ValueKey('graph-in-plan-${p.id}'), style: theme.textTheme.bodySmall),
-        ),
-      if (due.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('graph-review-due'),
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ReviewScreen(cards: widget.cards!, cardIds: due, clock: widget.clock))),
-            icon: const Icon(Symbols.style, size: 16),
-            label: Text('Review due'),
-          ),
-        ),
-    ]);
   }
 
   /// Under the toolbar while the lens is on: which day it shows (today, or the exam day of a plan) and what the colours mean.
@@ -1749,7 +1657,7 @@ _graphMenu(g),
                     RepaintBoundary(
                       child: CustomPaint(
                         size: size,
-                        painter: _GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, viewport: box.biggest, labels: _labelCache, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom),
+                        painter: GraphPainter(g, _through(g), Offset(minX, minY), _controller, _selected, lit, Theme.of(context).colorScheme, Theme.of(context).brightness, viewport: box.biggest, labels: _labelCache, tint: _lensOf(context, g)?.tint, faded: _lensOf(context, g)?.faded, added: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.added), changed: _activeCompare == null ? null : _shownOf(g, _activeCompare!.now, _activeCompare!.diff.changed), moves: _editor.moves, line: _editor.line, linkFrom: _editor.linkFrom),
                       ),
                     ),
                     ..._nodeItems(g, Offset(minX, minY)),
@@ -1845,406 +1753,4 @@ _graphMenu(g),
     return best;
   }
 
-  /// The facts of a topic (or of all of the graph when [cluster] is null), as the study tools read them.
-  List<StudyFact> _factsOf(KnowledgeGraph g, int? cluster) => graphStudyFacts(g, cluster);
-
-  Widget _studyButtons(KnowledgeGraph g, int? cluster, String title) {
-    if (g.mode != 'facts' || !widget.service.enabled()) return const SizedBox.shrink();
-    final facts = _factsOf(g, cluster);
-    if (facts.isEmpty) return const SizedBox.shrink();
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final (tool, icon, label) in [
-          (StudyTool.cards, Symbols.style, 'Flashcards'),
-          (StudyTool.quiz, Symbols.quiz, 'Quiz'),
-        ])
-          OutlinedButton.icon(
-            key: ValueKey('graph-study-${tool.name}'),
-            onPressed: () => showGraphStudy(context, service: widget.service, cards: widget.cards, mastery: widget.mastery, title: title, facts: facts, tool: tool),
-            icon: Icon(icon, size: 16),
-            label: Text(label),
-          ),
-        // (a question about the topic goes to the assistant, which answers from the notes and shows where)
-        if (widget.onAsk != null)
-          OutlinedButton.icon(
-            key: const ValueKey('graph-study-ask'),
-            onPressed: () => widget.onAsk!(title),
-            icon: const Icon(Symbols.auto_awesome, size: 16),
-            label: const Text('Ask the assistant'),
-          ),
-      ],
-    );
-  }
-
-  Widget _side(BuildContext context, KnowledgeGraph g) {
-    final scheme = Theme.of(context).colorScheme;
-    final i = _selected;
-    if (i != null && i < g.nodes.length) {
-      final n = g.nodes[i];
-      final neighbours = <int>[
-        for (final e in _through(g).edges)
-          if (e.a == i) e.b else if (e.b == i) e.a,
-      ];
-      return ListView(
-        key: const ValueKey('graph-details'),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text.verbatim(n.label, style: Theme.of(context).textTheme.titleMedium)),
-              IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 18), onPressed: () => setState(() => _selected = null)),
-            ],
-          ),
-          if (n.tag != null)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Chip(label: Text.verbatim(n.tag!), visualDensity: VisualDensity.compact),
-            ),
-          if (n.detail.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SelectableText(n.detail)),
-          for (final e in g.edges)
-            if (e.kind == GraphEdgeKind.contradicts && (e.a == i || e.b == i))
-              Card(
-                key: const ValueKey('graph-clash'),
-                color: scheme.errorContainer,
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(Symbols.warning_amber_rounded, color: scheme.error),
-                  title: Text(tr('Says something else in {note}', {'note': _noteTitles[g.nodes[e.a == i ? e.b : e.a].noteId] ?? tr('another note')})),
-                  subtitle: Text.verbatim(g.nodes[e.a == i ? e.b : e.a].detail, maxLines: 4, overflow: TextOverflow.ellipsis),
-                  onTap: () => _select(g, e.a == i ? e.b : e.a),
-                ),
-              ),
-          if (n.cluster >= 0 && n.cluster < g.clusters.length)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text.verbatim('${tr('Topic')}: ${g.clusters[n.cluster].label}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-            ),
-          if (_editor.editing && _id != null) GraphNodeEditActions(editor: _editor, graphId: _id!, node: n, onSelect: _selectNode),
-          if (n.noteId != null)
-            FilledButton.tonalIcon(
-              key: const ValueKey('graph-open-note'),
-              onPressed: () => _showInNote(n.noteId!, n.page, [if (n.kind == GraphNodeKind.fact) n.detail]),
-              icon: const Icon(Symbols.open_in_new, size: 16),
-              label: Text(n.page == null ? 'Open the note' : n.kind == GraphNodeKind.fact ? 'Show in note' : 'Open the note at the page'),
-            ),
-          if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => setState(() => _topic = n.cluster), child: const Text('Show only this topic')),
-          if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _knowledge(context, g, n.cluster)),
-          if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _studyButtons(g, n.cluster, n.label)),
-          if (n.kind == GraphNodeKind.topic) ..._citedPlaces(context, g, n.cluster),
-          if (neighbours.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(trCount(neighbours.length, 'Joined to {n} node', 'Joined to {n} nodes'), style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
-            // (while editing, all of them: each can be unlinked)
-            for (final j in neighbours.take(_editor.editing ? 200 : 12))
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(radius: 5, backgroundColor: _clusterColor(g.nodes[j].cluster, Theme.of(context).brightness)),
-                title: Text.verbatim(g.nodes[j].label, maxLines: 2, overflow: TextOverflow.ellipsis),
-                trailing: _editor.editing && _id != null && n.kind != GraphNodeKind.topic && g.nodes[j].kind != GraphNodeKind.topic
-                    ? IconButton(key: ValueKey('graph-unlink-${g.nodes[j].id}'), tooltip: tr('Remove this link'), icon: const Icon(Symbols.link_off, size: 18), onPressed: () => _editor.apply(context, _id!, (doc) => widget.service.edits.unlink(doc, n.id, g.nodes[j].id)))
-                    : null,
-                onTap: () => _select(g, j),
-              ),
-          ],
-        ],
-      );
-    }
-    return ListView(
-      key: const ValueKey('graph-topics'),
-      padding: const EdgeInsets.all(12),
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text('Topics', style: Theme.of(context).textTheme.titleSmall)),
-            if (_topic != null) TextButton(key: const ValueKey('graph-all-topics'), onPressed: () => setState(() => _topic = null), child: const Text('All')),
-          ],
-        ),
-        if (_topic != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: _knowledge(context, g, _topic!)),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _studyButtons(g, _topic, _topic != null && _topic! < g.clusters.length ? g.clusters[_topic!].label : tr('All facts')),
-        ),
-        for (final c in g.clusters.take(60)) ...[
-          ListTile(
-            key: ValueKey('graph-topic-${c.id}'),
-            dense: true,
-            selected: _topic == c.id,
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(radius: 6, backgroundColor: _lensOf(context, g)?.tint[c.id] ?? _clusterColor(c.id, Theme.of(context).brightness)),
-            title: Text.verbatim(c.label, maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text.verbatim('${c.size}', style: TextStyle(color: scheme.onSurfaceVariant)),
-              if (_editor.editing && _id != null) GraphTopicMenu(editor: _editor, graphId: _id!, cluster: c.id),
-            ]),
-            onTap: () => setState(() => _topic = _topic == c.id ? null : c.id),
-          ),
-          if (_topic == c.id) ..._citedPlaces(context, g, c.id),
-        ],
-      ],
-    );
-  }
-}
-
-bool _sameSet(Set<int>? a, Set<int>? b) => a == null || b == null ? a == b : a.length == b.length && a.containsAll(b);
-
-class _GraphPainter extends CustomPainter {
-  final KnowledgeGraph graph;
-  final FilteredGraph filtered;
-  final Offset origin;
-  final TransformationController controller;
-  final int? selected;
-  final Set<int>? lit;
-  final ColorScheme scheme;
-  final Brightness brightness;
-
-  /// Nodes that are new, or changed, against what the graph is compared with (ringed), when it is compared.
-  final Set<int>? added, changed;
-
-  /// With the "What I know" lens: the colour of each topic's nodes (by recall), and the topics that are dimmed (not in the plan chosen).
-  final Map<int, Color>? tint;
-  final Set<int>? faded;
-
-  /// While editing: counts the steps of a drag, the link being drawn and the node chosen to link from.
-  final int moves;
-  final ({Offset from, Offset to})? line;
-  final String? linkFrom;
-  final Size viewport;
-  final Map<String, TextPainter> labels;
-
-  _GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom}) : super(repaint: controller);
-
-  /// The nodes from the biggest to the smallest, worked out once per graph (the painter is made again at every change, and paints at every pan).
-  static final _importance = Expando<List<int>>();
-
-  TextPainter _label(String text, double size, Color color, {bool bold = false}) {
-    final key = '$text|${size.round()}|${color.toARGB32()}|$bold';
-    return labels.putIfAbsent(key, () {
-      if (labels.length >= 800) {
-        for (final tp in labels.values) {
-          tp.dispose();
-        }
-        labels.clear();
-      }
-      return TextPainter(
-        text: TextSpan(
-          text: text,
-          style: TextStyle(fontSize: size, color: color, fontWeight: bold ? FontWeight.bold : FontWeight.normal),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 2,
-        ellipsis: '…',
-      )..layout(maxWidth: size * 14);
-    });
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = controller.value.getMaxScaleOnAxis();
-    Rect? vis;
-    if (!viewport.isEmpty) {
-      final inv = Matrix4.tryInvert(controller.value);
-      if (inv != null) {
-        vis = MatrixUtils.transformRect(inv, Offset.zero & viewport).shift(origin).inflate(48 / math.max(scale, 0.35));
-      }
-    }
-    canvas.translate(-origin.dx, -origin.dy);
-    final dim = lit != null;
-    bool on(int i) => !dim || lit!.contains(i);
-
-    // edges: when zoomed out only the stronger ones
-    final minWeight = scale < 0.3 ? 0.75 : (scale < 0.6 ? 0.6 : 0.0);
-    final edgePaint = Paint()..style = PaintingStyle.stroke;
-    for (final e in filtered.edges) {
-      if (e.kind == GraphEdgeKind.similar && e.weight < minWeight) continue;
-      final a = graph.nodes[e.a], b = graph.nodes[e.b];
-      if (vis != null && (math.max(a.x, b.x) < vis.left || math.min(a.x, b.x) > vis.right || math.max(a.y, b.y) < vis.top || math.min(a.y, b.y) > vis.bottom)) continue;
-      final active = on(e.a) && on(e.b);
-      final touches = selected != null && (e.a == selected || e.b == selected);
-      var color = switch (e.kind) {
-        GraphEdgeKind.link => scheme.primary,
-        GraphEdgeKind.cites => scheme.tertiary,
-        GraphEdgeKind.user => scheme.primary,
-        GraphEdgeKind.contradicts => scheme.error,
-        GraphEdgeKind.similar => scheme.onSurface.withValues(alpha: 0.10 + 0.30 * e.weight),
-        _ => scheme.onSurface.withValues(alpha: 0.10),
-      };
-      if (!active) color = color.withValues(alpha: color.a * 0.15);
-      if (touches && e.kind != GraphEdgeKind.contradicts) color = scheme.primary;
-      edgePaint
-        ..color = color
-        ..strokeWidth = (e.kind == GraphEdgeKind.contradicts ? 3.0 : e.kind == GraphEdgeKind.link || e.kind == GraphEdgeKind.cites || e.kind == GraphEdgeKind.user || touches ? 2.2 : 1.0 + e.weight) / math.max(scale, 0.5);
-      canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), edgePaint);
-    }
-
-    final fill = Paint();
-    for (var i = 0; i < graph.nodes.length; i++) {
-      if (!filtered.shows(i)) continue;
-      final n = graph.nodes[i];
-      final r = 5.0 * n.size;
-      final pad = r + 6 / math.max(scale, 0.5);
-      if (vis != null && (n.x + pad < vis.left || n.x - pad > vis.right || n.y + pad < vis.top || n.y - pad > vis.bottom)) continue;
-      final base = tint?[n.cluster] ?? _clusterColor(n.cluster, brightness);
-      fill.color = on(i) && !(faded?.contains(n.cluster) ?? false) ? base : base.withValues(alpha: 0.18);
-      final p = Offset(n.x, n.y);
-      if (n.kind == GraphNodeKind.topic) {
-        canvas.drawCircle(p, r, fill);
-        canvas.drawCircle(
-          p,
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2 / math.max(scale, 0.5)
-            ..color = scheme.surface,
-        );
-      } else if (n.kind == GraphNodeKind.note && graph.mode == 'facts') {
-        canvas.drawRect(Rect.fromCenter(center: p, width: r * 1.6, height: r * 1.6), fill);
-      } else {
-        canvas.drawCircle(p, r, fill);
-      }
-      final ring = (added?.contains(i) ?? false) ? (brightness == Brightness.dark ? const Color(0xFF5BD68A) : const Color(0xFF1E8E4E)) : ((changed?.contains(i) ?? false) ? (brightness == Brightness.dark ? const Color(0xFFFFC53D) : const Color(0xFFC47F00)) : null);
-      if (ring != null) {
-        canvas.drawCircle(
-          p,
-          r + 3 / math.max(scale, 0.5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.5 / math.max(scale, 0.5)
-            ..color = on(i) ? ring : ring.withValues(alpha: 0.3),
-        );
-      }
-      if (n.pinned) {
-        // a pin: a short stem up and to the right of the dot with a round head
-        final k = 1 / math.max(scale, 0.5);
-        final head = p + Offset(r * 0.7 + 7 * k, -r * 0.7 - 7 * k);
-        final pin = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6 * k
-          ..strokeCap = StrokeCap.round
-          ..color = on(i) ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.25);
-        canvas.drawLine(p + Offset(r * 0.7, -r * 0.7), head, pin);
-        canvas.drawCircle(head, 3.2 * k, Paint()..color = on(i) ? scheme.error : scheme.error.withValues(alpha: 0.25));
-      }
-      if (i == selected || (linkFrom != null && n.id == linkFrom)) {
-        canvas.drawCircle(
-          p,
-          r + 4 / math.max(scale, 0.5),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.5 / math.max(scale, 0.5)
-            ..color = scheme.onSurface,
-        );
-      }
-    }
-
-    if (line case final l?) {
-      canvas.drawLine(
-        l.from,
-        l.to,
-        Paint()
-          ..color = scheme.primary
-          ..strokeWidth = 2.2 / math.max(scale, 0.5),
-      );
-    }
-
-    // labels at a size that does not change with the zoom; few when far away
-    final fontSize = 12 / math.max(scale, 0.35);
-    final cachedSize = fontSize > 18 ? 24.0 : 12.0;
-    final textScale = fontSize / cachedSize;
-    final labelled = <Rect>[];
-    void label(int i, {bool bold = false, bool force = false}) {
-      final n = graph.nodes[i];
-      if (n.label.isEmpty) return;
-      final lx = n.x + 5.0 * n.size + 2;
-      if (vis != null && (lx + fontSize * 14 < vis.left || lx > vis.right || n.y + fontSize * 2 < vis.top || n.y - fontSize * 2 > vis.bottom)) return;
-      final tp = _label(n.label, cachedSize, on(i) ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.25), bold: bold);
-      final w = tp.width * textScale;
-      final h = tp.height * textScale;
-      final at = Offset(lx, n.y - h / 2);
-      final rect = Rect.fromLTWH(at.dx, at.dy, w, h).inflate(2);
-      if (vis != null && !vis.overlaps(rect)) return;
-      if (!force && labelled.any(rect.overlaps)) return;
-      labelled.add(rect);
-      if (textScale == 1.0) {
-        tp.paint(canvas, at);
-      } else {
-        canvas.save();
-        canvas.translate(at.dx, at.dy);
-        canvas.scale(textScale, textScale);
-        tp.paint(canvas, Offset.zero);
-        canvas.restore();
-      }
-    }
-
-    final byImportance = _importance[graph] ??= ([for (var i = 0; i < graph.nodes.length; i++) i]..sort((a, b) => graph.nodes[b].size.compareTo(graph.nodes[a].size)));
-    for (final i in byImportance) {
-      final n = graph.nodes[i];
-      final show = n.kind == GraphNodeKind.topic ? scale > 0.2 : (graph.mode == 'notes' ? scale > 0.35 : scale > 0.9);
-      if (show && filtered.shows(i) && on(i) && i != selected) label(i, bold: n.kind == GraphNodeKind.topic);
-    }
-    if (selected != null) label(selected!, bold: true, force: true);
-  }
-
-  @override
-  bool shouldRepaint(covariant _GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
-}
-
-/// Uniform 2D spatial grid indexing [KnowledgeGraph.nodes] by `(x, y)` for O(1) average hit-testing.
-@visibleForTesting
-class GraphSpatialGrid {
-  final double cellSize;
-  final Map<int, List<int>> _cells = {};
-  double _maxNodeRadius = 0.0;
-
-  /// Largest visual node radius (`5.0 * n.size`) among all indexed nodes.
-  double get maxNodeRadius => _maxNodeRadius;
-
-  GraphSpatialGrid(KnowledgeGraph g, {this.cellSize = 64.0}) {
-    for (var i = 0; i < g.nodes.length; i++) {
-      final n = g.nodes[i];
-      final r = 5.0 * n.size;
-      if (r > _maxNodeRadius) _maxNodeRadius = r;
-      if (!n.x.isFinite || !n.y.isFinite) continue;
-      final cx = (n.x / cellSize).floor();
-      final cy = (n.y / cellSize).floor();
-      (_cells[_key(cx, cy)] ??= []).add(i);
-    }
-  }
-
-  static const int _offset = 1 << 20;
-  static const int _mask = 0x1FFFFF;
-  static const int _shift = 1 << 21;
-
-  static int _key(int cx, int cy) {
-    final ux = (cx + _offset) & _mask;
-    final uy = (cy + _offset) & _mask;
-    return ux * _shift + uy;
-  }
-
-  /// Returns candidate node indices whose cells overlap `[x - radius, x + radius] x [y - radius, y + radius]`.
-  List<int> query(double x, double y, double radius) {
-    if (radius < 0 || _cells.isEmpty || !x.isFinite || !y.isFinite) return const [];
-    if (radius.isInfinite) {
-      return [for (final bucket in _cells.values) ...bucket];
-    }
-    final minCx = ((x - radius) / cellSize).floor();
-    final maxCx = ((x + radius) / cellSize).floor();
-    final minCy = ((y - radius) / cellSize).floor();
-    final maxCy = ((y + radius) / cellSize).floor();
-    final spanX = maxCx - minCx + 1;
-    final spanY = maxCy - minCy + 1;
-    if (spanX > 64 && spanY > 64 && spanX * spanY > _cells.length * 4) {
-      return [for (final bucket in _cells.values) ...bucket];
-    }
-    final out = <int>[];
-    for (var cx = minCx; cx <= maxCx; cx++) {
-      for (var cy = minCy; cy <= maxCy; cy++) {
-        final bucket = _cells[_key(cx, cy)];
-        if (bucket != null) out.addAll(bucket);
-      }
-    }
-    return out;
-  }
 }
