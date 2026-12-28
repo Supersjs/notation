@@ -17,6 +17,7 @@ import 'package:notes/data/settings_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/graph/study.dart';
 import 'package:notes/l10n/language.dart';
+import 'package:notes/models/canvas_models.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/routine.dart';
 import 'package:notes/review/session_flow.dart';
@@ -452,6 +453,48 @@ void main() {
     await tester.pumpAndSettle();
     return (run: run, topics: topics, done: done);
   }
+
+  testWidgets('an oral exam of a plan step asks about the pages of its parts only, and the session goes on after it', (tester) async {
+    await setUpSession(tester, pages: true);
+    final routine = Routine(id: 'routine:oral', name: 'Oral', steps: [RoutineStep(StepKind.oral), RoutineStep(StepKind.own, text: 'Break')]);
+    await tester.runAsync(() async {
+      await notes.saveNote(NoteData(id: noteId, title: 'Biology notes', textBoxes: {
+        for (var i = 0; i < 6; i++) i: [TextBoxWidgetModel(id: 't$i', position: Offset.zero, size: const Size(300, 100), initialText: 'Term$i: the meaning of the term number $i.')],
+      }));
+      await planner.routines.save(routine);
+    });
+    await coached(tester, [pagesUnit('Middle', 1, 2)], routine: routine);
+
+    await tester.tap(key('guided-oral-start'));
+    await tester.pump();
+    await until(tester, () => has('oral-start'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(key('oral-start'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('oral-start'));
+    await tester.pump();
+    await until(tester, () => has('oral-prompt'));
+    final asked = <String>[];
+    while (has('oral-next')) {
+      asked.add(tester.widgetList<Text>(find.descendant(of: key('oral-prompt'), matching: find.byType(Text))).map((t) => t.data ?? '').join());
+      final before = tester.widget<Text>(find.descendant(of: key('oral-position'), matching: find.byType(Text), matchRoot: true).first).data;
+      await tester.ensureVisible(key('oral-next'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('oral-next'));
+      await tester.pump();
+      await until(tester,
+          () => has('oral-summary') || has('oral-prompt') && tester.widget<Text>(find.descendant(of: key('oral-position'), matching: find.byType(Text), matchRoot: true).first).data != before);
+    }
+    expect(asked.length, 2);
+    expect(asked.first, contains('Term1'));
+    expect(asked.last, contains('Term2'));
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await press(tester, 'guided-next');
+    expect(stepName(tester), endsWith('Your own step'));
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a step is gone through once the coach walked every part of it to the end', (tester) async {
     await setUpSession(tester, pages: true);

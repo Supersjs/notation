@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide Text;
 
+import '../audio/lecture_recorder.dart';
 import '../audio/wav.dart';
 import '../ink/ink_recognizer.dart' show HandwritingStatus;
 import '../l10n/language.dart';
@@ -86,13 +87,21 @@ class _SpeechRecorderState extends State<_SpeechRecorder> {
   }
 
   Future<void> _start() async {
+    // (a recording of the note that is running keeps the microphone: it is not touched)
+    if (LectureRecorder.anyRecording) {
+      setState(() => _problem = tr('A recording is running. Stop it first, or type instead.'));
+      return;
+    }
     setState(() => _problem = null);
     try {
       await widget.mic.start();
+      // (the person left while the microphone was being opened)
+      if (!mounted) return;
       _tick?.cancel(); // (a second press while the microphone was being opened)
       _tick = Timer.periodic(const Duration(seconds: 2), (_) => _collect());
     } catch (e) {
-      setState(() => _problem = userMessage(e));
+      // (a refusal says so itself; anything else is a device without a microphone, or one that is taken)
+      if (mounted) setState(() => _problem = e is StateError ? userMessage(e) : tr('No microphone could be opened. You can type instead.'));
     }
   }
 
@@ -144,7 +153,9 @@ class _SpeechRecorderState extends State<_SpeechRecorder> {
     if (mounted) {
       setState(() {
         _finishing = false;
-        _stopped = true;
+        // (nothing, or next to nothing: it can be said again)
+        _stopped = _text.isNotEmpty;
+        if (!_stopped) _problem ??= tr('Nothing was heard. Say it again, or type instead.');
       });
     }
   }
