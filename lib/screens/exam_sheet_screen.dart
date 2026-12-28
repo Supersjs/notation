@@ -124,7 +124,12 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
 
   Future<void> _load() async {
     final sheet = await widget.repository.load(widget.sheetId);
-    if (mounted) setState(() => _sheet = sheet);
+    if (!mounted) return;
+    setState(() {
+      // (another paper: the note to write on is looked at again)
+      if (sheet?.rules.paper != _sheet?.rules.paper) _noteForWriting = null;
+      _sheet = sheet;
+    });
   }
 
   Future<void> _start() async {
@@ -224,7 +229,7 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
   Future<String> _handNote() async {
     final sheet = _sheet!;
     final old = sheet.handNote;
-    final format = switch (sheet.rules.paper) { ExamPaper.a4 => PageFormat.a4, ExamPaper.a5 => PageFormat.a5, ExamPaper.letter => PageFormat.letter };
+    final format = _formatOf(sheet.rules.paper);
     if (old != null) {
       final there = await widget.notes.loadNote(old);
       if (there != null) {
@@ -244,6 +249,8 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
     return id;
   }
 
+  static PageFormat _formatOf(ExamPaper paper) => switch (paper) { ExamPaper.a4 => PageFormat.a4, ExamPaper.a5 => PageFormat.a5, ExamPaper.letter => PageFormat.letter };
+
   /// What of the handwriting would be hard to read on paper, or lies in the margin.
   Future<String> _checkWriting(String noteId) async {
     final data = await widget.notes.loadNote(noteId);
@@ -261,6 +268,7 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
     }
     final pages = data.strokes.entries.where((e) => e.value.isNotEmpty).fold<int>(0, (most, e) => math.max(most, e.key + 1));
     return [
+      if (data.pageFormat != _formatOf(rules.paper)) tr('The page you wrote on is not {paper}: in the PDF it is scaled to fit.', {'paper': rules.paper.label}),
       if (small > 0) tr('Lines of writing smaller than 2 mm on paper: {n}. They may be too small to read.', {'n': small}),
       if (outside > 0) tr('Lines that reach into the margin: {n}.', {'n': outside}),
       if (pages > rules.sides) tr('There is writing on more pages than the sheet has sides: only the first are printed.'),
@@ -492,7 +500,7 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
       builder: (context, note) {
         final id = note.data;
         if (id == null) return const Center(child: CircularProgressIndicator.adaptive());
-        final page = KeyedSubtree(key: ValueKey('sheet-page-$id'), child: widget.editor?.call(id) ?? _editor(context, id));
+        final page = KeyedSubtree(key: ValueKey('sheet-page-$id-${sheet.rules.paper.name}'), child: widget.editor?.call(id) ?? _editor(context, id));
         if (width >= 900) return Row(children: [Expanded(child: page), SizedBox(width: 380, child: list())]);
         return Column(children: [
           Expanded(child: page),
