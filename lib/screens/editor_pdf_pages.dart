@@ -709,7 +709,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
       items: [
         for (final (name, color) in highlightColors)
           if (color != hit.color)
-            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text(tr(name))])),
+            PopupMenuItem(value: color, child: Row(children: [Icon(Symbols.circle, color: color.withValues(alpha: 1), size: 16), const SizedBox(width: 8), Text.verbatim(_highlightName(name, color))])),
         PopupMenuItem(value: Colors.transparent, child: Row(children: [const Icon(Symbols.format_color_reset, size: 16), const SizedBox(width: 8), Text(tr('Remove highlight'))])),
       ],
     ).then((picked) {
@@ -745,7 +745,7 @@ extension _EditorPdfPages on _FixedPageNoteEditorState {
             child: Row(children: [
               Icon(color == _highlightColor ? Symbols.check_circle : Symbols.circle, color: color.withValues(alpha: 1), size: 16),
               const SizedBox(width: 8),
-              Text(tr(name)),
+              Text.verbatim(_highlightName(name, color)),
             ]),
           ),
       ],

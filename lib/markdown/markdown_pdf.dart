@@ -40,7 +40,7 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
         textAlign: align,
         text: pw_widgets.TextSpan(style: style, children: [
           for (final run in runs)
-            if (run.comment)
+            if (run.comment || run.isQuoteLink)
               pw_widgets.TextSpan(text: '')
             else if (run.ref != null)
               pw_widgets.TextSpan(text: refs[run.ref] ?? run.ref, style: pw_widgets.TextStyle(fontWeight: run.bold ? pw_widgets.FontWeight.bold : null))

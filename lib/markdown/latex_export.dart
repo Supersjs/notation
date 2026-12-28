@@ -120,6 +120,7 @@ LatexDocument documentLatex(
   String runs(List<MdRun> list, {bool allowNotes = true}) {
     final b = StringBuffer();
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.comment || r.deleted) continue;
       if (r.ref != null) {
         final label = latexText(refs[r.ref] ?? r.ref!);

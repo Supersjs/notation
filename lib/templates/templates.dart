@@ -12,6 +12,7 @@ import '../l10n/language.dart';
 import '../models/canvas_models.dart';
 import '../models/page_background.dart';
 import '../markdown/document_templates.dart';
+import 'package:notation_content/properties/note_property.dart';
 import '../models/page_format.dart';
 import 'template_documents.dart';
 
@@ -30,7 +31,10 @@ class BuiltInTemplate {
   /// The tool that has to be on for this template to be offered (see `FeatureSettings`); null: always offered.
   final Feature? feature;
 
-  const BuiltInTemplate(this.id, this.name, this.about, this.icon, this.fill, {this.group = TemplateGroup.personal, this.feature});
+  /// Text properties a new note gets, empty, for the person to fill in.
+  final List<String> properties;
+
+  const BuiltInTemplate(this.id, this.name, this.about, this.icon, this.fill, {this.group = TemplateGroup.personal, this.feature, this.properties = const []});
 }
 
 TextBoxWidgetModel _box(String id, double x, double y, double w, double h, String text, {double size = 15}) => TextBoxWidgetModel(
@@ -136,6 +140,9 @@ List<BuiltInTemplate> builtInTemplates() => [
       }, group: TemplateGroup.school, feature: Feature.vocabulary),
       _text('exam', TemplateGroup.school, tr('Exam planner'), tr('Subjects, dates and how far you are, worked out as a percentage'), Symbols.event_note, (d) => examText()),
       _text('reading', TemplateGroup.school, tr('Reading notes'), tr('For a book or an article: the argument, quotes and what you think'), Symbols.menu_book, readingText),
+      BuiltInTemplate('case-brief', tr('Case brief'), tr('Facts, issue, rule, holding and reasoning of a case, with its topic and court'), Symbols.gavel, (n, d) {
+        n.documentText = caseBriefText(d);
+      }, group: TemplateGroup.school, feature: Feature.citations, properties: [tr('Topic'), tr('Court')]),
       _text('lab', TemplateGroup.school, tr('Lab report'), tr('Aim, method, a table of measurements with the mean worked out, result and error'), Symbols.science, labText),
       _document('doc-essay', TemplateGroup.school, 'Essay'),
       // Work
@@ -198,6 +205,9 @@ class TemplateService {
     final note = (await repository.loadNote(id))!;
     t.fill(note, now());
     await repository.saveNote(note);
+    for (final key in t.properties) {
+      await repository.properties.set(id, key, PropertyType.text, '');
+    }
     return id;
   }
 

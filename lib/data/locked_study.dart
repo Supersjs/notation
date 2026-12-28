@@ -8,6 +8,7 @@ import 'note_data.dart';
 import '../core/fsrs.dart';
 import '../devicesync/card_sync.dart';
 import '../core/hlc.dart';
+import '../core/quote_keys.dart';
 import '../devicesync/learning_sync.dart';
 import '../util/whole_number.dart';
 import 'card_repository.dart';
@@ -21,8 +22,8 @@ import 'settings_repository.dart';
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
 /// the database while it is put away: its flashcards (with their history and pictures), the saved quiz questions that name it (with the
 /// attempts that hold answers to them; a quiz made only of them goes as a whole), the edits of graphs that name it, the state of its
-/// problem sheet, the questions
-/// practice exams kept of its pages and the summary points study plans hold of its parts.
+/// problem sheet, the questions practice exams kept of its pages, the summary points study plans hold of its parts and the words of it
+/// that were kept about quotes (see `quoteContentNote`).
 ///
 /// What the block holds is written down in `locked_study` (ids and digests, no content). Only a row that is there exactly as the block
 /// has it is ever deleted, so nothing is lost: a row that changed since, or came from elsewhere, stays until the note is put away again.
@@ -169,6 +170,11 @@ class LockedStudy {
     return out;
   }
 
+  /// The settings that hold words of [noteId] said about quotes: key -> value.
+  Future<Map<String, String>> _quotes(String noteId) async => {
+        for (final e in (await SettingsRepository(_db).allWhere((k) => quoteContentNote(k) == noteId)).entries) e.key: e.value.value,
+      };
+
   static Map<String, Object?>? _json(String text) {
     try {
       final j = jsonDecode(text);
@@ -222,6 +228,7 @@ class LockedStudy {
     final items = await _items(noteId);
     final exams = await _exams(noteId, {for (final c in cards) c['id'] as String});
     final plans = await _plans(noteId);
+    final quotes = await _quotes(noteId);
     final pictures = <String, Object?>{};
     for (final id in _pictures(cards, exams, items)) {
       final ({Uint8List png, int width, int height})? p;
@@ -243,6 +250,7 @@ class LockedStudy {
       if (learn.isNotEmpty) 'learn': learn,
       if (exams.isNotEmpty) 'exams': exams,
       if (plans.isNotEmpty) 'plans': plans,
+      if (quotes.isNotEmpty) 'quotes': quotes,
     };
   }
 
@@ -308,6 +316,9 @@ class LockedStudy {
         rows[('plan', '$plan/$unit')] = _hash(v);
       }
     }
+    for (final MapEntry(key: key, value: v) in ((study['quotes'] as Map?) ?? const {}).entries) {
+      rows[('quote', key as String)] = _hash(v);
+    }
     return rows;
   }
 
@@ -354,6 +365,10 @@ class LockedStudy {
     for (final MapEntry(key: plan, value: kept) in (await _plans(noteId)).entries) {
       final units = [for (final MapEntry(key: unit, value: v) in kept.entries) if (listed[('plan', '$plan/$unit')] == _hash(v)) unit];
       if (units.isNotEmpty) await _changePlan(plan, (material) => units.forEach(material.remove));
+    }
+    final settings = SettingsRepository(_db);
+    for (final MapEntry(key: key, value: v) in (await _quotes(noteId)).entries) {
+      if (listed[('quote', key)] == _hash(v)) await settings.remove(key);
     }
     final groups = <String>{};
     final items = <Map<String, Object?>>[];
@@ -402,6 +417,14 @@ class LockedStudy {
       final sync = LearningSync(_db);
       for (final MapEntry(key: grp, value: rows) in learn.entries) {
         if (grp is String && rows is List) await sync.applyRows(grp, rows);
+      }
+    }
+    final quotes = study['quotes'];
+    if (quotes is Map) {
+      final settings = SettingsRepository(_db);
+      for (final MapEntry(key: key, value: v) in quotes.entries) {
+        // (only what is of this note, and what was not said anew meanwhile)
+        if (key is String && v is String && quoteContentNote(key) == noteId && await settings.get(key) == null) await settings.set(key, v);
       }
     }
     final plans = study['plans'];

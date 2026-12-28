@@ -100,6 +100,7 @@ Future<Uint8List> documentPdf(
 
 /// What a run reads as without its formatting.
 String _plainRun(MdRun r, Map<String, int> notes, CitationDocument? cites, [Map<String, String> refs = const {}]) {
+  if (r.isQuoteLink) return '';
   if (r.ref != null) return refs[r.ref] ?? r.ref!;
   if (r.footnote != null) return '[${notes[r.footnote] ?? r.footnote}]';
   if (r.image != null) return '[${tr('Picture')}${r.text.isEmpty ? '' : ': ${r.text}'}]';
@@ -198,6 +199,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
   String runs(List<MdRun> list) {
     final b = StringBuffer();
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.ref != null) {
         b.write('<a href="#${_attr(r.ref!)}">${_esc(refs[r.ref] ?? r.ref!)}</a>');
       } else if (r.comment) {
@@ -525,6 +527,7 @@ Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, Document
     final out = <String>[];
     int? commentFrom; // where the text the next comment is on starts
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.comment) {
         final id = comments.length;
         comments.add(r.text);
