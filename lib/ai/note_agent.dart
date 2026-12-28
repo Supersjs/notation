@@ -244,7 +244,7 @@ abstract class WorkCheckApi {
 /// What can take back what the assistant changed in the open note ("undo that").
 abstract class UndoApi {
   /// Takes back what the last request that changed something did, and says what came of it.
-  Future<String> undoAssistant();
+  Future<String> undoAssistant({bool all = false});
 }
 
 /// What can move text in the open note, and tell where a text stands.
@@ -292,10 +292,12 @@ bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, 
 }
 
 /// What the model is told came of [UndoApi.undoAssistant].
-String toldUndone(({int undone, int stay, int mixed}) r) {
+String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
   if (r.undone == 0 && r.stay == 0 && r.mixed == 0) return 'Nothing was taken back: the app has no open change of that request any more (the user kept it or took it back). $byHand';
   final left = r.stay + r.mixed;
+  if (left == 0 && all) return 'Done: everything you changed in the note is as it was before you began (except what the user has kept).';
+  if (r.mixed > 0 && r.undone == 0 && r.stay == 0) return 'Nothing was taken back yet: an earlier request of the user had a part in the same place. If the user wants the note as it was before all of your changes, call note.undo with "all": true. If only the last change is meant, take it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
   if (left == 0) return 'Done: everything the last request changed in the note is as it was before. What it had taken out is there again, what it had added is gone.';
   return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
 }
@@ -448,13 +450,15 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'note.undo',
-    usage: 'note.undo {} : takes back everything your last request that changed the open note did, exactly. Use it when the user wants that undone or back as it was; '
+    usage: 'note.undo {"all"?} : takes back everything your last request that changed the open note did, exactly. Use it when the user wants that undone or back as it was; '
+        'with "all": true it takes back what all of your requests did, for the note as it was at the beginning; '
         'to take back only a part of it, or to move it, change the text yourself.',
     permission: ExtensionPermission.noteWrite,
-    describe: (args) => AgentAction(tr('Take back the last change')),
+    parameters: _schema({'all': _flag('True to take back everything you changed in the note, not only what the last request did.')}),
+    describe: (args) => AgentAction(args['all'] == true ? tr('Take back all changes') : tr('Take back the last change')),
     run: (api, args) async {
       if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
-      return (api as UndoApi).undoAssistant();
+      return (api as UndoApi).undoAssistant(all: args['all'] == true);
     },
   ),
   AgentTool(

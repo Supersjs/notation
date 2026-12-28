@@ -244,10 +244,10 @@ extension _EditorAgentChanges on _FixedPageNoteEditorState {
   }
 
   /// Takes back what the last request to the assistant changed. (This is a step of the assistant too, but none to be marked.)
-  ({int undone, int stay, int mixed}) _undoLastAgentTurn() {
+  ({int undone, int stay, int mixed}) _undoLastAgentTurn({bool all = false}) {
     _agentSeen = null;
     _agentChanges.abandon();
-    return _agentTake(_agentChanges.undoLast);
+    return _agentTake(all ? _agentChanges.undoEverything : _agentChanges.undoLast);
   }
 
   void _undoAllAgentChanges() {

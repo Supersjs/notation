@@ -141,11 +141,11 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
   }
 
   @override
-  Future<String> undoAssistant() async {
+  Future<String> undoAssistant({bool all = false}) async {
     _check(null);
     final api = inner;
     if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
-    return (api as UndoApi).undoAssistant();
+    return (api as UndoApi).undoAssistant(all: all);
   }
 
   @override

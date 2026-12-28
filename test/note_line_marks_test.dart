@@ -74,4 +74,18 @@ void main() {
     expect(replaceNoteText([d], 'very ', '', all: true), 2);
     expect(d.text, 'a old text');
   });
+
+  test('text at the end goes on with the list that is there, anything else stands apart', () {
+    expect(gapAtEnd('', 'x'), '');
+    expect(gapAtEnd('A.\n\n- one\n- two', '- three'), '\n');
+    expect(gapAtEnd('- one\n- two\n', '- three'), '');
+    expect(gapAtEnd('- [ ] one', '- [ ] two'), '\n');
+    expect(gapAtEnd('1. one\n2. two', '3. three'), '\n');
+    expect(gapAtEnd('- one', '1. one'), '\n\n');
+    expect(gapAtEnd('Unité 3\nla maison = house\nle jardin = garden', 'le toit = roof'), '\n');
+    expect(gapAtEnd('Unité 3\nla maison = house\nle jardin = garden', '## Verbs'), '\n\n');
+    expect(gapAtEnd('A join combines the rows.\nA key names each row.\nIt is never empty.', 'An index is fast.'), '\n\n');
+    expect(gapAtEnd('- one\n- two\n\n', '- three'), '');
+    expect(gapAtEnd('- one', 'A sentence.'), '\n\n');
+  });
 }

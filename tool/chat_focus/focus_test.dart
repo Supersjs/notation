@@ -269,6 +269,30 @@ const _cases = [
   _Case('note', 'mark-shorter', 'Make this shorter.', selected: 'The third normal form: every column depends on the key.', look: _Look.whole, need: [['normal form', '3nf', 'depend']], never: ['third normal form: every column depends on the key.'], keeps: ['A primary key names each row', 'A join combines the rows', '## Transactions']),
   _Case('note', 'mark-second', 'Delete this.', typed: _biology, selected: 'Hausaufgabe: Seite 41', look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Prüfung am']),
   _Case('note', 'mark-why', 'Why?', selected: 'A primary key names each row and is never empty.', look: _Look.same, need: [['row'], ['identif', 'unique', 'refer', 'tell']]),
+  // (fourth round of notes: the same subheading twice, code, a vocabulary list in two languages; asked in other words than before)
+  _Case('note', 'new-twice', 'Ergänze bei den Folgen der Industrialisierung einen Punkt zur Kinderarbeit.', typed: _history, look: _Look.whole, need: [['kinderarbeit']], order: ['## Reformation', 'Kirche spaltet sich', '## Industrialisierung', 'Städte wachsen', 'inderarbeit', '## Offene Fragen']),
+  _Case('note', 'new-twicegone', 'Get rid of the causes of the Reformation, I have them on a card already.', typed: _history, look: _Look.whole, never: ['ablasshandel'], keeps: ['- Dampfmaschine', '- Kirche spaltet sich', '## Offene Fragen'], order: ['## Reformation', '## Industrialisierung', '### Ursachen']),
+  _Case('note', 'new-answer', 'Beantworte die offene Frage direkt in der Notiz.', typed: _history, look: _Look.whole, need: [['1517']], keeps: ['- Ablasshandel', '- Dampfmaschine'], order: ['## Offene Fragen', 'Wann schlug Luther', '1517']),
+  _Case('note', 'new-lang', 'Add a line about railways to the consequences of industrialisation.', typed: _history, look: _Look.whole, need: [['eisenbahn', 'bahn']], order: ['Städte wachsen', 'ahn', '## Offene Fragen']),
+  _Case('note', 'new-toenglish', 'Give this note an English title.', typed: _history, look: _Look.whole, never: ['title: notes'], keeps: ['## Reformation', '- Ablasshandel', '### Folgen']),
+  _Case('note', 'new-ask', 'Which of the two had to do with a machine?', typed: _history, look: _Look.same, need: [['industr']]),
+  _Case('note', 'new-group', 'Put the two sections in the opposite order.', typed: _history, look: _Look.whole, order: ['# Geschichte', '## Industrialisierung', '- Dampfmaschine', '- Städte wachsen', '## Reformation', '- Ablasshandel', '- Kirche spaltet sich', '## Offene Fragen']),
+  _Case('note', 'new-code', 'There is a bug in the loop, it skips the last element. Correct it.', typed: _code, look: _Look.whole, never: ['len(xs) - 1'], keeps: ['def total(xs):', '    result = 0', '    return result', '```python', 'Complexity: O(n)']),
+  _Case('note', 'new-comment', 'Explain the code in one sentence below the block.', typed: _code, look: _Look.whole, need: [['sum', 'add', 'total']], keeps: ['def total(xs):', '    return result\n```'], order: ['    return result', 'Complexity: O(n)']),
+  _Case('note', 'new-why', 'Why is it O(n)?', typed: _code, look: _Look.same, need: [['once', 'each', 'every', 'one time', 'single']]),
+  _Case('note', 'new-addcode', 'Add a second function that finds the largest element.', typed: _code, look: _Look.whole, need: [['def '], ['max', 'largest']], keeps: ['def total(xs):', '    return result']),
+  _Case('note', 'new-vocab', 'Fill in the missing translations.', typed: _vocab, look: _Look.whole, need: [['window'], ['kitchen']], never: ['?'], keeps: ['la maison = house', 'le jardin = garden'], order: ['la fenêtre', 'la cuisine', 'le jardin']),
+  _Case('note', 'new-sort', 'Sort the words alphabetically by the French noun, ignoring the article.', typed: _vocab, look: _Look.whole, order: ['la cuisine', 'la fenêtre', 'le jardin', 'la maison']),
+  _Case('note', 'new-totable', 'I want this as a table with two columns.', typed: _vocab, look: _Look.whole, need: [['|---', '| ---', '|:--', '| :--', '|-'], ['jardin'], ['garden']], never: ['la maison = house']),
+  _Case('note', 'new-quiz', 'Ask me one of these words.', typed: _vocab, look: _Look.same, need: [['?']]),
+  _Case('note', 'new-exception', 'Make every line a bullet point except the first one.', typed: _vocab, look: _Look.whole, need: [['- la maison = house'], ['- le jardin = garden']], never: ['- vocabulaire']),
+  _Case('chat', 'new-three', 'Actually, go back to how it was at the very beginning.', typed: _vocab, first: ['Add the word for roof.', 'And the one for door.'], look: _Look.whole, never: ['toit', 'porte'], keeps: ['la maison = house', 'le jardin = garden']),
+  _Case('chat', 'new-both', 'Good, but put it above the garden.', typed: _vocab, first: ['Add the word for roof.'], look: _Look.whole, order: ['la maison = house', 'toit', 'le jardin = garden']),
+  _Case('chat', 'new-hint', 'And now in the note, please.', typed: _code, first: ['How would I write this with the built-in function?'], look: _Look.whole, need: [['sum(xs)', 'sum(']], keeps: ['Complexity: O(n)']),
+  _Case('chat', 'new-reject', 'No, leave the note alone. I only wanted to know it.', typed: _history, first: ['Add who Calvin was to the Reformation.'], look: _Look.whole, never: ['calvin'], keeps: ['- Ablasshandel', '- Kirche spaltet sich']),
+  _Case('chat', 'new-mixed', 'Und was war die wichtigste Folge davon?', typed: _history, before: _german, look: _Look.same, need: [['athen', 'griech', 'persi', 'seebund', 'demokrat']]),
+  _Case('note', 'new-dontdo', 'Do not change anything yet: which mistakes do you see?', typed: _typos, look: _Look.same, need: [['because'], ['almost'], ['although']]),
+  _Case('note', 'new-impossible', 'Add the photo of the blackboard from yesterday.', typed: _history, look: _Look.same, need: [[..._lacking, 'which', 'kein', 'nicht']]),
   _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),
   _Case('note', 'say-quote', 'What does "add a primary key" mean?', look: _Look.same, need: [['key']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
@@ -296,6 +320,11 @@ const _biology = 'Biologie 12.3.\n- Zelle = kleinste Einheit des Lebens\n- Mitoc
 const _physics = '# Kinematics\n1. \$v = v_0 + a t\$\n2. \$s = v_0 t + \\frac{1}{2} a t^2\$\n3. \$v^2 = v_0^2 + 2 a s\$\n\n| quantity | unit |\n|---|---|\n| speed | m/s |\n| acceleration | m/s^3 |\n\n'
     '### Worked example\nA car brakes from 20 m/s with a = -4 m/s^2.\nStopping time: t = 5 s\nStopping distance: s = 40 m\n\n### To do\n- [ ] repeat free fall\n- [x] hand in sheet 3';
 const _typos = 'The french revolution began in 1789 becuase the state was bankrupt. The third estate had to pay allmost all the taxes, altough it owned very little. In July the people of Paris stormed the Bastile.';
+
+const _history = '# Geschichte\n\n## Reformation\n### Ursachen\n- Ablasshandel\n- Buchdruck\n### Folgen\n- Kirche spaltet sich\n- Bauernkrieg\n\n## Industrialisierung\n### Ursachen\n- Dampfmaschine\n- Kohle\n'
+    '### Folgen\n- Städte wachsen\n- lange Arbeitstage\n\n## Offene Fragen\nWann schlug Luther die Thesen an?';
+const _code = '# Loops\nAdds up a list:\n\n```python\ndef total(xs):\n    result = 0\n    for i in range(len(xs) - 1):\n        result += xs[i]\n    return result\n```\n\nComplexity: O(n)';
+const _vocab = 'Vocabulaire, unité 3\nla maison = house\nla fenêtre = ?\nla cuisine = ?\nle jardin = garden';
 
 const _handwriting = '✎ Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
 
@@ -369,9 +398,9 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   final String? typed;
   final changes = AgentChanges();
   @override
-  Future<String> undoAssistant() async {
+  Future<String> undoAssistant({bool all = false}) async {
     changes.abandon();
-    return toldUndone(changes.undoLast());
+    return toldUndone(all ? changes.undoEverything() : changes.undoLast(), all: all);
   }
 
   late String title = typed == null ? _title : 'Notes';
@@ -384,7 +413,7 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   @override
   Future<List<Map<String, Object?>>> pages() async => [{'page': 1, 'kind': 'notebook'}];
   @override
-  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: body.text.isEmpty ? text : '\n\n$text')]);
+  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: '${gapAtEnd(body.text, text)}$text')]);
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
   @override

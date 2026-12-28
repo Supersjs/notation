@@ -758,6 +758,24 @@ int _lineEnd(String t, int at) {
   return nl < 0 ? t.length : nl;
 }
 
+/// What goes between the text [now] and [text] that is added at its end: an empty line, or none when [text] goes on with the list that is
+/// there (bullets, numbers, tasks, or short lines right below each other, such as words to learn).
+String gapAtEnd(String now, String text) {
+  if (now.trim().isEmpty) return '';
+  final lines = now.trimRight().split('\n'), first = text.trimLeft().split('\n').first;
+  final apart = now.endsWith('\n\n') || now.endsWith('\n ');
+  bool short(String l) => l.trim().isNotEmpty && l.length <= 60 && !RegExp(r'^\s*(?:[#|>$`{\[]|---)|[.!?:;|`$]\s*$').hasMatch(l);
+  final mark = _listKind(lines.last);
+  final goesOn = mark != null ? mark == _listKind(first) : lines.length > 2 && !text.trim().contains('\n') && _listKind(first) == null && short(first) && lines.sublist(lines.length - 3).every(short);
+  if (goesOn && !apart) return now.endsWith('\n') ? '' : '\n';
+  return now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n');
+}
+
+String? _listKind(String line) {
+  final m = RegExp(r'^\s*(?:([-*+]) (\[[ xX]\] )?|(\d+)[.)] )').firstMatch(line);
+  return m == null ? null : (m[3] != null ? 'number' : (m[2] != null ? 'task' : 'bullet'));
+}
+
 bool _headingAt(String t, int at) => _headingLevel(t.substring(at, _lineEnd(t, at))) > 0;
 
 /// [text] as it is put on lines of its own: without the line breaks a model writes around it, and without a lone space before it.

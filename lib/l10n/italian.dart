@@ -3599,6 +3599,7 @@ const italianTexts = <String, String>{
   'It has not run yet.': 'Non è ancora stata eseguita.',
   '(no note)': '(nessuna nota)',
   'Taken back': 'Ritirata',
+  'Take back all changes': 'Annulla tutte le modifiche',
   'Take back the last change': 'Annullare l’ultima modifica',
   'Take back': 'Ritira',
   'https:// or webcal://': 'https:// o webcal://',

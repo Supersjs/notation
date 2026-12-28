@@ -104,6 +104,8 @@ void main() {
     'Structure this page a bit better.', 'Die Liste ist durcheinander, sortiere sie.', 'Nimm den zweiten Punkt raus.', 'Gib jedem Kapitel eine Überschrift.', 'Bring bitte Ordnung in das Ganze.', //
     'Streich alles, was doppelt ist.', "Mets les points dans l'ordre.", 'La liste est fausse, corrige-la.', 'Pon la tabla debajo del título.', 'Dai un titolo a questa sezione.',
     ];
+    const more = ['Fill in the missing translations.', 'Fill out the table.', 'Complete the definitions.'];
+    expect([for (final r in more) if (!asksForChange(r)) r], isEmpty);
     const questions = [
     'Bring me up to speed on joins.', 'What does this bring?', 'Give me an example of a join.', 'Give me a summary.', 'Give an example of a left join.', 'Give the definition of a primary key.', //
     'Take me through the proof.', 'Take a look at my solution.', 'Take the first formula: why is it squared?', 'Drop me a hint.', 'Break it down for me.', 'Break this down for me, please.', //

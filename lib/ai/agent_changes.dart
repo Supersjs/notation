@@ -371,6 +371,12 @@ class AgentChanges extends ChangeNotifier {
     return stay;
   }
 
+  /// Takes back everything that is still open, whichever request did it, and says how much as [undoLast] does.
+  ({int undone, int stay, int mixed}) undoEverything() {
+    final open = _open.length, stay = undoAll();
+    return (undone: open - stay, stay: stay, mixed: 0);
+  }
+
   /// Forgets what [begin] looked at: the step that was started is not recorded.
   void abandon() {
     _was = null;

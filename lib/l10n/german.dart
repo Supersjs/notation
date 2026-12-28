@@ -3771,6 +3771,7 @@ const germanTexts = <String, String>{
   'It has not run yet.': 'Sie ist noch nicht gelaufen.',
   '(no note)': '(keine Notiz)',
   'Taken back': 'Zurückgenommen',
+  'Take back all changes': 'Alle Änderungen zurücknehmen',
   'Take back the last change': 'Die letzte Änderung zurücknehmen',
   'Take back': 'Zurücknehmen',
   'https:// or webcal://': 'https:// oder webcal://',

@@ -48,6 +48,10 @@ void main() {
     step(Object(), 'Eins.', 'Un.');
     expect(changes.undoLast(), (undone: 0, stay: 0, mixed: 1));
     expect(body.text, 'Un.\nTwo.\nThree.');
+    // (everything, also where two requests had a part)
+    step(Object(), 'Three.', 'Trois.');
+    expect(changes.undoEverything(), (undone: 2, stay: 0, mixed: 0));
+    expect(body.text, 'One.\nTwo.\nThree.');
     changes.dispose();
     body.dispose();
   });
