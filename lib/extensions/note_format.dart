@@ -451,6 +451,21 @@ String _outcome(List<RichInlineTextController> texts, List<String> before, Strin
   return 'Nothing changed: $what already looks like that.';
 }
 
+/// Takes [start] to [end] out of [c] when that is whole lines, with or without the line breaks around them. False: it is not, and
+/// nothing was done.
+bool _cutLines(RichInlineTextController c, int start, int end) {
+  final t = c.text;
+  while (start < end && t[start] == '\n') {
+    start++;
+  }
+  while (end > start && t[end - 1] == '\n') {
+    end--;
+  }
+  if (start == end || _lineStart(t, start) != start || _lineEnd(t, end) != end) return false;
+  _cut(c, start, end, lines: true);
+  return true;
+}
+
 /// Replaces [find] in [texts] with [replacement], where it is first found (with [all]: everywhere it is written like that), and says
 /// how many times. Fails with [ExtensionError] when it is not there.
 int replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
@@ -460,6 +475,11 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
     for (final c in texts) {
       var at = c.text.lastIndexOf(find);
       while (at >= 0) {
+        if (replacement.isEmpty && _cutLines(c, at, at + find.length)) {
+          count++;
+          at = at < find.length ? -1 : c.text.lastIndexOf(find, at - find.length);
+          continue;
+        }
         c.value = TextEditingValue(text: c.text.replaceRange(at, at + find.length, replacement), selection: TextSelection.collapsed(offset: at + replacement.length));
         count++;
         at = at < find.length ? -1 : c.text.lastIndexOf(find, at - find.length);
@@ -471,19 +491,7 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
     final found = findInText(c.text, find);
     if (found == null) continue;
     // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
-    if (replacement.isEmpty) {
-      var start = found.start, end = found.end;
-      while (start < end && c.text[start] == '\n') {
-        start++;
-      }
-      while (end > start && c.text[end - 1] == '\n') {
-        end--;
-      }
-      if (start < end && _lineStart(c.text, start) == start && _lineEnd(c.text, end) == end) {
-        _cut(c, start, end, lines: true);
-        return 1;
-      }
-    }
+    if (replacement.isEmpty && _cutLines(c, found.start, found.end)) return 1;
     c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, replacement), selection: TextSelection.collapsed(offset: found.start + replacement.length));
     return 1;
   }

@@ -3323,6 +3323,7 @@ const frenchTexts = <String, String>{
   'A conversation that goes on: the rules': 'Une conversation qui continue : les règles',
   'The language of the answer, when the message is too short to tell': 'La langue de la réponse, quand le message est trop court pour la reconnaître',
   '{language} is the language of the message': '{language} est la langue du message',
+  'After an answer that changed the note': 'Après une réponse qui a changé la note',
   'The language of the answer': 'La langue de la réponse',
   'A conversation that goes on: with the question': 'Une conversation qui continue : avec la question',
   'A conversation that goes on: an older answer that is not given whole': 'Une conversation qui continue : une réponse plus ancienne qui n’est pas donnée en entier',

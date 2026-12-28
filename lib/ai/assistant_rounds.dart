@@ -103,8 +103,10 @@ extension _Rounds on AssistantChat {
             final to = number(args['to']) ?? from;
             final doc = (await index!()).written;
             final pages = [for (var p = from - 1; p < math.min(to, from + 19); p++) p];
-            final e = doc.select('', math.max(2000, ai.contextChars ~/ 2), focus: QuestionFocus(QuestionScope.pages, pages));
             final there = doc.pageCount;
+            // (one running text without pages is all there is to read)
+            final e = doc.select('', math.max(2000, ai.contextChars ~/ 2), focus: there == 0 ? const QuestionFocus(QuestionScope.whole) : QuestionFocus(QuestionScope.pages, pages));
+            if (there == 0 && doc.chunks.isNotEmpty) return e.text;
             if (from > there) return 'The note has only $there pages.';
             return e.text.isEmpty ? 'Nothing is written on page${pages.length > 1 ? 's $from to $to' : ' $from'}.' : e.text;
           },
@@ -642,6 +644,9 @@ extension _Rounds on AssistantChat {
       action = tool.describe(call.args);
     } on ExtensionError catch (e) {
       return not(call.name, '${call.name}: ${e.message}');
+    }
+    if (deletesMoved([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null) (s.tool!.name, s.args)], tool.name, call.args)) {
+      return not(action.summary, '${call.name}: nothing was deleted. You moved this text before, in this same request: it stands in the note only once, at its new place, and nothing is left at the old one.');
     }
     final permission = tool.permissionFor(call.args);
     final readOnly = turn.readOnly;

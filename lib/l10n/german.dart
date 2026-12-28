@@ -3493,6 +3493,7 @@ const germanTexts = <String, String>{
   'A conversation that goes on: the rules': 'Ein Gespräch, das weitergeht: die Regeln',
   'The language of the answer, when the message is too short to tell': 'Die Sprache der Antwort, wenn die Nachricht zu kurz ist, um sie zu erkennen',
   '{language} is the language of the message': '{language} ist die Sprache der Nachricht',
+  'After an answer that changed the note': 'Nach einer Antwort, die die Notiz geändert hat',
   'The language of the answer': 'Die Sprache der Antwort',
   'A conversation that goes on: with the question': 'Ein Gespräch, das weitergeht: bei der Frage',
   'A conversation that goes on: an older answer that is not given whole': 'Ein Gespräch, das weitergeht: eine ältere Antwort, die nicht ganz mitgegeben wird',

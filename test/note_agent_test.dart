@@ -256,6 +256,19 @@ void main() {
       expect(table.text, '| a | b |\n|---|---|\n| 1 | 2 |\nUnder it\nEnd');
     });
 
+    test('a text that was moved in this request is not deleted as if it were still at the old place', () {
+      const section = '## Locks\nAll or nothing.';
+      const moved = ('note.moveText', {'text': section, 'after': 'x'});
+      expect(deletesMoved([moved], 'note.deleteText', {'text': '$section\n✎ ask in the exercise'}), isTrue);
+      expect(deletesMoved([moved], 'note.replaceText', {'find': section, 'replacement': ''}), isTrue);
+      expect(deletesMoved([('note.moveText', {'text': '## Locks', 'after': 'x'})], 'note.deleteText', {'text': section}), isTrue);
+      // (a line of it may go, another text too, and all of it once the move was taken back)
+      expect(deletesMoved([moved], 'note.deleteText', {'text': 'All or nothing.'}), isFalse);
+      expect(deletesMoved([moved], 'note.replaceText', {'find': section, 'replacement': 'x'}), isFalse);
+      expect(deletesMoved([moved, ('note.undo', {})], 'note.deleteText', {'text': section}), isFalse);
+      expect(deletesMoved(const [], 'note.deleteText', {'text': section}), isFalse);
+    });
+
     test('a place that is not there: the model is told which lines are, the person is not shown them', () async {
       final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
       final note = _Note('# Joins\nTwo tables.');
@@ -282,6 +295,12 @@ void main() {
       expect(inked.body.text, '## Locks\nA lock waits.\n\n## Joins\nTables.');
       expect(await replace.run(inked, {'find': '## Locks\nA lock waits.\n✎ ask in the exercise', 'replacement': ''}), startsWith('Done: deleted'));
       expect(inked.body.text.trim(), '## Joins\nTables.');
+      final delete = agentTools.firstWhere((t) => t.name == 'note.deleteText');
+      final gone = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
+      expect(await delete.run(gone, {'text': '## Locks\nAll or nothing.\n✎ ask in the exercise'}), allOf(startsWith('Done: deleted'), contains('the handwriting stayed')));
+      expect(gone.body.text, '## Joins\nTables.');
+      expect(await delete.run(gone, {'text': '## Joins'}), contains('the heading alone'));
+      expect(gone.body.text, 'Tables.');
       expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
       expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
       // (a note of handwriting only has no line to go next to)

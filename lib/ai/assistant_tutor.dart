@@ -230,7 +230,13 @@ extension AssistantTutor on AssistantChat {
 
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
-  String _withStudent(String passages) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), _answerIn].join('\n\n');
+  String _withStudent(String passages) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), _answerIn].join('\n\n');
+
+  /// Whether the answer before the one that is being written changed the open note.
+  bool get _lastChangedNote {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    return answers.length > 1 && answers[answers.length - 2].steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false));
+  }
 
   String get _answerIn {
     final language = requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));

@@ -276,12 +276,27 @@ Future<void> _notThere(ExtensionApi api, String text) async {
   }
 }
 
+/// Whether the call of tool [name] with [args] would delete a text that one of the calls [before] it (those that worked, in this request)
+/// moved: a model that takes a move for a copy "cleans up" the old place, and the only copy would be gone.
+bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  final deletes = name == 'note.deleteText' || name == 'note.replaceText' && args['replacement'] == '';
+  if (!deletes) return false;
+  String plain(Object? v) => v is! String ? '' : _typedOf(v).text.replaceAll(RegExp(r'[\s*#>-]+'), ' ').trim().toLowerCase();
+  final gone = plain(name == 'note.deleteText' ? args['text'] ?? args.values.firstOrNull : args['find']);
+  final moved = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') moved.clear();
+    if (tool == 'note.moveText') moved.add(plain(sent['text']));
+  }
+  return moved.any((m) => m.isNotEmpty && gone.contains(m));
+}
+
 /// What the model is told came of [UndoApi.undoAssistant].
 String toldUndone(({int undone, int stay, int mixed}) r) {
   const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
   if (r.undone == 0 && r.stay == 0 && r.mixed == 0) return 'Nothing was taken back: the app has no open change of that request any more (the user kept it or took it back). $byHand';
   final left = r.stay + r.mixed;
-  if (left == 0) return 'Done: everything the last request changed in the note is as it was before.';
+  if (left == 0) return 'Done: everything the last request changed in the note is as it was before. What it had taken out is there again, what it had added is gone.';
   return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
 }
 
@@ -386,7 +401,7 @@ final agentTools = <AgentTool>[
       final (:text, :ink) = _typedOf(_text(args, 'text'));
       final to = _moveTo(args);
       final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
-      return _withPlace(api, moved ? 'Done: the text was moved.${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
+      return _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
     },
   ),
   AgentTool(
@@ -394,7 +409,7 @@ final agentTools = <AgentTool>[
     usage: 'note.replaceText {"find", "replacement", "all"?} : replaces text of the note. "find" is copied exactly from the note; "all": true replaces it everywhere.',
     parameters: _schema({
       'find': _string('The text to replace, copied exactly from the note.'),
-      'replacement': _string('What to put there instead (empty: delete it).'),
+      'replacement': _string('What to put there instead.'),
       'all': _flag('Replace it everywhere, not only the first place.'),
     }, required: ['find', 'replacement']),
     preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true)),
@@ -411,6 +426,24 @@ final agentTools = <AgentTool>[
       final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${find.ink ? _inkStays : ''}';
+    },
+  ),
+  AgentTool(
+    name: 'note.deleteText',
+    usage: 'note.deleteText {"text", "all"?} : deletes text of the note: words, a line, or a whole section (its heading and all the lines under it). "text" is copied '
+        'exactly from the note; "all": true deletes it everywhere.',
+    parameters: _schema({
+      'text': _string('The text to delete, copied exactly from the note. For a section: its heading and all the lines under it.'),
+      'all': _flag('Delete it everywhere, not only the first place.'),
+    }, required: ['text']),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'text', lone: true)).text, '', all: args['all'] == true)),
+    permission: ExtensionPermission.noteWrite,
+    describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_typedOf(_text(args, 'text', lone: true)).text)})),
+    run: (api, args) async {
+      final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
+      final n = await _told(() => api.replaceText(text, '', all: args['all'] == true));
+      final alone = RegExp(r'^\s*#{1,6} [^\n]*\s*$').hasMatch(text);
+      return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant.' : ''}${ink ? _inkStays : ''}';
     },
   ),
   AgentTool(
@@ -1166,7 +1199,7 @@ final agentTools = <AgentTool>[
 /// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
 /// own rules.
 const agentFreeInNote = {
-  'note.insertText', 'note.moveText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'note.insertText', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
   'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
   'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
 };
@@ -1206,6 +1239,7 @@ StepChange? stepChange(String name, Map<String, Object?> args) {
   String page() => tr('page {n}', {'n': '${args['page'] ?? args['at'] ?? ''}'});
   return switch (name) {
     'note.insertText' => StepChange(StepChangeKind.added, words(text('text'))),
+    'note.deleteText' => StepChange(StepChangeKind.removed, words(text('text'))),
     'note.moveText' => StepChange(StepChangeKind.moved, words(text('text'))),
     'note.replaceText' => said(args['replacement']).isEmpty ? StepChange(StepChangeKind.removed, words(args['find'])) : StepChange(StepChangeKind.reworded, words(args['replacement'])),
     'note.format' => StepChange(StepChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
@@ -1468,7 +1502,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.moveText', 'note.replaceText', 'note.undo', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'tasks.add',
 };
 

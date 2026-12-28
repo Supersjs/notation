@@ -65,4 +65,13 @@ void main() {
     insertNoteText([f], ' Read by Friday.', after: '# Week 4');
     expect(f.text, startsWith('# Week 4\nRead by Friday.\nNotes'));
   });
+
+  test('lines deleted everywhere leave no empty lines, and words in a line go alone', () {
+    final c = _text('- one\ntodo\n- two\ntodo\nend');
+    expect(replaceNoteText([c], 'todo', '', all: true), 2);
+    expect(c.text, '- one\n- two\nend');
+    final d = _text('a very very old text');
+    expect(replaceNoteText([d], 'very ', '', all: true), 2);
+    expect(d.text, 'a old text');
+  });
 }

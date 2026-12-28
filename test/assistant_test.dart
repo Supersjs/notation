@@ -338,6 +338,13 @@ void main() {
   });
 
   group('what the assistant reads for a question', () {
+    test('a page without text in a long note gives nothing, and does not fail', () {
+      final long = List.filled(400, 'The table has many rows, and each of them has a key.').join('\n\n');
+      final doc = DocumentIndex([...chunkText('Page 1', 0, long), ...chunkText('Page 3', 2, long)]);
+      expect(doc.select('', 3000, focus: const QuestionFocus(QuestionScope.pages, [1])).text, isEmpty);
+      expect(doc.select('', 3000, focus: const QuestionFocus(QuestionScope.pages, [1, 2])).text, contains('Page 3'));
+    });
+
     test('a question names its pages, "this page" is the one looked at, a summary is about everything', () {
       expect(focusOf('Summarize page 12', pageCount: 30).pages, [11]);
       expect(focusOf('What do pages 3-5 say?', pageCount: 30).pages, [2, 3, 4]);
