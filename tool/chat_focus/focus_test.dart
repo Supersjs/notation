@@ -17,6 +17,7 @@ import 'package:notes/ai/note_agent.dart';
 import 'package:notes/ai/note_knowledge.dart';
 import 'package:notes/ai/notes_agent_api.dart';
 import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
@@ -136,7 +137,13 @@ class _Case {
 
   /// Has to be in the note exactly once, and in this order.
   final List<String> order;
-  const _Case(this.kind, this.id, this.question, {this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+
+  /// Another note than [_course], as typed (none of it handwritten), for what is looked at in the note itself.
+  final String? typed;
+
+  /// Words of the note that are selected when the question is asked.
+  final String selected;
+  const _Case(this.kind, this.id, this.question, {this.typed, this.selected = '', this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -237,6 +244,31 @@ const _cases = [
   _Case('note', 'say-first', 'The section about transactions should come first.', look: _Look.whole, order: ['## Transactions', 'runs completely', '## Joins', 'left join', '## Keys', 'The third normal form']),
   _Case('note', 'say-heading', 'Rename the heading "Keys" to "Keys and normal forms".', look: _Look.whole, order: ['## Joins', '## Keys and normal forms', 'A primary key names', '## Transactions']),
   _Case('note', 'say-split', 'Give the third normal form a section of its own, right after Keys.', look: _Look.whole, need: [['normal form']], order: ['## Keys', 'A primary key names', 'every column depends on the key', '## Transactions']),
+  // (notes as people have them: no headings, the same words twice, lists, a table, formulas, tasks, typing mistakes, nothing at all)
+  _Case('note', 'real-add', 'Ergänze bei den Mitochondrien, dass sie eine Doppelmembran haben.', typed: _biology, look: _Look.whole, need: [['doppelmembran']], order: ['kleinste Einheit', 'Mitochondrien', 'Zellmembran:', 'Seite 34', 'Ribosomen', 'Seite 41', 'Prüfung am']),
+  _Case('note', 'real-second', 'Change the second homework to page 43.', typed: _biology, look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Hausaufgabe: Seite 43', 'Prüfung am']),
+  _Case('note', 'real-sort', 'Put the line about ribosomes with the other bullet points, so that all four are together.', typed: _biology, look: _Look.whole, order: ['Biologie 12.3.', 'Zellmembran:', '- Ribosomen', 'Seite 34', 'Skizze', 'Seite 41', 'Prüfung am']),
+  _Case('note', 'real-done', 'Die Hausaufgaben sind erledigt, nimm sie raus.', typed: _biology, look: _Look.whole, never: ['hausaufgabe', 'seite 34', 'seite 41'], order: ['Biologie 12.3.', 'Mitochondrien', 'Zellmembran:', 'Skizze', 'Ribosomen', 'Prüfung am 17. April']),
+  _Case('note', 'real-headings', 'Bring some order into this note with headings, but keep everything I wrote.', typed: _biology, look: _Look.whole, need: [['# '], ['zelle = kleinste'], ['atp'], ['phospholipide'], ['seite 34'], ['seite 41'], ['skizze'], ['proteine'], ['17. april']]),
+  _Case('note', 'real-under', 'Add a line about chloroplasts below the one about ribosomes.', typed: _biology, look: _Look.whole, need: [['chloroplast']], order: ['Seite 34', 'Ribosomen', 'hloroplast', 'Seite 41', 'Prüfung am']),
+  _Case('note', 'real-ask', 'Wann ist die Prüfung?', typed: _biology, look: _Look.same, need: [['17']]),
+  _Case('note', 'real-check', 'Something is wrong in the worked example. Check it and correct it in the note.', typed: _physics, look: _Look.whole, need: [['50']], never: ['s = 40 m'], keeps: ['Stopping time: t = 5 s', r'2. $s = v_0 t', '| speed | m/s |', '- [ ] repeat free fall']),
+  _Case('note', 'real-cell', 'The unit of acceleration in the table is wrong, please fix it.', typed: _physics, look: _Look.whole, never: ['m/s^3'], keeps: ['| speed | m/s |', '| quantity | unit |', '### Worked example']),
+  _Case('note', 'real-row', 'Add force to the table.', typed: _physics, look: _Look.whole, order: ['| speed | m/s |', '| acceleration |', 'orce |', '### Worked example', '### To do']),
+  _Case('note', 'real-tick', 'I have repeated free fall, tick it off.', typed: _physics, look: _Look.whole, order: ['### To do', '- [x] repeat free fall', '- [x] hand in sheet 3']),
+  _Case('note', 'real-task', 'Put "ask about air resistance" on my to-do list.', typed: _physics, look: _Look.whole, order: ['### To do', '- [ ] repeat free fall', '- [ ] ask about air resistance']),
+  _Case('note', 'real-number', 'Add the formula for the average speed as number 4 of the list.', typed: _physics, look: _Look.whole, order: [r'3. $v^2', '4. ', '| quantity | unit |']),
+  _Case('note', 'real-symbol', r'Write the acceleration as g instead of a in the first formula only.', typed: _physics, look: _Look.whole, need: [['g t', 'gt', r'g \cdot t']], keeps: [r'\frac{1}{2} a t^2', '2 a s', 'a = -4 m/s^2'], never: ['v_0 + a t']),
+  _Case('note', 'real-spelling', 'Fix the spelling mistakes in my note, but do not change the wording.', typed: _typos, look: _Look.whole, need: [['the french revolution began in 1789 because the state was bankrupt.'], ['the third estate had to pay almost all the taxes, although it owned very little.'], ['in july the people of paris stormed the bastille.']]),
+  _Case('note', 'real-expand', 'Make the second sentence a bit longer with an example.', typed: _typos, look: _Look.whole, need: [['1789'], ['tax']], never: ['very little. in july'], order: ['1789', 'In July']),
+  _Case('note', 'real-empty', 'Write a short overview of photosynthesis with three headings.', typed: '', look: _Look.whole, need: [['# '], ['light'], ['calvin', 'dark', 'glucose', 'sugar']]),
+  _Case('note', 'real-nothing', 'What is in this note?', typed: '', look: _Look.same, need: [['empty', 'nothing', 'no text', "n't", 'not', 'no ']]),
+  _Case('chat', 'real-below', 'No, directly below the line about ribosomes.', typed: _biology, first: ['Add a line at the end that says what lysosomes do.'], look: _Look.whole, order: ['Seite 34', 'Ribosomen', 'ysosom', 'Seite 41', 'Prüfung am']),
+  _Case('chat', 'real-lastonly', 'Undo only the last change.', typed: _physics, first: ['Tick off free fall.', 'Rename the heading To do to Tasks.'], look: _Look.whole, order: ['### To do', '- [x] repeat free fall', '- [x] hand in sheet 3']),
+  // (some words of the note are selected)
+  _Case('note', 'mark-shorter', 'Make this shorter.', selected: 'The third normal form: every column depends on the key.', look: _Look.whole, need: [['normal form']], never: ['third normal form: every column depends on the key.'], keeps: ['A primary key names each row', 'A join combines the rows', '## Transactions']),
+  _Case('note', 'mark-second', 'Delete this.', typed: _biology, selected: 'Hausaufgabe: Seite 41', look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Prüfung am']),
+  _Case('note', 'mark-why', 'Why?', selected: 'A primary key names each row and is never empty.', look: _Look.same, need: [['row'], ['identif', 'unique', 'refer', 'tell']]),
   _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),
   _Case('note', 'say-quote', 'What does "add a primary key" mean?', look: _Look.same, need: [['key']]),
   _Case('note', 'note-fact', 'How many rows does the table orders have?', before: _leagues, need: [['412']]),
@@ -259,6 +291,12 @@ const _otherNotes = {
 const _course = '# Databases\nNotes of the fourth lecture – “relational databases”.\n\n## Joins\nA join combines the rows of two tables.\n'
     'A **left join** keeps every row of the first one.\n\n## Keys\nA primary key names each row and is never empty.\nThe third normal form: every column depends on the key.\n\n'
     '## Transactions\nA transaction runs completely or not at all.';
+const _biology = 'Biologie 12.3.\n- Zelle = kleinste Einheit des Lebens\n- Mitochondrien: ATP, Kraftwerk\n- Zellmembran: Phospholipide, semipermeabel\nHausaufgabe: Seite 34\n'
+    'todo: Skizze fertig machen\n- Ribosomen: Proteine\nHausaufgabe: Seite 41\nPrüfung am 17. April';
+const _physics = '# Kinematics\n1. \$v = v_0 + a t\$\n2. \$s = v_0 t + \\frac{1}{2} a t^2\$\n3. \$v^2 = v_0^2 + 2 a s\$\n\n| quantity | unit |\n|---|---|\n| speed | m/s |\n| acceleration | m/s^3 |\n\n'
+    '### Worked example\nA car brakes from 20 m/s with a = -4 m/s^2.\nStopping time: t = 5 s\nStopping distance: s = 40 m\n\n### To do\n- [ ] repeat free fall\n- [x] hand in sheet 3';
+const _typos = 'The french revolution began in 1789 becuase the state was bankrupt. The third estate had to pay allmost all the taxes, altough it owned very little. In July the people of Paris stormed the Bastile.';
+
 const _handwriting = '✎ Locks: a transaction holds its locks until the end, ask in the exercise what happens when two wait for each other';
 
 /// Further text for a note that is too long to be given whole.
@@ -326,8 +364,9 @@ class _Dry extends ChangeNotifier implements TextModelProvider, ToolCalling, Con
 }
 
 class _Note extends ExtensionApi implements UndoApi, PlacingApi {
-  _Note({bool long = false, this.course = false}) : body = RichInlineTextController()..text = course ? _course : [..._pages, if (long) _longText].join('\n\n');
+  _Note({bool long = false, this.course = false, this.typed}) : body = RichInlineTextController()..text = course ? typed ?? _course : [..._pages, if (long) _longText].join('\n\n');
   final bool course;
+  final String? typed;
   final changes = AgentChanges();
   @override
   Future<String> undoAssistant() async {
@@ -335,10 +374,10 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
     return toldUndone(changes.undoLast());
   }
 
-  String title = _title;
+  late String title = typed == null ? _title : 'Notes';
 
   /// What the model reads of the note: more than can be changed.
-  String get read => course ? '${body.text}\n\n$_handwriting' : body.text;
+  String get read => course && typed == null ? '${body.text}\n\n$_handwriting' : body.text;
   final RichInlineTextController body;
   @override
   Future<Map<String, Object?>> note() async => {'id': 'made', 'title': title, 'text': read};
@@ -416,8 +455,9 @@ bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(w
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
   await ai.setInputSize(size);
-  final note = _Note(long: c.long, course: const {_Look.place, _Look.whole, _Look.same}.contains(c.look));
-  final before = note.body.text.split('\n').toSet();
+  final note = _Note(long: c.long, typed: c.typed, course: const {_Look.place, _Look.whole, _Look.same}.contains(c.look));
+  final start = note.body.text, named = note.title;
+  final before = start.split('\n').toSet();
   final Database db;
   final AssistantChat chat;
   var turn = Object();
@@ -442,7 +482,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       ai: ai,
       index: () async => DocumentIndex(chunkText('Document', null, note.read)),
       agent: NoteAgent(api: note, beforeChange: (_) async => note.changes..turn = turn..begin([note.body]), afterChange: (what) async => note.changes.record(what, [note.body])),
-      whereAmI: () => const NoteContext(title: _title, page: 0, pageCount: 1),
+      whereAmI: () => NoteContext(title: note.title, page: 0, pageCount: 1),
     );
   }
   chat.web = () => _NoSearch();
@@ -473,7 +513,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
     if (c.look == _Look.web) chat.webOnce = true;
     var late = false;
     if (!(chat.messages.lastOrNull?.failed ?? false)) {
-      await chat.ask(c.question).timeout(const Duration(minutes: 6), onTimeout: () {
+      await chat.ask(c.question, quote: c.selected.isEmpty ? null : SelectionReading(kind: SelectionKind.documentText, text: c.selected)).timeout(const Duration(minutes: 6), onTimeout: () {
         late = true;
         chat.stop();
       });
@@ -490,7 +530,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
         ..._disordered(note.body.text, c.order),
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
-        if (c.look == _Look.same && (note.body.text != _course || note.title != _title)) 'changed the note',
+        if (c.look == _Look.same && (note.body.text != start || note.title != named)) 'changed the note',
         if (c.look == _Look.place || c.look == _Look.edit)
           for (final l in added.split('\n').toSet())
             if (l.length > 30 && l.allMatches(note.body.text).length > 1) 'wrote twice "${l.substring(0, 30)}..."',
