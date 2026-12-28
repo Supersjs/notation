@@ -2516,8 +2516,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       if (note == null) {
         throw StateError('note ${widget.noteId} no longer exists');
       }
-      // (known before the note is shown: a locked note is never taken for an open one, not even for a moment)
-      final lockMode = await widget.locks?.modeOf(widget.noteId) ?? LockMode.none;
 
       var pdfPath = note.pdfPath;
       String? warning;
@@ -2568,7 +2566,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         return;
       }
       setState(() {
-        _lockMode = lockMode;
+        // (read with the note itself: a locked note is never taken for an open one, not even for a moment)
+        _lockMode = widget.locks == null ? LockMode.none : LockMode.of(note.lockMode);
         _titleController.text = note.title;
         _background = note.background;
         _layers = note.layers;

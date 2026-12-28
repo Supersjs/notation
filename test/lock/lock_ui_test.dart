@@ -135,6 +135,7 @@ void main() {
     expect(find.byType(FixedPageNoteEditor), findsNothing);
     expect(locks.isOpen(secret), isFalse);
     final after = (await tester.runAsync(() => repo.loadNote(secret)))!;
+    expect(LockMode.of(after.lockMode), LockMode.encrypted); // (a note says itself how it is locked)
     expect(after.documentText, '');
     expect(after.title, '');
     expect(find.text('Locked note'), findsOneWidget);

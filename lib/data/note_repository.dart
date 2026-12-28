@@ -899,6 +899,7 @@ class NoteRepository {
       landscape: (r['landscape'] as int? ?? 0) != 0,
       themeImage: r['theme_image'] as String?,
       folderThemeImage: folderImage,
+      lockMode: r['lock_mode'] as int? ?? 0,
       marginLeft: (r['margin_left'] as num?)?.toDouble() ?? 56,
       marginRight: (r['margin_right'] as num?)?.toDouble() ?? 56,
       marginTop: (r['margin_top'] as num?)?.toDouble() ?? 56,
