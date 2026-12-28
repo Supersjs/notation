@@ -1,5 +1,6 @@
 import 'package:material_symbols_icons/symbols.dart';
-import 'dart:io' show Platform;
+import 'dart:convert' show jsonDecode;
+import 'dart:io' show InternetAddress, Platform;
 import '../l10n/language.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/text.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../util/open_in_browser.dart';
+import '../util/public_host.dart' show isPrivateAddress;
 
 export '../util/open_in_browser.dart';
 
@@ -93,13 +95,52 @@ String markdownLink(Uri url, String? title) {
   return '[${name.isEmpty ? url.host : name}]($address)';
 }
 
+/// Whether [url] is an http/https URL whose host is not empty, loopback, a private IP literal, or a local/internal name.
+bool isAllowedWebUrl(Uri? url) {
+  if (url == null || (url.scheme != 'https' && url.scheme != 'http')) return false;
+  var host = url.host.toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) host = host.substring(1, host.length - 1);
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  if (host.isEmpty || host == 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return false;
+  }
+  final literal = InternetAddress.tryParse(host);
+  if (literal != null && isPrivateAddress(literal)) return false;
+  return true;
+}
+
+/// Caps [raw] to [maxChars] UTF-16 code units without splitting surrogate pairs and strips control/invisible characters.
+String sanitizeWebSelection(String raw, {int maxChars = 8000}) {
+  var cleaned = raw.replaceAll(
+    RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]'),
+    '',
+  );
+  if (cleaned.length > maxChars) {
+    var cut = maxChars;
+    final last = cleaned.codeUnitAt(cut - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) cut--;
+    cleaned = cleaned.substring(0, cut);
+  }
+  return cleaned.trim();
+}
+
+String _decodeJsSelection(Object? raw) {
+  if (raw is! String) return '';
+  if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is String) return decoded;
+    } on FormatException {
+      // Fall back to the raw string when already unquoted (e.g. WKWebView).
+    }
+  }
+  return raw;
+}
+
 class _WebPage extends StatefulWidget {
   final Uri url;
   final PageReport? onPage;
-
-  /// Told what is selected on the page (empty when nothing is).
-  final ValueChanged<String>? onSelection;
-  const _WebPage({super.key, required this.url, this.onPage, this.onSelection});
+  const _WebPage({super.key, required this.url, this.onPage});
 
   @override
   State<_WebPage> createState() => _WebPageState();
@@ -109,49 +150,43 @@ class _WebPageState extends State<_WebPage> {
   int _progress = 0;
   bool _loading = true;
 
-  /// Tells the app what is selected on the page, whenever the selection changes.
-  static const _watchSelection = '''
-    (function () {
-      if (window.__uniSelection) return;
-      window.__uniSelection = true;
-      document.addEventListener('selectionchange', function () {
-        UniSelection.postMessage(String(window.getSelection()).slice(0, 8000));
-      });
-    })();
-  ''';
+  /// Reads the current page selection on demand (no push channel exposed to page scripts).
+  Future<String> readSelection() async {
+    try {
+      final raw = await _controller.runJavaScriptReturningResult('String(window.getSelection() || "")');
+      return sanitizeWebSelection(_decodeJsSelection(raw));
+    } catch (_) {
+      return '';
+    }
+  }
 
-  late final WebViewController _controller = WebViewController()
-    ..setJavaScriptMode(JavaScriptMode.unrestricted)
-    ..addJavaScriptChannel('UniSelection', onMessageReceived: (m) => widget.onSelection?.call(m.message))
-    ..setNavigationDelegate(NavigationDelegate(
-      // (a page may only lead to web pages: not to another app's scheme, a file or a script address)
-      onNavigationRequest: (r) {
-        final u = Uri.tryParse(r.url);
-        return u != null && (u.scheme == 'https' || u.scheme == 'http') ? NavigationDecision.navigate : NavigationDecision.prevent;
-      },
-      onPageStarted: (_) {
-        widget.onSelection?.call('');
-        _set(() => _loading = true);
-      },
-      onProgress: (p) => _set(() => _progress = p),
-      onPageFinished: (url) async {
-        _set(() => _loading = false);
-        if (widget.onSelection != null) {
+  late final WebViewController _controller = () {
+    final c = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(NavigationDelegate(
+        // (a page may only lead to public web pages: not to another app's scheme, a file, a script address, or local/private hosts)
+        onNavigationRequest: (r) => isAllowedWebUrl(Uri.tryParse(r.url)) ? NavigationDecision.navigate : NavigationDecision.prevent,
+        onPageStarted: (_) => _set(() => _loading = true),
+        onProgress: (p) => _set(() => _progress = p),
+        onPageFinished: (url) async {
+          _set(() => _loading = false);
+          final reached = Uri.tryParse(url);
+          if (reached == null || widget.onPage == null) return;
+          String? title;
           try {
-            await _controller.runJavaScript(_watchSelection);
-          } catch (_) {} // a page that does not let scripts run
-        }
-        final reached = Uri.tryParse(url);
-        if (reached == null || widget.onPage == null) return;
-        String? title;
-        try {
-          title = await _controller.getTitle();
-        } catch (_) {}
-        widget.onPage!(reached, title);
-      },
-      onWebResourceError: (_) => _set(() => _loading = false),
-    ))
-    ..loadRequest(widget.url);
+            title = await _controller.getTitle();
+          } catch (_) {}
+          widget.onPage!(reached, title);
+        },
+        onWebResourceError: (_) => _set(() => _loading = false),
+      ));
+    if (isAllowedWebUrl(widget.url)) {
+      c.loadRequest(widget.url);
+    } else {
+      _loading = false;
+    }
+    return c;
+  }();
 
   void _set(VoidCallback f) {
     if (mounted) setState(f);
@@ -254,6 +289,7 @@ class _LookupPanelState extends State<LookupPanel> {
   Uri? _reached;
   String? _reachedTitle;
   Uri? _asked;
+  GlobalKey<_WebPageState> _webKey = GlobalKey<_WebPageState>();
 
   @override
   void didUpdateWidget(LookupPanel old) {
@@ -272,21 +308,59 @@ class _LookupPanelState extends State<LookupPanel> {
       _asked = url;
       _reached = null;
       _reachedTitle = null;
+      _webKey = GlobalKey<_WebPageState>();
     }
-    return _WebPage(key: ValueKey(url), url: url, onPage: _report, onSelection: widget.onAddText == null ? null : (t) => _selected.value = t.trim());
+    return _WebPage(key: _webKey, url: url, onPage: _report);
   }
 
-  void _addSelection(Uri asked) {
-    final text = _selected.value.trim();
+  void _emitSelection(String raw, Uri asked) {
+    final text = sanitizeWebSelection(raw);
     if (text.isEmpty) return;
     final url = _reached ?? asked;
     final title = _reached == null ? widget.term : _reachedTitle;
     widget.onAddText!(_withSource ? '$text\n\n${markdownLink(url, title)}' : text);
   }
 
-  /// The strip under the page: what is selected there, and the button that takes it.
+  void _addSelection(Uri asked) => _emitSelection(_selected.value, asked);
+
+  Future<void> _addSelectionOnDemand(Uri asked) async {
+    final text = await _webKey.currentState?.readSelection() ?? '';
+    if (!mounted) return;
+    _emitSelection(text, asked);
+  }
+
+  /// The strip under the page: what is selected there (or an on-demand action for real web views), and the button that takes it.
   Widget _selectionBar(BuildContext context, Uri asked) {
     final scheme = Theme.of(context).colorScheme;
+    if (widget.page == null) {
+      return Material(
+        color: scheme.secondaryContainer,
+        elevation: 3,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
+          child: Row(children: [
+            Expanded(
+              child: InkWell(
+                key: const ValueKey('lookup-with-source'),
+                onTap: () => setState(() => _withSource = !_withSource),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(_withSource ? Symbols.check_box : Symbols.check_box_outline_blank, size: 16, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: 4),
+                  Text('with a link to the page', style: TextStyle(fontSize: 12, color: scheme.onSecondaryContainer)),
+                ]),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              key: const ValueKey('lookup-add-text'),
+              onPressed: () => _addSelectionOnDemand(asked),
+              icon: const Icon(Symbols.note_add, size: 18),
+              label: const Text('Add to the note'),
+            ),
+          ]),
+        ),
+      );
+    }
     return ValueListenableBuilder<String>(
       valueListenable: _selected,
       builder: (context, text, _) {

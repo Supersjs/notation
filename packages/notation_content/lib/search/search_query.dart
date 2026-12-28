@@ -27,7 +27,7 @@ class SearchQuery {
   String? get problem {
     if (!regex || text.isEmpty) return null;
     try {
-      RegExp(text);
+      RegExp(text, unicode: true);
       return null;
     } on FormatException catch (e) {
       return e.message;
@@ -198,8 +198,19 @@ SearchResults searchNow(SearchQuery query, Iterable<SearchSource> sources, {int 
       }
       if ((kept[s.noteId] ?? 0) >= perNote) break;
       kept[s.noteId] = (kept[s.noteId] ?? 0) + 1;
-      final from = r.start - context < 0 ? 0 : r.start - context;
-      final to = r.end + context > s.text.length ? s.text.length : r.end + context;
+      var from = r.start - context < 0 ? 0 : r.start - context;
+      var to = r.end + context > s.text.length ? s.text.length : r.end + context;
+      // Avoid splitting UTF-16 surrogate pairs at context slice boundaries.
+      if (from > 0 && from < s.text.length) {
+        final c = s.text.codeUnitAt(from);
+        final prev = s.text.codeUnitAt(from - 1);
+        if (c >= 0xDC00 && c <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) from--;
+      }
+      if (to > 0 && to < s.text.length) {
+        final prev = s.text.codeUnitAt(to - 1);
+        final c = s.text.codeUnitAt(to);
+        if (prev >= 0xD800 && prev <= 0xDBFF && c >= 0xDC00 && c <= 0xDFFF) to++;
+      }
       hits.add(SearchHit(
         noteId: s.noteId,
         place: s.place,

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:notation_content/core/content_text.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/canvas_models.dart';
@@ -1076,6 +1077,8 @@ class NoteRepository {
     return path == null ? const [] : [(name: (row['pdf_name'] as String?) ?? 'document.pdf', path: path)];
   }
 
+  static final _documentImage = RegExp(r'\(image:([^)\s]+)\)');
+
   /// Whether any note row points to the file [path] (a picture or PDF file is never deleted while one does).
   Future<bool> fileInUse(String path) async {
     if ((await _db.query('notes', columns: ['id'], where: 'pdf_path = ? OR theme_image = ?', whereArgs: [path, path], limit: 1)).isNotEmpty) return true;
@@ -1083,6 +1086,14 @@ class NoteRepository {
       if (NotePdfs.fromJsonText(r['pdf_files'] as String?)?.files.any((f) => f.path == path) ?? false) return true;
     }
     if ((await _db.query('images', columns: ['id'], where: 'path = ?', whereArgs: [path], limit: 1)).isNotEmpty) return true;
+    final name = p.basename(path);
+    if (name.isNotEmpty) {
+      for (final r in await _db.rawQuery("SELECT document_text FROM notes WHERE instr(document_text, 'image:') > 0 AND instr(document_text, ?) > 0", [name])) {
+        for (final m in _documentImage.allMatches(r['document_text'] as String)) {
+          if (p.basename(m.group(1)!) == name) return true;
+        }
+      }
+    }
     return false;
   }
 

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:path/path.dart' as p;
 
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
@@ -271,9 +272,7 @@ class NoteLockService extends ChangeNotifier {
     }
     final gone = await repository.locks.purgeLeftOpen(extraPurge: onSealed);
     for (final e in gone.entries) {
-      for (final path in e.value) {
-        await LockRepository.wipeFile(path);
-      }
+      await wipePurged(repository, files, e.value);
     }
     try {
       await repository.locks.hidden.startup();
@@ -296,6 +295,20 @@ class NoteLockService extends ChangeNotifier {
   /// Overwrites a file with zeros and deletes it. Flash storage gives no guarantee that the blocks overwritten are the ones that held
   /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
   static Future<void> wipeFile(String path) => LockRepository.wipeFile(path);
+
+  /// Wipes the files returned by [LockRepository.purgeContent], resolving `image:<file>` targets to `<support>/images/<basename>` and
+  /// sparing any file that another note in the database still references.
+  static Future<void> wipePurged(NoteRepository repository, NoteFileService files, List<String> gone) async {
+    if (gone.isEmpty) return;
+    String? imagesDir;
+    for (final raw in gone) {
+      final path = raw.startsWith('image:')
+          ? p.join(imagesDir ??= p.join((await files.supportDirectory()).path, 'images'), p.basename(raw.substring(6)))
+          : raw;
+      if (await repository.fileInUse(path)) continue;
+      await LockRepository.wipeFile(path);
+    }
+  }
 
   /// The sync replaced the lock of [noteId] (or took it off): what this device kept to open the old one is dropped.
   Future<void> lockReplacedBySync(String noteId) async {
@@ -672,9 +685,7 @@ class NoteLockService extends ChangeNotifier {
         extraPurge: onSealed == null ? null : () => onSealed!(noteId),
       );
       await repository.locks.markClosed(noteId);
-      for (final path in gone) {
-        await LockRepository.wipeFile(path);
-      }
+      await wipePurged(repository, files, gone);
       _keys.remove(noteId);
       _held.remove(noteId); // (they are in the block)
     }

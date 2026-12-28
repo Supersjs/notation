@@ -54,7 +54,10 @@ String? _cssColor(String? v, {bool background = false}) {
   String? hex;
   final rgb = RegExp(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?').firstMatch(v);
   if (rgb != null) {
-    if (rgb.group(4) != null && double.parse(rgb.group(4)!) == 0) return null;
+    if (rgb.group(4) != null) {
+      final alpha = double.tryParse(rgb.group(4)!);
+      if (alpha == null || alpha == 0) return null;
+    }
     hex = [1, 2, 3].map((i) => int.parse(rgb.group(i)!).clamp(0, 255).toRadixString(16).padLeft(2, '0')).join();
   } else if (RegExp(r'^#[0-9a-f]{6}$').hasMatch(v)) {
     hex = v.substring(1);
@@ -94,12 +97,35 @@ Map<String, String> _styleOf(dom.Element e) => {
         if (part.contains(':')) part.substring(0, part.indexOf(':')).trim().toLowerCase(): part.substring(part.indexOf(':') + 1).trim(),
     };
 
+String? _safeHref(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https' && uri.scheme != 'mailto')) return null;
+  return trimmed;
+}
+
+String? _safeImageUrl(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+  return trimmed;
+}
+
 class _HtmlWriter {
   final out = StringBuffer();
   final spans = <TextSpanAttribute>[];
   final _pieces = <MdPiece>[];
   String _prefix = '';
   final _lists = <(bool numbered, int count)>[];
+  bool _endsWithNewline = false;
+
+  void _write(String s) {
+    if (s.isEmpty) return;
+    out.write(s);
+    _endsWithNewline = s.codeUnitAt(s.length - 1) == 0x0A;
+  }
 
   /// Writes what is gathered as one paragraph.
   void endParagraph() {
@@ -108,8 +134,8 @@ class _HtmlWriter {
       _pieces.clear();
       return;
     }
-    if (out.isNotEmpty && !out.toString().endsWith('\n')) out.write('\n');
-    out.write(_prefix);
+    if (out.isNotEmpty && !_endsWithNewline) _write('\n');
+    _write(_prefix);
     // (white space in HTML is one space; none at the start of a paragraph)
     final cleaned = <MdPiece>[];
     for (final p in _pieces) {
@@ -119,14 +145,14 @@ class _HtmlWriter {
     }
     if (cleaned.isNotEmpty) cleaned[cleaned.length - 1] = cleaned.last.withText(cleaned.last.text.trimRight());
     emitPieces(cleaned.where((p) => p.text.isNotEmpty).toList(), out, spans);
-    out.write('\n');
+    _write('\n');
     _pieces.clear();
     _prefix = '';
   }
 
   void line(String s) {
     endParagraph();
-    out.write('$s\n');
+    _write('$s\n');
   }
 
   void blocks(dom.Node node, {_Look look = const _Look()}) {
@@ -173,15 +199,15 @@ class _HtmlWriter {
         case 'hr':
           line('---');
         case 'img':
-          final src = n.attributes['src'] ?? '';
-          if (src.startsWith('http')) {
+          final src = _safeImageUrl(n.attributes['src']);
+          if (src != null) {
             final alt = (n.attributes['alt'] ?? '').replaceAll(RegExp(r'[\[\]|]'), '');
             final width = int.tryParse(n.attributes['width'] ?? '');
             _pieces.add(MdPiece('![$alt${width == null ? '' : '|$width'}]($src)'));
           }
         case 'a':
-          final href = n.attributes['href'];
-          blocks(n, look: href == null || href.startsWith('#') || href.startsWith('javascript:') ? l : l.copyWith(link: href));
+          final href = _safeHref(n.attributes['href']);
+          blocks(n, look: href == null ? l : l.copyWith(link: href));
         case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
           endParagraph();
           _prefix = '${_alignToken(css)}${'#' * int.parse(tag.substring(1))} ';
@@ -202,7 +228,7 @@ class _HtmlWriter {
           endParagraph();
         case 'pre':
           endParagraph();
-          out.write('```\n${n.text.replaceAll(RegExp(r'\n+$'), '')}\n```\n');
+          _write('```\n${n.text.replaceAll(RegExp(r'\n+$'), '')}\n```\n');
         case 'ul' || 'ol':
           endParagraph();
           _lists.add((tag == 'ol', int.tryParse(n.attributes['start'] ?? '') ?? 1));
@@ -253,9 +279,9 @@ class _HtmlWriter {
         r.add('');
       }
     }
-    out.write('| ${rows.first.join(' | ')} |\n|${List.filled(width, ' --- ').join('|')}|\n');
+    _write('| ${rows.first.join(' | ')} |\n|${List.filled(width, ' --- ').join('|')}|\n');
     for (final r in rows.skip(1)) {
-      out.write('| ${r.join(' | ')} |\n');
+      _write('| ${r.join(' | ')} |\n');
     }
   }
 }

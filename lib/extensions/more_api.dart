@@ -78,7 +78,11 @@ mixin MoreApi on ExtensionApi {
   @override
   Future<List<Map<String, Object?>>> listCards({bool due = false, int limit = 50}) async {
     final cards = moreCards ?? (throw ExtensionError('Flashcards cannot be looked at here.'));
-    final list = due ? await cards.due(limit: limit) : (await cards.all()).take(limit).toList();
+    final locked = {
+      for (final r in await cards.database.query('notes', columns: ['id'], where: 'lock_mode != 0')) r['id'] as String,
+    };
+    final source = due ? await cards.due() : await cards.all();
+    final list = source.where((c) => !locked.contains(c.source)).take(limit).toList();
     String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     return [for (final c in list) {'id': c.id, 'front': c.card.front, 'back': c.card.back, 'source': c.source, 'due': day(c.schedule.due ?? DateTime.now())}];
   }

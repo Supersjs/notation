@@ -83,6 +83,15 @@ void main() {
       expect(fileNameOf('..'), 'Note');
       expect(fileNameOf('a  b'), 'a b');
       expect(fileNameOf('x' * 200).length, 80);
+      // Emoji at truncation boundary must not leave a lone surrogate.
+      final emojiName = fileNameOf('${'a' * 79}😀rest');
+      expect(emojiName, 'a' * 79);
+      // Trailing dots/spaces and Windows reserved device names.
+      expect(fileNameOf('report.  '), 'report');
+      expect(fileNameOf('...'), 'Note');
+      for (final reserved in ['CON', 'prn', 'Aux.txt', 'NUL.', 'COM0', 'com9.png', 'LPT1', 'lpt9.pdf']) {
+        expect(fileNameOf(reserved), startsWith('_'), reason: reserved);
+      }
     });
   });
 

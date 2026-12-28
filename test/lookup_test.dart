@@ -261,4 +261,29 @@ void main() {
     expect(find.text('Added to page 1'), findsOneWidget);
     expect(tester.widgetList<EditableText>(find.byType(EditableText)).any((e) => e.controller.text == 'Quoted from the page'), isTrue);
   });
+
+  test('isAllowedWebUrl blocks local, private, and non-http URLs', () {
+    expect(isAllowedWebUrl(Uri.parse('https://en.wikipedia.org/wiki/Entropy')), isTrue);
+    expect(isAllowedWebUrl(Uri.parse('http://example.com/page')), isTrue);
+    for (final blocked in [
+      'http://127.0.0.1:8080/',
+      'http://localhost/',
+      'http://sub.localhost/',
+      'http://printer.local/',
+      'http://metadata.internal/',
+      'http://192.168.1.1/',
+      'http://10.0.0.1/',
+      'http://[::1]:8080/',
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+    ]) {
+      expect(isAllowedWebUrl(Uri.tryParse(blocked)), isFalse, reason: blocked);
+    }
+  });
+
+  test('sanitizeWebSelection strips control/invisible chars and caps length safely', () {
+    expect(sanitizeWebSelection('  hi\x00\u200B\u202Ethere\nline2  '), 'hithere\nline2');
+    final capped = sanitizeWebSelection('${'a' * 7999}😀rest');
+    expect(capped, 'a' * 7999);
+  });
 }

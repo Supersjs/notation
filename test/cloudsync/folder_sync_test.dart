@@ -753,6 +753,38 @@ void main() {
       expect(down.taken, ids.length);
     });
   });
+
+  test('audio final piece hash mismatch marks run incomplete and retries cleanly', () async {
+    a.withAudio();
+    b.withAudio();
+    final n = await a.note('Lecture', 'text');
+    // Exchange manifests first so `a` knows `b` syncs audio separately (not embedded in the note file).
+    final syncA = syncOf(a, encrypted: false);
+    final syncB = syncOf(b, encrypted: false);
+    await syncA.run();
+    await syncB.run();
+    await syncA.run();
+
+    final bytes = Uint8List.fromList(List.generate(5000, (i) => i % 251));
+    await a.audio!.add(n, bytes, title: 'Part 1', duration: const Duration(seconds: 2));
+    final up = await syncA.run();
+    expect(up.problems, isEmpty);
+    final piecePath = cloud.files.keys.singleWhere((k) => k.startsWith('r-shared/') && k.endsWith('.0'));
+    final original = Uint8List.fromList(cloud.files[piecePath]!);
+    final corrupted = Uint8List.fromList(original)..[0] ^= 0xff;
+    cloud.files[piecePath] = corrupted;
+
+    final first = await syncB.run();
+    expect(first.problems, isEmpty);
+    expect(syncB.complete, isFalse);
+    expect(await b.audio!.list(n), isEmpty);
+
+    cloud.files[piecePath] = original;
+    final second = await syncB.run();
+    expect(second.problems, isEmpty);
+    expect(syncB.complete, isTrue);
+    expect(await b.audio!.list(n), hasLength(1));
+  });
 }
 
 /// A folder whose account has gone from this device: every request says so.

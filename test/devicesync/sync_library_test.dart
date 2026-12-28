@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/devicesync/hlc.dart';
+import 'package:notes/devicesync/sync_library.dart';
 
 import '../support/temp_dir.dart';
 import 'harness.dart';
@@ -60,5 +62,46 @@ void main() {
     await x.settings.set('sync_server', 'wss://example');
     expect((await x.library.settingValue('app_accent'))?.value, 'teal');
     expect(await x.library.settingValue('sync_server'), isNull);
+  });
+
+  test('a >24h future-skewed agreed mark still detects a subsequent clamped local edit as changed', () async {
+    final prevWall = Hlc.wall;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    Hlc.wall = () => nowMs;
+    addTearDown(() => Hlc.wall = prevWall);
+
+    final n = await x.note('Skewed', 'base');
+    final skewed = Hlc.fromMs(nowMs + const Duration(hours: 48).inMilliseconds);
+    await x.db.update('notes', {'updated_at': Hlc.ms(skewed), 'hlc': skewed}, where: 'id = ?', whereArgs: [n]);
+    await give(x, b, n);
+    // Record agreement on the >24h future-skewed version on x.
+    final skewedInfo = (await b.library.noteInfo(n))!;
+    expect(skewedInfo.version, skewed);
+    await x.db.delete('sync_marks', where: 'peer = ? AND kind = ? AND id = ?', whereArgs: [b.identity.id, 'note', n]);
+    await x.db.insert('sync_marks', {'peer': b.identity.id, 'kind': 'note', 'id': n, 'version': skewed, 'meta': skewedInfo.meta, 'base': null});
+
+    // Local edit on x clamps OLD.hlc from +48h down to +24h under notes_hlc_tick.
+    await x.edit(n, 'local edit after skew');
+    final localVersion = (await x.library.noteInfo(n))!.version;
+    expect(localVersion, lessThan(skewed));
+
+    // Remote edit from b on a different version that does NOT know localVersion.
+    await b.edit(n, 'remote edit');
+    final remoteInfo = (await b.library.noteInfo(n))!;
+    final remoteBytes = await b.library.noteBytes(n);
+    final remoteWithoutLocalAnc = SyncNote(
+      remoteInfo.id,
+      remoteInfo.version,
+      remoteInfo.created,
+      remoteInfo.folderId,
+      remoteInfo.favorite,
+      remoteInfo.deletedAt,
+      ancestors: const [],
+    );
+    await x.library.applyNote(b.identity.id, remoteWithoutLocalAnc, remoteBytes, data: true, meta: true);
+
+    final texts = [for (final e in await x.repo.listNotes()) await x.text(e.id)];
+    expect(texts, containsAll(['local edit after skew', 'remote edit']),
+        reason: 'clamped local edit must not be silently dropped as older than skewed b.version: $texts');
   });
 }

@@ -780,7 +780,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             await save; // automations, history, and shared copies see its latest state
           }
           if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
-          if (automations != null) {
+          if (automations != null && await _app.repository.locks.lockModeOf(id) == 0) {
             final info = await _app.repository.noteInfo(id);
             await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
           }
@@ -870,6 +870,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           final handle = _editorOf(id);
           if (handle == null) return;
           await handle.ready;
+          if (!mounted || await _app.repository.locks.lockModeOf(id) != 0) return;
           final info = await _app.repository.noteInfo(id);
           await automations.bus.emit(AppEvent(AutomationEvent.noteOpened.name, noteId: id, title: handle.noteTitle, folderId: info?.folderId, editor: handle));
           // dates in an imported PDF (in the background; the note is usable meanwhile)
@@ -1020,6 +1021,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final automations = _app.automations;
     final handle = _editorOf(id);
     if (automations == null || handle == null || !_f(Feature.calendar)) return; // (the dates go to the calendar)
+    if (await _app.repository.locks.lockModeOf(id) != 0) return;
     final info = await _app.repository.noteInfo(id);
     final report = await automations.scanForDates(handle, noteId: id, folderId: info?.folderId);
     if (!mounted) return;
@@ -1507,6 +1509,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final automations = _app.automations;
     if (automations == null || !mounted) return;
     final id = _activeNoteId;
+    if (id != null && await _app.repository.locks.lockModeOf(id) != 0) return;
     final handle = id == null ? null : _editorOf(id);
     final info = id == null ? null : await _app.repository.noteInfo(id);
     final rules = automations.all.where((a) => a.enabled && a.event == AutomationEvent.triggerPressed && (a.params['trigger'] ?? '1') == '$n').length;

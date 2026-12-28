@@ -30,6 +30,7 @@ class RuleRunner {
     Map<String, Object?> data = const {},
   }) async {
     final notes = _hub.notes;
+    if (noteId != null && await notes.locks.lockModeOf(noteId) != 0) return const [];
     final results = <String>[];
     var firedNew = false;
     ({String title, String? folderId, String? pdfName})? info;

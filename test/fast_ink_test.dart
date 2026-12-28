@@ -7,6 +7,7 @@ import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/fast_ink.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'package:notes/models/layers.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/stylus_settings_card.dart';
@@ -241,6 +242,77 @@ void main() {
     fakeNative(tester);
     await FastInk.cancel();
     expect(calls.map((c) => c.method), ['cancel']);
+  });
+
+  testWidgets('FastInk.cancel swallows platform errors', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(FastInk.channel, (_) async {
+      throw PlatformException(code: 'ERR');
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(FastInk.channel, null));
+    await expectLater(FastInk.cancel(), completes);
+  });
+
+  onAndroid('on Android, cancel is sent when stroke is cancelled', (tester) async {
+    fakeNative(tester);
+    await tester.runAsync(FastInk.check);
+    final (repo, id) = await note(tester);
+    await openInDraw(tester, repo, id, StylusSettings.inMemory(fastInk: true, predict: false));
+    calls.clear();
+
+    final p = pointer++;
+    final from = pageOrigin(tester);
+    await tester.sendEventToBinding(PointerDownEvent(pointer: p, position: from, kind: PointerDeviceKind.stylus, buttons: kPrimaryButton, pressure: 0.5, pressureMin: 0, pressureMax: 1));
+    await tester.pump();
+    await tester.sendEventToBinding(PointerMoveEvent(pointer: p, position: from + const Offset(16, 4), kind: PointerDeviceKind.stylus, buttons: kPrimaryButton, pressure: 0.6, pressureMin: 0, pressureMax: 1));
+    await tester.pump();
+    expect(calls.map((c) => c.method), ['begin']);
+
+    await tester.sendEventToBinding(PointerCancelEvent(pointer: p, position: from + const Offset(16, 4), kind: PointerDeviceKind.stylus));
+    await tester.pump();
+    expect(calls.map((c) => c.method), ['begin', 'cancel']);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+  });
+
+  onAndroid('skips FastInk when the drawing layer opacity is below 1.0', (tester) async {
+    fakeNative(tester);
+    await tester.runAsync(FastInk.check);
+    final (repo, id) = await note(tester);
+    await tester.runAsync(() async {
+      final data = (await repo.loadNote(id))!;
+      data.layers = LayerStack([const NoteLayer(baseLayerId, 'Layer 1', opacity: 0.5)]);
+      await repo.saveNote(data);
+    });
+    await openInDraw(tester, repo, id, StylusSettings.inMemory(fastInk: true, predict: false));
+    calls.clear();
+
+    await write(tester, pageOrigin(tester), midway: () async {
+      expect(liveStrokes(tester).whereType<DrawingStroke>(), isNotEmpty);
+      expect(calls, isEmpty);
+    });
+    await saved(tester, repo, id);
+  });
+
+  onAndroid('skips FastInk when a higher visible layer has content above the active ink layer', (tester) async {
+    fakeNative(tester);
+    await tester.runAsync(FastInk.check);
+    final (repo, id) = await note(tester);
+    await tester.runAsync(() async {
+      final data = (await repo.loadNote(id))!;
+      data.layers = LayerStack([const NoteLayer(baseLayerId, 'Layer 1'), const NoteLayer('top', 'Top')]);
+      data.strokes[0] = [
+        DrawingStroke(color: Colors.red, width: 2, points: const [Offset(10, 10), Offset(40, 40)], layer: 'top'),
+      ];
+      await repo.saveNote(data);
+    });
+    await openInDraw(tester, repo, id, StylusSettings.inMemory(fastInk: true, predict: false));
+    calls.clear();
+
+    await write(tester, pageOrigin(tester), midway: () async {
+      expect(liveStrokes(tester).whereType<DrawingStroke>(), isNotEmpty);
+      expect(calls, isEmpty);
+    });
+    await saved(tester, repo, id);
   });
 
   testWidgets('on iOS, FastInk is enabled and cancel is sent when stroke is cancelled', (tester) async {
