@@ -181,7 +181,7 @@ void main() {
   });
 
   test('nothing of an open note that is not a source is there to check against', () async {
-    model.replies.addAll([const AiToolReply('Mitochondria produse the energy of the cell (p. 1).')]);
+    model.replies.addAll([for (var i = 0; i < 2; i++) const AiToolReply('Mitochondria produse the energy of the cell (p. 1).')]);
     final c = beside(openIsSource: false);
     await c.ask('Fix the spelling');
     expect(c.messages.last.given, isNot(contains(_open)));
@@ -189,11 +189,11 @@ void main() {
   });
 
   test('the conversation about all notes has no open note: no tool that works inside one', () async {
-    model.replies.add(const AiToolReply('Nothing to fix here.'));
+    model.replies.addAll([const AiToolReply('Nothing to fix here.'), const AiToolReply('No note is open.')]);
     final c = AssistantChat(ai: AiService(providers: [model]), knowledge: knowledge, agent: NoteAgent(api: api));
     addTearDown(c.dispose);
     await c.ask('Fix the spelling');
-    expect(model.offered.single.where((n) => n.startsWith('note_')), isEmpty);
+    expect(model.offered.expand((o) => o).where((n) => n.startsWith('note_')), isEmpty);
     expect(model.sent, contains('no note is open'));
   });
 }

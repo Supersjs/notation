@@ -625,11 +625,13 @@ void main() {
         '<tool>{"name":"note.format","args":{"target":"Intro"}}</tool>',
         call('network.fetch', {'url': 'https://example.com'}),
         'Could not.',
+        'It could not be done.',
       ];
       await chat.ask('Fix things');
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.failed, AgentStepState.failed], reason: 'what went wrong is shown');
       expect(chat.messages.last.steps.first.result, contains('Say what to change'));
-      expect(model.prompts.last.user, contains('there is no tool "network.fetch"'));
+      expect(model.prompts[2].user, contains('there is no tool "network.fetch"'));
+      expect(chat.messages.last.text, 'It could not be done.');
       expect(model.prompts[1].user, contains('Say what to change'));
     });
 

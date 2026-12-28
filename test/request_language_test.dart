@@ -25,6 +25,12 @@ void main() {
     }
   });
 
+  test('a note shows its language too, also one of short lines', () {
+    expect(
+        requestLanguage(['Biologie 12.3.\n- Zelle = kleinste Einheit des Lebens\n- Mitochondrien: ATP, Kraftwerk\nHausaufgabe: Seite 34\ntodo: Skizze fertig machen\nPrüfung am 17. April']), 'German');
+    expect(requestLanguage(['# Kinematics\nA car brakes from 20 m/s with a = -4 m/s^2.\nStopping time: t = 5 s\n- [ ] repeat free fall']), isNot(anyOf('German', 'French', 'Spanish', 'Italian')));
+  });
+
   test('words quoted from the note do not count, and a message without a language takes that of the one before', () {
     expect(requestLanguage(['Delete "Die Prüfung ist im April und nicht im Mai".']), 'English');
     expect(requestLanguage(['Übersetze „the cat is on the mat“']), 'German');

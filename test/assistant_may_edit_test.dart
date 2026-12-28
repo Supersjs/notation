@@ -162,6 +162,26 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
+  test('"Done" without any change is not believed: the model is told once that nothing was done, and can still do it', () async {
+    model.replies.addAll([const AiToolReply('Done. I renamed it.'), AiToolReply('', [_c('1', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is Core now.')]);
+    final c = chat();
+    await c.ask('Rename this note to Core');
+    expect(api.did, ['title Core']);
+    expect(c.messages.last.text, 'The title is Core now.');
+    // (once only: an answer that needs no change stands, and one that says nothing the second time keeps the first)
+    model.replies.addAll([const AiToolReply('There is nothing to correct.'), const AiToolReply('')]);
+    await c.ask('Correct the title');
+    expect(c.messages.last.text, 'There is nothing to correct.');
+    expect(c.messages.last.failed, isFalse);
+    expect(model.replies, isEmpty);
+    // (a question back is an answer)
+    model.replies.add(const AiToolReply('Which title do you want?'));
+    await c.ask('Change the title');
+    expect(c.messages.last.text, 'Which title do you want?');
+    expect(model.replies, isEmpty);
+    expect(api.did, ['title Core']);
+  });
+
   test('three tasks are one card, and each runs with its own result', () async {
     model.replies.addAll([
       AiToolReply('', [for (var i = 1; i <= 3; i++) _c('$i', 'tasks_add', {'title': 'T$i'})]),

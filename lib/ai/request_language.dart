@@ -4,7 +4,7 @@ const _tell = {
       'add put make write change delete remove move rename explain tell give show please fix correct translate summarise summarize more again shorter longer all about into below above after before under undo',
   'German': 'der die das und ist sind war waren nicht mit von zu den dem des ein eine einen einer eines im auf für als auch sich bei oder wird werden dass aus nach zum zur sie es ich du mir mich mein meine meiner '
       'meinen was warum wieso wie wann wer wo welche welcher kann kannst könntest soll bitte füge schreib schreibe mach mache lösche ändere entferne verschiebe erkläre erklär erzähl gib zeig nimm ergänze ersetze '
-      'übersetze fasse zusammen mehr nochmal kürzer länger darüber davon noch hier alle rückgängig unter über nur',
+      'übersetze fasse zusammen mehr nochmal kürzer länger darüber davon noch hier alle rückgängig unter über nur machen fertig seite',
   'French': 'le la les et de des du est sont un une que qui dans pour avec sur pas par au aux ce cette ses son sa en il elle je tu moi mon ma mes me quoi pourquoi comment quand où quel quelle peux pourrais '
       'ajoute mets écris change supprime enlève déplace explique donne montre corrige traduis résume plus encore ça cela',
   'Spanish': 'el la los las y de del es son un una que en para con por su sus se no al lo yo tú me mi mis qué cómo cuándo dónde quién cuál puedes podrías añade agrega pon escribe cambia borra elimina quita mueve '

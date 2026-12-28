@@ -452,7 +452,7 @@ void main() {
       final plain = _Model();
       await _chat(plain).ask('What is it?', plain: true);
       for (final m in [small, acting, plain]) {
-        expect(m.prompts.single.system, isNot(contains('<next>')));
+        expect(m.prompts.map((p) => p.system), everyElement(isNot(contains('<next>'))));
       }
     });
   });

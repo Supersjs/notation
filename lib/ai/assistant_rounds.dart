@@ -327,7 +327,7 @@ extension _Rounds on AssistantChat {
         lead = whole?.lead ?? const [];
         user = [
           if (given.isNotEmpty) 'Passages of the notes:\n$given',
-          agentRequest(_withStudent(whole?.text ?? read.text), request, whereAmI == null ? agent.selected?.call()?.trim() : null),
+          agentRequest(_withStudent(whole?.text ?? read.text, note: readOnly ? '' : read.excerpts.text), request, whereAmI == null ? agent.selected?.call()?.trim() : null),
         ].join('\n\n');
         _citable(answer, await index!(), read.excerpts.text);
       } else if (allNotes) {
@@ -343,7 +343,7 @@ extension _Rounds on AssistantChat {
         answer.known = read.marks;
         final whole = _noteFirst(read);
         lead = whole?.lead ?? const [];
-        final body = _withStudent(whole?.text ?? read.text);
+        final body = _withStudent(whole?.text ?? read.text, note: readOnly ? '' : read.excerpts.text);
         // (what is selected is in what was read, when there is a [whereAmI] to say it)
         user = readOnly ? ai.conversePrompt(body, request).user : agentRequest(body, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
         if (readOnly) answer.prompt = ai.conversePrompt(body, request, history: [...lead, ...history], images: userImages);
@@ -358,6 +358,8 @@ extension _Rounds on AssistantChat {
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
     var shrunk = false, lessRoom = false, reminded = false;
+    // (an answer that was held back because it may say that something was done)
+    var unseen = '';
     var room = math.max(1200, ai.answerTokens);
     void stopped() {
       // (what was shown already stays)
@@ -474,8 +476,20 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
+      // (a change was asked for and none was even tried: a model may say "Done" all the same. Once, it is told that nothing was done)
+      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingTried.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       if (calls.isEmpty) {
         answer.text = split.text.trim();
+        if (answer.text.isEmpty && _nothingTried(answer)) answer.text = unseen;
         answer.next = split.next;
         answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;
         if (answer.cutOff) {
@@ -622,6 +636,9 @@ extension _Rounds on AssistantChat {
     final changes = answer.steps.where((s) => s.tool?.changesNote ?? false);
     return changes.isNotEmpty && changes.every((s) => s.state == AgentStepState.failed);
   }
+
+  /// Whether nothing that changes or makes something was tried in this turn: the note was only read, if anything.
+  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
   ({_Ready? ready, String? failed, String reply}) _prepare(_Turn turn, AgentCall call, Set<String> done) {
