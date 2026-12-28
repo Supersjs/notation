@@ -116,6 +116,10 @@ class LockedStudy {
     for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 2) = 'g:'", orderBy: 'grp, id')) {
       if (namesNote(LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
+    // (the lines of an exam sheet taken from this note)
+    for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) = 'xs:'", orderBy: 'grp, id')) {
+      if (LearningRepository.decodeData(r['data'])['noteId'] == noteId) out.add(r);
+    }
     for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')", orderBy: 'grp, id')) {
       if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }

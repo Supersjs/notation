@@ -94,12 +94,16 @@ class LearningRepository {
     return 'cm:${RegExp(r'^[0-9a-f]$').hasMatch(c) ? c : '_'}';
   }
 
+  /// The group of an exam sheet and the lines chosen for it: `xs:<sheetId>` (see `ExamSheetRepository`).
+  static const examSheetPrefix = 'xs:';
+
   /// The kinds of rows a group of `learning_items` holds; empty: not a group of that table.
   static Set<String> kindsOf(String grp) {
     if (grp == decksGroup) return const {'deck'};
     if (grp == routinesGroup) return const {'routine', 'choice'};
     if (grp.length <= 2 || grp.length > 102) return const {};
     if (grp.startsWith(coachPrefix)) return const {'page', 'place'};
+    if (grp.startsWith(examSheetPrefix)) return const {'sheet', 'line'};
     if (grp.startsWith('q:')) return const {'quiz', 'question', 'attempt'};
     if (grp.startsWith('g:')) return const {'gnode', 'gpatch', 'gedge', 'gtopic'};
     if (isMade(grp)) return const {'made'};
