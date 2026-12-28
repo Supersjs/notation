@@ -98,11 +98,12 @@ void main() {
   });
 
   test('weights pull the fit to the points that are sure', () {
-    // by hand: weights 1, 1, 1/4
+    // by hand, weights 1, 1, 1/4: sums w 9/4, wx 3/2, wy 2, wxx 2, wxy 3, so the slope is (27/4 - 3) / (9/2 - 9/4) = 5/3 and the
+    // intercept (4 - 9/2) / (9/4) = -2/9; the residuals 2/9, -4/9 and 8/9 give chi squared 4/81 + 16/81 + 16/81 = 4/9
     final fit = fitPoints(FitKind.line, [0, 1, 2], [0, 1, 4], sigma: [1, 1, 2]).fit!;
-    expect(fit.values[0], closeTo(-1 / 6, 1e-12));
-    expect(fit.values[1], closeTo(1.5, 1e-12));
-    expect(fit.reducedChi2, closeTo(1 / 6, 1e-12));
+    expect(fit.values[0], closeTo(-2 / 9, 1e-12));
+    expect(fit.values[1], closeTo(5 / 3, 1e-12));
+    expect(fit.reducedChi2, closeTo(4 / 9, 1e-12));
     // one point without an error: none is used
     expect(fitPoints(FitKind.line, [0, 1, 2], [0, 1, 4], sigma: [1, null, 2]).fit!.fromErrors, false);
   });

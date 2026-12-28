@@ -60,6 +60,13 @@ final _plusMinus = RegExp(r'±|\+/-|\+-');
 final _bracketed = RegExp(r'^\((.*)\)\s*(?:[eE]([+-]?\d{1,3}))?\s*([^\d\s=+\-.,±()][^=±()]{0,19})?$');
 final _numberAndUnit = RegExp(r"^([+-]?[\d\s.,'\u00a0\u2009\u202f]*\d[.,]?)(?:[eE]([+-]?\d{1,3}))?\s*([^\d\s=+\-.,±()][^=±()]{0,19})?$");
 
+/// [v] times ten to the [power], read again as text: 1.235 times 1e7 is not quite 12350000.
+double _raised(double v, int power) {
+  if (power == 0 || !v.isFinite) return v;
+  final s = v.toStringAsExponential(), at = s.indexOf('e');
+  return double.parse('${s.substring(0, at)}e${int.parse(s.substring(at + 1)) + power}');
+}
+
 /// The value and error a cell's text gives (`4.2 ± 0.1 cm`, `(4,2 +- 0,1) cm`), or null when it is not one.
 Measured? parseMeasured(String text) {
   var s = text.trim().replaceAll('−', '-');
@@ -77,7 +84,7 @@ Measured? parseMeasured(String text) {
     final v = parseCellNumber(m.group(1)!);
     if (v == null) return null;
     final e = int.parse(m.group(2) ?? '0');
-    return (e == 0 ? v : double.parse('${v}e$e'), (m.group(3) ?? '').trim());
+    return (_raised(v, e), (m.group(3) ?? '').trim());
   }
 
   final a = read(sides[0]), b = read(sides[1]);
@@ -85,7 +92,7 @@ Measured? parseMeasured(String text) {
   var value = a.$1, error = b.$1;
   if (b.$2 == '%' && a.$2 != '%') error = value.abs() * error / 100;
   if (unit.isEmpty) unit = a.$2.isNotEmpty ? a.$2 : (b.$2 == '%' ? '' : b.$2);
-  if (power != 0) (value, error) = (value * double.parse('1e$power'), error * double.parse('1e$power'));
+  if (power != 0) (value, error) = (_raised(value, power), _raised(error, power));
   return value.isFinite && error.isFinite ? Measured(value, error, unit) : null;
 }
 

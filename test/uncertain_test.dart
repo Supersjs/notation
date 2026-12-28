@@ -53,6 +53,8 @@ void main() {
     expect(writeUncertain(999.6, 0.996), '1000 ± 1');
     expect(writeUncertain(12345678, 120000), '(1.235 ± 0.012)e7');
     expect(parseMeasured(writeUncertain(12345678, 120000))!.value, 1.235e7);
+    // (a number so small that it is itself written with a power)
+    expect(parseMeasured('0.0000001e3 ± 0.00000002e3')!.value, 1e-4);
   });
 
   test('a column of measured values sorts by value', () {
