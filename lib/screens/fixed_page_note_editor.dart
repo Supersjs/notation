@@ -372,6 +372,7 @@ import 'lock_dialogs.dart';
 import 'lookup_panel.dart';
 import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
+import 'place_finder.dart';
 import 'note_file_actions.dart';
 import 'note_picker_dialog.dart';
 import 'board_card.dart';

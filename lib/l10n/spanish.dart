@@ -7194,4 +7194,6 @@ const spanishTexts = <String, String>{
   'A sheet problem: the work is in the picture': 'Problema de hoja: el trabajo está en la imagen',
   'A sheet problem: the question is in the picture': 'Problema de hoja: el enunciado está en la imagen',
   '{problem} is the text of the problem': '{problem} es el texto del problema',
+  'In your notes: {place}': 'En tus notas: {place}',
+  'It is not in my notes there': 'No está ahí en mis notas',
 };

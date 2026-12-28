@@ -574,7 +574,8 @@ A PDF of up to 12 pages with numbered problems is recognised as a problem sheet 
 menu; it can be undone). A strip above the note lists the problems with their state (open, working on it, stuck, done), which only you set. From it a
 problem gets a page of its own with the question pinned on top, and *Help me with this* gives a hint, then the first step, then the solution (in a
 course that does it first, the solution comes only when asked for and the problem then counts as not known). Where problems begin can be changed by
-hand. *Hand in...* names the open problems, makes a PDF of the pages you choose and can mark the graded part of the course as handed in. Problems that
+hand. Each problem is looked for in the course's notes (it works without an AI model): the place found is shown and can be changed or removed, and
+what you get right or wrong counts there, also for results from before the place was known. *Hand in...* names the open problems, makes a PDF of the pages you choose and can mark the graded part of the course as handed in. Problems that
 are stuck, failed or left can be added as parts of a study plan (*Edit parts*) or to a practice exam.
 
 ## Past papers by question

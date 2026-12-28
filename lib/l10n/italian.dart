@@ -7194,4 +7194,6 @@ const italianTexts = <String, String>{
   'A sheet problem: the work is in the picture': 'Esercizio del foglio: il lavoro è nell’immagine',
   'A sheet problem: the question is in the picture': 'Esercizio del foglio: la domanda è nell’immagine',
   '{problem} is the text of the problem': '{problem} è il testo dell’esercizio',
+  'In your notes: {place}': 'Nelle tue note: {place}',
+  'It is not in my notes there': 'Non è lì nelle mie note',
 };

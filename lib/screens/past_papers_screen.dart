@@ -7,14 +7,10 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../ai/note_knowledge.dart';
-import '../automations/note_sorter.dart';
-import '../app_services.dart';
 import '../data/card_repository.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
-import '../llm/embedding_service.dart';
 import '../pdf/question_split.dart';
 import '../review/course.dart';
 import '../review/mastery.dart';
@@ -25,24 +21,7 @@ import '../review/problem_sheet.dart';
 import '../style/paper_tokens.dart';
 import '../util/user_message.dart';
 import 'mock_exam_screen.dart';
-
-/// Where in the notes [only] the question [text] is about: at most two places. The words alone find them while there is no
-/// sentence model.
-typedef PlaceFinder = Future<List<Place>> Function(String text, Set<String> only);
-
-PlaceFinder appPlaceFinder(AppServices app) {
-  final embedder = app.embeddings;
-  bool ready() => (app.aiSwitch?.enabled ?? true) && embedder != null && embedder.installed;
-  final TextEmbedder model = embedder ?? const NoEmbedder();
-  final knowledge = NoteKnowledge(app.repository, model, NoteSorter(app.repository, model, ready: ready), ready: ready);
-  return (text, only) async {
-    if (text.trim().isEmpty || only.isEmpty) return const [];
-    final found = await knowledge.retrieve(text.length > 1500 ? text.substring(0, 1500) : text, only: only, relevant: true, notes: 2, passages: 4, neighbours: false);
-    if (found.weak) return const [];
-    final passages = [...found.passages]..sort((a, b) => b.score.compareTo(a.score));
-    return {for (final p in passages) Place(p.noteId, p.page)}.take(2).toList();
-  };
-}
+import 'place_finder.dart';
 
 class PastPapersScreen extends StatefulWidget {
   final NoteRepository notes;
@@ -140,7 +119,9 @@ class _PastPapersScreenState extends State<PastPapersScreen> {
       final sheet = await _repository.of(chosen.id);
       if (sheet == null) return;
       final papers = {chosen.id, for (final p in _papers) p.noteId};
-      final lectures = {for (final id in widget.noteIds) if (!papers.contains(id)) id};
+      // (the notes a question can be about: no paper and no problem sheet)
+      final sheets = {for (final s in await _repository.all()) s.noteId};
+      final lectures = {for (final id in widget.noteIds) if (!papers.contains(id) && !sheets.contains(id)) id};
       for (var i = 0; i < sheet.problems.length; i++) {
         final q = sheet.problems[i];
         if (q.places.isNotEmpty || q.placesByHand) continue;
@@ -252,7 +233,8 @@ class _PastPapersScreenState extends State<PastPapersScreen> {
                 TextButton(
                     key: ValueKey('paper-place-${q.question.id}'),
                     onPressed: () async {
-                      final place = await _askPlace(context);
+                      final papers = {for (final p in _papers) p.noteId};
+                      final place = await askPlace(context, {for (final e in _titles.entries) if (!papers.contains(e.key)) e.key: e.value});
                       if (place != null) await _repository.setPlaces(q.noteId, q.question, [place], byHand: true);
                       if (context.mounted) Navigator.pop(context);
                     },
@@ -281,44 +263,6 @@ class _PastPapersScreenState extends State<PastPapersScreen> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(key: const ValueKey('paper-topic-save'), onPressed: () => Navigator.pop(context, typed), child: const Text('Save')),
         ],
-      ),
-    );
-  }
-
-  Future<Place?> _askPlace(BuildContext context) async {
-    final papers = {for (final p in _papers) p.noteId};
-    final lectures = [for (final id in _titles.keys) if (!papers.contains(id)) id];
-    if (lectures.isEmpty) return null;
-    var note = lectures.first;
-    var page = '';
-    return showDialog<Place>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Where it is in your notes'),
-          scrollable: true,
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            DropdownButton<String>(
-              key: const ValueKey('paper-place-note'),
-              isExpanded: true,
-              value: note,
-              items: [for (final id in lectures) DropdownMenuItem(value: id, child: Text.verbatim(_titles[id]!, overflow: TextOverflow.ellipsis))],
-              onChanged: (v) => setState(() => note = v ?? note),
-            ),
-            TextField(key: const ValueKey('paper-place-page'), keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Page (empty: the whole note)')), onChanged: (v) => page = v),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-            FilledButton(
-              key: const ValueKey('paper-place-save'),
-              onPressed: () {
-                final n = int.tryParse(page.trim());
-                Navigator.pop(context, Place(note, n == null || n < 1 ? null : n - 1));
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
       ),
     );
   }

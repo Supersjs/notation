@@ -28,6 +28,7 @@ import '../review/timetable.dart';
 import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
 import 'past_papers_screen.dart';
+import 'place_finder.dart';
 import 'problem_strip.dart';
 import 'review_view.dart';
 

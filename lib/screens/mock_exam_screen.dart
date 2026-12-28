@@ -551,13 +551,9 @@ class _MockExamScreenState extends State<MockExamScreen> {
     for (final id in _exam.cardIds) {
       final card = _byId[id], mark = _exam.marks[id];
       if (card == null || mark == null || !MasteryIndex.isNoteSource(card.source)) continue;
-      // (a question of a past paper by question: what it showed is of the places it is about, not of the paper's page)
-      final places = await ProblemSheetRepository(widget.cards.learning).placesOfCard(card.source, id);
-      for (final place in places) {
-        evidence.add(MasteryEntry.now(place.noteId, mark.share, page: place.page, kind: MasteryEntry.mock, ref: _exam.id, at: now));
-      }
-      if (places.isNotEmpty) continue;
-      evidence.add(MasteryEntry.now(card.source, mark.share, page: card.card.page, kind: MasteryEntry.mock, ref: _exam.id, at: now));
+      // (a question of a sheet or a past paper counts where it is about: the row names it, see `MasteryRepository`)
+      final problem = await ProblemSheetRepository(widget.cards.learning).problemOfCard(card.source, id);
+      evidence.add(MasteryEntry.now(card.source, mark.share, page: card.card.page, kind: MasteryEntry.mock, ref: problem ?? _exam.id, at: now));
     }
     await widget.mastery?.addAll(evidence);
     for (final id in _exam.cardIds) {

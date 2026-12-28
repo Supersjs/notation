@@ -19,6 +19,7 @@ import '../review/deadlines.dart';
 import '../review/focus.dart';
 import '../review/grades.dart';
 import '../review/problem_sheet.dart';
+import 'place_finder.dart';
 import '../style/paper_tokens.dart';
 
 /// What the strip knows of the sheet of one note: what is kept of it, the course it belongs to and the graded part it is handed in as.
@@ -34,7 +35,17 @@ class SheetController extends ChangeNotifier {
 
   late final ProblemSheetRepository repository = ProblemSheetRepository(LearningRepository(notes.database));
 
-  SheetController({required this.notes, required this.noteId, required this.readLines, this.courses, this.focus}) {
+  /// Searches the notes of the course for where each problem is about; null: nothing is searched.
+  final PlaceFinder? find;
+
+  /// The names of the notes a problem can be about: those of the course (outside a course, of the folder) that are open and are
+  /// no sheet and no past paper.
+  Map<String, String> lectures = const {};
+
+  final _searched = <String>{};
+  Future<void>? _search;
+
+  SheetController({required this.notes, required this.noteId, required this.readLines, this.courses, this.focus, this.find}) {
     _sub = repository.changes.listen((_) => unawaited(load()));
     courses?.addListener(_reload);
     focus?.addListener(_timed);
@@ -113,7 +124,47 @@ class SheetController extends ChangeNotifier {
     courseName = folders.where((f) => f.id == of).firstOrNull?.name ?? '';
     minutes = _minutes();
     if (found != null) offer = null;
+    lectures = found == null || !found.on ? const {} : await _lectures(of, folder);
+    if (_disposed) return;
     _notify();
+    if (shown) unawaited(suggest());
+  }
+
+  Future<Map<String, String>> _lectures(String? of, String? folder) async {
+    if (of == null && folder == null) return const {};
+    final taken = {noteId, for (final s in await repository.all()) s.noteId, for (final s in await repository.papers()) s.noteId};
+    return {
+      for (final n in await notes.listNotes())
+        if (!n.locked && !taken.contains(n.id) && (of == null ? n.folderId == folder : courseFolderOf(n.folderId, _parents, {...?courses?.courses.keys}) == of)) n.id: n.shownTitle,
+    };
+  }
+
+  /// Looks for where the problems without a place are about. What the person chose, or took away, is left alone, and each problem is
+  /// searched once while the note is open.
+  Future<void> suggest() => _search ??= _suggest().catchError((Object e) => debugPrint('searching the notes for a problem failed: $e')).whenComplete(() => _search = null);
+
+  Future<void> _suggest() async {
+    final of = sheet, search = find;
+    if (of == null || search == null || lectures.isEmpty) return;
+    final wanted = [for (final p in of.problems) if (p.places.isEmpty && !p.placesByHand && !_searched.contains(p.id)) p];
+    if (wanted.isEmpty) return;
+    final lines = (await readLines()).take(of.pages).toList();
+    for (final p in wanted) {
+      if (_disposed) return;
+      _searched.add(p.id);
+      final index = of.problems.indexWhere((x) => x.id == p.id);
+      final places = await search(problemText(lines, of.cuts, index), lectures.keys.toSet());
+      // (chosen by the person while it was searched)
+      final now = (await repository.of(noteId))?.problems.where((x) => x.id == p.id).firstOrNull;
+      if (places.isNotEmpty && now != null && now.places.isEmpty && !now.placesByHand && !_disposed) await repository.setPlaces(noteId, now, places);
+    }
+  }
+
+  /// "Lecture 4, page 2" for where [p] is about; null: nowhere (or a note that cannot be named).
+  String? placeText(SheetProblem p) {
+    final place = p.places.where((x) => lectures.containsKey(x.noteId)).firstOrNull;
+    if (place == null) return null;
+    return place.page == null ? lectures[place.noteId] : '${lectures[place.noteId]}, ${tr('page {n}', {'n': place.page! + 1})}';
   }
 
   /// Offers to use the note as a sheet when it was never said and its pages look like one.
@@ -243,6 +294,9 @@ class ProblemStrip extends StatelessWidget {
       for (final p in sheet.problems) _chip(context, p),
       if (current?.ownPage != null)
         TextButton(key: const ValueKey('sheet-question'), onPressed: () => onShowQuestion(current!), child: const Text('Question on the sheet')),
+      if (current != null)
+        if (controller.placeText(current) case final place?)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Paper.gapM), child: Text.verbatim(tr('In your notes: {place}', {'place': place}), key: const ValueKey('sheet-place'), style: quiet)),
     ];
     final end = [
       Padding(padding: const EdgeInsets.symmetric(horizontal: Paper.gapM), child: Text.verbatim(summary, key: const ValueKey('sheet-summary'), style: quiet)),
@@ -323,6 +377,19 @@ class ProblemStrip extends StatelessWidget {
           child: const Text('Enter its mark'),
         ),
         MenuItemButton(key: const ValueKey('problem-borders'), onPressed: onBorders, child: const Text('Change where it begins and ends')),
+        const Divider(),
+        if (controller.placeText(p) case final place?)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: Paper.gapL, vertical: Paper.gapS), child: Text.verbatim(tr('In your notes: {place}', {'place': place}))),
+        if (controller.lectures.isNotEmpty)
+          MenuItemButton(
+              key: const ValueKey('problem-place'),
+              onPressed: () async {
+                final place = await askPlace(context, controller.lectures);
+                if (place != null) await controller.repository.setPlaces(controller.noteId, p, [place], byHand: true);
+              },
+              child: const Text('Where it is in your notes')),
+        if (p.places.isNotEmpty)
+          MenuItemButton(key: const ValueKey('problem-place-remove'), onPressed: () => unawaited(controller.repository.setPlaces(controller.noteId, p, const [], byHand: true)), child: const Text('It is not in my notes there')),
       ];
 
   Widget _more(BuildContext context, ProblemSheet sheet) {

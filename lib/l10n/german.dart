@@ -7220,4 +7220,6 @@ const germanTexts = <String, String>{
   'A sheet problem: the work is in the picture': 'Blattaufgabe: Die Arbeit ist im Bild',
   'A sheet problem: the question is in the picture': 'Blattaufgabe: Die Frage ist im Bild',
   '{problem} is the text of the problem': '{problem} ist der Text der Aufgabe',
+  'In your notes: {place}': 'In deinen Notizen: {place}',
+  'It is not in my notes there': 'Dort steht es nicht in meinen Notizen',
 };

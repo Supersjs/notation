@@ -12,7 +12,7 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
   void _openSheet() {
     if (!mounted || _sheet != null || !_canBeSheet) return;
     final app = AppScope.maybeOf(context);
-    final sheet = SheetController(notes: widget.repository, noteId: widget.noteId, readLines: _sheetLines, courses: app?.courses, focus: app?.focus);
+    final sheet = SheetController(notes: widget.repository, noteId: widget.noteId, readLines: _sheetLines, courses: app?.courses, focus: app?.focus, find: app == null ? null : appPlaceFinder(app));
     _inkShows(() => _sheet = sheet);
     unawaited((_totalPages <= _offerPages ? sheet.consider() : sheet.load()).catchError((Object e) => debugPrint('looking for a problem sheet failed: $e')));
   }

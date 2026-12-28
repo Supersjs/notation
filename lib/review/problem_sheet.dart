@@ -139,10 +139,10 @@ double? evidenceScore(SheetProblem p, ProblemResult result) {
   }
 }
 
-/// The id of the evidence of one outcome of a problem at one place: the same outcome again is the same row, so checking twice does not
-/// pile up, also not from two devices.
+/// The id of the evidence of one outcome of a problem: the same outcome again is the same row, so checking twice does not pile up,
+/// also not from two devices, and also not after the problem's place was changed.
 /// (Hashed: the other devices take no id of more than 100 characters.)
-String problemEvidenceId(String problemId, Place place, double score) => 'ps${sha1.convert(utf8.encode('$problemId\n${place.noteId}\n${place.page ?? '-'}\n${(score * 10).round()}'))}';
+String problemEvidenceId(String problemId, double score) => 'ps${sha1.convert(utf8.encode('$problemId\n${(score * 10).round()}'))}';
 
 class ProblemSheetRepository {
   final LearningRepository learning;
@@ -280,8 +280,8 @@ class ProblemSheetRepository {
           if (await of(noteOf(g)) case final s? when s.past) s,
       ];
 
-  /// Where the question of the paper [noteId] that became the card [cardId] is about; empty: not one of those, or no place was found.
-  Future<List<Place>> placesOfCard(String noteId, String cardId) async => (await of(noteId))?.problems.where((p) => p.cardId == cardId).firstOrNull?.places ?? const [];
+  /// The problem or question of [noteId] that became the card [cardId]; null: it is not one of those.
+  Future<String?> problemOfCard(String noteId, String cardId) async => (await of(noteId))?.problems.where((p) => p.cardId == cardId).firstOrNull?.id;
 
   /// Says that [noteId] is no problem sheet: it is not offered again, and nothing of it is shown. [mark] takes this back.
   Future<void> dismiss(String noteId) => _head(noteId, {'on': false});
@@ -335,18 +335,15 @@ class ProblemSheetRepository {
     await _change(sheet.problems[index].id, {'y': cut.y, 'page': cut.page, 'pt': await _now(sheet.noteId)});
   }
 
-  /// Keeps what a check of [p], or asking for its solution, showed, and writes the evidence on its places (the problem's own page of
-  /// the sheet when it has none). Setting a problem done writes nothing.
+  /// Keeps what a check of [p], or asking for its solution, showed, and writes the evidence of it. Setting a problem done writes
+  /// nothing. The row is kept at the problem's page of the sheet and names the problem: it counts where the problem is about at the
+  /// time it is read (see `MasteryRepository`), so it follows when that is found or changed later, here or on another device.
   Future<void> record(String noteId, SheetProblem p, ProblemResult result, MasteryRepository mastery) async {
     final now = (await of(noteId))?.problems.where((x) => x.id == p.id).firstOrNull ?? p;
     final score = evidenceScore(now, result);
     if (result == ProblemResult.shown) await setHelp(now, ProblemHelp.answer);
     if (score == null) return;
-    final places = now.places.isEmpty ? [Place(noteId, now.cut.page)] : now.places;
-    await mastery.addAll([
-      for (final place in places)
-        MasteryEntry(id: problemEvidenceId(now.id, place, score), noteId: place.noteId, page: place.page, at: DateTime.now(), score: score, kind: MasteryEntry.quiz, ref: now.id),
-    ]);
+    await mastery.add(MasteryEntry(id: problemEvidenceId(now.id, score), noteId: noteId, page: now.cut.page, at: DateTime.now(), score: score, kind: MasteryEntry.quiz, ref: now.id));
     await _change(now.id, {
       'sc': {...now.scored, score}.toList()..sort(),
     });

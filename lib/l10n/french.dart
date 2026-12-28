@@ -7194,4 +7194,6 @@ const frenchTexts = <String, String>{
   'A sheet problem: the work is in the picture': 'Exercice de feuille : le travail est dans l’image',
   'A sheet problem: the question is in the picture': 'Exercice de feuille : l’énoncé est dans l’image',
   '{problem} is the text of the problem': '{problem} est le texte de l’exercice',
+  'In your notes: {place}': 'Dans vos notes : {place}',
+  'It is not in my notes there': 'Ce n’est pas là dans mes notes',
 };
