@@ -568,6 +568,26 @@ in the last three days, a short look at them on the day of the exam. Each day is
 The plan is made again every day and whenever cards were answered, so it follows what was got right; it says when the minutes do not fit the cards.
 (`lib/review/study_plan.dart`, `study_planner.dart`, `lib/screens/study_plan_screen.dart`.)
 
+## Problem sheets
+
+A PDF of up to 12 pages with numbered problems is recognised as a problem sheet and offered as one (or choose *Use as a problem sheet* in the pages
+menu; it can be undone). A strip above the note lists the problems with their state (open, working on it, stuck, done), which only you set. From it a
+problem gets a page of its own with the question pinned on top, and *Help me with this* gives a hint, then the first step, then the solution (in a
+course that does it first, the solution comes only when asked for and the problem then counts as not known). Where problems begin can be changed by
+hand. *Hand in...* names the open problems, makes a PDF of the pages you choose and can mark the graded part of the course as handed in. Problems that
+are stuck, failed or left can be added as parts of a study plan (*Edit parts*) or to a practice exam.
+
+## Past papers by question
+
+*Past papers* in a course reads each paper question by question, looks for where each is in the course's notes (you can correct it) and lists the
+topics with how many papers they came up in and how much of them you remember, the ones that come up often and are weak first. A practice exam can be
+made from a topic or from all questions.
+
+## Mistakes in one place
+
+The *Mistakes* filter of the Learning hub lists forgotten flashcards, kept maths mistakes, quiz questions answered wrong the last time and practice
+exam questions that lost points.
+
 ## Changing what the AI is told
 
 *Settings > AI assistant* (with *Advanced* on) > **Prompts** holds everything the app itself tells a model: the prompt of each task (standing
