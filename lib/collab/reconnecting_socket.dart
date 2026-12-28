@@ -109,9 +109,14 @@ class ReconnectingSocket {
   }
 
   SocketLink? _link;
+  WebSocketChannel? _inFlightChannel;
   KeepAlive? _alive;
   Timer? _retry, _recycle;
   bool _closing = false, _connecting = false;
+
+  void _closeQuietly(WebSocketChannel channel) {
+    unawaited(channel.sink.close().then((_) {}, onError: (Object _) {}));
+  }
 
   /// Whether the connection is up.
   bool get isUp => _link != null;
@@ -124,17 +129,24 @@ class ReconnectingSocket {
   Future<void> connect({Duration timeout = const Duration(seconds: 10)}) async {
     if (_closing) throw StateError('closed');
     final uri = await address();
+    if (_closing) throw StateError('closed');
     final token = tokenFor?.call(uri);
     final protocols = token == null ? null : ['notation-token.$token'];
     final channel = connector != null ? connector!(uri, protocols) : WebSocketChannel.connect(uri, protocols: protocols);
+    _inFlightChannel = channel;
     final link = SocketLink._(channel, needsHandshake: handshake);
     final through = Completer<void>();
     try {
       await channel.ready.timeout(timeout);
     } catch (_) {
       // (a socket that never got through must not be left half open)
-      unawaited(channel.sink.close().then((_) {}, onError: (Object _) {}));
+      if (identical(_inFlightChannel, channel)) _inFlightChannel = null;
+      _closeQuietly(channel);
       rethrow;
+    }
+    if (_closing || !identical(_inFlightChannel, channel)) {
+      _closeQuietly(channel);
+      throw StateError('closed');
     }
     channel.stream.listen(
       (data) {
@@ -159,15 +171,26 @@ class ReconnectingSocket {
       try {
         await through.future.timeout(timeout);
       } catch (e) {
-        unawaited(channel.sink.close().then((_) {}, onError: (Object _) {}));
+        if (identical(_inFlightChannel, channel)) _inFlightChannel = null;
+        _closeQuietly(channel);
         rethrow;
       }
     } else if (!through.isCompleted) {
       through.complete();
     }
-    if (_closing) {
-      unawaited(channel.sink.close().then((_) {}, onError: (Object _) {}));
+    if (identical(_inFlightChannel, channel)) {
+      _inFlightChannel = null;
+    } else {
+      _closeQuietly(channel);
       throw StateError('closed');
+    }
+    if (_closing) {
+      _closeQuietly(channel);
+      throw StateError('closed');
+    }
+    final previous = _link;
+    if (previous != null && !identical(previous, link)) {
+      _closeQuietly(previous._channel);
     }
     _backoff.reset();
     _link = link;
@@ -179,7 +202,7 @@ class ReconnectingSocket {
       ping: () => _link?.send('ping'),
       dead: () {
         if (!identical(_link, link)) return;
-        unawaited(channel.sink.close().then((_) {}, onError: (Object _) {}));
+        _closeQuietly(channel);
         _dropped(link, now: true);
       },
     )..start();
@@ -226,11 +249,14 @@ class ReconnectingSocket {
   void _restart() {
     if (_closing) return;
     _alive?.stop();
+    final inFlight = _inFlightChannel;
+    _inFlightChannel = null;
+    if (inFlight != null) _closeQuietly(inFlight);
     final old = _link;
     _link = null;
     _recycle?.cancel();
     if (old != null) {
-      unawaited(old._channel.sink.close().then((_) {}, onError: (Object _) {}));
+      _closeQuietly(old._channel);
       onDown?.call(true);
     }
     _retry?.cancel();
@@ -259,8 +285,13 @@ class ReconnectingSocket {
     _retry?.cancel();
     _recycle?.cancel();
     _alive?.stop();
+    final inFlight = _inFlightChannel;
+    _inFlightChannel = null;
     final link = _link;
     _link = null;
+    if (inFlight != null && !identical(inFlight, link?._channel)) {
+      _closeQuietly(inFlight);
+    }
     await link?._channel.sink.close();
   }
 }

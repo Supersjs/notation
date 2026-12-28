@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../ai/flashcards.dart';
@@ -345,7 +346,9 @@ class DeckShare {
       try {
         final png = base64.decode(e.value.png);
         await sync.applyPicture(e.key, Uint8List.fromList(png), e.value.width, e.value.height);
-      } catch (_) {}
+      } catch (err) {
+        debugPrint('[deck_share] could not import picture ${e.key}: $err');
+      }
     }
     final gone = {for (final r in await db.query('sync_tombstones', where: 'kind = ?', whereArgs: ['card'])) r['id'] as String};
     final mine = {for (final r in await db.query('review_cards', where: 'source = ?', whereArgs: [group])) r['id'] as String: r};

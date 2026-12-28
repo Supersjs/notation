@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:js_interop';
 import 'dart:typed_data';
@@ -83,6 +84,7 @@ class _WebPaths extends PathProviderPlatform {
 Future<void> keepWebFiles(Database db) async {
   unawaited(_askToPersist());
   final store = _store = await _FileStore.open();
+  _openFilesChannel();
   for (final path in await store.keys()) {
     final file = _fs.file(path);
     file.parent.createSync(recursive: true);
@@ -101,6 +103,7 @@ Future<void> keepWebFiles(Database db) async {
       final bytes = row['data']! as Uint8List;
       if (!_known.containsKey(path)) {
         await store.put(path, bytes);
+        _postFileEvent('put', path);
         final file = _fs.file(path);
         file.parent.createSync(recursive: true);
         file.writeAsBytesSync(bytes);
@@ -133,11 +136,13 @@ Future<void> keepWebFiles(Database db) async {
             _lazy.remove(e.key); // (written anew: what is in the store is the old one)
             await store.put(e.key, _fs.file(e.key).readAsBytesSync());
             _known[e.key] = e.value;
+            _postFileEvent('put', e.key);
           }
           for (final gone in _known.keys.where((k) => !now.containsKey(k)).toList()) {
             await store.delete(gone);
             _known.remove(gone);
             _lazy.remove(gone);
+            _postFileEvent('delete', gone);
           }
         } catch (e) {
           debugPrint('The files could not be kept in the browser: $e'); // (the next turn tries again)
@@ -158,6 +163,81 @@ Future<void> keepWebFiles(Database db) async {
 }
 
 _FileStore? _store;
+web.BroadcastChannel? _channel;
+
+void _openFilesChannel() {
+  if (_channel != null) return;
+  try {
+    final ch = web.BroadcastChannel('notation-files');
+    ch.onmessage = (web.MessageEvent event) {
+      unawaited(_onRemoteFileEvent(event.data));
+    }.toJS;
+    _channel = ch;
+  } catch (_) {
+    // (BroadcastChannel unavailable in this browser context)
+  }
+}
+
+void _postFileEvent(String op, String path) {
+  final ch = _channel;
+  if (ch == null) return;
+  try {
+    ch.postMessage(jsonEncode({'op': op, 'path': path}).toJS);
+  } catch (_) {
+    // (channel closed or unsupported)
+  }
+}
+
+bool _hasLocalChanges(f.File file, String path) =>
+    file.existsSync() && (!_known.containsKey(path) || _signature(file) != _known[path]);
+
+Future<void> _onRemoteFileEvent(JSAny? raw) async {
+  final store = _store;
+  if (store == null || raw == null || !raw.isA<JSString>()) return;
+  final String op;
+  final String path;
+  try {
+    final decoded = jsonDecode((raw as JSString).toDart);
+    if (decoded is! Map) return;
+    final o = decoded['op'];
+    final p = decoded['path'];
+    if (o is! String || p is! String || p.isEmpty) return;
+    op = o;
+    path = p;
+  } catch (_) {
+    return;
+  }
+
+  final file = _fs.file(path);
+  if (_hasLocalChanges(file, path)) return;
+
+  if (op == 'delete') {
+    if (file.existsSync()) {
+      try {
+        file.deleteSync();
+      } catch (_) {}
+    }
+    _known.remove(path);
+    _lazy.remove(path);
+    return;
+  }
+
+  if (op == 'put') {
+    if (_isWeights(path)) {
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(const []);
+      _known[path] = _signature(file);
+      _lazy.add(path);
+      return;
+    }
+    final bytes = await store.get(path);
+    if (bytes == null || _hasLocalChanges(file, path)) return;
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(bytes);
+    _known[path] = _signature(file);
+    _lazy.remove(path);
+  }
+}
 
 /// What each kept file was like when it was last put in the store (size and time), to see what changed.
 final Map<String, int> _known = {};
@@ -169,24 +249,28 @@ final Set<String> _lazy = {};
 bool _isWeights(String path) =>
     path.startsWith('/support/models/') && RegExp(r'\.(onnx|onnx_data(_\d+)?|ort|bin)$').hasMatch(path);
 
-/// Makes sure the file at [path] has its content (see [keepWebFiles]).
+/// Makes sure the file at [path] has its content (see [keepWebFiles]), reading through from IndexedDB on a cache miss
+/// so files written by another tab can be picked up.
 Future<void> ensureWebFile(String path) async {
-  if (!_lazy.contains(path)) return;
+  final file = _fs.file(path);
+  if (!_lazy.contains(path) && file.existsSync()) return;
   final bytes = await _store?.get(path);
   if (bytes == null) return;
-  final file = _fs.file(path)..writeAsBytesSync(bytes);
+  file.parent.createSync(recursive: true);
+  file.writeAsBytesSync(bytes);
   _known[path] = _signature(file);
   _lazy.remove(path);
 }
 
-/// The content of the file at [path] for the runtime of a model. A file that is only in the store is read from there and not put
-/// in the memory file system first (a copy less, of hundreds of MB).
+/// The content of the file at [path] for the runtime of a model. A file that is only in the store (or written by another tab)
+/// is read from there and not put in the memory file system first (a copy less, of hundreds of MB).
 Future<Uint8List> webFileBytes(String path) async {
-  if (_lazy.contains(path)) {
+  final file = _fs.file(path);
+  if (_lazy.contains(path) || !file.existsSync()) {
     final bytes = await _store?.get(path);
     if (bytes != null) return bytes;
   }
-  return _fs.file(path).readAsBytes();
+  return file.readAsBytes();
 }
 
 /// Lets go of the content of the file at [path] again, which stays in the store (a model that was opened has its own copy).

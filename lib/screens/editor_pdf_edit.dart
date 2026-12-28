@@ -203,10 +203,12 @@ extension _PdfEdit on _FixedPageNoteEditorState {
         doc.dispose();
         return;
       }
-      _pdfEditUndo.add((oldPath, oldSha, path));
+      final editFileIndex = table == null ? null : at.$1;
+      final undoEntry = (oldPath, oldSha, path);
+      _pdfEditUndo.add(undoEntry);
+      _pdfShaped.addAll([oldPath, path]);
       if (_pdfEditUndo.length > 20) {
-        final (dropped, _, _) = _pdfEditUndo.removeAt(0);
-        File(dropped).delete().catchError((Object _) => File(dropped));
+        _pdfEditUndo.removeAt(0);
       }
       _pdfEditObjects[page] = objects;
       // the picked object stays picked: the one of the same kind now nearest to where it was
@@ -223,6 +225,16 @@ extension _PdfEdit on _FixedPageNoteEditorState {
       } else {
         _showTableFile(at.$1, oldFile!.copyWith(path: path, sha256: sha), doc, page: page, data: fresh);
       }
+      _undoStack.push(UndoStep(
+        () {
+          _pdfEditUndo.remove(undoEntry);
+          unawaited(_swapPdfEditVersion(oldPath, oldSha, fileIndex: editFileIndex, expectedCurrentPath: path));
+        },
+        () {
+          if (!_pdfEditUndo.contains(undoEntry)) _pdfEditUndo.add(undoEntry);
+          unawaited(_swapPdfEditVersion(path, sha, fileIndex: editFileIndex, expectedCurrentPath: oldPath));
+        },
+      ));
       _scheduleSave();
       _announcePdfContent();
     } catch (e) {
@@ -317,9 +329,41 @@ extension _PdfEdit on _FixedPageNoteEditorState {
     previous?.dispose();
   }
 
+  Future<void> _swapPdfEditVersion(String targetPath, String? targetSha, {int? fileIndex, String? expectedCurrentPath}) async {
+    final turn = ++_pdfSwapTurn;
+    try {
+      final table = _pdfTable;
+      final resolvedFile = fileIndex ?? table?.files.indexWhere((f) => f.path == expectedCurrentPath);
+      if (table != null && (resolvedFile == null || resolvedFile < 0 || resolvedFile >= table.files.length)) return;
+      final doc = await openPdfFile(targetPath);
+      if (!mounted || turn != _pdfSwapTurn) {
+        doc.dispose();
+        return;
+      }
+      _closePdfEditor();
+      if (table == null) {
+        _showPdf(targetPath, targetSha ?? await sha256OfFile(targetPath), doc);
+      } else {
+        final liveTable = _pdfTable;
+        final f = resolvedFile!;
+        if (liveTable == null || f >= liveTable.files.length) {
+          doc.dispose();
+          return;
+        }
+        _showTableFile(f, liveTable.files[f].copyWith(path: targetPath, sha256: targetSha ?? await sha256OfFile(targetPath)), doc);
+      }
+      _scheduleSave();
+      _announcePdfContent();
+      if (_mode == CanvasInteractionMode.document) unawaited(_openPdfEditor());
+    } catch (e) {
+      _pdfEditMessage(e);
+    }
+  }
+
   Future<void> _undoPdfEdit() async {
     if (_pdfEditUndo.isEmpty || _pdfEditBusy) return;
-    final (path, sha, undone) = _pdfEditUndo.last;
+    final entry = _pdfEditUndo.last;
+    final (path, sha, undone) = entry;
     final table = _pdfTable;
     final file = table?.files.indexWhere((f) => f.path == undone) ?? 0;
     if (file < 0) {
@@ -328,23 +372,29 @@ extension _PdfEdit on _FixedPageNoteEditorState {
       return;
     }
     try {
+      final turn = ++_pdfSwapTurn;
       final doc = await openPdfFile(path);
-      if (!mounted) {
+      if (!mounted || turn != _pdfSwapTurn) {
         doc.dispose();
         return;
       }
-      _pdfEditUndo.removeLast();
+      _pdfEditUndo.remove(entry);
+      // Keep the undone PDF in _pdfShaped until editor dispose() so Redo continues to work.
+      _pdfShaped.addAll([path, undone]);
       _closePdfEditor();
       if (table == null) {
-        _showPdf(path, sha ?? '', doc);
-        File(undone).delete().catchError((Object _) => File(undone));
+        _showPdf(path, sha ?? await sha256OfFile(path), doc);
       } else {
-        _showTableFile(file, table.files[file].copyWith(path: path, sha256: sha ?? await sha256OfFile(path)), doc);
-        File(undone).delete().catchError((Object _) => File(undone));
+        final liveTable = _pdfTable;
+        if (liveTable == null || file >= liveTable.files.length) {
+          doc.dispose();
+          return;
+        }
+        _showTableFile(file, liveTable.files[file].copyWith(path: path, sha256: sha ?? await sha256OfFile(path)), doc);
       }
       _scheduleSave();
       _announcePdfContent();
-      unawaited(_openPdfEditor());
+      if (_mode == CanvasInteractionMode.document) unawaited(_openPdfEditor());
     } catch (e) {
       _pdfEditMessage(e);
     }

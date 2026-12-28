@@ -45,11 +45,16 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
     var bytes = content.image;
     var jpeg = false;
     if (bytes == null) {
+      const maxPastedImageBytes = 25 * 1024 * 1024;
       for (final path in content.files) {
         final lower = path.toLowerCase();
         if (!['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'].any(lower.endsWith)) continue;
         final file = File(path);
         if (!await file.exists()) continue; // (on a phone these are not paths)
+        if (await file.length() > maxPastedImageBytes) {
+          _clipboardProblem(tr('The picture is too large to paste (maximum 25 MB).'));
+          continue;
+        }
         bytes = await file.readAsBytes();
         jpeg = lower.endsWith('.jpg') || lower.endsWith('.jpeg');
         break;
@@ -401,9 +406,12 @@ extension _EditorTextBoxes on _FixedPageNoteEditorState {
                 SpellTapRegion(
                   controller: text,
                   service: widget.spell,
-                  // (the keys of the written document: bold, italic, underline, headings, lists, Tab)
+                  // (the keys of the written document: bold, italic, underline, headings, lists, Tab; Escape leaves the box)
                   child: CallbackShortcuts(
-                  bindings: writingShortcuts(text),
+                  bindings: {
+                    ...writingShortcuts(text),
+                    const SingleActivator(LogicalKeyboardKey.escape): () => box.focusNode.unfocus(),
+                  },
                   child: TextField(
                   controller: text,
                   // (a frame of a chain is undone by the note's own undo, which knows the whole text)

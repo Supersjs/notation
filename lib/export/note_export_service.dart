@@ -401,10 +401,24 @@ class NoteExportService {
 
   // ---- into files -------------------------------------------------------------------------------------------------------------
 
+  Future<void> _writeAtomic(String path, Uint8List bytes) async {
+    final part = File('$path.part');
+    await part.parent.create(recursive: true);
+    try {
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(path);
+    } catch (_) {
+      try {
+        if (await part.exists()) await part.delete();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
   /// Writes the note as a PDF to [path]; null if it worked, else why not.
   Future<String?> writePdf(String noteId, String path, {void Function()? prepared}) async {
     try {
-      await File(path).writeAsBytes((await exportPdf(noteId, prepared: prepared)).bytes);
+      await _writeAtomic(path, (await exportPdf(noteId, prepared: prepared)).bytes);
       return null;
     } catch (e) {
       return userMessage(e);
@@ -422,7 +436,7 @@ class NoteExportService {
         final digits = '${pages.last + 1}'.length;
         for (final page in pages) {
           final bytes = await picturePage(scene, page, preset, seeThrough: false);
-          await File(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png')).writeAsBytes(bytes);
+          await _writeAtomic(p.join(dir, pages.length == 1 ? '$name.png' : '$name-${'${page + 1}'.padLeft(digits, '0')}.png'), bytes);
         }
         return trCount(pages.length, 'Saved 1 picture in {dir}', 'Saved {n} pictures in {dir}').replaceAll('{dir}', dir);
       } finally {
@@ -436,7 +450,7 @@ class NoteExportService {
   /// Writes the note as Markdown at [path]; null if it worked, else why not.
   Future<String?> writeMarkdown(String noteId, String path) async {
     try {
-      await File(path).writeAsBytes((await exportMarkdown(noteId)).bytes);
+      await _writeAtomic(path, (await exportMarkdown(noteId)).bytes);
       return null;
     } catch (e) {
       return userMessage(e);
@@ -475,12 +489,12 @@ class NoteExportService {
         } else if (format == 'pdf') {
           final out = await exportPdf(id);
           final path = p.join(dir.path, freeName(dir, fileNameOf(info.title), 'pdf', taken));
-          await File(path).writeAsBytes(out.bytes);
+          await _writeAtomic(path, out.bytes);
           written.add(path);
         } else {
           final out = await exportMarkdown(id);
           final path = p.join(dir.path, freeName(dir, fileNameOf(info.title), out.extension, taken));
-          await File(path).writeAsBytes(out.bytes);
+          await _writeAtomic(path, out.bytes);
           written.add(path);
         }
       } catch (e) {

@@ -213,6 +213,7 @@ class NavigationRequests {
 
   NoteEditorHandle? Function(String id)? _editorOf;
   Set<String> Function()? _heldNotes;
+  Set<String> Function()? _activeFilePaths;
   BuildContext? Function()? _context;
   Object? _shell;
 
@@ -220,12 +221,20 @@ class NavigationRequests {
   bool get hasShell => _shell != null;
 
   /// The shell tells what it can answer while it is mounted. [owner] is the shell itself (to know whose answers to take back).
-  void attachShell({required Object owner, required NoteEditorHandle? Function(String id) editorOf, required Set<String> Function() heldNotes, required BuildContext? Function() context, ({String id, String title})? Function()? activeNote}) {
+  void attachShell({
+    required Object owner,
+    required NoteEditorHandle? Function(String id) editorOf,
+    required Set<String> Function() heldNotes,
+    required BuildContext? Function() context,
+    ({String id, String title})? Function()? activeNote,
+    Set<String> Function()? activeFilePaths,
+  }) {
     _shell = owner;
     _activeNote = activeNote;
     _editorOf = editorOf;
     _heldNotes = heldNotes;
     _context = context;
+    _activeFilePaths = activeFilePaths;
   }
 
   /// The shell is gone (a newer shell that already attached is not affected).
@@ -236,6 +245,7 @@ class NavigationRequests {
     _heldNotes = null;
     _context = null;
     _activeNote = null;
+    _activeFilePaths = null;
   }
 
   /// The editor that has note [id] open now, if there is one.
@@ -243,6 +253,9 @@ class NavigationRequests {
 
   /// The notes an editor holds now (a sync does not replace these).
   Set<String> heldNotes() => _heldNotes?.call() ?? const {};
+
+  /// File paths currently referenced by open editors (including their undo/redo histories), protected from garbage collection.
+  Set<String> activeFilePaths() => _activeFilePaths?.call() ?? const {};
 
   /// Something in the window that can show a dialog or host a drawing; null: there is no window.
   BuildContext? context() => _context?.call();

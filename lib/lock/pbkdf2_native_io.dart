@@ -33,13 +33,16 @@ Uint8List? pbkdf2Native(String password, Uint8List salt, int iterations, int byt
   final ssl = _openssl;
   if (ssl == null) return null;
   final pass = password.toNativeUtf8();
+  final passLen = pass.length;
   final saltPtr = calloc<Uint8>(salt.isEmpty ? 1 : salt.length);
   final out = calloc<Uint8>(bytes);
   try {
     saltPtr.asTypedList(salt.length).setAll(0, salt);
-    final ok = ssl.derive(pass.cast<Uint8>(), pass.length, saltPtr, salt.length, iterations, ssl.sha256(), bytes, out);
+    final ok = ssl.derive(pass.cast<Uint8>(), passLen, saltPtr, salt.length, iterations, ssl.sha256(), bytes, out);
     return ok == 1 ? Uint8List.fromList(out.asTypedList(bytes)) : null;
   } finally {
+    if (passLen > 0) pass.cast<Uint8>().asTypedList(passLen).fillRange(0, passLen, 0);
+    if (bytes > 0) out.asTypedList(bytes).fillRange(0, bytes, 0);
     calloc.free(pass);
     calloc.free(saltPtr);
     calloc.free(out);

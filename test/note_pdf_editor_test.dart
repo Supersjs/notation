@@ -34,7 +34,7 @@ void main() {
     expect(editor.touched, isEmpty);
   });
 
-  test('the first page asked for opens only its own file, once', () async {
+  test('the first page asked for opens only its own file, and a failed open is evicted so it is retried', () async {
     final opened = <int>[];
     final editor = NotePdfEditor.table(table, (f) async {
       opened.add(f);
@@ -43,6 +43,6 @@ void main() {
     for (var i = 0; i < 2; i++) {
       await expectLater(editor.objects(2), throwsStateError);
     }
-    expect(opened, [0], reason: 'file 0 only, and the failed open is kept as it is asked for again');
+    expect(opened, [0, 0], reason: 'file 0 only, and the failed open is evicted so a later call retries it');
   });
 }
