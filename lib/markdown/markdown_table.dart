@@ -163,7 +163,7 @@ List<List<String>> sortedTable(List<List<String>> rows, int column, {bool descen
     final ta = text(a).trim(), tb = text(b).trim();
     // (empty cells are last whichever way it goes)
     if (ta.isEmpty || tb.isEmpty) return ta.isEmpty && tb.isEmpty ? 0 : (ta.isEmpty ? 1 : -1);
-    final na = parseCellNumber(ta), nb = parseCellNumber(tb);
+    final na = cellValue(ta), nb = cellValue(tb);
     int c;
     if (na != null && nb != null) {
       c = na.compareTo(nb);
@@ -212,7 +212,7 @@ List<List<String>> withTotals(List<List<String>> rows) {
   final last = rows.length; // the spreadsheet number of the last row
   bool numbers(int c) {
     final cells = [for (var r = 1; r < rows.length; r++) if (c < shown[r].length && shown[r][c].trim().isNotEmpty) shown[r][c]];
-    return cells.isNotEmpty && cells.every((t) => parseCellNumber(t) != null);
+    return cells.isNotEmpty && cells.every((t) => cellValue(t) != null);
   }
 
   final total = <String>[
