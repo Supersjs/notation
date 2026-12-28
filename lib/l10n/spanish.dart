@@ -7111,4 +7111,8 @@ const spanishTexts = <String, String>{
   '1 old slide without your writing goes': '1 diapositiva anterior sin tu escritura se quita',
   '{n} old slides without your writing go': '{n} diapositivas anteriores sin tu escritura se quitan',
   'Something of yours is on it, so it stays, marked “old slide”.': 'Tiene algo tuyo, así que se queda, marcada como «diapositiva anterior».',
+  'A recording is running. Stop it first, or type instead.': 'Hay una grabación en curso. Detenla primero o escribe.',
+  'No microphone could be opened. You can type instead.': 'No se pudo abrir ningún micrófono. Puedes escribir.',
+  'Nothing was heard. Say it again, or type instead.': 'No se oyó nada. Repítelo o escribe.',
+  'Answer aloud': 'Responder en voz alta',
 };

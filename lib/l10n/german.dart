@@ -7137,4 +7137,8 @@ const germanTexts = <String, String>{
   '1 old slide without your writing goes': '1 alte Folie ohne deine Schrift fällt weg',
   '{n} old slides without your writing go': '{n} alte Folien ohne deine Schrift fallen weg',
   'Something of yours is on it, so it stays, marked “old slide”.': 'Es ist etwas von dir darauf, sie bleibt als „alte Folie“ markiert.',
+  'A recording is running. Stop it first, or type instead.': 'Es läuft gerade eine Aufnahme. Beende sie zuerst oder tippe stattdessen.',
+  'No microphone could be opened. You can type instead.': 'Es konnte kein Mikrofon geöffnet werden. Du kannst stattdessen tippen.',
+  'Nothing was heard. Say it again, or type instead.': 'Es wurde nichts verstanden. Sag es noch einmal oder tippe stattdessen.',
+  'Answer aloud': 'Laut antworten',
 };

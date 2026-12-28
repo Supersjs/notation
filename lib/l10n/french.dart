@@ -7111,4 +7111,8 @@ const frenchTexts = <String, String>{
   '1 old slide without your writing goes': '1 ancienne diapositive sans votre écriture disparaît',
   '{n} old slides without your writing go': '{n} anciennes diapositives sans votre écriture disparaissent',
   'Something of yours is on it, so it stays, marked “old slide”.': 'Il y a quelque chose de vous dessus, elle reste donc, marquée « ancienne diapositive ».',
+  'A recording is running. Stop it first, or type instead.': 'Un enregistrement est en cours. Arrêtez-le d\'abord ou tapez à la place.',
+  'No microphone could be opened. You can type instead.': 'Impossible d\'ouvrir un microphone. Vous pouvez taper à la place.',
+  'Nothing was heard. Say it again, or type instead.': 'Rien n\'a été entendu. Redites-le ou tapez à la place.',
+  'Answer aloud': 'Répondre à voix haute',
 };

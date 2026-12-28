@@ -7111,4 +7111,8 @@ const italianTexts = <String, String>{
   '1 old slide without your writing goes': '1 diapositiva precedente senza la tua scrittura viene rimossa',
   '{n} old slides without your writing go': '{n} diapositive precedenti senza la tua scrittura vengono rimosse',
   'Something of yours is on it, so it stays, marked “old slide”.': 'C’è qualcosa di tuo, quindi resta, segnata come «diapositiva precedente».',
+  'A recording is running. Stop it first, or type instead.': 'È in corso una registrazione. Fermala prima, oppure scrivi.',
+  'No microphone could be opened. You can type instead.': 'Impossibile aprire un microfono. Puoi scrivere.',
+  'Nothing was heard. Say it again, or type instead.': 'Non si è sentito niente. Ripeti, oppure scrivi.',
+  'Answer aloud': 'Rispondi a voce',
 };
