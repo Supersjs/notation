@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../coach/slide_classifier.dart';
 import '../l10n/language.dart';
+import 'brief_headings.dart';
 
 /// How hard a part of the material is, as the person says it when the plan is made: it sets how long the part is given at first. What
 /// the sessions show later (done or missed) is what the plan goes by after that.
@@ -467,6 +468,11 @@ List<StudyUnit> unitsFromText(String noteId, String text, {String? lead, int idF
   int minutesOf(int words) => math.max(2, (words / studyWordsPerMinute).round());
   var n = idFrom;
   final out = <StudyUnit>[];
+  // (a case brief is studied as one case: parts called "Facts" or "Rule" would not say of which)
+  if (briefHeadings(text) != null) {
+    final words = _words(text);
+    return words < 20 ? const [] : [StudyUnit(id: '$noteId#$n', noteId: noteId, title: lead, minutes: minutesOf(words))];
+  }
   if (heads.isEmpty) {
     final words = _words(text);
     if (words < 20) return const [];
