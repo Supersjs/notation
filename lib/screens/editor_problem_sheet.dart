@@ -252,8 +252,12 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
       }
       return;
     }
-    final failed = await _exportPdf(onlyPages: choice.pages.length == _totalPages ? null : choice.pages, name: name);
-    if (failed == null && choice.mark && part != null && course != null) await controller.courses?.markHandedIn(course.folderId, part.id);
+    final courses = controller.courses;
+    await _exportPdf(
+        onlyPages: choice.pages.length == _totalPages ? null : choice.pages,
+        name: name,
+        // (only a sheet of which there is a file)
+        saved: choice.mark && part != null && course != null && courses != null ? () => unawaited(markPartHandedIn(courses, course.folderId, part.id)) : null);
   }
 
   /// Puts the question as a picture at the top of [page]: the person's to move, and part of what is handed in.

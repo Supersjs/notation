@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/settings_repository.dart';
+import 'package:notes/export/file_dialogs.dart';
 import 'package:notes/review/course.dart';
 import 'package:notes/review/deadlines.dart';
 import 'package:notes/review/grades.dart';
+import 'package:notes/screens/problem_strip.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -36,5 +38,29 @@ void main() {
     expect(deadlinesOf(again.courses.values).length, 1);
     await courses.load();
     expect(courses.of('f')!.handedIn, isEmpty);
+  });
+
+  test('only a file that was saved counts, and a part taken away meanwhile is not marked', () async {
+    expect(fileWasSaved(null, web: false), isFalse); // (the picker was cancelled)
+    expect(fileWasSaved('/tmp/sheet.pdf', web: false), isTrue);
+    expect(fileWasSaved(null, web: true), isTrue); // (a browser names no place)
+
+    final dir = await Directory.systemTemp.createTemp('handin');
+    final db = await AppDatabase.open(path: '${dir.path}/b.db');
+    addTearDown(() async {
+      await db.close();
+      await dir.delete(recursive: true);
+    });
+    final settings = SettingsRepository(db);
+    final courses = CourseRepository(settings), elsewhere = CourseRepository(settings);
+    final part = Assessment(id: 'p1', name: 'Sheet 4', kind: 'assignment', weight: 1, due: DateTime(2030));
+    await courses.save(Course(folderId: 'f', parts: [part]));
+    // (taken away while the PDF was being made)
+    await elsewhere.save(const Course(folderId: 'f'));
+    await markPartHandedIn(courses, 'f', 'p1');
+    expect(courses.of('f')!.handedIn, isEmpty);
+    await elsewhere.save(Course(folderId: 'f', parts: [part]));
+    await markPartHandedIn(courses, 'f', 'p1');
+    expect(courses.of('f')!.handedIn, {'p1'});
   });
 }

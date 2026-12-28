@@ -213,6 +213,13 @@ class SheetController extends ChangeNotifier {
   }
 }
 
+/// Marks the graded part [partId] as handed in, as the course has it now: the export before may have taken long, and a part that
+/// was taken away meanwhile is left alone.
+Future<void> markPartHandedIn(CourseRepository courses, String folderId, String partId) async {
+  await courses.load();
+  if (courses.of(folderId)?.parts.any((p) => p.id == partId) ?? false) await courses.markHandedIn(folderId, partId);
+}
+
 /// The state of a problem as a mark: a filled circle for done, half of one for working on it, a question mark for stuck.
 Icon problemStateIcon(BuildContext context, ProblemState state) {
   final scheme = Theme.of(context).colorScheme;
