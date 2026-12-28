@@ -34,6 +34,8 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../test/fixtures/hershey_strokes.dart';
 
+import '../test/pick_mode.dart';
+
 void say(String s) => debugPrint('SHOTS $s');
 
 Future<void> settle(WidgetTester t, [int ms = 500]) async {
@@ -412,7 +414,7 @@ void main() {
             say('opening the note');
             await tap(t, find.byKey(const ValueKey('new-note')), wait: 1500);
             if (await until(t, find.byKey(const ValueKey('page-0')), seconds: 15)) {
-              await tap(t, find.text('Draw'));
+              await pickMode(t, 'Draw', settle: () => settle(t));
               final page = find.byKey(const ValueKey('page-0'));
               final tl = t.getTopLeft(page);
               final w = t.getSize(page).width;
@@ -460,7 +462,7 @@ void main() {
         try {
           if (await openNote(pdfTitle)) {
             if (!inked) {
-              await tap(t, find.text('Draw'));
+              await pickMode(t, 'Draw', settle: () => settle(t));
               final page = find.byKey(const ValueKey('page-0'));
               final tl = t.getTopLeft(page);
               final w = t.getSize(page).width;
