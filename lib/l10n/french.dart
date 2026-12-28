@@ -1034,6 +1034,7 @@ const frenchTexts = <String, String>{
   ', {n} conflicts': ', {n} conflits',
   ', {n} errors': ', {n} erreurs',
   '(stopped)': '(arrêté)',
+  '(Nothing was changed.)': '(Rien n’a été modifié.)',
   'This is not a note file (wrong format)': 'Ce n’est pas un fichier de note (mauvais format)',
   'The PDF "{name}" is not in the file; the note is opened without it': 'Le PDF « {name} » ne figure pas dans le fichier ; la note est ouverte sans lui',
   'Not opened for {weeks} weeks': 'Non ouverte depuis {weeks} semaines',

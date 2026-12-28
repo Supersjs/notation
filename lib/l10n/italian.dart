@@ -1034,6 +1034,7 @@ const italianTexts = <String, String>{
   ', {n} conflicts': ', {n} conflitti',
   ', {n} errors': ', {n} errori',
   '(stopped)': '(interrotto)',
+  '(Nothing was changed.)': '(Non è stato modificato nulla.)',
   'This is not a note file (wrong format)': 'Questo non è un file di nota (formato sbagliato)',
   'The PDF "{name}" is not in the file; the note is opened without it': 'Il PDF «{name}» non è nel file; la nota viene aperta senza',
   'Not opened for {weeks} weeks': 'Non aperta da {weeks} settimane',

@@ -9,6 +9,8 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/presentation_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'close_editor.dart';
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -171,6 +173,8 @@ void main() {
     expect(find.byKey(const ValueKey('presentation-pages')), findsNothing);
     expect(find.byKey(const ValueKey('play-pages-button')), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
+    // (the page it was left at is still being saved: that needs real time)
+    await closeEditor(tester);
   });
 
   testWidgets('from the editor: notes typed in the presenter view go into the written document, under the slide, and the existing ones are shown', (tester) async {
@@ -209,6 +213,8 @@ void main() {
     expect(saved.documentText, contains('New notes.'));
     expect(saved.documentText, isNot(contains('Old notes.')));
     await tester.pump(const Duration(seconds: 3));
+    // (the page it was left at is still being saved: that needs real time)
+    await closeEditor(tester);
   });
 
   testWidgets('a flipbook plays the pages round and round at its speed, stops and starts again, and the speed can be changed', (tester) async {

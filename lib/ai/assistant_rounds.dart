@@ -361,6 +361,13 @@ extension _Rounds on AssistantChat {
     // (an answer that was held back because it may say that something was done)
     var unseen = '';
     var room = math.max(1200, ai.answerTokens);
+    // (what was held back is shown after all when nothing better came: it may say that something was done, so the truth stands below it)
+    bool showUnseen() {
+      if (unseen.isEmpty || !_nothingTried(answer)) return false;
+      answer.text = '$unseen\n\n${tr('(Nothing was changed.)')}';
+      return true;
+    }
+
     void stopped() {
       // (what was shown already stays)
       if (answer.text.trim().isEmpty) answer.text = tr('(stopped)');
@@ -443,7 +450,11 @@ extension _Rounds on AssistantChat {
           continue;
         }
         // (the request was too large for the service: once more with less)
-        if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) rethrow;
+        if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) {
+          // (only asking again failed, at a limit for example: the answer there was is not lost for it)
+          if (showUnseen()) return false;
+          rethrow;
+        }
         shrunk = true;
         answer.text = '';
         if (round == 0) {
@@ -451,7 +462,10 @@ extension _Rounds on AssistantChat {
           await prepare();
         } else {
           final shorter = _shorten(turns, user, first: first, native: native);
-          if (shorter == null) rethrow;
+          if (shorter == null) {
+            if (showUnseen()) return false;
+            rethrow;
+          }
           user = shorter;
           _toolLeft ~/= 2;
         }
@@ -462,6 +476,7 @@ extension _Rounds on AssistantChat {
       final split = follow ? _splitNext(written) : (text: written, next: const <String>[], cut: false);
       if (cancel.cancelled) {
         if (answer.text.trim().isEmpty) answer.text = split.text.trim();
+        if (answer.text.isEmpty) showUnseen();
         stopped();
         return false;
       }
@@ -489,7 +504,7 @@ extension _Rounds on AssistantChat {
       }
       if (calls.isEmpty) {
         answer.text = split.text.trim();
-        if (answer.text.isEmpty && _nothingTried(answer)) answer.text = unseen;
+        if (answer.text.isEmpty) showUnseen();
         answer.next = split.next;
         answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;
         if (answer.cutOff) {

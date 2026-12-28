@@ -1110,6 +1110,7 @@ const germanTexts = <String, String>{
   ', {n} conflicts': ', {n} Konflikte',
   ', {n} errors': ', {n} Fehler',
   '(stopped)': '(angehalten)',
+  '(Nothing was changed.)': '(Nichts wurde geändert.)',
   'This is not a note file (wrong format)': 'Das ist keine Notizdatei (falsches Format)',
   'The PDF "{name}" is not in the file; the note is opened without it': 'Das PDF „{name}“ fehlt in der Datei; die Notiz wird ohne es geöffnet',
   'Not opened for {weeks} weeks': 'Seit {weeks} Wochen nicht geöffnet',

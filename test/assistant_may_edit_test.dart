@@ -171,7 +171,7 @@ void main() {
     // (once only: an answer that needs no change stands, and one that says nothing the second time keeps the first)
     model.replies.addAll([const AiToolReply('There is nothing to correct.'), const AiToolReply('')]);
     await c.ask('Correct the title');
-    expect(c.messages.last.text, 'There is nothing to correct.');
+    expect(c.messages.last.text, 'There is nothing to correct.\n\n(Nothing was changed.)');
     expect(c.messages.last.failed, isFalse);
     expect(model.replies, isEmpty);
     // (a question back is an answer)
@@ -180,6 +180,19 @@ void main() {
     expect(c.messages.last.text, 'Which title do you want?');
     expect(model.replies, isEmpty);
     expect(api.did, ['title Core']);
+  });
+
+  test('an answer that was held back is not lost when only asking again failed', () async {
+    // (no second reply: the model throws, as a service at its limit does)
+    model.replies.add(const AiToolReply('Mitochondria make ATP.'));
+    final c = chat();
+    await c.ask('Write down what mitochondria do');
+    expect(model.prompts, hasLength(2));
+    expect(c.messages.last.text, 'Mitochondria make ATP.\n\n(Nothing was changed.)');
+    expect(c.messages.last.failed, isFalse);
+    // (with nothing held back it is an error as before)
+    await c.ask('Rename this note to Core');
+    expect(c.messages.last.failed, isTrue);
   });
 
   test('three tasks are one card, and each runs with its own result', () async {

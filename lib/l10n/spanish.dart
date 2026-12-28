@@ -1034,6 +1034,7 @@ const spanishTexts = <String, String>{
   ', {n} conflicts': ', {n} conflictos',
   ', {n} errors': ', {n} errores',
   '(stopped)': '(detenido)',
+  '(Nothing was changed.)': '(No se ha cambiado nada.)',
   'This is not a note file (wrong format)': 'Esto no es un archivo de nota (formato incorrecto)',
   'The PDF "{name}" is not in the file; the note is opened without it': 'El PDF «{name}» no está en el archivo; la nota se abre sin él',
   'Not opened for {weeks} weeks': 'Sin abrir desde hace {weeks} semanas',
