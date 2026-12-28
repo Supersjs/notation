@@ -8,7 +8,7 @@ import 'brief_headings.dart';
 
 export 'brief_headings.dart';
 
-const _topicWords = {'topic', 'thema', 'sujet', 'tema', 'argomento'};
+const _topicWords = {'topic', 'thema', 'thème', 'sujet', 'tema', 'argomento'};
 
 typedef Brief = ({String id, String title, String topic, String rule, String holding});
 
