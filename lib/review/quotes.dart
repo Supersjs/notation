@@ -291,23 +291,35 @@ List<({String title, int level})> headingsOf(String document) {
   return out;
 }
 
-/// The heading [q] is quoted under in [document]; null when it is not there or stands before the first heading.
-String? headingOfQuote(Quote q, String document) {
+/// The heading each of [quotes] is quoted under in [document], by anchor; one that is not there, or stands before the first heading, is
+/// not in the map. The text is gone through once for all of them.
+Map<String, String> headingsOfQuotes(List<Quote> quotes, String document) {
+  final sections = <(String, String)>[];
   String? heading;
   var section = StringBuffer();
-  String? found() => isUsed(q, plainQuote(section.toString())) ? heading : null;
+  void close() {
+    if (heading != null) sections.add((heading, plainQuote(section.toString())));
+    section = StringBuffer();
+  }
+
   for (final line in document.split('\n')) {
     final m = RegExp(r'^#{1,6}\s+(.*)$').firstMatch(line);
     if (m != null) {
-      if (found() case final h?) return h;
+      close();
       heading = m[1]!.trim();
-      section = StringBuffer();
     } else {
       section.writeln(line.replaceFirst(RegExp(r'^\s*>\s?'), ''));
     }
   }
-  return found();
+  close();
+  return {
+    for (final q in quotes)
+      for (final (title, text) in sections.where((s) => isUsed(q, s.$2)).take(1)) q.anchor: title,
+  };
 }
+
+/// The heading [q] is quoted under in [document]; null when it is not there or stands before the first heading.
+String? headingOfQuote(Quote q, String document) => headingsOfQuotes([q], document)[q.anchor];
 
 /// Where the paragraph that [offset] is in ends.
 int paragraphEnd(String document, int offset) {

@@ -109,6 +109,9 @@ class QuotesPanel extends StatefulWidget {
   final Listenable? changes;
   final String Function() document;
 
+  /// Changes when marks were added or taken away: the quotes are read again.
+  final int revision;
+
   /// The name of the course (or folder) whose quotes can be shown too; null: the note has none.
   final String? courseName;
   final VoidCallback? onClose;
@@ -142,6 +145,7 @@ class QuotesPanel extends StatefulWidget {
     required this.document,
     required this.onGo,
     this.changes,
+    this.revision = 0,
     this.courseName,
     this.onClose,
     this.onInsert,
@@ -182,6 +186,22 @@ class _QuotesPanelState extends State<QuotesPanel> {
       old.changes?.removeListener(_changed);
       widget.changes?.addListener(_changed);
     }
+    if (old.revision != widget.revision) _reload();
+  }
+
+  // what the document says about the quotes, worked out again only when it or the quotes are others
+  String? _workedOn;
+  QuotesData? _workedFor;
+  Set<String> _used = const {};
+  Map<String, String> _quotedUnder = const {};
+
+  void _workOut(String document, QuotesData data) {
+    if (document == _workedOn && identical(data, _workedFor)) return;
+    _workedOn = document;
+    _workedFor = data;
+    final plain = plainQuote(document);
+    _used = {for (final q in data.quotes) if (isUsed(q, plain)) q.anchor};
+    _quotedUnder = headingsOfQuotes(data.quotes, document);
   }
 
   @override
@@ -216,14 +236,14 @@ class _QuotesPanelState extends State<QuotesPanel> {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final document = widget.document();
-    final plain = plainQuote(document);
     final headings = [for (final h in headingsOf(document)) h.title];
 
     final children = <Widget>[];
     if (data == null) {
       children.add(const Padding(padding: EdgeInsets.all(Paper.gapL), child: Center(child: CircularProgressIndicator())));
     } else {
-      final used = {for (final q in data.quotes) if (isUsed(q, plain)) q.anchor};
+      _workOut(document, data);
+      final used = _used;
       final query = plainQuote(_search.text);
       final colours = {for (final q in data.quotes) q.color};
       final sources = {for (final q in data.quotes) q.fileKey: quoteSourceName(q, data.sources)};
@@ -235,7 +255,7 @@ class _QuotesPanelState extends State<QuotesPanel> {
               (query.isEmpty || plainQuote('${q.text} ${q.comment} ${sources[q.fileKey]}').contains(query)))
             q,
       ];
-      String? headingOf(Quote q) => headingOfQuote(q, document) ?? (headings.contains(data.under[q.anchor]) ? data.under[q.anchor] : null);
+      String? headingOf(Quote q) => _quotedUnder[q.anchor] ?? (headings.contains(data.under[q.anchor]) ? data.under[q.anchor] : null);
 
       final count = trCount(data.quotes.length, '{n} highlight', '{n} highlights');
       final files = trCount(sources.length, '{n} PDF', '{n} PDFs');

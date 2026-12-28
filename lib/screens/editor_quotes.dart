@@ -81,6 +81,7 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
       key: const ValueKey('quotes-panel'),
       load: _loadQuotes,
       changes: _documentController,
+      revision: Object.hashAll([for (final marks in _highlightsPerPage.values) for (final h in marks) Object.hash(h.id, h.color)]),
       document: _noteCitationText,
       courseName: _quoteScopeName,
       onClose: close,
