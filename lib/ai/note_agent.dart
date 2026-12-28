@@ -222,7 +222,7 @@ String _replacementOf(Map<String, Object?> args) {
   final to = args['replacement'];
   if (to is! String) throw ExtensionError('"replacement" has to be text.');
   // (the handwriting stays: a copy of it is not put beside it)
-  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _unmarked(to);
+  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _plainHeadings(_unmarked(to));
 }
 
 const _inkStays = ' Only the typed lines: the handwritten ones (✎) were not moved, changed or deleted, they stand where they stood. Tell the user in a few words that the handwriting stayed.';
@@ -272,6 +272,34 @@ Future<void> _notThere(ExtensionApi api, String text) async {
     throw ToldError(
       tr('This line is in the note already: "{text}"', {'text': _shortened(line)}),
       'Nothing was added: the note has this line already: "$line". To move it, use note.moveText (a new heading is added by itself first, then the lines are moved under it). Otherwise add only what is new, or call this again with "twice": true if the line is to stand there twice.',
+    );
+  }
+}
+
+/// "### - Cells": a line of a list that was made a heading is no line of a list any more.
+String _plainHeadings(String text) => text.contains('```') ? text : text.replaceAllMapped(RegExp(r'^(#{2,6}) +[-*+] +(?=\S)', multiLine: true), (m) => '${m[1]} ');
+
+/// The words of a line, without the marks of a heading and what it ends with.
+String _bareTitle(String line) => line.trim().replaceFirst(RegExp(r'^#{1,6}\s+'), '').replaceAll('**', '').replaceFirst(RegExp(r'[\s.:]+$'), '').toLowerCase();
+
+/// Fails when a heading of [text] is a line of the note already, as plain text, or is the very heading it is to stand next to ([beside]):
+/// the title would be there twice, once as a heading and once below it.
+Future<void> _notATitle(ExtensionApi api, String text, List<Object?> beside) async {
+  if (api is! PlacingApi || text.contains('```')) return;
+  final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+  for (final line in lines.where((l) => RegExp(r'^#{1,6} ').hasMatch(l)).take(12)) {
+    final title = _bareTitle(line);
+    if (title.isEmpty) continue;
+    final words = line.trim().replaceFirst(RegExp(r'^#{1,6}\s+'), '').replaceFirst(RegExp(r'[\s.:]+$'), '');
+    final there = (await (api as PlacingApi).placeOfText(words)).split('\n').where((l) => _bareTitle(l) == title);
+    final plain = there.where((l) => !l.trimLeft().startsWith('#')).firstOrNull;
+    final next = lines.length == 1 && beside.any((b) => b is String && _bareTitle(b) == title);
+    if (plain == null && !(next && there.isNotEmpty)) continue;
+    throw ToldError(
+      tr('This line is in the note already: "{text}"', {'text': _shortened(plain ?? there.first)}),
+      plain != null
+          ? 'Nothing was added: the note has this line already, as plain text: "${plain.trim()}". To make that line the heading, call note.replaceText with "find": "${plain.trim()}" and "replacement": "${line.trim()}".'
+          : 'Nothing was added: the note has this heading already: "${there.first.trim()}".',
     );
   }
 }
@@ -356,9 +384,12 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = asOwnLines(_unmarked(_text(args, 'text', lone: true)));
+      final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
       final after = args['after'], before = args['before'], at = args['at'];
-      if (args['twice'] != true) await _notThere(api, text);
+      if (args['twice'] != true) {
+        await _notThere(api, text);
+        await _notATitle(api, text, [after, before]);
+      }
       if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {
         try {
           await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');

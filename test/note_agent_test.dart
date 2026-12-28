@@ -285,6 +285,24 @@ void main() {
       await expectLater(tool.run(twice, again), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.moveText'))));
       expect(twice.body.text, '## Keys\nA primary key names each row.');
       expect(await tool.run(twice, {...again, 'twice': true}), startsWith('Done'));
+      // (a title that is there as plain text is made a heading, not written above itself; one that is a heading is not added next to it)
+      final titled = _Editor('Biology 12.3.\n- Cells\n- Joins');
+      for (final args in [
+        {'text': '# Biology 12.3.', 'at': 'start'},
+        {'text': '## Biology 12.3', 'before': 'Biology 12.3.'},
+      ]) {
+        await expectLater(tool.run(titled, args), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('"find": "Biology 12.3."'))));
+      }
+      final headed = _Editor('## Biology 12.3\n- Cells');
+      await expectLater(tool.run(headed, {'text': '## Biology 12.3', 'before': '## Biology 12.3'}), throwsA(isA<ToldError>()));
+      expect(headed.body.text, '## Biology 12.3\n- Cells');
+      // (the same heading in another section, or that of a point of a list, is a new one)
+      expect(await tool.run(titled, {'text': '## Joins\nTwo tables.'}), startsWith('Done'));
+      final parts = _Editor('## Reformation\n### Causes\n- a\n\n## Industry\n- b');
+      expect(await tool.run(parts, {'text': '### Causes', 'after': '## Industry'}), startsWith('Done'));
+      final listed = _Editor('x');
+      await tool.run(listed, {'text': '### - Cells\n- one'});
+      expect(listed.body.text, allOf(contains('### Cells\n- one'), isNot(contains('- Cells'))));
       // (handwriting in a passage does not keep its typed lines from being moved or deleted)
       final move = agentTools.firstWhere((t) => t.name == 'note.moveText'), replace = agentTools.firstWhere((t) => t.name == 'note.replaceText');
       final inked = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');

@@ -585,6 +585,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
         ..._disordered(note.body.text, c.order),
         if (c.look == _Look.whole && !chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false)))) 'never changed the note',
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
+        if (c.look == _Look.whole) ..._doubled(note.body.text, start),
         if (c.look == _Look.same && (note.body.text != start || note.title != named)) 'changed the note',
         if (c.look == _Look.place || c.look == _Look.edit)
           for (final l in added.split('\n').toSet())
@@ -607,6 +608,19 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       ..dispose();
     note.body.dispose();
   }
+}
+
+/// What reads as a slip in any changed note: a line that is there twice now (a title above itself), a heading that is a line of a list.
+List<String> _doubled(String after, String before) {
+  // (lines of code may well come twice)
+  if (after.contains('```')) return const [];
+  String bare(String l) => l.trim().replaceFirst(RegExp(r'^(?:#{1,6}|[-*+]|\d+\.)\s+(?:\[.\]\s+)?'), '').replaceAll('**', '').replaceFirst(RegExp(r'[\s.:]+$'), '').toLowerCase();
+  int count(String text, String line) => text.split('\n').where((l) => bare(l) == line).length;
+  return [
+    for (final l in {for (final l in after.split('\n')) bare(l)})
+      if (l.length > 5 && RegExp('[a-z]{3}').hasMatch(l) && count(after, l) > 1 && count(after, l) > count(before, l)) 'has twice "$l"',
+    if (RegExp(r'^#{2,6} +[-*+] ', multiLine: true).hasMatch(after)) 'a heading with the mark of a list',
+  ];
 }
 
 // ignore: avoid_print
