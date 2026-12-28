@@ -3117,6 +3117,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   Widget _titleBox(bool phone, double width, Widget field) => phone ? Expanded(child: field) : SizedBox(width: width, child: field);
 
+  /// [field] with what is being saved over its end, on a phone too narrow to give the icon a place of its own: nothing is shown once
+  /// the note is saved.
+  Widget _withSaveState(Widget field) => Stack(alignment: AlignmentDirectional.centerEnd, children: [
+        field,
+        ValueListenableBuilder<NoteSaveState>(
+          valueListenable: _saveState,
+          builder: (context, state, _) => state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true),
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     _toolsSeen = _toolsLook();
@@ -3140,9 +3150,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     titlePainter.dispose();
     final buttons = _toolbarButtons(context);
     // (the title and the buttons share one line everywhere there is room: the buttons scroll sideways when they are too many)
-    // (on a phone the buttons are one line that scrolls sideways under the title)
+    // (on a phone the title row holds no tools, in any mode: they are below the page)
     final phone = _phoneBars;
-    final slim = _slimPhoneBars;
+    final narrow = phone && screenWidth < 390; // (the title needs the room of the save icon)
     return CitationStyleScope(
       style: _citationStyle,
       wholeText: _noteCitationText,
@@ -3159,7 +3169,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         centerTitle: phone ? false : null,
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
-         _titleBox(phone, titleWidth, TextField(
+         _titleBox(phone, titleWidth, (narrow ? _withSaveState : (Widget field) => field)(TextField(
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();
@@ -3178,10 +3188,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               // (a finger needs the 48 dp of the bar to land in)
               contentPadding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 10.5 : 0),
             ),
-          )),
+          ))),
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
-         Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
          if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),
@@ -3189,12 +3199,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           // (beside the buttons, so that it is always in reach)
           _focusGroup(2, _undoRedoButtons()),
           if (_openBesideButton() case final beside?) _focusGroup(2, beside),
-          if (slim) _focusGroup(2, _modeMenuButton()),
+          if (phone) _focusGroup(2, _modeMenuButton()),
           if (phone) _focusGroup(2, _phoneToolbarMenu()) else ...[if (_toolbarProfileMenu() case final menu?) _focusGroup(2, menu), _focusGroup(2, _customizeToolbarButton())],
         ],
-        bottom: phone && buttons.isNotEmpty && !slim
-            ? PreferredSize(preferredSize: const Size.fromHeight(_stripHeight), child: _focusGroup(3, _buttonStrip(buttons, key: const ValueKey('top-strip'))))
-            : null,
       )),
       // formatting bar for whatever Markdown is being edited right now
       bottomNavigationBar: switch (_bottomBars()) { final bars? => _focusGroup(7, phone ? Theme(data: _fingerTheme(context), child: bars) : bars), null => null },

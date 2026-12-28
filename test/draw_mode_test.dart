@@ -11,6 +11,7 @@ import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
+import 'pick_mode.dart';
 
 Future<List<int>> _png() async {
   final recorder = ui.PictureRecorder();
@@ -50,23 +51,12 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Draw')); // the toolbar scrolls sideways on a narrow screen
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Draw'));
+      await pickMode(tester, 'Draw');
       await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
       expect(find.byTooltip('Eraser (drawings only)'), findsOneWidget);
 
       // the page list is the same one as before (not rebuilt), and back again
-      if (find.text('Select').evaluate().isEmpty) {
-        // (on a phone Draw has a slim bar, and the mode is changed in its menu)
-        await tester.tap(find.byKey(const ValueKey('mode-menu')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('mode-item-selectText')));
-      } else {
-        await tester.ensureVisible(find.text('Select'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Select'));
-      }
+      await pickMode(tester, 'Select');
       await tester.pumpAndSettle();
       expect(find.byTooltip('Eraser (drawings only)'), findsNothing);
       expect(find.byType(CustomScrollView), findsOneWidget);
