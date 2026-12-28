@@ -27,16 +27,21 @@ class MarginSnapshot {
   /// Nothing is drawn to the right of this (the page scrollbar is there).
   final double rightLimit;
 
+  /// The empty space left of the pages in what scrolls sideways (not on the screen: scrolling does not change it). A band hangs that far
+  /// outside its page, up to [_bandOut].
+  final double leftRoom;
+
   /// Where a block of the written document is on the screen (null: it cannot be told), and the page the document is on.
   final Rect? Function(DocBlock block)? blockRect;
   final int docPage;
 
-  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit, this.blockRect, this.docPage = 0});
+  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit, this.leftRoom = double.infinity, this.blockRect, this.docPage = 0});
 }
 
 const double _markSize = 28;
 const double _markGap = 6;
 const double _railWidth = 22;
+const double _bandOut = 8;
 const double _popoverWidth = 310;
 
 /// The size of what a finger taps (the rail of a phone).
@@ -100,7 +105,9 @@ class _MarginOverlayState extends State<MarginOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    // the snapshot is taken at layout, after the pages (which are before the margin in their stack) have been laid out: taken while
+    // building, it has the width from before a bar came or went beside them, and the margin stays there until the next scroll
+    return LayoutBuilder(builder: (context, _) => ListenableBuilder(
       listenable: Listenable.merge([widget.model, widget.view]),
       builder: (context, _) {
         final model = widget.model;
@@ -132,7 +139,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
         // (the margin is a place of its own for the Tab key: after the work surface, before the toolbar again)
         return FocusTraversalGroup(child: ClipRect(child: Stack(key: const ValueKey('margin'), clipBehavior: Clip.hardEdge, children: children)));
       },
-    );
+    ));
   }
 
   // ---- the bands at the left edge of the pages (outside it where there is room)
@@ -140,11 +147,13 @@ class _MarginOverlayState extends State<MarginOverlay> {
   List<Widget> _bands(BuildContext context, MarginSnapshot snap, List<PageBand> bands) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final out = <Widget>[];
+    // (by the layout, not by where the page has been scrolled to: the band would jump as the edge of the page passed that point)
+    final outside = snap.leftRoom.clamp(0.0, _bandOut);
     for (final b in bands) {
       final r = snap.pageRect(b.page);
       if (r == null) continue;
       out.add(Positioned(
-        left: r.left >= 8 ? r.left - 8 : r.left,
+        left: r.left - outside,
         top: r.top,
         width: 6,
         height: r.height,

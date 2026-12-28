@@ -208,6 +208,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
       pageRect: (p) => rects[p],
       pages: rects.keys,
       rightLimit: right,
+      leftRoom: _textView ? 0 : _pagesLeft,
       docPage: docPage,
       blockRect: document == null ? null : (block) => _docBlockRect(block, document),
     );
