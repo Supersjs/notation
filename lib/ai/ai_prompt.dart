@@ -216,6 +216,36 @@ If the text has nothing worth extracting, answer with an empty line.
 Example. Input: "Slide 14: Heaps - Today we look at the swim function - How does it work? - It fixes the heap if a new node is too big - Example: we insert 15 into [10, 8, 5]. 15 is larger than 10, so they swap. - See chapter 4 for proofs. ........"
 Answer: Heaps: Swim Function Purpose | Method | The Swim function restores the heap property when a newly inserted node is larger than its parent by swapping their positions. | heap, swim, insertion, heap property''';
 
+/// The first part of the prompt that finds the concepts of a note (the form of the answer is [conceptsFormat], which the app adds).
+const _conceptExtractionSystem = r'''You read a piece of a student's notes and list the concepts in it and how they relate.
+
+1. CONCEPTS. Only what someone would look up in the index of a textbook: ideas, methods, theorems, people, events and technical terms. Not sentences, not chapter or slide titles, not examples or numbers that only illustrate something.
+- Name: the shortest usual form, in the singular and in the language of the notes. When the text gives an abbreviation, write it after the name in brackets: Binary search tree (BST).
+- Definition: one sentence that is understood on its own, saying what the concept is according to the text, in the language of the notes. When the text does not say what it is, leave the definition empty.
+
+2. RELATIONS. Only those the text itself states; never add what you know from elsewhere. "requires" only when the one cannot be understood without the other.
+
+3. QUOTES. For every concept and relation, copy from the text the words that show it, exactly as they are written there, at most about 15 words.''';
+
+/// The form of the answer of [AiTask.conceptExtraction], which the app reads (not to be changed by the user).
+const conceptsFormat = '''4. THE ANSWER. One item per line, exactly in one of these two forms, and nothing else (no introduction, no numbering):
+C | name | kind | one-sentence definition | quote
+R | from | relation | to | quote
+The kind is one of these words: concept, method, theorem, person, event, term.
+The relation is one of these words, read as "from relation to": is a, part of, requires, causes, used for, contrasts with, example of, related to. Write the kind and the relation in English, whatever the language of the notes.
+If the text has nothing worth listing, answer with an empty line.
+
+Example. Input: "A heap is a binary tree in which every parent is at least as large as its children. Heaps are used for priority queues."
+Answer:
+C | Heap | concept | A heap is a binary tree in which every parent is at least as large as its children. | A heap is a binary tree in which every parent
+C | Binary tree | concept | | A heap is a binary tree
+C | Priority queue | concept | | used for priority queues
+R | Heap | is a | Binary tree | A heap is a binary tree
+R | Heap | used for | Priority queue | Heaps are used for priority queues''';
+
+/// The form of the answer of [AiTask.conceptMerge], which the app reads.
+const conceptMergeFormat = '''Answer with one line for each pair, exactly in the form "number | yes" or "number | no", and nothing else. Write yes or no in English.''';
+
 /// The standing instructions of the weekly review written with tools (the form of the end, "Next week:", is added by the app).
 const _reviewAgentSystem = 'You write the weekly review of a person from their notes. You are given the review the app made: the notes '
     'written or changed this week (each linked as [title](note:ID)), sentences found in them, the tasks and the week ahead. That is only '
@@ -485,6 +515,31 @@ enum AiTask {
     'ai_fact_extraction_config',
     group: AiTaskGroup.study,
     helper: '{text} is a piece of the note',
+    formatted: true,
+  ),
+
+  /// Finding the concepts of a note and their relations (graph view).
+  conceptExtraction(
+    'Concepts from notes (graph view)',
+    _conceptExtractionSystem,
+    'DOCUMENT:\n{text}',
+    'ai_concept_extraction_config',
+    group: AiTaskGroup.study,
+    helper: '{text} is a piece of the note',
+    formatted: true,
+  ),
+
+  /// Deciding whether two names found in the notes are one concept.
+  conceptMerge(
+    'Same concept? (graph view)',
+    'You decide, for pairs of concepts taken from a student\'s notes, whether the two are the same concept under two names: synonyms, a '
+        'translation or another way of writing it. Say no when one is only a part, a kind or an example of the other, when they are '
+        'opposites or merely related, and when you are not sure.',
+    'Pairs:\n{pairs}',
+    'ai_concept_merge_config',
+    group: AiTaskGroup.study,
+    helper: '{pairs} is the numbered pairs of concepts',
+    inputs: ['pairs'],
     formatted: true,
   ),
 
