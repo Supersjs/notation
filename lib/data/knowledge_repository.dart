@@ -134,7 +134,10 @@ class KnowledgeRepository {
     return (textHash: wholeNumber( rows.single['text_hash']), model: rows.single['model'] as String, extractor: rows.single['extractor'] as String);
   }
 
+  /// Puts the [facts] just read of note [id] in the place of what was kept of it. Nothing is written when the note is gone or was locked
+  /// while it was being read: what a locked note says must not come back.
   Future<void> replaceFacts(String id, int textHash, String model, String extractor, List<StoredFact> facts) => _db.transaction((txn) async {
+        if ((await txn.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0', whereArgs: [id])).isEmpty) return;
         await txn.delete('facts', where: 'note_id = ?', whereArgs: [id]);
         final batch = txn.batch();
         for (final f in facts) {

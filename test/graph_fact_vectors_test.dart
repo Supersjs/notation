@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_data.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/graph/graph_service.dart';
 import 'package:notes/llm/embedding_service.dart';
@@ -110,5 +111,12 @@ void main() {
     await service().generate('facts');
     expect(embedder.embedded, isEmpty);
     expect(writer.calls, asked);
+  });
+
+  test('a note that was locked while it was read keeps no facts', () async {
+    await repo.database.delete('facts');
+    await repo.database.update('notes', {'lock_mode': 1}, where: 'id = ?', whereArgs: [note]);
+    await repo.knowledge.replaceFacts(note, 1, 'recording#2', 'llm2', [StoredFact(noteId: note, title: 'Energy', tag: 'Fact', sentence: _energy)]);
+    expect(await rows(), isEmpty);
   });
 }
