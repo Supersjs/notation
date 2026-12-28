@@ -24,6 +24,8 @@ import 'note_merge.dart';
 import 'sealed_lock.dart';
 import 'sync_peers.dart';
 import '../util/whole_number.dart';
+import '../data/locked_study.dart';
+import '../core/quote_keys.dart';
 import '../data/settings_repository.dart';
 import '../graph/graph_model.dart' show KnowledgeGraph;
 import '../l10n/language.dart';
@@ -1023,7 +1025,10 @@ class SyncLibrary {
       }
     }
 
+    // (words of a note that is locked and put away stay out, also when another device still has them in its settings)
+    final putAway = await LockedStudy.closedNotes(_db);
     for (final r in theirs.settings) {
+      if (putAway.contains(quoteContentNote(r.key))) continue;
       final l = mySettings[r.key];
       if (l == null) {
         plan.settings.add(r.key);
@@ -1227,6 +1232,7 @@ class SyncLibrary {
 
   Future<void> applySetting(SyncSettingValue s) async {
     if (!syncedSetting(s.key)) return;
+    if (quoteContentNote(s.key) case final note? when (await LockedStudy.closedNotes(_db)).contains(note)) return;
     await settings.setFromSync(s.key, s.value, s.at, hlc: s.hlc);
     // (a brush that came from another device is drawn with from now on)
     if (s.key.startsWith(BrushLibrary.keyPrefix)) await BrushLibrary(settings).load();
