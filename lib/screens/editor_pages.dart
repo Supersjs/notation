@@ -216,7 +216,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
         return;
       }
       final order = <int?>[for (var i = 0; i < _pageCount; i++) if (i != page) i];
-      return _reshapePdf(order, jumpTo: math.min(page, _pageCount - 2));
+      return _reshapePdf(order, jumpTo: math.min(page, _pageCount - 2), onDone: _showDeletedPageUndo);
     }
     // (the empty page after the last written one is not a page of the note: there is nothing to take out)
     if (page > _lastUsedBlankPage) {
@@ -224,6 +224,17 @@ extension _EditorPages on _FixedPageNoteEditorState {
       return;
     }
     _reshapePages((i) => i == page ? null : (i > page ? i - 1 : i));
+    _showDeletedPageUndo();
+  }
+
+  void _showDeletedPageUndo() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Page deleted')),
+        action: SnackBarAction(label: tr('Undo'), onPressed: _undoDrawing),
+      ));
   }
 
   void _showPageMessage(String text) {
@@ -234,8 +245,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
   /// Gives the PDF of the note the pages [order] says (each the number of the page it was, null for a new blank one of the size of
   /// [blankLike]), and everything placed on the pages goes with them. One step to take back.
   /// [document]: the new page the written document goes to (else it stays on its page).
-  Future<void> _reshapePdf(List<int?> order, {required int jumpTo, int blankLike = 0, int? document}) async {
-    if (_pdfTable != null) return _reshapeTable(order, jumpTo: jumpTo, document: document);
+  Future<void> _reshapePdf(List<int?> order, {required int jumpTo, int blankLike = 0, int? document, VoidCallback? onDone}) async {
+    if (_pdfTable != null) return _reshapeTable(order, jumpTo: jumpTo, document: document, onDone: onDone);
     final oldPath = _pdfFilePath, oldSha = _pdfSha256;
     if (oldPath == null || _pdfEditBusy) return;
     setState(() => _pdfEditBusy = true);
@@ -282,6 +293,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
       _scheduleSave();
       // the others do the same to their file (what is on the pages goes to them with the other changes)
       _live?.announcePages(PageArrangement(order, from, moved.blank));
+      onDone?.call();
       WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(jumpTo));
     } catch (e) {
       _pdfEditMessage(e);
@@ -572,7 +584,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
 
   /// Gives the pages of a note with several PDFs another order (see [_reshapePdf]): [order] has for each new page the number of the page it was, null
   /// for a new blank page. Only the page table changes; the files are not touched.
-  Future<void> _reshapeTable(List<int?> order, {required int jumpTo, int? document}) async {
+  Future<void> _reshapeTable(List<int?> order, {required int jumpTo, int? document, VoidCallback? onDone}) async {
     final table = _pdfTable;
     if (table == null || _pdfEditBusy) return;
     final next = table.withLayout([for (final i in order) i == null ? const PdfPageRef.blank() : table.layout[i]]);
@@ -592,6 +604,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
       },
     );
     await _applyTable(next);
+    onDone?.call();
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToPage(jumpTo));
   }
 
@@ -838,12 +851,14 @@ extension _EditorPages on _FixedPageNoteEditorState {
   Widget _pageSideControls(int page, double left) {
     final document = _isDocumentPage(page);
     final scheme = Theme.of(context).colorScheme;
-    const buttonSide = _pageSideWidth - 4;
+    final buttonSide = touchMin(context, mouse: _pageSideWidth - 4);
+    final pillWidth = buttonSide + 4;
+    final adjustedLeft = math.max(0.0, left - (pillWidth - _pageSideWidth));
     Widget button(String key, IconData icon, String tooltip, VoidCallback? onTap, {Color? color}) => IconButton(
           key: ValueKey('$key-$page'),
           icon: Icon(icon, size: 16, color: onTap == null ? null : color),
           tooltip: tr(tooltip),
-          constraints: const BoxConstraints.tightFor(width: buttonSide, height: buttonSide),
+          constraints: BoxConstraints.tightFor(width: buttonSide, height: buttonSide),
           style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: Size.zero, padding: EdgeInsets.zero),
           padding: EdgeInsets.zero,
           onPressed: onTap,
@@ -851,11 +866,11 @@ extension _EditorPages on _FixedPageNoteEditorState {
     final canUp = page > 0 && !(_isBlank && (document || _isDocumentPage(page - 1)));
     final canDown = !(_isBlank && document) && page + 1 < _pageCount;
     return Positioned(
-      left: left,
+      left: adjustedLeft,
       top: 0,
       child: Material(
         key: ValueKey('page-controls-$page'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_pageSideWidth / 2), side: BorderSide(color: scheme.outlineVariant)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pillWidth / 2), side: BorderSide(color: scheme.outlineVariant)),
         color: scheme.surface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),

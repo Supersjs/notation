@@ -221,7 +221,9 @@ void main() {
     expect(month.length, inInclusiveRange(22, 24), reason: 'one a day, up to 30 days');
     expect(auto.every((v) => clock.difference(v.at) < const Duration(days: 31)), isTrue);
     expect(all.where((v) => v.manual).single.label, 'Very old');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  },
+      // 2,881 flushed snapshots take 1.5-2+ minutes on Windows NTFS CI under --concurrency=2.
+      timeout: const Timeout(Duration(minutes: 6)));
 
   test('saving a note makes a version a little later, and not more often than every so often', () async {
     history.dispose();

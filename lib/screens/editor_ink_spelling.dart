@@ -135,33 +135,9 @@ extension _EditorInkSpelling on _FixedPageNoteEditorState {
     final ink = _ink;
     final now = ink?.textOfBlock(key);
     if (ink == null || now == null || !mounted) return;
-    final field = TextEditingController(text: now.text);
-    // (the unsure word is selected, so typing replaces it and nothing else has to be found)
-    if (focusWord != null) {
-      final at = now.text.indexOf(focusWord);
-      if (at >= 0) field.selection = TextSelection(baseOffset: at, extentOffset: at + focusWord.length);
-    }
     final said = await showDialog<String>(
       context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: Text(tr('What does it say?')),
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('Type what you wrote. Search and spell check use it from now on, and the reader learns from it.'), style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 12),
-              TextField(key: const ValueKey('ink-correct-field'), controller: field, autofocus: true, minLines: 1, maxLines: 6, onSubmitted: (v) => Navigator.pop(context, v)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-          FilledButton(key: const ValueKey('ink-correct-save'), onPressed: () => Navigator.pop(context, field.text), child: Text(tr('Save'))),
-        ],
-      ),
+      builder: (context) => _CorrectReadingDialog(initialText: now.text, focusWord: focusWord),
     );
     if (said == null || !mounted) return;
     if (said.trim() == now.text.trim() && ink.isCorrectedText(key)) return; // (nothing new to keep)
@@ -246,4 +222,57 @@ class _CheckedPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CheckedPainter old) => false;
+}
+
+class _CorrectReadingDialog extends StatefulWidget {
+  final String initialText;
+  final String? focusWord;
+
+  const _CorrectReadingDialog({required this.initialText, this.focusWord});
+
+  @override
+  State<_CorrectReadingDialog> createState() => _CorrectReadingDialogState();
+}
+
+class _CorrectReadingDialogState extends State<_CorrectReadingDialog> {
+  late final TextEditingController _field;
+
+  @override
+  void initState() {
+    super.initState();
+    _field = TextEditingController(text: widget.initialText);
+    // (the unsure word is selected, so typing replaces it and nothing else has to be found)
+    final focusWord = widget.focusWord;
+    if (focusWord != null) {
+      final at = widget.initialText.indexOf(focusWord);
+      if (at >= 0) _field.selection = TextSelection(baseOffset: at, extentOffset: at + focusWord.length);
+    }
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(tr('What does it say?')),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr('Type what you wrote. Search and spell check use it from now on, and the reader learns from it.'), style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              TextField(key: const ValueKey('ink-correct-field'), controller: _field, autofocus: true, minLines: 1, maxLines: 6, onSubmitted: (v) => Navigator.pop(context, v)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('ink-correct-save'), onPressed: () => Navigator.pop(context, _field.text), child: Text(tr('Save'))),
+        ],
+      );
 }

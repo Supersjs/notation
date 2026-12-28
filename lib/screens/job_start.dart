@@ -17,7 +17,7 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../util/user_message.dart';
 import 'job_desk.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 
 /// An exam that is ahead: what it is called, when, and the notes of its topics.
 class JobExam {

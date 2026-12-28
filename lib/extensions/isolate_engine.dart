@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 
 import 'script_engine.dart';
@@ -40,7 +41,7 @@ Future<String> runInIsolate({
           final id = message[1] as int;
           host(message[2] as String, message[3] as String?).then(
             (reply) => worker?.send(<Object?>[id, reply]),
-            onError: (Object e) => worker?.send(<Object?>[id, '{"error":"Something went wrong: $e"}']),
+            onError: (Object e) => worker?.send(<Object?>[id, jsonEncode({'error': 'Something went wrong: $e'})]),
           );
         case 'done':
           if (!result.isCompleted) result.complete(message[1] as String);

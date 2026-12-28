@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/language.dart';
 import '../style/color_names.dart';
+import '../style/touch_size.dart';
 
 /// The colours the app offers wherever one is picked for a line, a shape or text that is drawn on a page.
 const appColorPalette = [
@@ -45,23 +46,32 @@ class ColorSwatches extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ring = Theme.of(context).colorScheme.primary;
+    final target = touchMin(context, mouse: 36);
     bool isSelected(Color c) => selected != null && selected!.toARGB32() == c.withValues(alpha: selected!.a).toARGB32();
-    return Wrap(spacing: 6, runSpacing: 6, children: [
+    return Wrap(spacing: 2, runSpacing: 2, children: [
       for (final c in [...colors, ...extra])
         Semantics(
           button: true,
           selected: isSelected(c),
           label: colorName(c),
-          child: GestureDetector(
+          excludeSemantics: true,
+          child: InkWell(
             key: ValueKey('$keyPrefix-${c.toARGB32().toRadixString(16)}'),
+            customBorder: const CircleBorder(),
             onTap: () => onPick(c),
-            child: Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: c,
-                shape: BoxShape.circle,
-                border: Border.all(color: isSelected(c) ? ring : Colors.grey.shade400, width: isSelected(c) ? 3 : 1),
+            child: SizedBox(
+              width: target,
+              height: target,
+              child: Center(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: isSelected(c) ? ring : Colors.grey.shade400, width: isSelected(c) ? 3 : 1),
+                  ),
+                ),
               ),
             ),
           ),

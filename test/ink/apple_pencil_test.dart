@@ -1,7 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/data/note_repository.dart';
 import 'package:notes/ink/apple_pencil.dart';
+import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:notes/style/stylus_settings.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,5 +92,98 @@ void main() {
 
     expect(first, [event]);
     expect(second, [event]);
+  });
+
+  group('editor guards', () {
+    setUpAll(AppDatabase.initFfi);
+
+    Future<(NoteRepository, String)> createNote(WidgetTester tester) async {
+      late NoteRepository repo;
+      late String id;
+      await tester.runAsync(() async {
+        repo = NoteRepository(await AppDatabase.open(path: inMemoryDatabasePath));
+        id = await repo.createNote();
+      });
+      return (repo, id);
+    }
+
+    Future<void> enterDrawMode(WidgetTester tester) async {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Draw'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Draw'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 10));
+    }
+
+    testWidgets('ignores events when paneActive is false, TickerMode is disabled, or route is not current', (tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final (repo, id) = await createNote(tester);
+      var paneActive = false;
+      var tickerEnabled = true;
+      final fired = <int>[];
+      late StateSetter updateHost;
+      final navKey = GlobalKey<NavigatorState>();
+
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: navKey,
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            updateHost = setState;
+            return TickerMode(
+              enabled: tickerEnabled,
+              child: FixedPageNoteEditor(
+                key: ValueKey(id),
+                noteId: id,
+                repository: repo,
+                stylus: StylusSettings.inMemory(barrel: BarrelAction.trigger1),
+                paneActive: () => paneActive,
+                onTrigger: fired.add,
+              ),
+            );
+          },
+        ),
+      ));
+      await enterDrawMode(tester);
+
+      const tap = ApplePencilEvent(
+        kind: ApplePencilEventKind.doubleTap,
+        action: ApplePencilAction.switchEraser,
+      );
+
+      // 1. Inactive pane in split view.
+      ApplePencil.dispatch(tap);
+      await tester.pump();
+      expect(fired, isEmpty);
+
+      // 2. Active pane but TickerMode disabled.
+      updateHost(() {
+        paneActive = true;
+        tickerEnabled = false;
+      });
+      await tester.pump();
+      ApplePencil.dispatch(tap);
+      await tester.pump();
+      expect(fired, isEmpty);
+
+      // 3. TickerMode enabled but covered by another route.
+      updateHost(() => tickerEnabled = true);
+      await tester.pump();
+      navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Cover'))));
+      await tester.pumpAndSettle();
+      ApplePencil.dispatch(tap);
+      await tester.pump();
+      expect(fired, isEmpty);
+
+      // 4. Active pane, tickers enabled, and current route.
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      ApplePencil.dispatch(tap);
+      await tester.pump();
+      expect(fired, [1]);
+    });
   });
 }

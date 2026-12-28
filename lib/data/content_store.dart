@@ -45,6 +45,15 @@ class ContentStore {
 
   static String hashOf(List<int> bytes) => sha256.convert(bytes).toString();
 
+  /// Whether two byte sequences contain the exact same bytes.
+  static bool sameBytes(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   File fileOf(String sha) {
     if (!_name.hasMatch(sha)) throw ArgumentError('not a SHA-256: $sha');
     return File(p.join(root.path, sha.substring(0, 2), sha));
@@ -234,11 +243,11 @@ class BlobKeeper {
             } on StateError {
               back = null;
             }
-            if (back == null || !_sameBytes(back, bytes)) {
+            if (back == null || !ContentStore.sameBytes(back, bytes)) {
               sha = await store.put(bytes, force: true);
               back = await store.get(sha);
             }
-            if (back == null || !_sameBytes(back, bytes)) {
+            if (back == null || !ContentStore.sameBytes(back, bytes)) {
               skip.add(id);
               continue;
             }
@@ -250,7 +259,7 @@ class BlobKeeper {
               final raw = row[c.data];
               if (raw is! List<int>) return false;
               final currentBytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
-              if (!_sameBytes(currentBytes, bytes)) return false;
+              if (!ContentStore.sameBytes(currentBytes, bytes)) return false;
               final n = await txn.update(
                 c.table,
                 {c.data: c.nullable ? null : Uint8List(0), c.sha: sha},
@@ -271,14 +280,6 @@ class BlobKeeper {
       }
     }
     return moved;
-  }
-
-  static bool _sameBytes(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 
   /// Deletes the files (and stray `.part` files) nothing points to that are older than [age] (a file is written before the row that

@@ -37,7 +37,7 @@ extension _EditorExportFlow on _FixedPageNoteEditorState {
 
   /// Says that an export is being made: [text], and how far it is when that is known.
   void _exportStep(String text, [int? done, int? of]) {
-    if (_exportTo != null || !mounted) return; // (an automation's export has nobody to tell)
+    if (_exportTo != null || !mounted || _exportDisposed || _exportProgressDisposed) return; // (an automation's export has nobody to tell)
     _exportProgress.value = (text: text, done: done, of: of);
     if (_exportBar != null) return;
     // (an older message goes: the bar has to be the one on show to be taken away again)
@@ -46,7 +46,7 @@ extension _EditorExportFlow on _FixedPageNoteEditorState {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..removeCurrentSnackBar();
-    _exportBar = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    final bar = ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       key: const ValueKey('export-progress'),
       duration: const Duration(days: 1),
       content: ValueListenableBuilder(
@@ -58,13 +58,23 @@ extension _EditorExportFlow on _FixedPageNoteEditorState {
         ]),
       ),
     ));
+    _exportBar = bar;
+    _exportBarsAlive++;
+    bar.closed.whenComplete(() {
+      _exportBarsAlive--;
+      if (identical(_exportBar, bar)) _exportBar = null;
+      if (_exportDisposed && _exportBarsAlive == 0 && !_exportProgressDisposed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _disposeExportProgressIfIdle());
+      }
+    });
   }
 
   /// Takes the "being made" bar away.
   void _exportStepDone() {
-    _exportBar?.close();
+    final bar = _exportBar;
     _exportBar = null;
-    _exportProgress.value = null;
+    bar?.close();
+    if (!_exportProgressDisposed) _exportProgress.value = null;
   }
 
   /// Tells in words that the export of [what] failed ("PDF", "pictures"...) and what to do; [retry] is offered when there is one.

@@ -160,5 +160,11 @@ void main() {
     final reader = await tester.runAsync(() => PdfContentEditor.open(guestB, modulePath: pdfium.absolute.path));
     addTearDown(reader!.close);
     expect((await tester.runAsync(() => reader.objects(0)))!.map((o) => o.text), ['charlie']);
+
+    // Unmount and drain so dispose()'s async DB work (e.g. fileInUse) finishes
+    // before FakeAsync checks for pending timers during tearDown.
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
   });
 }

@@ -245,11 +245,14 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
     return b.toString();
   }
 
-  String para(MdBlock b) {
+  String para(MdBlock b, {double? marginLeftEm}) {
     final f = b.format;
     final css = [
       if (f.align != 'left') 'text-align:${f.align}',
-      if (f.indent > 0) 'margin-left:${f.indent * 2}em',
+      if (marginLeftEm != null)
+        'margin-left:${marginLeftEm}em'
+      else if (f.indent > 0)
+        'margin-left:${f.indent * 2}em',
       if (f.spacing != 1.0) 'line-height:${1.5 * f.spacing}',
     ];
     return css.isEmpty ? '' : ' style="${css.join(';')}"';
@@ -284,7 +287,8 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
       case MdBlockType.paragraph:
         body.writeln(b.runs.isEmpty ? '' : '<p$p>${runs(b.runs)}</p>');
       case MdBlockType.bullet || MdBlockType.numbered:
-        body.writeln('<li$p${b.depth > 0 ? ' style="margin-left:${b.depth * 1.5}em"' : ''}>${runs(b.runs)}</li>');
+        final liAttr = b.depth > 0 ? para(b, marginLeftEm: b.depth * 1.5) : p;
+        body.writeln('<li$liAttr>${runs(b.runs)}</li>');
       case MdBlockType.task:
         body.writeln('<li class="task"$p><input type="checkbox" disabled${b.checked ? ' checked' : ''}> ${runs(b.runs)}</li>');
       case MdBlockType.quote:
@@ -480,7 +484,8 @@ Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, Document
       media[name] = bytes;
       return rel('image', 'media/$name');
     }();
-    final (pw0, ph0) = pictureSize(bytes) ?? (400, 300);
+    final rawSize = pictureSize(bytes);
+    final (pw0, ph0) = rawSize != null && rawSize.$1 > 0 && rawSize.$2 > 0 ? rawSize : (400, 300);
     var w = r.imageWidth ?? pw0.toDouble();
     if (w > pages.textWidth) w = pages.textWidth;
     final h = w * ph0 / pw0;

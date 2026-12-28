@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../properties/note_property.dart';
 import 'markdown_convert.dart';
 
@@ -29,8 +31,84 @@ class ConvertedPage {
   String? key;
   String clean(String v) {
     v = v.trim();
-    if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.substring(1, v.length - 1);
+    if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+      try {
+        final decoded = jsonDecode(v);
+        if (decoded is String) return decoded;
+      } on FormatException {
+        // invalid JSON escape sequence: fall back to stripping outer quotes
+      }
+      return v.substring(1, v.length - 1);
+    }
+    if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) {
+      return v.substring(1, v.length - 1).replaceAll("''", "'");
+    }
     return v;
+  }
+
+  (String, String)? parseKeyValue(String line) {
+    if (line.isEmpty) return null;
+    final first = line[0];
+    if (first == '"' || first == "'") {
+      var i = 1;
+      while (i < line.length) {
+        final ch = line[i];
+        if (first == '"' && ch == '\\') {
+          i += 2;
+          continue;
+        }
+        if (ch == first) {
+          if (first == "'" && i + 1 < line.length && line[i + 1] == "'") {
+            i += 2;
+            continue;
+          }
+          break;
+        }
+        i++;
+      }
+      if (i >= line.length || line[i] != first) return null;
+      final rest = line.substring(i + 1).trimLeft();
+      if (!rest.startsWith(':')) return null;
+      final decodedKey = clean(line.substring(0, i + 1)).trim();
+      if (decodedKey.isEmpty) return null;
+      return (decodedKey, rest.substring(1).trim());
+    }
+    final kv = RegExp(r'^([^\s:#][^:]*?):\s*(.*)$').firstMatch(line);
+    if (kv == null) return null;
+    return (kv.group(1)!.trim(), kv.group(2)!.trim());
+  }
+
+  List<String> splitInlineList(String inner) {
+    final items = <String>[];
+    final buf = StringBuffer();
+    String? quote;
+    for (var i = 0; i < inner.length; i++) {
+      final ch = inner[i];
+      if (quote != null) {
+        buf.write(ch);
+        if (quote == '"' && ch == '\\' && i + 1 < inner.length) {
+          buf.write(inner[++i]);
+        } else if (ch == quote) {
+          if (quote == "'" && i + 1 < inner.length && inner[i + 1] == "'") {
+            buf.write(inner[++i]);
+          } else {
+            quote = null;
+          }
+        }
+        continue;
+      }
+      if (ch == '"' || ch == "'") {
+        quote = ch;
+        buf.write(ch);
+      } else if (ch == ',') {
+        items.add(buf.toString());
+        buf.clear();
+      } else {
+        buf.write(ch);
+      }
+    }
+    items.add(buf.toString());
+    return items;
   }
 
   for (var i = 1; i < end; i++) {
@@ -40,13 +118,13 @@ class ConvertedPage {
       props[key]!.add(clean(item.group(1)!));
       continue;
     }
-    final kv = RegExp(r'^([^\s:#][^:]*?):\s*(.*)$').firstMatch(line);
+    final kv = parseKeyValue(line);
     if (kv == null) continue;
-    key = kv.group(1)!.trim();
-    final v = kv.group(2)!.trim();
+    key = kv.$1;
+    final v = kv.$2;
     final values = props.putIfAbsent(key, () => []);
     if (v.startsWith('[') && v.endsWith(']')) {
-      values.addAll(v.substring(1, v.length - 1).split(',').map(clean).where((s) => s.isNotEmpty));
+      values.addAll(splitInlineList(v.substring(1, v.length - 1)).map(clean).where((s) => s.isNotEmpty));
     } else if (v.isNotEmpty) {
       values.add(clean(v));
     }

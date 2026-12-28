@@ -119,4 +119,35 @@ void main() {
     expect(closeSize.width, greaterThanOrEqualTo(52));
     expect(closeSize.height, greaterThanOrEqualTo(52));
   });
+
+  testWidgets('close button is a sibling outside the tab button semantics', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(buildStrip(shown: const {'a'}, focused: 'a'));
+    await tester.pumpAndSettle();
+
+    final tabButton = find.byKey(const ValueKey('tab-a'));
+    final closeButton = find.byKey(const ValueKey('tab-close-a'));
+    expect(tabButton, findsOneWidget);
+    expect(closeButton, findsOneWidget);
+    expect(find.descendant(of: tabButton, matching: closeButton), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('on touch platforms close button meets at least 44dp minimum size', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      await tester.pumpWidget(buildStrip(
+        shown: const {'a'},
+        focused: 'a',
+        theme: ThemeData(platform: TargetPlatform.android, materialTapTargetSize: MaterialTapTargetSize.padded),
+      ));
+      await tester.pumpAndSettle();
+
+      final closeSize = tester.getSize(find.byKey(const ValueKey('tab-close-a')));
+      expect(closeSize.width, greaterThanOrEqualTo(44));
+      expect(closeSize.height, greaterThanOrEqualTo(44));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

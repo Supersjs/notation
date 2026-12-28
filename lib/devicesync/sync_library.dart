@@ -1324,7 +1324,7 @@ class SyncLibrary {
         if (b != null) agreed = Hlc.ms(b.version);
         // changed here since the two last agreed - unless the other's note grew from this one (it says it had it), or the two are the
         // same anyway (worked on together, and saved at different times)
-        final changedHere = !stub && (b == null || here > b.version) && !info.knows(here) && (lockedHere || (!await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version)));
+        final changedHere = !stub && (b == null || (here != b.version && Hlc.compare(here, b.version) >= 0)) && !info.knows(here) && (lockedHere || (!await _same(info.id, bytes) && !await _unchangedSince(info.id, b?.version)));
         final line = await _lineageOf(info.id);
         if (changedHere && !lockedHere && !(await PageMoveStore(_db).of(info.id)).isEmpty) {
           if (await files.exportBytes(info.id, recordings: false) case final was?) replaced = decodeNoteFile(was).note;
@@ -1454,7 +1454,7 @@ class SyncLibrary {
     } else if (here != 0) {
       final b = await mark(peer, info.id);
       final line = await _lineageOf(info.id);
-      var changedHere = (b == null || here! > b.version) && !info.knows(here!);
+      var changedHere = (b == null || (here! != b.version && Hlc.compare(here, b.version) >= 0)) && !info.knows(here!);
       if (changedHere && lockedHere) {
         final mine = await notes.locks.lockRow(info.id);
         changedHere = !(mine?.data != null && sameBytes(mine!.data!, lock.data!));
@@ -1482,9 +1482,7 @@ class SyncLibrary {
       } finally {
         await _db.rawQuery('PRAGMA secure_delete = OFF');
       }
-      for (final path in await notes.locks.purgeContent(info.id)) {
-        await NoteLockService.wipeFile(path);
-      }
+      await NoteLockService.wipePurged(notes, files, await notes.locks.purgeContent(info.id));
       await notes.locks.markClosed(info.id);
       await onLockChanged?.call(info.id, locked: true);
     }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier, visibleForTesting;
 
 import '../automations/note_sorter.dart';
 import '../citations/citation_service.dart';
@@ -182,7 +182,13 @@ class NoteKnowledge {
   /// The library of sources: a question that names one (an author, a title, a key) is answered with the notes that cite it.
   final CitationService? citations;
 
-  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations});
+  /// Maximum number of notes retained in the in-memory passage index ([_index]); cold notes are evicted LRU and reloaded from SQLite on demand.
+  static const defaultMaxCachedNotes = 200;
+
+  /// Maximum number of notes retained in [_index] for this instance.
+  final int maxCachedNotes;
+
+  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes});
 
   /// The notes that cite a source the question names, each with those sources. A source is named by its key, by the family name of
   /// one of its authors, or by two of the telling words of its title.
@@ -447,6 +453,29 @@ class NoteKnowledge {
   /// What is held in memory of the passages of each note (the words and the vectors), made again for a note that changed.
   final Map<String, _NoteIndex> _index = {};
 
+  /// Number of notes currently held in the in-memory LRU passage index.
+  @visibleForTesting
+  int get cachedNoteCount => _index.length;
+
+  /// Ids currently held in the in-memory LRU passage index, ordered least-recently-used first.
+  @visibleForTesting
+  List<String> get cachedNoteIds => _index.keys.toList();
+
+  _NoteIndex? _touchIndex(String id) {
+    final entry = _index.remove(id);
+    if (entry != null) _index[id] = entry;
+    return entry;
+  }
+
+  void _putIndex(String id, _NoteIndex entry) {
+    _index.remove(id);
+    if (maxCachedNotes <= 0) return;
+    _index[id] = entry;
+    while (_index.length > maxCachedNotes) {
+      _index.remove(_index.keys.first);
+    }
+  }
+
   /// Bumped to make everything held out of date at once ([forgetIndex]).
   int _epoch = 0;
 
@@ -466,7 +495,7 @@ class NoteKnowledge {
 
   /// The recording and moment of the passage of note [id] marked [label], when it is something that was said (as far as it is held).
   ({String audioId, int at})? momentOf(String id, String label) {
-    for (final e in _index[id]?.entries ?? const <_Entry>[]) {
+    for (final e in _touchIndex(id)?.entries ?? const <_Entry>[]) {
       if (e.label == label && e.at != null) return (audioId: e.audioId, at: e.at!);
     }
     return null;
@@ -475,9 +504,20 @@ class NoteKnowledge {
   /// Holds the passages of those of [notes] that are not held as they are now, from their text and the vectors kept before: nothing is
   /// read by the sentence model here (a passage without a vector is found by its words, until the background has read it).
   /// [again]: also what is held already.
-  Future<void> _hold(List<NoteSummary> notes, String model, {bool again = false}) async {
-    final missing = [for (final n in notes) if (again || !_valid(_index[n.id], n, model)) n];
-    if (missing.isEmpty) return;
+  ///
+  /// Returns the index entries for all requested [notes] so callers stay accurate even when `notes.length > maxCachedNotes`.
+  Future<Map<String, _NoteIndex>> _hold(List<NoteSummary> notes, String model, {bool again = false}) async {
+    final result = <String, _NoteIndex>{};
+    final missing = <NoteSummary>[];
+    for (final n in notes) {
+      final cached = _touchIndex(n.id);
+      if (!again && _valid(cached, n, model)) {
+        result[n.id] = cached!;
+      } else {
+        missing.add(n);
+      }
+    }
+    if (missing.isEmpty) return result;
     final epoch = _epoch;
     final versions = {for (final n in missing) n.id: _textVersionOf(n.id)};
     // (many notes, as at the first question after the start: their text in a few queries, not in a few for each of them)
@@ -512,7 +552,9 @@ class NoteKnowledge {
         // (what is kept has to be the same passages in the same places: the echoes go by it)
         final read = model.isEmpty ||
             (rows.length == entries.length && entries.indexed.every((e) => e.$2.vector != null && rows[e.$1].text == e.$2.text && rows[e.$1].label == e.$2.label && rows[e.$1].page == e.$2.page));
-        _index[n.id] = _NoteIndex(n.updatedAt, model, epoch, versions[n.id]!, entries, read: read);
+        final built = _NoteIndex(n.updatedAt, model, epoch, versions[n.id]!, entries, read: read);
+        _putIndex(n.id, built);
+        result[n.id] = built;
         // (a big library is a lot of text: the screen gets its turn in between)
         if (many && pause.elapsedMilliseconds > 12) {
           await Future<void>.delayed(Duration.zero);
@@ -520,6 +562,7 @@ class NoteKnowledge {
         }
       }
     }
+    return result;
   }
 
   /// Notes that a question looked in before the sentence model had read them: the background reads them first.
@@ -543,8 +586,8 @@ class NoteKnowledge {
       }
       final model = _readBy;
       final open = [for (final n in await _notes.listNotes()) if (!n.locked) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      await _hold(open, model);
-      final unread = [for (final n in open) if (!(_index[n.id]?.read ?? false)) n];
+      final held = await _hold(open, model);
+      final unread = [for (final n in open) if (!(held[n.id]?.read ?? false)) n];
       final todo = [for (final n in unread) if (_wanted.contains(n.id)) n, for (final n in unread) if (!_wanted.contains(n.id)) n];
       _left = todo.length;
       for (final n in todo.take(batch)) {
@@ -641,6 +684,24 @@ class NoteKnowledge {
   /// finds few notes (a question about time is ranked by recency instead, with no such cut). The best matches of a rare word of the
   /// question are kept whatever they score. Without a sentence model the share of the question's words that a passage has is what is cut by.
   Future<Retrieval> retrieve(String question,
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async =>
+      (await _retrieveWithHeld(
+        question,
+        notes: notes,
+        passages: passages,
+        relevant: relevant,
+        minNote: minNote,
+        minPassage: minPassage,
+        passageShare: passageShare,
+        noteShare: noteShare,
+        perNote: perNote,
+        prefer: prefer,
+        only: only,
+        neighbours: neighbours,
+        status: status,
+      )).$1;
+
+  Future<(Retrieval, Map<String, _NoteIndex>)> _retrieveWithHeld(String question,
       {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? perNote : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
@@ -654,13 +715,13 @@ class NoteKnowledge {
     // ([only]: the sources the person chose; nothing outside them is read or given)
     final open = [for (final n in await _notes.listNotes()) if (!n.locked && (only == null || only.contains(n.id))) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     // every note takes part, one the sentence model has not read (as it is now) by its words
-    await _hold(open, model);
-    final unread = {for (final n in open) if (!(_index[n.id]?.read ?? true)) n.id};
+    final held = await _hold(open, model);
+    final unread = {for (final n in open) if (!(held[n.id]?.read ?? true)) n.id};
     final names = await _namesOf(open);
     // how much each word of the question tells: one that few passages have tells more; one that none has, as much as the others on average
-    final total = open.fold<int>(0, (n, o) => n + (_index[o.id]?.entries.length ?? 0));
+    final total = open.fold<int>(0, (n, o) => n + (held[o.id]?.entries.length ?? 0));
     final found = <String, int>{
-      for (final t in terms) t: open.fold<int>(0, (n, o) => n + (_index[o.id]?.entries.where((e) => e.tf.containsKey(t)).length ?? 0) + (names[o.id]!.contains(t) ? 1 : 0)),
+      for (final t in terms) t: open.fold<int>(0, (n, o) => n + (held[o.id]?.entries.where((e) => e.tf.containsKey(t)).length ?? 0) + (names[o.id]!.contains(t) ? 1 : 0)),
     };
     final known = [for (final t in terms) if (found[t]! > 0) math.log(1 + total / (1 + found[t]!))];
     final average = known.isEmpty ? 1.0 : known.reduce((a, b) => a + b) / known.length;
@@ -668,7 +729,7 @@ class NoteKnowledge {
     final rare = {for (final t in terms) if (found[t]! > 0 && found[t]! <= math.max(3, total ~/ 100)) t};
     final byNote = <String, ({NoteSummary note, _NoteIndex index, double titleOv})>{
       for (final n in open)
-        if (_index[n.id] case final i? when i.entries.isNotEmpty) n.id: (note: n, index: i, titleOv: _overlap(weights, names[n.id]!.contains)),
+        if (held[n.id] case final i? when i.entries.isNotEmpty) n.id: (note: n, index: i, titleOv: _overlap(weights, names[n.id]!.contains)),
     };
     final all = [for (final h in byNote.values) ...h.index.entries];
     final noteIds = [for (final e in all) e.noteId];
@@ -717,7 +778,7 @@ class NoteKnowledge {
             wordsFit: _wordsFit,
             rrfK: _rrfK,
           );
-    if (sp.tooWeak) return Retrieval(const [], const [], byWords: unread.length);
+    if (sp.tooWeak) return (Retrieval(const [], const [], byWords: unread.length), held);
     final weak = sp.weak;
     // (a few, for the case that the answer is among them after all)
     if (weak) passages = math.min(passages, _weakPassages);
@@ -837,7 +898,7 @@ class NoteKnowledge {
       final byPage = (a.passage.page ?? -1).compareTo(b.passage.page ?? -1);
       return byPage != 0 ? byPage : (a.entry?.idx ?? -1).compareTo(b.entry?.idx ?? -1);
     });
-    return Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length, weak: weak);
+    return (Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length, weak: weak), held);
   }
 
   /// How well the best passage has to fit (its cosine and 0.6 of the share of the question's words it has) to be given at all ([none]), and
@@ -863,19 +924,19 @@ class NoteKnowledge {
     final chosen = <({NoteSummary note, List<_Entry> entries})>[];
     if (terms.isEmpty) {
       status?.call(tr('Reading the closest notes...'));
-      await _hold(open, model);
+      final held = await _hold(open, model);
       for (final n in open) {
-        final entries = [for (final e in _index[n.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
+        final entries = [for (final e in held[n.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
         if (entries.isNotEmpty) chosen.add((note: n, entries: entries));
       }
     } else {
-      final found = await retrieve(subject, notes: 200, passages: 600, perNote: 12, relevant: true, neighbours: false, noteShare: 0.35, passageShare: 0.35, only: only, status: status);
+      final (found, held) = await _retrieveWithHeld(subject, notes: 200, passages: 600, perNote: 12, relevant: true, neighbours: false, noteShare: 0.35, passageShare: 0.35, only: only, status: status);
       byWords = found.byWords;
       final names = await _namesOf(open);
       final notes = {for (final n in open) n.id: n};
       for (final f in found.notes) {
         final n = notes[f.id];
-        final entries = [for (final e in _index[f.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
+        final entries = [for (final e in held[f.id]?.entries ?? const <_Entry>[]) if (!e.isTitle) e];
         if (n == null || entries.isEmpty) continue;
         // (a note called after the subject is about it as a whole; of another one it is the passages about it)
         final whole = names[f.id]!.containsAll(terms);

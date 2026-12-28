@@ -61,13 +61,39 @@ extension _EditorLayers on _FixedPageNoteEditorState {
     _predictor = InkPredictor(frames: frames, frame: frame, minSpeed: 60 / _pageScale)..add(event.localPosition, event.timeStamp, pressure: pressure);
   }
 
+  /// Whether anything visible on [pageIndex] paints above the active ink layer, so a native overlay above Flutter would draw in the
+  /// wrong order.
+  bool _hasContentAboveActiveInk(int pageIndex) {
+    if (_layers.isPlain) return false;
+    final activeIdx = _layers.indexOf(_drawingLayer.id);
+    final stacking = _stackingOf(pageIndex);
+    if (stacking != null && stacking.above.any((p) => p.layer > activeIdx || (p.layer == activeIdx && p.kind == StackKind.box))) {
+      return true;
+    }
+    if ((_imagesPerPage[pageIndex] ?? const <ImageItem>[]).any((m) => _layers.byId(m.layer).visible && _layers.indexOf(m.layer) > activeIdx)) {
+      return true;
+    }
+    if ((_strokesPerPage[pageIndex] ?? const <DrawingStroke>[]).any((st) => _layers.byId(st.layer).visible && _layers.indexOf(st.layer) > activeIdx)) {
+      return true;
+    }
+    if ((_textBoxesPerPage[pageIndex] ?? const <TextBoxWidgetModel>[]).any((b) => !_inGutter(b) && _layers.byId(b.layer).visible && _layers.indexOf(b.layer) > activeIdx)) {
+      return true;
+    }
+    return false;
+  }
+
   /// Hands the line just begun to the native layer, when it can draw it as the Flutter path would: the plain round pen with a stylus,
   /// freehand, no stabiliser, ruler or perspective guide, no symmetry, no tape, no extension tool. In every other case (and when
   /// native says it cannot) nothing changes. Nothing is asked of native while the setting is off.
-  void _startFastInk(PointerEvent event, double? pressure) {
+  void _startFastInk(PointerEvent event, double? pressure, {int? pageIndex}) {
     final s = _currentActiveStroke, settings = widget.stylus;
     if (settings == null || !settings.fastInk || kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) return;
     if (_zoomBox.feeding || _zoomBox.sending) return;
+    if (_drawingLayer.opacity < 1.0) return;
+    if (!_layers.isPlain) {
+      final pages = pageIndex != null ? [pageIndex] : {..._imagesPerPage.keys, ..._strokesPerPage.keys, ..._textBoxesPerPage.keys};
+      if (pages.any(_hasContentAboveActiveInk)) return;
+    }
     if (s == null || event.kind != PointerDeviceKind.stylus || _shape != ShapeTool.freehand || _highlighter || _tapeOn) return;
     if (s.color.a < 1 || s.brush != penBrushId || _activeDrawTool != null || _stabiliser != null || _snapper != null || _symmetryCopies.isNotEmpty) return;
     if (FastInk.available == null) {
@@ -112,6 +138,7 @@ extension _EditorLayers on _FixedPageNoteEditorState {
   /// Responds to Apple Pencil hardware gestures (`lib/ink/apple_pencil.dart`).
   void _onApplePencilEvent(ApplePencilEvent event) {
     if (!mounted || _mode != CanvasInteractionMode.draw || event.action == ApplePencilAction.ignore) return;
+    if (!(widget.paneActive?.call() ?? true) || !TickerMode.valuesOf(context).enabled || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     switch (event.action) {
       case ApplePencilAction.showColorPalette:
       case ApplePencilAction.showInkAttributes:

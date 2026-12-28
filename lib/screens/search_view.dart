@@ -79,6 +79,55 @@ class _SearchViewState extends State<SearchView> {
   SearchResults? _results;
   int _searchTurn = 0;
 
+  Map<String, List<SearchHit>> _cachedByNote = const {};
+  List<String> _cachedOrder = const [];
+  SearchResults? _cacheResults;
+  SearchOrder? _cacheSearchOrder;
+  (String, bool, bool, bool, bool)? _cacheQueryKey;
+  Map<String, NoteSummary>? _cacheNotes;
+
+  void _syncGroupedResults() {
+    final r = _results;
+    final q = _query;
+    final qKey = (q.text, q.regex, q.caseSensitive, q.wholeWord, q.fuzzy);
+    if (identical(r, _cacheResults) &&
+        _order == _cacheSearchOrder &&
+        qKey == _cacheQueryKey &&
+        identical(_notes, _cacheNotes)) {
+      return;
+    }
+    _cacheResults = r;
+    _cacheSearchOrder = _order;
+    _cacheQueryKey = qKey;
+    _cacheNotes = _notes;
+    final byNote = <String, List<SearchHit>>{};
+    for (final h in r?.hits ?? const <SearchHit>[]) {
+      byNote.putIfAbsent(h.noteId, () => []).add(h);
+    }
+    final order = [
+      for (final n in _notes.values)
+        if (byNote.containsKey(n.id)) n.id,
+      for (final id in byNote.keys)
+        if (!_notes.containsKey(id)) id,
+    ];
+    switch (_order) {
+      case SearchOrder.relevance:
+        // (all words before some, a match as typed before a typo, the name before the body, a recent note before an old one)
+        final ranked = r == null ? const <String>[] : rankNotes(r, q, changed: {for (final n in _notes.values) n.id: n.updatedAt});
+        order
+          ..clear()
+          ..addAll(ranked);
+      case SearchOrder.changed:
+        break; // (the notes come most recently changed first)
+      case SearchOrder.mostMatches:
+        order.sort((a, b) => (r!.countByNote[b] ?? 0).compareTo(r.countByNote[a] ?? 0));
+      case SearchOrder.title:
+        order.sort((a, b) => (_notes[a]?.title ?? '').toLowerCase().compareTo((_notes[b]?.title ?? '').toLowerCase()));
+    }
+    _cachedByNote = byNote;
+    _cachedOrder = order;
+  }
+
   /// Nothing was found as typed, so these are the matches of similar words (typos allowed).
   bool get _similar => _results?.similar ?? false;
 
@@ -558,7 +607,8 @@ class _SearchViewState extends State<SearchView> {
             key: const ValueKey('search-age'),
             value: f.age,
             isDense: true,
-            items: [for (final a in SearchAge.values) DropdownMenuItem(value: a, child: Text.verbatim(_ageLabel(a)))],
+            isExpanded: true,
+            items: [for (final a in SearchAge.values) DropdownMenuItem(value: a, child: Text.verbatim(_ageLabel(a), overflow: TextOverflow.ellipsis))],
             onChanged: (a) => a == null ? null : _setFilter(f.copyWith(age: a)),
           ),
         ),
@@ -569,10 +619,11 @@ class _SearchViewState extends State<SearchView> {
               key: const ValueKey('search-folder'),
               value: tree.any((e) => e.$1.id == f.folderId) ? f.folderId : null,
               isDense: true,
+              isExpanded: true,
               items: [
-                DropdownMenuItem<String?>(value: null, child: Text.verbatim(tr('All folders'))),
+                DropdownMenuItem<String?>(value: null, child: Text.verbatim(tr('All folders'), overflow: TextOverflow.ellipsis)),
                 for (final (folder, depth) in tree)
-                  DropdownMenuItem<String?>(value: folder.id, child: Text.verbatim('${'    ' * depth}${folder.name}')),
+                  DropdownMenuItem<String?>(value: folder.id, child: Text.verbatim('${'    ' * depth}${folder.name}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (id) => _setFilter(id == null ? f.copyWith(clearFolder: true) : f.copyWith(folderId: id)),
             ),
@@ -640,30 +691,9 @@ class _SearchViewState extends State<SearchView> {
   Widget build(BuildContext context) {
     final problem = _query.problem;
     final r = _results;
-    final byNote = <String, List<SearchHit>>{};
-    for (final h in r?.hits ?? const <SearchHit>[]) {
-      byNote.putIfAbsent(h.noteId, () => []).add(h);
-    }
-    final order = [
-      for (final n in _notes.values)
-        if (byNote.containsKey(n.id)) n.id,
-      for (final id in byNote.keys)
-        if (!_notes.containsKey(id)) id,
-    ];
-    switch (_order) {
-      case SearchOrder.relevance:
-        // (all words before some, a match as typed before a typo, the name before the body, a recent note before an old one)
-        final ranked = r == null ? const <String>[] : rankNotes(r, _query, changed: {for (final n in _notes.values) n.id: n.updatedAt});
-        order
-          ..clear()
-          ..addAll(ranked);
-      case SearchOrder.changed:
-        break; // (the notes come most recently changed first)
-      case SearchOrder.mostMatches:
-        order.sort((a, b) => (r!.countByNote[b] ?? 0).compareTo(r.countByNote[a] ?? 0));
-      case SearchOrder.title:
-        order.sort((a, b) => (_notes[a]?.title ?? '').toLowerCase().compareTo((_notes[b]?.title ?? '').toLowerCase()));
-    }
+    _syncGroupedResults();
+    final byNote = _cachedByNote;
+    final order = _cachedOrder;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Search'),
@@ -749,14 +779,17 @@ class _SearchViewState extends State<SearchView> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(children: [
               Expanded(
-                child: Text.verbatim(
-                  r.total == 0
-                      ? tr('No matches.')
-                      : (_similar ? tr('Nothing as typed. Similar words: ') : '') +
-                          (r.partial ? tr('Not all the words are in one place. Notes with the most words come first. ') : '') +
-                          _foundIn(r.total, r.countByNote.length) +
-                          (r.cutOff ? tr(' (the first ones are shown)') : ''),
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text.verbatim(
+                    r.total == 0
+                        ? tr('No matches.')
+                        : (_similar ? tr('Nothing as typed. Similar words: ') : '') +
+                            (r.partial ? tr('Not all the words are in one place. Notes with the most words come first. ') : '') +
+                            _foundIn(r.total, r.countByNote.length) +
+                            (r.cutOff ? tr(' (the first ones are shown)') : ''),
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
                 ),
               ),
               if (order.length > 1)
@@ -766,11 +799,14 @@ class _SearchViewState extends State<SearchView> {
                   initialValue: _order,
                   onSelected: (o) => setState(() => _order = o),
                   itemBuilder: (_) => [for (final o in SearchOrder.values) PopupMenuItem(value: o, child: Text.verbatim(_orderLabel(o)))],
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Symbols.sort, size: 16, color: Theme.of(context,).colorScheme.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Text.verbatim(_orderLabel(_order), style: TextStyle(fontSize: 12, color: Theme.of(context,).colorScheme.onSurfaceVariant)),
-                  ]),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: touchMin(context), minWidth: touchMin(context)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Symbols.sort, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 4),
+                      Text.verbatim(_orderLabel(_order), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    ]),
+                  ),
                 ),
             ]),
           ),
@@ -778,7 +814,7 @@ class _SearchViewState extends State<SearchView> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(children: [
-              Expanded(child: Text.verbatim(_failure!, key: const ValueKey('search-failure'), style: TextStyle(color: Theme.of(context).colorScheme.error))),
+              Expanded(child: Semantics(liveRegion: true, child: Text.verbatim(_failure!, key: const ValueKey('search-failure'), style: TextStyle(color: Theme.of(context).colorScheme.error)))),
               TextButton(key: const ValueKey('search-retry'), onPressed: _search, child: Text.verbatim(tr('Try again'))),
             ]),
           ),
@@ -813,7 +849,10 @@ class _SearchViewState extends State<SearchView> {
         key: const ValueKey('search-searching'),
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text.verbatim(tr('Searching...'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          child: Semantics(
+            liveRegion: true,
+            child: Text.verbatim(tr('Searching...'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
         ),
       );
 
@@ -822,7 +861,7 @@ class _SearchViewState extends State<SearchView> {
     final scheme = Theme.of(context).colorScheme;
     final narrowed = !_filter.isDefault;
     return ListView(key: const ValueKey('search-empty'), padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
-      Text.verbatim(tr('Nothing found for "{q}".', {'q': _query.text.trim()}), style: Theme.of(context).textTheme.titleSmall),
+      Semantics(liveRegion: true, child: Text.verbatim(tr('Nothing found for "{q}".', {'q': _query.text.trim()}), style: Theme.of(context).textTheme.titleSmall)),
       const SizedBox(height: 8),
       Text.verbatim(tr('Check the spelling, or try fewer or shorter words.'), style: TextStyle(color: scheme.onSurfaceVariant)),
       const SizedBox(height: 8),
@@ -1068,9 +1107,12 @@ class _SavedSearchesDialogState extends State<_SavedSearchesDialog> {
             ? const SizedBox(height: 48, child: Center(child: CircularProgressIndicator.adaptive()))
             : saved.isEmpty
                 ? Text.verbatim(tr('Nothing saved yet. Search for something and tap the bookmark to keep it.'))
-                : ListView(shrinkWrap: true, children: [
-                    for (final s in saved)
-                      ListTile(
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: saved.length,
+                    itemBuilder: (_, i) {
+                      final s = saved[i];
+                      return ListTile(
                         key: ValueKey('search-saved-${s.name}'),
                         title: Text.verbatim(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text.verbatim(s.query.text, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -1085,8 +1127,9 @@ class _SavedSearchesDialogState extends State<_SavedSearchesDialog> {
                             await _reload();
                           },
                         ),
-                      ),
-                  ]),
+                      );
+                    },
+                  ),
       ),
       actions: [
         if (_forgot != null)
@@ -1125,17 +1168,21 @@ class _TagPickDialogState extends State<_TagPickDialog> {
       title: Text.verbatim(tr('Tags')),
       content: SizedBox(
         width: 360,
-        child: ListView(shrinkWrap: true, children: [
-          for (final t in tags)
-            CheckboxListTile.adaptive(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: tags.length,
+          itemBuilder: (_, i) {
+            final t = tags[i];
+            return CheckboxListTile.adaptive(
               key: ValueKey('search-tag-pick-$t'),
               dense: true,
               value: _chosen.contains(t),
               title: Text.verbatim('#$t'),
               secondary: Text.verbatim('${widget.counts[t] ?? 0}'),
               onChanged: (v) => setState(() => v == true ? _chosen.add(t) : _chosen.remove(t)),
-            ),
-        ]),
+            );
+          },
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text.verbatim(tr('Cancel'))),

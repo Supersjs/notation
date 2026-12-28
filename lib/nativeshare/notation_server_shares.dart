@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../cloudsync/cloud_folder.dart';
 import '../collab/notation_server_account.dart';
@@ -179,7 +180,10 @@ class NotationServerShares extends NativeShareProvider {
       }
       try {
         await ensureShareKeyPublished();
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('[shares] could not publish share public key before sharing: $e');
+        if (e is NativeShareException) rethrow;
+      }
       final pub = await _recipientPublicKey(person);
       final wrapped = await share_crypto.wrapShareKey(pub, shareKey);
       body['wrapped_key'] = b64u(wrapped);
@@ -218,7 +222,9 @@ class NotationServerShares extends NativeShareProvider {
   Future<List<IncomingShare>> incoming() async {
     try {
       await ensureShareKeyPublished();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[shares] could not publish share public key before listing incoming shares: $e');
+    }
     final j = await _call('GET', '/shares/incoming');
     return [
       for (final s in ((j as Map?)?['shares'] as List? ?? const []).whereType<Map>())

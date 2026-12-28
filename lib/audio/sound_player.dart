@@ -40,7 +40,7 @@ class PluginSoundPlayer extends ChangeNotifier implements SoundPlayer {
   String? _path;
   String? _blobUrl;
   Duration _position = Duration.zero;
-  bool _playing = false, _paused = false;
+  bool _playing = false, _paused = false, _disposed = false;
 
   static String _mimeOf(String path) => switch (path.split('.').last.toLowerCase()) {
         'wav' => 'audio/wav',
@@ -86,8 +86,14 @@ class PluginSoundPlayer extends ChangeNotifier implements SoundPlayer {
     if (kIsWeb) {
       // the files of the web are in memory (lib/web/web_files_web.dart): the browser is given the bytes at an address of their own
       final old = _blobUrl;
-      _blobUrl = blobUrlOf(await File(path).readAsBytes(), _mimeOf(path));
-      await _player.setAudioSource(AudioSource.uri(Uri.parse(_blobUrl!)), initialPosition: from);
+      final nextUrl = blobUrlOf(await File(path).readAsBytes(), _mimeOf(path));
+      try {
+        await _player.setAudioSource(AudioSource.uri(Uri.parse(nextUrl)), initialPosition: from);
+      } catch (_) {
+        revokeBlobUrl(nextUrl);
+        rethrow;
+      }
+      _blobUrl = nextUrl;
       if (old != null) revokeBlobUrl(old);
     } else {
       await _player.setFilePath(path, initialPosition: from);
@@ -96,7 +102,11 @@ class PluginSoundPlayer extends ChangeNotifier implements SoundPlayer {
     _playing = true;
     _paused = false;
     notifyListeners();
-    unawaited(_player.play());
+    unawaited(_player.play().catchError((Object e) {
+      debugPrint('[audio] playback failed: $e');
+      _playing = false;
+      if (!_disposed) notifyListeners();
+    }));
   }
 
   @override
@@ -114,7 +124,11 @@ class PluginSoundPlayer extends ChangeNotifier implements SoundPlayer {
     _playing = true;
     _paused = false;
     notifyListeners();
-    unawaited(_player.play());
+    unawaited(_player.play().catchError((Object e) {
+      debugPrint('[audio] playback failed: $e');
+      _playing = false;
+      if (!_disposed) notifyListeners();
+    }));
   }
 
   @override
@@ -132,6 +146,7 @@ class PluginSoundPlayer extends ChangeNotifier implements SoundPlayer {
 
   @override
   void dispose() {
+    _disposed = true;
     _stateSub?.cancel();
     _positionSub?.cancel();
     _player.dispose();
@@ -150,7 +165,7 @@ class ProcessSoundPlayer extends ChangeNotifier implements SoundPlayer {
   final Future<List<String>?> Function(String path, Duration from) _commandFor;
   Process? _process;
   String? _path;
-  bool _playing = false, _paused = false;
+  bool _playing = false, _paused = false, _disposed = false;
   Duration _from = Duration.zero, _length = Duration.zero;
   final Stopwatch _clock = Stopwatch();
   Timer? _tick;
@@ -207,8 +222,8 @@ class ProcessSoundPlayer extends ChangeNotifier implements SoundPlayer {
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) => notifyListeners());
     notifyListeners();
     // (the output must be read or a full pipe would stop the program)
-    process.stdout.drain<void>();
-    process.stderr.drain<void>();
+    unawaited(process.stdout.drain<void>().catchError((Object _) {}));
+    unawaited(process.stderr.drain<void>().catchError((Object _) {}));
     unawaited(process.exitCode.then((_) {
       if (!identical(_process, process)) return; // another sound has started since
       _end();
@@ -225,6 +240,7 @@ class ProcessSoundPlayer extends ChangeNotifier implements SoundPlayer {
     _playing = false;
     _paused = false;
     _from = Duration.zero;
+    if (_disposed) return;
     notifyListeners();
   }
 
@@ -269,8 +285,14 @@ class ProcessSoundPlayer extends ChangeNotifier implements SoundPlayer {
 
   @override
   void dispose() {
+    _disposed = true;
     _tick?.cancel();
-    _process?.kill();
+    final p = _process;
+    _process = null;
+    if (_paused && !Platform.isWindows) {
+      p?.kill(ProcessSignal.sigcont);
+    }
+    p?.kill();
     super.dispose();
   }
 }

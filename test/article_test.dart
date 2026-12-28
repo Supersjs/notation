@@ -92,4 +92,12 @@ void main() {
     final md = extractArticle('<html><body><article><p>See <a href="javascript:void(0)">this</a>, <a href="#top">that</a> and <a href="mailto:a@b.c">mail</a>. ${'filler text ' * 12}</p></article></body></html>')!.markdown;
     expect(md, contains('See this, that and [mail](mailto:a@b.c).'));
   });
+
+  test('malformed href does not crash extractArticle', () {
+    final md = extractArticle(
+      '<html><body><article><p>Broken <a href="http://[::1">link</a> and <a href="http://[::1]:badport">other</a> stay as text. ${'filler text ' * 12}</p></article></body></html>',
+      url: Uri.parse('https://example.com/post'),
+    )!.markdown;
+    expect(md, contains('Broken link and other stay as text.'));
+  });
 }

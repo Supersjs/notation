@@ -252,20 +252,60 @@ extension _BlockPen on BlockEditorState {
     if (done) HapticFeedback.selectionClick();
   }
 
-  static final RegExp _wordChar = RegExp(r"[\p{L}\p{N}_'\u2019]", unicode: true);
+  static final RegExp _wordChar = RegExp(r"[\p{L}\p{M}\p{N}_'\u2019]", unicode: true);
 
-  static bool _isWordChar(String text, int at) => at >= 0 && at < text.length && _wordChar.hasMatch(text[at]);
+  /// The UTF-16 span of the code point immediately before [at].
+  static (int, int) _runeSpanBefore(String text, int at) {
+    var start = at - 1;
+    if (start > 0) {
+      final c = text.codeUnitAt(start);
+      final prev = text.codeUnitAt(start - 1);
+      if (c >= 0xDC00 && c <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) start--;
+    }
+    return (start, at);
+  }
+
+  /// The UTF-16 span of the code point starting at [at].
+  static (int, int) _runeSpanAt(String text, int at) {
+    var end = at + 1;
+    if (end < text.length) {
+      final c = text.codeUnitAt(at);
+      final next = text.codeUnitAt(end);
+      if (c >= 0xD800 && c <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF) end++;
+    }
+    return (at, end);
+  }
+
+  static bool _isWordSpan(String text, int start, int end) =>
+      start >= 0 && end <= text.length && start < end && _wordChar.hasMatch(text.substring(start, end));
 
   /// The text between [a] and [b] with the words it cuts through whole (words stay inside their line).
   TextRange _wholeWords(int a, int b) {
     final text = _c.text;
     var from = math.min(a, b), to = math.max(a, b);
     final first = _lineOf(from).start, last = _lineOf(to).end;
-    while (from > first && _isWordChar(text, from - 1) && _isWordChar(text, from)) {
-      from--;
+    // Snap initial bounds off the middle of a UTF-16 surrogate pair.
+    if (from > first && from < text.length) {
+      final c = text.codeUnitAt(from);
+      final prev = text.codeUnitAt(from - 1);
+      if (c >= 0xDC00 && c <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) from--;
     }
-    while (to < last && _isWordChar(text, to) && _isWordChar(text, to - 1)) {
-      to++;
+    if (to > 0 && to < last) {
+      final c = text.codeUnitAt(to);
+      final prev = text.codeUnitAt(to - 1);
+      if (c >= 0xDC00 && c <= 0xDFFF && prev >= 0xD800 && prev <= 0xDBFF) to++;
+    }
+    while (from > first && from < last) {
+      final prev = _runeSpanBefore(text, from);
+      final curr = _runeSpanAt(text, from);
+      if (prev.$1 < first || !_isWordSpan(text, prev.$1, prev.$2) || !_isWordSpan(text, curr.$1, curr.$2)) break;
+      from = prev.$1;
+    }
+    while (to > first && to < last) {
+      final curr = _runeSpanAt(text, to);
+      final prev = _runeSpanBefore(text, to);
+      if (curr.$2 > last || !_isWordSpan(text, curr.$1, curr.$2) || !_isWordSpan(text, prev.$1, prev.$2)) break;
+      to = curr.$2;
     }
     return TextRange(start: from, end: to);
   }

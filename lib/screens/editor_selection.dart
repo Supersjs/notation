@@ -682,66 +682,74 @@ extension _EditorSelection on _FixedPageNoteEditorState {
 
     // the route is pushed now, so it can be closed even before it has built
     var busyClosed = ready != null; // (nothing to close when the text was there already)
+    var waitDisposed = false;
+    ValueNotifier<bool>? started;
     void closeBusy() {
       if (busyClosed) return;
       busyClosed = true;
       if (navigator.mounted) navigator.pop();
     }
 
-    // (false while the reading waits for the block that the background reading is on)
-    final started = ValueNotifier<bool>(_ink == null);
     if (ready == null) {
-    final opened = DateTime.now();
-    showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      pageBuilder: (context, _, _) => PopScope(
-        canPop: false,
-        child: Center(
-          child: PlatformAlertDialog(
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+      final flag = ValueNotifier<bool>(_ink == null);
+      started = flag;
+      final opened = DateTime.now();
+      showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        pageBuilder: (context, _, _) => _DisposeOnUnmount(
+          onDispose: () {
+            waitDisposed = true;
+            flag.dispose();
+          },
+          child: PopScope(
+            canPop: false,
+            child: Center(
+              child: PlatformAlertDialog(
+                content: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 16),
+                        Text.verbatim(tr('Reading the {what}...', {'what': tr(what)})),
+                      ],
                     ),
-                    const SizedBox(width: 16),
-                    Text.verbatim(tr('Reading the {what}...', {'what': tr(what)})),
+                    // (which model of this reader runs where: the graphics card or the processor)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: flag,
+                        builder: (context, on, _) {
+                          final style = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
+                          return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            if (!on) Text.verbatim(tr('Waiting for the block that is being read in the background...'), key: const ValueKey('reading-waits'), style: style),
+                            OnnxPlaces(since: opened, folders: math ? OnnxPlaces.formulaFolders : OnnxPlaces.handwritingFolders, style: style),
+                          ]);
+                        },
+                      ),
+                    ),
                   ],
                 ),
-                // (which model of this reader runs where: the graphics card or the processor)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: started,
-                    builder: (context, on, _) {
-                      final style = TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant);
-                      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        if (!on) Text.verbatim(tr('Waiting for the block that is being read in the background...'), key: const ValueKey('reading-waits'), style: style),
-                        OnnxPlaces(since: opened, folders: math ? OnnxPlaces.formulaFolders : OnnxPlaces.handwritingFolders, style: style),
-                      ]);
-                    },
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
     }
     String text;
     try {
       // (one job at a time with what is being read in the background)
       text = ready ??
           await (_ink?.exclusive(() {
-                started.value = true;
+                if (!waitDisposed) started?.value = true;
                 return hw.recognize(strokes);
               }) ??
               hw.recognize(strokes));
@@ -756,83 +764,15 @@ extension _EditorSelection on _FixedPageNoteEditorState {
     closeBusy();
     if (!mounted) return;
 
-    final controller = TextEditingController(text: text);
     final choice =
         await showDialog<({String text, bool replace, String? solution, bool show})>(
           context: context,
-          builder: (context) => PlatformAlertDialog(
-            title: Text(
-              math ? 'Recognised formula (LaTeX)' : 'Recognised text',
-            ),
-            content: SizedBox(
-              width: 420,
-              child: TextField(
-                key: const ValueKey('recognized-text'),
-                controller: controller,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 8,
-                decoration: InputDecoration(
-                  helperText: tr('Check it and fix what was misread.'),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              if (math)
-                TextButton(
-                  key: const ValueKey('solve-equation'),
-                  onPressed: () async {
-                    final solved = await _solveDialog(context, controller.text);
-                    if (solved != null && context.mounted) {
-                      Navigator.pop(context, (
-                        text: controller.text,
-                        replace: false,
-                        solution: solved,
-                        show: false,
-                      ));
-                    }
-                  },
-                  child: const Text('Calculate...'),
-                ),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(context, (
-                  text: controller.text,
-                  replace: false,
-                  solution: null,
-                  show: false,
-                )),
-                child: const Text('Add text box'),
-              ),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(context, (
-                  text: controller.text,
-                  replace: true,
-                  solution: null,
-                  show: false,
-                )),
-                child: const Text('Replace drawing'),
-              ),
-              // (the choice that keeps the ink)
-              FilledButton(
-                key: const ValueKey('convert-show-as-text'),
-                onPressed: () => Navigator.pop(context, (
-                  text: controller.text,
-                  replace: false,
-                  solution: null,
-                  show: true,
-                )),
-                child: const Text('Show as text'),
-              ),
-            ],
+          builder: (context) => _RecognizedTextDialog(
+            initialText: text,
+            math: math,
+            onSolve: (current) => _solveDialog(context, current),
           ),
         );
-    // the dialog is still animating out; its text field must not lose the controller yet
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     if (choice == null || choice.text.trim().isEmpty || !mounted) return;
 
     final result = choice.text.trim();
@@ -856,6 +796,130 @@ extension _EditorSelection on _FixedPageNoteEditorState {
       });
     }
   }
+}
+
+class _DisposeOnUnmount extends StatefulWidget {
+  final VoidCallback onDispose;
+  final Widget child;
+
+  const _DisposeOnUnmount({required this.onDispose, required this.child});
+
+  @override
+  State<_DisposeOnUnmount> createState() => _DisposeOnUnmountState();
+}
+
+class _DisposeOnUnmountState extends State<_DisposeOnUnmount> {
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _RecognizedTextDialog extends StatefulWidget {
+  final String initialText;
+  final bool math;
+  final Future<String?> Function(String text) onSolve;
+
+  const _RecognizedTextDialog({
+    required this.initialText,
+    required this.math,
+    required this.onSolve,
+  });
+
+  @override
+  State<_RecognizedTextDialog> createState() => _RecognizedTextDialogState();
+}
+
+class _RecognizedTextDialogState extends State<_RecognizedTextDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(
+          widget.math ? 'Recognised formula (LaTeX)' : 'Recognised text',
+        ),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            key: const ValueKey('recognized-text'),
+            controller: _controller,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 8,
+            decoration: InputDecoration(
+              helperText: tr('Check it and fix what was misread.'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          if (widget.math)
+            TextButton(
+              key: const ValueKey('solve-equation'),
+              onPressed: () async {
+                final solved = await widget.onSolve(_controller.text);
+                if (solved != null && context.mounted) {
+                  Navigator.pop(context, (
+                    text: _controller.text,
+                    replace: false,
+                    solution: solved,
+                    show: false,
+                  ));
+                }
+              },
+              child: const Text('Calculate...'),
+            ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, (
+              text: _controller.text,
+              replace: false,
+              solution: null,
+              show: false,
+            )),
+            child: const Text('Add text box'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, (
+              text: _controller.text,
+              replace: true,
+              solution: null,
+              show: false,
+            )),
+            child: const Text('Replace drawing'),
+          ),
+          // (the choice that keeps the ink)
+          FilledButton(
+            key: const ValueKey('convert-show-as-text'),
+            onPressed: () => Navigator.pop(context, (
+              text: _controller.text,
+              replace: false,
+              solution: null,
+              show: true,
+            )),
+            child: const Text('Show as text'),
+          ),
+        ],
+      );
 }
 
 /// Tools drawn over the work surface at the screen position of a rectangle on a page (found through the page's own render box, so

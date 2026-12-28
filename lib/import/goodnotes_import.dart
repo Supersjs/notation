@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'import_source.dart';
@@ -38,7 +39,8 @@ Future<List<GoodnotesPdf>> goodnotesPdfs(Uint8List bytes, {required String name}
 
 bool _isPdf(Uint8List d) {
   // "%PDF" may follow a few bytes of junk, the specification allows 1024
-  final limit = d.length < 1024 ? d.length - 4 : 1024;
+  if (d.length < 4) return false;
+  final limit = math.min(d.length - 4, 1024);
   for (var i = 0; i <= limit; i++) {
     if (d[i] == 0x25 && d[i + 1] == 0x50 && d[i + 2] == 0x44 && d[i + 3] == 0x46) return true;
   }

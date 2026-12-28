@@ -1,5 +1,8 @@
-import 'package:material_symbols_icons/symbols.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
@@ -14,10 +17,12 @@ Future<String?> editMarkdown(BuildContext context, {required String title, Strin
       builder: (_) => _MarkdownEditorPage(title: title, initial: initial, help: help, allowEmpty: allowEmpty, asPoints: asPoints),
     ));
 
+final _listPrefix = RegExp(r'^\s*([-*•]\s+|\d+[.)]\s+)');
+
 /// The lines of [text] as points: one each, without the mark of a list in front.
 List<String> pointsOf(String text) => [
       for (final l in text.split('\n'))
-        if (l.replaceFirst(RegExp(r'^\s*([-*•]\s+|\d+[.)]\s+)'), '').trim() case final p when p.isNotEmpty) p,
+        if (l.replaceFirst(_listPrefix, '').trim() case final p when p.isNotEmpty) p,
     ];
 
 /// Asks before a text the person wrote or changed is thrown away; true: go on.
@@ -46,10 +51,40 @@ class _MarkdownEditorPage extends StatefulWidget {
 }
 
 class _MarkdownEditorPageState extends State<_MarkdownEditorPage> {
-  late final _text = TextEditingController(text: widget.initial)..addListener(() => setState(() {}));
+  late final _text = TextEditingController(text: widget.initial)..addListener(_onTextChanged);
+  late String _lastText = widget.initial;
+  late String _previewText = widget.initial;
+  Timer? _previewTimer;
+  bool _showPreview = false;
+
+  bool get _canSave => widget.allowEmpty || _text.text.trim().isNotEmpty;
+
+  void _onTextChanged() {
+    final next = _text.text;
+    if (next == _lastText) return;
+    final wasDirty = _lastText != widget.initial;
+    final isDirty = next != widget.initial;
+    final wasSavable = widget.allowEmpty || _lastText.trim().isNotEmpty;
+    final isSavable = widget.allowEmpty || next.trim().isNotEmpty;
+    _lastText = next;
+    _previewTimer?.cancel();
+    _previewTimer = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted) return;
+      setState(() => _previewText = _text.text);
+    });
+    if (wasDirty != isDirty || wasSavable != isSavable) {
+      setState(() {});
+    }
+  }
+
+  void _save() {
+    if (_canSave) Navigator.pop(context, _text.text.trim());
+  }
 
   @override
   void dispose() {
+    _previewTimer?.cancel();
+    _text.removeListener(_onTextChanged);
     _text.dispose();
     super.dispose();
   }
@@ -89,7 +124,7 @@ class _MarkdownEditorPageState extends State<_MarkdownEditorPage> {
         Text('Preview', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.outline)),
         const SizedBox(height: 4),
         if (widget.asPoints)
-          for (final p in pointsOf(_text.text))
+          for (final p in pointsOf(_previewText))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -98,7 +133,7 @@ class _MarkdownEditorPageState extends State<_MarkdownEditorPage> {
               ]),
             )
         else
-          WrittenText(_text.text, selectable: false),
+          WrittenText(_previewText, selectable: false),
       ]),
     );
     return PopScope(
@@ -106,30 +141,61 @@ class _MarkdownEditorPageState extends State<_MarkdownEditorPage> {
       onPopInvokedWithResult: (done, result) {
         if (!done) _leave();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(key: const ValueKey('markdown-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.maybePop(context)),
-          title: Text.verbatim(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: [
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: FilledButton(
-                key: const ValueKey('markdown-save'),
-                onPressed: widget.allowEmpty || _text.text.trim().isNotEmpty ? () => Navigator.pop(context, _text.text.trim()) : null,
-                child: Text('Save'),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+          const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
+        },
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(key: const ValueKey('markdown-close'), tooltip: tr('Close'), icon: const Icon(Symbols.close), onPressed: () => Navigator.maybePop(context)),
+            title: Text.verbatim(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            actions: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: FilledButton(
+                  key: const ValueKey('markdown-save'),
+                  onPressed: _canSave ? _save : null,
+                  child: Text('Save'),
+                ),
               ),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: LayoutBuilder(builder: (context, box) {
-            final wide = box.maxWidth >= 700;
-            return Flex(direction: wide ? Axis.horizontal : Axis.vertical, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: field),
-              wide ? const VerticalDivider(width: 1) : const Divider(height: 1),
-              Expanded(child: preview),
-            ]);
-          }),
+            ],
+          ),
+          body: SafeArea(
+            child: LayoutBuilder(builder: (context, box) {
+              if (box.maxWidth >= 700) {
+                return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: field),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: preview),
+                ]);
+              }
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: SegmentedButton<bool>(
+                    key: const ValueKey('markdown-mode'),
+                    showSelectedIcon: false,
+                    segments: [
+                      ButtonSegment<bool>(value: false, icon: const Icon(Symbols.edit), label: Text('Write')),
+                      ButtonSegment<bool>(value: true, icon: const Icon(Symbols.visibility), label: Text('Preview')),
+                    ],
+                    selected: {_showPreview},
+                    onSelectionChanged: (s) {
+                      final show = s.first;
+                      _previewTimer?.cancel();
+                      setState(() {
+                        _showPreview = show;
+                        if (show) _previewText = _text.text;
+                      });
+                    },
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(child: _showPreview ? preview : field),
+              ]);
+            }),
+          ),
         ),
       ),
     );

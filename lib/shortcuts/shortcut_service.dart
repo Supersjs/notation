@@ -18,6 +18,22 @@ bool shortcutTextFocused() {
   return focused?.findAncestorWidgetOfExactType<EditableText>() != null || focused?.findAncestorWidgetOfExactType<BlockEditor>() != null;
 }
 
+bool _composingTextFocused() {
+  final focused = FocusManager.instance.primaryFocus?.context;
+  if (focused == null) return false;
+  final editable = focused.findAncestorStateOfType<EditableTextState>();
+  if (editable != null) {
+    final c = editable.textEditingValue.composing;
+    return c.isValid && !c.isCollapsed;
+  }
+  final block = focused.findAncestorStateOfType<BlockEditorState>();
+  if (block != null) {
+    final c = block.widget.controller.value.composing;
+    return c.isValid && !c.isCollapsed;
+  }
+  return false;
+}
+
 /// The keyboard shortcuts: which key combinations do which action (what the person set, or the defaults), and the one place that
 /// watches the keyboard and hands a pressed combination to whoever can do its action (the open note, then the frame of the app).
 class ShortcutService extends ChangeNotifier {
@@ -196,7 +212,7 @@ class ShortcutService extends ChangeNotifier {
   void resume() => _paused = _paused > 0 ? _paused - 1 : 0;
 
   KeyEventResult _onKey(KeyEvent event) {
-    if (_paused > 0 || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (_paused > 0 || event is KeyUpEvent || _composingTextFocused()) return KeyEventResult.ignored;
     final combo = KeyCombo.fromEvent(event);
     final ids = combo == null ? null : _index[combo];
     if (ids == null || !combo!.worksInText && shortcutTextFocused()) return KeyEventResult.ignored;

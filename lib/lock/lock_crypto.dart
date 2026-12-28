@@ -128,21 +128,21 @@ Future<Uint8List> deriveKeyWithKdf(String passphrase, Uint8List salt, LockKdf kd
 Future<Uint8List> passcodeVerifier(String passcode, Uint8List salt, int iterations) =>
     _away(() => _derive('verify:$passcode', salt, iterations, 256), onMain: platformPbkdf2On);
 
-/// [clear] encrypted under [key] (AES-256-GCM); the answer is the new nonce and the cipher text with its authentication tag.
-Future<({Uint8List nonce, Uint8List data})> encrypt(Uint8List key, Uint8List clear) => _away(() async {
-      final box = await AesGcm.with256bits().encrypt(clear, secretKey: SecretKey(key));
+/// [clear] encrypted under [key] (AES-256-GCM) with optional associated data [aad]; the answer is the new nonce and the cipher text with its authentication tag.
+Future<({Uint8List nonce, Uint8List data})> encrypt(Uint8List key, Uint8List clear, {List<int> aad = const []}) => _away(() async {
+      final box = await AesGcm.with256bits().encrypt(clear, secretKey: SecretKey(key), aad: aad);
       return (nonce: Uint8List.fromList(box.nonce), data: Uint8List.fromList(box.concatenation(nonce: false)));
     }, onMain: platformCryptoOn && clear.length <= platformCryptoMostBytes);
 
-/// What [encrypt] made, read again; null if the key is wrong or the data was changed.
-Future<Uint8List?> decrypt(Uint8List key, Uint8List nonce, Uint8List data) => _away(() async {
+/// What [encrypt] made, read again with matching associated data [aad]; null if the key or [aad] is wrong or the data was changed.
+Future<Uint8List?> decrypt(Uint8List key, Uint8List nonce, Uint8List data, {List<int> aad = const []}) => _away(() async {
       try {
         // (joined as bytes: a list literal of the two would hold every byte as an object, eight times the size of the note)
         final joined = Uint8List(nonce.length + data.length)
           ..setAll(0, nonce)
           ..setAll(nonce.length, data);
         final box = SecretBox.fromConcatenation(joined, nonceLength: nonce.length, macLength: 16);
-        return Uint8List.fromList(await AesGcm.with256bits().decrypt(box, secretKey: SecretKey(key)));
+        return Uint8List.fromList(await AesGcm.with256bits().decrypt(box, secretKey: SecretKey(key), aad: aad));
       } on SecretBoxAuthenticationError {
         return null;
       }

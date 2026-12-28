@@ -144,6 +144,13 @@ void main() {
       expect(await api.addCards([{'front': 'a', 'back': 'b'}, {'front': 'c', 'back': 'd'}]), 2);
     });
 
+    test('flashcards missing front or back throw ExtensionError instead of TypeError', () async {
+      final dynamic missingFront = <Map<String, dynamic>>[{'back': 'b'}].map((m) => m.cast<String, String>()).toList();
+      final dynamic missingBack = <Map<String, dynamic>>[{'front': 'a'}].map((m) => m.cast<String, String>()).toList();
+      await refused(() => api.addCards(missingFront as List<Map<String, String>>), 'front');
+      await refused(() => api.addCards(missingBack as List<Map<String, String>>), 'back');
+    });
+
     test('a PDF is not there in a note that is not one, and another note\'s PDF is not read', () async {
       await refused(() => api.readPdf(), 'no PDF');
       await refused(() => api.readPdf(id: 'other'), 'another note');

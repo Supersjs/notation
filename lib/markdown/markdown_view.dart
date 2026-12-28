@@ -59,7 +59,7 @@ class ReferenceList extends StatelessWidget {
     final cites = CitationStyleScope.documentFor(context, text);
     if (cites == null || cites.cited.isEmpty) return const SizedBox.shrink();
     if (appended && text.split('\n').any(bibliographyMarker.hasMatch)) return const SizedBox.shrink();
-    final view = MarkdownBlocksView(controller: RichInlineTextController(), fontSize: fontSize, textColor: textColor);
+    final view = MarkdownBlocksView(source: '', fontSize: fontSize, textColor: textColor);
     final base = TextStyle(fontSize: fontSize, height: 1.4, color: textColor);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,7 +108,8 @@ class MarkdownView extends StatelessWidget {
 /// The blocks of a Markdown text drawn one under the other, as widgets: what a table's cells and the list of sources are drawn with
 /// (the live renderer puts a table in as a widget of its own). Everything else is drawn by [LiveMarkdownView].
 class MarkdownBlocksView extends StatelessWidget {
-  final RichInlineTextController controller;
+  final RichInlineTextController? controller;
+  final String? source;
   final double fontSize;
   final ValueChanged<String>? onLink;
   final Color textColor;
@@ -121,21 +122,30 @@ class MarkdownBlocksView extends StatelessWidget {
 
   const MarkdownBlocksView(
       {super.key,
-      required this.controller,
+      this.controller,
+      this.source,
       required this.fontSize,
       this.onLink,
       this.textColor = Colors.black87,
       this.bibliography = false,
       this.onCitation,
-      this.onTableWidths});
+      this.onTableWidths})
+      : assert(controller != null || source != null);
+
+  String get _text => source ?? controller?.text ?? '';
+  List<TextSpanAttribute> get _attributes => controller?.attributes ?? const [];
 
   @override
   Widget build(BuildContext context) {
     final base = TextStyle(fontSize: fontSize, height: 1.4, color: textColor);
-    final blocks = parseMarkdown(controller.text);
-    final cites = CitationStyleScope.documentFor(context, controller.text);
+    final blocks = parseMarkdown(_text);
+    final cites = CitationStyleScope.documentFor(context, _text);
     final listed = blocks.any((b) => b.type == MdBlockType.bibliography);
     final appended = bibliography && !listed && cites != null && cites.cited.isNotEmpty;
+    final notes = footnoteNumbers(blocks);
+    final refs = crossReferences(blocks, figure: tr('Figure'), table: tr('Table'));
+    final captions = captionNumbers(blocks);
+    var codeIndex = 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,10 +153,11 @@ class MarkdownBlocksView extends StatelessWidget {
       children: [
         for (final b in blocks)
           _block(b, base, cites,
-              notes: footnoteNumbers(blocks),
+              notes: notes,
               blocks: blocks,
-              refs: crossReferences(blocks, figure: tr('Figure'), table: tr('Table')),
-              captions: captionNumbers(blocks)),
+              refs: refs,
+              captions: captions,
+              codeIndex: b.type == MdBlockType.code ? codeIndex++ : -1),
         if (appended) ...[
           SizedBox(height: fontSize),
           ..._references(cites, base),
@@ -164,7 +175,8 @@ class MarkdownBlocksView extends StatelessWidget {
       Map<String, int> notes = const {},
       List<MdBlock> blocks = const [],
       Map<String, String> refs = const {},
-      Map<int, int> captions = const {}}) {
+      Map<int, int> captions = const {},
+      int codeIndex = -1}) {
     final spaced = b.format.spacing == 1.0 ? base : base.copyWith(height: (base.height ?? 1.2) * b.format.spacing);
     final style = b.type == MdBlockType.heading
         ? spaced.copyWith(
@@ -219,7 +231,7 @@ class MarkdownBlocksView extends StatelessWidget {
         Expanded(child: Text.rich(TextSpan(children: _spans(b, small, cites, notes: notes), style: small))),
       ]);
     }
-    if (b.type == MdBlockType.code) return _code(b, blocks);
+    if (b.type == MdBlockType.code) return _code(b, blocks, codeIndex: codeIndex);
     if (b.type == MdBlockType.rule) {
       return SizedBox(width: double.infinity, height: fontSize * 1.5, child: Center(child: Container(height: 1, color: textColor.withValues(alpha: 0.35))));
     }
@@ -271,12 +283,12 @@ class MarkdownBlocksView extends StatelessWidget {
   }
 
   /// A block of code on a tint, in a fixed-width font, with its language's colours.
-  Widget _code(MdBlock b, List<MdBlock> blocks) {
+  Widget _code(MdBlock b, List<MdBlock> blocks, {int codeIndex = -1}) {
     // (several blocks of code in one text need keys of their own; the first keeps the plain one)
-    final nth = blocks.where((x) => x.type == MdBlockType.code).toList().indexOf(b);
+    final nth = codeIndex >= 0 ? codeIndex : blocks.where((x) => x.type == MdBlockType.code).toList().indexOf(b);
     if (isDataPlot(b)) {
       return LayoutBuilder(
-          builder: (context, box) => DataPlotView(code: b.code, text: controller.text, blocks: blocks, at: b.start, width: box.maxWidth.isFinite ? box.maxWidth : 600, fontSize: fontSize, textColor: textColor));
+          builder: (context, box) => DataPlotView(code: b.code, text: _text, blocks: blocks, at: b.start, width: box.maxWidth.isFinite ? box.maxWidth : 600, fontSize: fontSize, textColor: textColor));
     }
     if (ExtensionBlocks.handles(b.lang)) {
       return LayoutBuilder(builder: (context, box) => ExtensionBlockView(language: b.lang, code: b.code, width: box.maxWidth.isFinite ? box.maxWidth : 600, fontSize: fontSize, textColor: textColor));
@@ -403,7 +415,7 @@ class MarkdownBlocksView extends StatelessWidget {
               ),
             )
           else
-            for (final s in segmentsOf(run, plain ? const [] : controller.attributes))
+            for (final s in segmentsOf(run, plain ? const [] : _attributes))
               if (s.superscript || s.subscript)
                 WidgetSpan(
                   alignment: s.superscript ? PlaceholderAlignment.top : PlaceholderAlignment.bottom,

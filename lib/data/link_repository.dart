@@ -3,6 +3,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../l10n/language.dart' show tr;
 import '../markdown/note_embeds.dart';
 import '../models/ink_link.dart';
+import 'note_text_repository.dart';
 
 /// Where another note refers to a note.
 class Backlink {
@@ -203,6 +204,57 @@ class LinkRepository {
     return out;
   }
 
+  static final RegExp _ftsToken = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
+  Future<List<String>?> _ftsMentionCandidates(String noteId, String name) async {
+    final hasTable = (await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'note_fts'")).isNotEmpty;
+    if (!hasTable) return null;
+    final tokens = [
+      for (final m in _ftsToken.allMatches(name)) '"${m.group(0)!.replaceAll('"', '""')}"*',
+    ];
+    if (tokens.isEmpty) return null;
+    await NoteTextRepository(_db).ensureFtsPopulated();
+    try {
+      // Fall back to direct LIKE queries if any live, unlocked note has text_boxes
+      // or document_text that are missing from note_fts (e.g. empty, partially
+      // populated, or written directly without going through NoteRepository).
+      final missing = await _db.rawQuery(
+        '''
+        SELECT
+          EXISTS (
+            SELECT 1 FROM text_boxes t
+            JOIN notes n ON n.id = t.note_id
+            WHERE n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ? AND t.text != ''
+              AND t.note_id NOT IN (SELECT note_id FROM note_fts WHERE place = 'textBox' AND note_id IS NOT NULL)
+          ) AS missing_box,
+          EXISTS (
+            SELECT 1 FROM notes n
+            WHERE n.deleted_at IS NULL AND n.lock_mode = 0 AND n.id != ? AND n.document_text != ''
+              AND n.id NOT IN (SELECT note_id FROM note_fts WHERE place = 'document' AND note_id IS NOT NULL)
+          ) AS missing_doc
+        ''',
+        [noteId, noteId],
+      );
+      final row = missing.single;
+      if ((row['missing_box'] as int? ?? 0) != 0 || (row['missing_doc'] as int? ?? 0) != 0) {
+        return null;
+      }
+      final rows = await _db.rawQuery(
+        '''
+        SELECT DISTINCT note_id
+        FROM note_fts
+        WHERE note_fts MATCH ?
+          AND place IN ('textBox', 'document')
+          AND note_id != ?
+        ''',
+        [tokens.join(' '), noteId],
+      );
+      return [for (final r in rows) r['note_id'] as String];
+    } on DatabaseException {
+      return null;
+    }
+  }
+
   /// Places that write the title of [noteId] without linking to it. Titles that are too short or are the default are not looked for.
   Future<List<Backlink>> mentionsOf(String noteId, String title) async {
     final name = title.trim();
@@ -216,17 +268,53 @@ class LinkRepository {
           final before = text.lastIndexOf('[', m.start), close = text.lastIndexOf(']', m.start);
           return before <= close;
         });
-    final boxes = await _db.rawQuery('''
-      SELECT t.note_id AS id, n.title AS title, t.page_index AS page, t.text AS text
-      FROM text_boxes t JOIN notes n ON n.id = t.note_id
-      WHERE t.text LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ?
-      ORDER BY n.updated_at DESC, t.page_index, t.seq
-    ''', [like, noteId]);
-    final docs = await _db.rawQuery('''
-      SELECT id, title, NULL AS page, document_text AS text FROM notes
-      WHERE document_text LIKE ? ESCAPE '\\' AND deleted_at IS NULL AND lock_mode = 0 AND id != ?
-      ORDER BY updated_at DESC
-    ''', [like, noteId]);
+
+    final candidates = await _ftsMentionCandidates(noteId, name);
+    List<Map<String, Object?>> boxes;
+    List<Map<String, Object?>> docs;
+    if (candidates != null) {
+      final filtered = [for (final id in candidates) if (!already.contains(id) && id != noteId) id];
+      if (filtered.isEmpty) return const [];
+      boxes = [];
+      docs = [];
+      for (var i = 0; i < filtered.length; i += 400) {
+        final end = i + 400 < filtered.length ? i + 400 : filtered.length;
+        final part = filtered.sublist(i, end);
+        final marks = List.filled(part.length, '?').join(',');
+        boxes.addAll(await _db.rawQuery('''
+          SELECT t.note_id AS id, n.title AS title, t.page_index AS page, t.text AS text, n.updated_at AS updated_at, t.seq AS seq
+          FROM text_boxes t JOIN notes n ON n.id = t.note_id
+          WHERE t.note_id IN ($marks) AND t.text LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0
+          ORDER BY n.updated_at DESC, t.page_index, t.seq
+        ''', [...part, like]));
+        docs.addAll(await _db.rawQuery('''
+          SELECT id, title, NULL AS page, document_text AS text, updated_at FROM notes
+          WHERE id IN ($marks) AND document_text LIKE ? ESCAPE '\\' AND deleted_at IS NULL AND lock_mode = 0
+          ORDER BY updated_at DESC
+        ''', [...part, like]));
+      }
+      if (filtered.length > 400) {
+        boxes.sort((a, b) {
+          final byTime = (b['updated_at'] as num).compareTo(a['updated_at'] as num);
+          if (byTime != 0) return byTime;
+          final byPage = (a['page'] as int).compareTo(b['page'] as int);
+          return byPage != 0 ? byPage : (a['seq'] as int).compareTo(b['seq'] as int);
+        });
+        docs.sort((a, b) => (b['updated_at'] as num).compareTo(a['updated_at'] as num));
+      }
+    } else {
+      boxes = await _db.rawQuery('''
+        SELECT t.note_id AS id, n.title AS title, t.page_index AS page, t.text AS text
+        FROM text_boxes t JOIN notes n ON n.id = t.note_id
+        WHERE t.text LIKE ? ESCAPE '\\' AND n.deleted_at IS NULL AND n.lock_mode = 0 AND t.note_id != ?
+        ORDER BY n.updated_at DESC, t.page_index, t.seq
+      ''', [like, noteId]);
+      docs = await _db.rawQuery('''
+        SELECT id, title, NULL AS page, document_text AS text FROM notes
+        WHERE document_text LIKE ? ESCAPE '\\' AND deleted_at IS NULL AND lock_mode = 0 AND id != ?
+        ORDER BY updated_at DESC
+      ''', [like, noteId]);
+    }
     final seen = <String>{};
     for (final r in [...boxes, ...docs]) {
       final id = r['id'] as String, text = r['text'] as String;

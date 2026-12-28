@@ -46,6 +46,36 @@ void main() {
       expect(q.problem, isNotNull);
       expect(q.find('(('), isEmpty);
       expect(const SearchQuery('').find('abc'), isEmpty);
+      for (final bad in [r'\a', r'\p{NoSuchProperty}']) {
+        final bq = SearchQuery(bad, regex: true);
+        expect(bq.problem, isNotNull, reason: bad);
+        expect(bq.pattern, isNull, reason: bad);
+      }
+    });
+
+    test('search context never splits UTF-16 surrogate pairs', () {
+      final text = '😀😀😀 needle 😀😀😀';
+      final r = searchNow(const SearchQuery('needle'), [SearchSource('n1', SearchPlace.document, text, page: 0)], context: 2);
+      final hit = r.hits.single;
+      // Ensure neither before nor after contains lone UTF-16 surrogates.
+      bool hasLoneSurrogate(String s) {
+        for (var i = 0; i < s.length; i++) {
+          final c = s.codeUnitAt(i);
+          if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 >= s.length) return true;
+            final next = s.codeUnitAt(i + 1);
+            if (next < 0xDC00 || next > 0xDFFF) return true;
+            i++;
+          } else if (c >= 0xDC00 && c <= 0xDFFF) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      expect(hasLoneSurrogate(hit.before), isFalse, reason: hit.before);
+      expect(hasLoneSurrogate(hit.after), isFalse, reason: hit.after);
+      expect(hit.match, 'needle');
     });
 
     test('empty matches are left out', () {

@@ -157,7 +157,7 @@ ThemeData iosLook(ThemeData base) {
       fillColor: card,
       border: field(),
       enabledBorder: field(),
-      focusedBorder: field(),
+      focusedBorder: field(BorderSide(color: scheme.primary, width: 1.5)),
       disabledBorder: field(),
       errorBorder: field(errorLine),
       focusedErrorBorder: field(errorLine),

@@ -437,4 +437,97 @@ void main() {
       expect(isSecretSetting(k), isFalse, reason: k);
     }
   });
+
+  test('a backup ZIP whose deflated payload exceeds its declared size or caps is rejected', () async {
+    Uint8List patchUncompressedSize(Uint8List zip, String targetName, int fakeSize) {
+      final out = Uint8List.fromList(zip);
+      final bd = ByteData.sublistView(out);
+      final target = utf8.encode(targetName);
+      var patched = 0;
+      for (var i = 0; i <= out.length - 30; i++) {
+        final sig = bd.getUint32(i, Endian.little);
+        if (sig == 0x04034b50) {
+          final fnLen = bd.getUint16(i + 26, Endian.little);
+          if (i + 30 + fnLen <= out.length && latin1.decode(out.sublist(i + 30, i + 30 + fnLen)) == latin1.decode(target)) {
+            expect(bd.getUint16(i + 6, Endian.little) & 0x08, 0);
+            bd.setUint32(i + 22, fakeSize, Endian.little);
+            patched++;
+          }
+        } else if (sig == 0x02014b50 && i <= out.length - 46) {
+          final fnLen = bd.getUint16(i + 28, Endian.little);
+          if (i + 46 + fnLen <= out.length && latin1.decode(out.sublist(i + 46, i + 46 + fnLen)) == latin1.decode(target)) {
+            bd.setUint32(i + 24, fakeSize, Endian.little);
+            patched++;
+          }
+        }
+      }
+      expect(patched, 2, reason: 'expected both local and central directory headers for $targetName');
+      return out;
+    }
+
+    final manifest = jsonEncode({
+      'format': LibraryBackup.formatName,
+      'version': LibraryBackup.formatVersion,
+      'counts': {'notes': 0, 'lockedNotes': 0, 'tables': <String, int>{}},
+    });
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('backup.json', manifest))
+      ..addFile(ArchiveFile.bytes('bomb.bin', Uint8List(2 * 1024 * 1024)));
+    final honestZip = Uint8List.fromList(ZipEncoder().encodeBytes(archive));
+    final b = await _Lib.make('bomb', root);
+
+    // 1. Declared size smaller than actual deflated payload (2 MiB claiming 10 bytes)
+    final bombFile = File('${root.path}/bomb.notationbackup')..writeAsBytesSync(patchUncompressedSize(honestZip, 'bomb.bin', 10));
+    await expectLater(
+      b.backup.restore(bombFile.path),
+      throwsA(isA<BackupException>().having((e) => e.problem, 'problem', BackupProblem.damaged)),
+    );
+    expect(await b.repo.listNotes(), isEmpty);
+
+    // 2. Declared size larger than actual deflated payload (claiming 3 MiB for 2 MiB)
+    final inflatedSizeFile = File('${root.path}/short.notationbackup')
+      ..writeAsBytesSync(patchUncompressedSize(honestZip, 'bomb.bin', 3 * 1024 * 1024));
+    await expectLater(
+      b.backup.restore(inflatedSizeFile.path),
+      throwsA(isA<BackupException>().having((e) => e.problem, 'problem', BackupProblem.damaged)),
+    );
+
+    // 3. Per-entry cap exceeded
+    final validFile = File('${root.path}/valid.notationbackup')..writeAsBytesSync(honestZip);
+    b.backup.maxEntryBytes = 1024 * 1024;
+    await expectLater(
+      b.backup.restore(validFile.path),
+      throwsA(isA<BackupException>().having((e) => e.problem, 'problem', BackupProblem.unsupported)),
+    );
+
+    // 4. Cumulative cap exceeded across entries
+    b.backup.maxEntryBytes = 4 * 1024 * 1024;
+    b.backup.maxTotalBytes = 2 * 1024 * 1024; // backup.json + 2 MiB bomb.bin exceeds 2 MiB
+    await expectLater(
+      b.backup.restore(validFile.path),
+      throwsA(isA<BackupException>().having((e) => e.problem, 'problem', BackupProblem.unsupported)),
+    );
+  });
+
+  test('inspect and restore of a sealed backup remove restore-*.zip from backup_tmp', () async {
+    final a = await populated('a-wipe', locked: false);
+    final b = await _Lib.make('b-wipe', root);
+    final path = '${root.path}/sealed-wipe.notationbackup';
+    await a.backup.write(path, passphrase: 'correct horse');
+    final tmp = Directory('${b.dir.path}/backup_tmp');
+
+    bool hasRestoreZip() => tmp.existsSync() && tmp.listSync().any((f) => f.path.contains('restore-') && f.path.endsWith('.zip'));
+
+    expect((await b.backup.inspect(path, passphrase: 'correct horse'))['format'], LibraryBackup.formatName);
+    expect(hasRestoreZip(), isFalse);
+
+    await expectLater(
+      b.backup.restore(path, passphrase: 'wrong'),
+      throwsA(isA<BackupException>().having((e) => e.problem, 'problem', BackupProblem.wrongPassphrase)),
+    );
+    expect(hasRestoreZip(), isFalse);
+
+    await b.backup.restore(path, passphrase: 'correct horse');
+    expect(hasRestoreZip(), isFalse);
+  });
 }

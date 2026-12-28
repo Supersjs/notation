@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:path/path.dart' as p;
 
 import '../data/note_file.dart';
 import '../data/note_file_service.dart';
@@ -105,6 +106,15 @@ class KeystoreVault implements PassphraseVault, PresenceCheckableVault {
 
   @override
   Future<String?> readUnprompted(String noteId) => _storage.read(key: _key(noteId));
+
+  /// Whether [read] for [noteId] triggers a hardware biometric/user-presence prompt itself.
+  /// Only Android and iOS configure [biometricSecureStorage] with per-operation user-presence enforcement,
+  /// and legacy fallback entries live in standard [_storage] which never prompts.
+  Future<bool> readPromptsUser(String noteId) async {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return false;
+    if (await _storage.containsKey(key: _key(noteId))) return false;
+    return await _storage.read(key: _presenceKey(noteId)) == '1';
+  }
 
   @override
   Future<String?> read(String noteId) async {
@@ -245,6 +255,43 @@ class NoteLockService extends ChangeNotifier {
   /// The data key of each locked note that is open, kept in memory only.
   final Map<String, Uint8List> _keys = {};
 
+  /// Zeroes and removes any cached data key for [noteId].
+  void _dropKey(String noteId) {
+    final old = _keys.remove(noteId);
+    if (old != null) old.fillRange(0, old.length, 0);
+  }
+
+  /// Stores [key] for [noteId], zeroing any previously cached distinct buffer.
+  void _setKey(String noteId, Uint8List key) {
+    final old = _keys[noteId];
+    if (old != null && !identical(old, key)) old.fillRange(0, old.length, 0);
+    _keys[noteId] = key;
+  }
+
+  /// Zeroes all cached data keys in memory and cancels pending refresh timers.
+  void clearKeys() {
+    for (final timer in _refreshTimers.values) {
+      timer.cancel();
+    }
+    _refreshTimers.clear();
+    _refreshedAt.clear();
+    for (final key in _keys.values) {
+      key.fillRange(0, key.length, 0);
+    }
+    _keys.clear();
+    _held.clear();
+  }
+
+  @override
+  void dispose() {
+    clearKeys();
+    super.dispose();
+  }
+
+  /// Exposes the live key buffer for [noteId] in tests so zeroing can be verified directly.
+  @visibleForTesting
+  Uint8List? debugKeyFor(String noteId) => _keys[noteId];
+
   /// Work on one note that must not overlap (a save writing the encrypted copy, putting the note away).
   final Map<String, Future<void>> _chain = {};
   final Map<String, Future<void>> _queuedRefresh = {};
@@ -271,9 +318,7 @@ class NoteLockService extends ChangeNotifier {
     }
     final gone = await repository.locks.purgeLeftOpen(extraPurge: onSealed);
     for (final e in gone.entries) {
-      for (final path in e.value) {
-        await LockRepository.wipeFile(path);
-      }
+      await wipePurged(repository, files, e.value);
     }
     try {
       await repository.locks.hidden.startup();
@@ -297,11 +342,25 @@ class NoteLockService extends ChangeNotifier {
   /// the file (it remaps writes), so this only makes the content harder to get back, as `secure_delete` does for the database.
   static Future<void> wipeFile(String path) => LockRepository.wipeFile(path);
 
+  /// Wipes the files returned by [LockRepository.purgeContent], resolving `image:<file>` targets to `<support>/images/<basename>` and
+  /// sparing any file that another note in the database still references.
+  static Future<void> wipePurged(NoteRepository repository, NoteFileService files, List<String> gone) async {
+    if (gone.isEmpty) return;
+    String? imagesDir;
+    for (final raw in gone) {
+      final path = raw.startsWith('image:')
+          ? p.join(imagesDir ??= p.join((await files.supportDirectory()).path, 'images'), p.basename(raw.substring(6)))
+          : raw;
+      if (await repository.fileInUse(path)) continue;
+      await LockRepository.wipeFile(path);
+    }
+  }
+
   /// The sync replaced the lock of [noteId] (or took it off): what this device kept to open the old one is dropped.
   Future<void> lockReplacedBySync(String noteId) async {
     await vault.delete(noteId);
     await _cleared(noteId);
-    _keys.remove(noteId);
+    _dropKey(noteId);
     _forgetRefresh(noteId);
     repository.locks.unlocked.remove(noteId);
     notifyListeners();
@@ -430,15 +489,30 @@ class NoteLockService extends ChangeNotifier {
 
   // ---- keys
 
+  /// Versioned AES-GCM associated data binding a ciphertext to its purpose (`'wrap'` or `'payload'`) and [noteId].
+  ///
+  /// Decryption attempts this AAD first and falls back to empty AAD for legacy / cross-device locks.
+  /// Writes keep empty AAD until `note_locks` and `SealedLock` gain an AAD-version field (v3 sync bump)
+  /// so older devices continue to decrypt synced locks.
+  static Uint8List lockAad(String purpose, String noteId) => Uint8List.fromList(utf8.encode('notation-lock-v2:$purpose:$noteId'));
+
   static String _vaultValue(Uint8List dataKey) => '$keyPrefix${base64.encode(dataKey)}';
 
   /// The data key [wrapped] holds, opened with the key a secret makes; null if that key is wrong.
-  static Future<Uint8List?> _unwrap(Uint8List kek, Uint8List wrapped) async {
+  /// Tries note-bound AAD first, then falls back to empty AAD for legacy / v1-v2 synced locks.
+  static Future<Uint8List?> _unwrap(Uint8List kek, Uint8List wrapped, {required String noteId}) async {
     if (wrapped.length < 12 + 16) return null;
-    return decrypt(kek, Uint8List.sublistView(wrapped, 0, 12), Uint8List.sublistView(wrapped, 12));
+    final nonce = Uint8List.sublistView(wrapped, 0, 12);
+    final data = Uint8List.sublistView(wrapped, 12);
+    return await decrypt(kek, nonce, data, aad: lockAad('wrap', noteId)) ?? await decrypt(kek, nonce, data);
   }
 
+  /// Decrypts a note payload, trying note-bound AAD first and falling back to empty AAD for legacy / v1-v2 synced locks.
+  static Future<Uint8List?> _decryptPayload(Uint8List dataKey, Uint8List nonce, Uint8List data, {required String noteId}) async =>
+      await decrypt(dataKey, nonce, data, aad: lockAad('payload', noteId)) ?? await decrypt(dataKey, nonce, data);
+
   static Future<Uint8List> _wrap(Uint8List kek, Uint8List dataKey) async {
+    // Empty AAD preserves compatibility with SealedLock v1/v2 peers until a protocol bump carries an AAD-version flag.
     final w = await encrypt(kek, dataKey);
     return Uint8List.fromList([...w.nonce, ...w.data]);
   }
@@ -447,10 +521,15 @@ class NoteLockService extends ChangeNotifier {
   Future<(LockRow, Uint8List)> _newLock(int mode, String secret, Uint8List bytes, {required bool open}) async {
     final salt = randomBytes(16);
     final kek = await deriveKeyWithKdf(secret, salt, _kdf);
-    final dataKey = randomBytes(32);
-    final wrapped = await _wrap(kek, dataKey);
-    final sealed = await encrypt(dataKey, bytes);
-    return (LockRow(mode: mode, salt: salt, iterations: _kdf.iterations, nonce: sealed.nonce, data: sealed.data, open: open, wrappedKey: wrapped, kdf: _kdf.encode()), dataKey);
+    try {
+      final dataKey = randomBytes(32);
+      final wrapped = await _wrap(kek, dataKey);
+      // Empty AAD preserves compatibility with SealedLock v1/v2 peers until a protocol bump carries an AAD-version flag.
+      final sealed = await encrypt(dataKey, bytes);
+      return (LockRow(mode: mode, salt: salt, iterations: _kdf.iterations, nonce: sealed.nonce, data: sealed.data, open: open, wrappedKey: wrapped, kdf: _kdf.encode()), dataKey);
+    } finally {
+      kek.fillRange(0, kek.length, 0);
+    }
   }
 
   // ---- locking
@@ -474,7 +553,7 @@ class NoteLockService extends ChangeNotifier {
     await repository.locks.study.record(noteId, packed.study);
     await repository.locks.touch(noteId); // (a new version: the other devices of the profile take the lock)
     if (allowDevice) await vault.write(noteId, _vaultValue(dataKey));
-    _keys[noteId] = dataKey;
+    _setKey(noteId, dataKey);
     // the note is open now: the person has just set the lock
     repository.locks.unlocked.add(noteId);
     notifyListeners();
@@ -511,10 +590,18 @@ class NoteLockService extends ChangeNotifier {
     if (wrapped != null) {
       final rowKdf = LockKdf.parse(lock.kdf, lock.iterations);
       final kek = await deriveKeyWithKdf(secret, lock.salt, rowKdf);
-      final key = await _unwrap(kek, wrapped);
+      final Uint8List? key;
+      try {
+        key = await _unwrap(kek, wrapped, noteId: noteId);
+      } finally {
+        kek.fillRange(0, kek.length, 0);
+      }
       if (key == null) return false;
       dataKey = key;
-      if (!await _open(noteId, lock, dataKey)) return false;
+      if (!await _open(noteId, lock, dataKey)) {
+        dataKey.fillRange(0, dataKey.length, 0);
+        return false;
+      }
       await _strengthen(noteId, secret, dataKey);
     } else if (lock.mode == 1 && lock.data == null) {
       // a passcode note of an earlier build: its content is in the database as it is, and only the passcode was checked
@@ -529,7 +616,12 @@ class NoteLockService extends ChangeNotifier {
     } else {
       // an encrypted note of an earlier build: its block is encrypted under the key the passphrase makes
       final old = await deriveKey(secret, lock.salt, lock.iterations);
-      final clear = lock.nonce == null || lock.data == null ? null : await decrypt(old, lock.nonce!, lock.data!);
+      final Uint8List? clear;
+      try {
+        clear = lock.nonce == null || lock.data == null ? null : await decrypt(old, lock.nonce!, lock.data!);
+      } finally {
+        old.fillRange(0, old.length, 0);
+      }
       if (clear == null) return false;
       // (a note left open then has newer content in the database than the block)
       final packed = lock.open ? await _pack(noteId) : null;
@@ -540,7 +632,7 @@ class NoteLockService extends ChangeNotifier {
       dataKey = key;
     }
     await _forgetPassphraseInVault(noteId, dataKey);
-    _keys[noteId] = dataKey;
+    _setKey(noteId, dataKey);
     repository.locks.unlocked.add(noteId);
     await _putBackHeld();
     notifyListeners();
@@ -549,7 +641,7 @@ class NoteLockService extends ChangeNotifier {
 
   /// Opens a note that has a data key: the block must read with [dataKey], and the note is back in the database.
   Future<bool> _open(String noteId, LockRow lock, Uint8List dataKey) async {
-    final clear = lock.nonce == null || lock.data == null ? null : await decrypt(dataKey, lock.nonce!, lock.data!);
+    final clear = lock.nonce == null || lock.data == null ? null : await _decryptPayload(dataKey, lock.nonce!, lock.data!, noteId: noteId);
     if (clear == null) return false;
     if (!lock.open) {
       // marked open first: if the app stops half way, the start finds a note marked open and takes what is there out again
@@ -593,7 +685,12 @@ class NoteLockService extends ChangeNotifier {
       if (lock == null || !LockKdf.parse(lock.kdf, lock.iterations).isWeakerThan(_kdf)) return;
       final salt = randomBytes(16);
       final kek = await deriveKeyWithKdf(secret, salt, _kdf);
-      final wrapped = await _wrap(kek, dataKey);
+      final Uint8List wrapped;
+      try {
+        wrapped = await _wrap(kek, dataKey);
+      } finally {
+        kek.fillRange(0, kek.length, 0);
+      }
       await repository.locks.putLock(
           noteId, LockRow(mode: lock.mode, salt: salt, iterations: _kdf.iterations, nonce: lock.nonce, data: lock.data, open: true, wrappedKey: wrapped, kdf: _kdf.encode()));
     } catch (_) {
@@ -615,9 +712,15 @@ class NoteLockService extends ChangeNotifier {
 
   /// Opens the note with the device's fingerprint, face or screen lock, if that was allowed when it was locked.
   Future<bool> unlockWithDevice(String noteId, String reason) async {
-    final kept = await vault.read(noteId);
+    final v = vault;
+    if (v case final PresenceCheckableVault p) {
+      if (!await p.has(noteId)) return false;
+    }
+    // Only skip the explicit deviceAuth prompt when reading the entry itself triggers a hardware biometric prompt (Android/iOS KeystoreVault).
+    final selfPrompting = v is KeystoreVault && await v.readPromptsUser(noteId);
+    if (!selfPrompting && !await deviceAuth.authenticate(reason)) return false;
+    final kept = await v.read(noteId);
     if (kept == null) return false;
-    if (!await deviceAuth.authenticate(reason)) return false;
     // (the device's own check stands in for the secret and is not throttled: the throttle is for guessing, which this is not)
     var ok = false;
     if (kept.startsWith(keyPrefix)) ok = await _unlockWithKey(noteId, kept.substring(keyPrefix.length));
@@ -638,8 +741,11 @@ class NoteLockService extends ChangeNotifier {
     } on FormatException {
       return false;
     }
-    if (dataKey.length != 32 || !await _open(noteId, lock, dataKey)) return false;
-    _keys[noteId] = dataKey;
+    if (dataKey.length != 32 || !await _open(noteId, lock, dataKey)) {
+      dataKey.fillRange(0, dataKey.length, 0);
+      return false;
+    }
+    _setKey(noteId, dataKey);
     repository.locks.unlocked.add(noteId);
     await _putBackHeld();
     notifyListeners();
@@ -672,10 +778,8 @@ class NoteLockService extends ChangeNotifier {
         extraPurge: onSealed == null ? null : () => onSealed!(noteId),
       );
       await repository.locks.markClosed(noteId);
-      for (final path in gone) {
-        await LockRepository.wipeFile(path);
-      }
-      _keys.remove(noteId);
+      await wipePurged(repository, files, gone);
+      _dropKey(noteId);
       _held.remove(noteId); // (they are in the block)
     }
     repository.locks.unlocked.remove(noteId);
@@ -719,7 +823,7 @@ class NoteLockService extends ChangeNotifier {
         await repository.locks.touch(noteId); // (newer than the locked version: the other devices take the plain note and drop their lock)
         await vault.delete(noteId);
         await _cleared(noteId);
-        _keys.remove(noteId);
+        _dropKey(noteId);
         _forgetRefresh(noteId);
         repository.locks.unlocked.remove(noteId);
         notifyListeners();
@@ -738,7 +842,7 @@ class NoteLockService extends ChangeNotifier {
         await repository.locks.putLock(noteId, row);
         await repository.locks.study.record(noteId, packed.study);
         await repository.locks.touch(noteId); // (a new data key: the other devices take the new lock)
-        _keys[noteId] = dataKey;
+        _setKey(noteId, dataKey);
         _forgetRefresh(noteId);
         if (allowDevice) {
           await vault.write(noteId, _vaultValue(dataKey));

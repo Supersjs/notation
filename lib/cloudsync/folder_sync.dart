@@ -14,6 +14,7 @@ import '../util/apart.dart';
 import '../collab/secure_box.dart';
 import '../data/settings_repository.dart';
 import '../devicesync/device_trust.dart';
+import '../devicesync/hlc.dart';
 import '../devicesync/sealed_lock.dart';
 import '../devicesync/sync_devices.dart';
 import '../devicesync/sync_library.dart';
@@ -512,13 +513,13 @@ class FolderSync {
     int newest(String id) =>
         read[id]?.manifest.allNotes.fold<int>(
           0,
-          (m, n) => n.deletedAt == null && n.version > m ? n.version : m,
+          (m, n) => n.deletedAt == null && Hlc.compare(n.version, m) > 0 ? n.version : m,
         ) ??
         0;
     // (a stable sort: devices with nothing keep their order. A shared folder keeps the order it was given: what a device published may
     // build on what another one did - a note in a folder - and that one has to be taken in first)
     final order = devicesByNewest
-        ? ([...others]..sort((x, y) => newest(y.id).compareTo(newest(x.id))))
+        ? ([...others]..sort((x, y) => Hlc.compare(newest(y.id), newest(x.id))))
         : others;
     for (final d in order) {
       if (stop?.call() ?? false) break;
@@ -1046,7 +1047,8 @@ class FolderSync {
                 }
                 var body = await _unwrap(bytes, path, sealed: theirs.sealed);
                 if (theirs.sealed) body = await unpackMessage(body);
-                await intake.piece(noteId, id, body, last: i == pieces - 1);
+                final ok = await intake.piece(noteId, id, body, last: i == pieces - 1);
+                if (i == pieces - 1 && !ok) whole = false;
               }
             } else {
               whole = false;
@@ -1865,7 +1867,7 @@ class FolderSync {
       final list = e.value;
       var newest = list.first;
       for (final c in list) {
-        if (c.version > newest.version) newest = c;
+        if (Hlc.compare(c.version, newest.version) > 0) newest = c;
       }
       if (newest.path.startsWith('$syncDir/')) {
         ignore.add(e.key); // (in the trash or locked on the device that changed it last: its old readable file is on its way out)

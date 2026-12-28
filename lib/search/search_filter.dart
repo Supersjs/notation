@@ -31,6 +31,8 @@ double placeWeight(SearchPlace place) => switch (place) {
       SearchPlace.pdfText => 0.7,
     };
 
+final _whitespaceRe = RegExp(r'\s+');
+
 /// How well a note answers a search, from the places of its [hits] and how many matches there are in all ([total]): the places add
 /// up, and each further match counts less than the one before (a word said ten times is not ten times as good).
 ///
@@ -39,9 +41,11 @@ double relevanceOf(Iterable<SearchHit> hits, int total, {String? query}) {
   var score = 0.0;
   final seen = <SearchPlace, int>{};
   final q = query?.trim().toLowerCase();
+  final words = q == null || q.isEmpty ? const <String>[] : q.split(_whitespaceRe);
   for (final h in hits) {
     final n = seen[h.place] = (seen[h.place] ?? 0) + 1;
-    final exact = q == null || q.isEmpty || h.match.toLowerCase().contains(q) || q.split(RegExp(r'\s+')).any((w) => w == h.match.toLowerCase());
+    final lower = h.match.toLowerCase();
+    final exact = q == null || q.isEmpty || lower.contains(q) || words.any((w) => w == lower);
     score += placeWeight(h.place) / n * (exact ? 1 : 0.5);
   }
   // (hits past those kept still say something)

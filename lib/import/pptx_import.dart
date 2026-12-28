@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../data/note_repository.dart';
 import '../data/pdf_note.dart';
 import '../l10n/language.dart';
+import '../util/user_message.dart';
 import 'importer.dart' show ImportReport;
 import 'pptx_convert.dart';
 
@@ -25,6 +26,7 @@ Future<ImportReport> importPptxFiles({
   try {
     for (var i = 0; i < files.length; i++) {
       final file = files[i];
+      String? createdId;
       try {
         final slides = await pptxToPdf(file.bytes, fonts);
         final stem = p.basenameWithoutExtension(file.name).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
@@ -32,8 +34,7 @@ Future<ImportReport> importPptxFiles({
         await pdf.parent.create(recursive: true);
         await pdf.writeAsBytes(slides.pdf);
         final id = await createNoteFromPdf(repository, pdf.path, folderId: folderId, directory: pdfDirectory);
-        report.pdfs++;
-        report.firstNoteId ??= id;
+        createdId = id;
         if (slides.hasNotes && slides.notesPage) {
           final note = (await repository.loadNote(id))!;
           // (the last page of the PDF is the page the written document lies on)
@@ -44,9 +45,16 @@ Future<ImportReport> importPptxFiles({
             ..documentText = notesDocument(slides);
           await repository.saveNote(note);
         }
+        report.pdfs++;
+        report.firstNoteId ??= id;
         _tell(report, file.name, slides);
       } catch (e) {
-        report.failed.add('${file.name}: ${e is FormatException ? tr(e.message) : e}');
+        if (createdId != null) {
+          try {
+            await repository.database.delete('notes', where: 'id = ?', whereArgs: [createdId]);
+          } catch (_) {}
+        }
+        report.failed.add('${file.name}: ${e is FormatException ? tr(e.message) : userMessage(e)}');
       }
       onProgress?.call(i + 1, files.length);
       await Future<void>.delayed(Duration.zero);

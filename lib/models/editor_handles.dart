@@ -58,3 +58,10 @@ abstract class InkPreparer {
   /// background while the note is worked on. Says what it will do, or why it cannot.
   Future<String> prepareInk({required bool text, required bool math});
 }
+
+/// An editor that can report all file paths currently referenced by its open state or undo/redo history,
+/// so garbage collection never removes them while the note is open.
+abstract class ActiveFileReporter {
+  /// Returns file paths held by the editor's active note, PDF edit/page-shape undo stacks, and image undo history.
+  Set<String> activeFilePaths();
+}

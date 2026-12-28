@@ -7,6 +7,7 @@ import '../models/rich_text.dart' show TextSpanAttribute;
 import 'image_export.dart' show fileNameOf;
 
 const _esc = HtmlEscape(HtmlEscapeMode.element);
+const _attrEsc = HtmlEscape(HtmlEscapeMode.attribute);
 
 /// A note as one web page that stands alone: the CSS is in it, the pages of handwriting are pictures in it (data), it needs no script
 /// and asks nothing from the web. It reads on a phone and follows the light or dark setting of whoever opens it.
@@ -31,10 +32,10 @@ String publishedPageHtml({
   }
   final figures = StringBuffer();
   for (var i = 0; i < pages.length; i++) {
-    figures.write('<figure><img alt="${_esc.convert(tr('Page {n}', {'n': i + 1}))}" loading="lazy" src="data:image/png;base64,${base64Encode(pages[i])}"></figure>\n');
+    figures.write('<figure><img alt="${_attrEsc.convert(tr('Page {n}', {'n': i + 1}))}" loading="lazy" src="data:image/png;base64,${base64Encode(pages[i])}"></figure>\n');
   }
   return '''<!doctype html>
-<html lang="${_esc.convert(language)}">
+<html lang="${_attrEsc.convert(language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -53,7 +54,7 @@ img { max-width: 100%; height: auto; }
 pre, table { max-width: 100%; overflow-x: auto; display: block; }
 figure.page, section.pages figure { margin: 1.2rem 0; }
 section.pages img { display: block; width: 100%; background: #fff; border: 1px solid #d8d4cc; border-radius: 4px; }
-footer { margin-top: 3rem; font-size: .8rem; color: #777; }
+footer { margin-top: 3rem; font-size: .8rem; color: #595959; }
 @media (prefers-color-scheme: dark) {
   html, body { background: #17171a; color: #e6e4df; }
   blockquote { border-left-color: #555; color: #bbb; }
@@ -67,8 +68,8 @@ footer { margin-top: 3rem; font-size: .8rem; color: #777; }
 </style>
 </head>
 <body>
-<h1 class="note-title">${_esc.convert(name)}</h1>
 <main>
+<h1 class="note-title">${_esc.convert(name)}</h1>
 $body</main>
 ${figures.isEmpty ? '' : '<section class="pages">\n$figures</section>\n'}<footer>${_esc.convert(tr('Published with Notation'))}</footer>
 </body>

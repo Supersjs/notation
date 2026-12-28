@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 90;
+const int schemaVersion = 91;
 
 const List<String> createStatements = [
   _createFolders,
@@ -205,6 +205,7 @@ const List<String> createStatements = [
   ..._noteLinkIndexes,
   _createCitedPlaces,
   ..._citedPlaceExtras,
+  ..._v90Indexes,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -1166,8 +1167,22 @@ const List<String> _citedPlaceExtras = [
   "CREATE TRIGGER IF NOT EXISTS cited_places_item_removed AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0 BEGIN DELETE FROM cited_places WHERE made_kind IN ('quiz', 'course') AND made_id = OLD.id; END",
 ];
 
+const List<String> _v90Indexes = [
+  'CREATE INDEX IF NOT EXISTS idx_strokes_note_uid ON strokes(note_id, uid) WHERE uid IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_sync_marks_kind_id ON sync_marks(kind, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tasks_active_due ON tasks(due_date) WHERE deleted_at IS NULL AND trashed_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders(at) WHERE trashed_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_native_share_items_item ON native_share_items(kind, id)',
+  'CREATE INDEX IF NOT EXISTS idx_notes_pdf_path ON notes(pdf_path) WHERE pdf_path IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_theme_image ON notes(theme_image) WHERE theme_image IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_fav_updated ON notes(favorite DESC, updated_at DESC) WHERE deleted_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_folder_fav_updated ON notes(folder_id, favorite DESC, updated_at DESC) WHERE deleted_at IS NULL',
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // indexes for sync, tasks, reminders, sharing, file GC, and note sorting
+  90: _v90Indexes,
   // what is kept by page number follows its page: every change of the pages is written down
   89: [_createPageMoves, _indexPageMoves],
   // the version of a note that is changed has a random part; and every other device is asked once for all it has (`got_hlc` 0: nothing of it was

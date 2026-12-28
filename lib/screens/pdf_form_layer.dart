@@ -207,9 +207,30 @@ class _FormBoxState extends State<_FormBox> {
         child: Padding(padding: EdgeInsets.symmetric(horizontal: 2 * scale), child: content),
       );
       if (!widget.interactive || _readOnly) return IgnorePointer(child: decorated);
-      return MouseRegion(
-        cursor: _kind == PdfFormKind.text ? SystemMouseCursors.text : SystemMouseCursors.click,
-        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _tap(context), child: decorated),
+      final isCheck = _kind == PdfFormKind.checkbox;
+      final isRadio = _kind == PdfFormKind.radio;
+      final isChoice = _kind == PdfFormKind.choice;
+      final isText = _kind == PdfFormKind.text;
+      final fieldLabel = field.name.trim().isEmpty ? null : field.name.trim();
+      final valueText = isCheck || isRadio ? null : shownText(value, field);
+      return Semantics(
+        label: fieldLabel,
+        value: valueText != null && valueText.isNotEmpty && !field.password ? valueText : null,
+        button: isChoice,
+        toggled: isCheck ? _c.isOn(_f, widget.onValue) : null,
+        selected: isRadio ? _c.isOn(_f, widget.onValue) : null,
+        inMutuallyExclusiveGroup: isRadio,
+        textField: isText,
+        obscured: isText && field.password,
+        readOnly: _readOnly,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            mouseCursor: isText ? SystemMouseCursors.text : SystemMouseCursors.click,
+            onTap: _editing ? null : () => _tap(context),
+            child: decorated,
+          ),
+        ),
       );
     });
   }

@@ -257,15 +257,26 @@ List<SoundMark> _readMarks(Uint8List? bytes) {
 /// there is a pressure for every point, and the pressures as bytes, then (from version 5) the brush (one byte of length, then
 /// UTF-8; length 0: the pen), then (from version 6) the layer (the same: length 0 is the base layer).
 /// Versions 1 (no ids), 2 (no dash and fill), 3 (no pressure), 4 (no brush) and 5 (no layer) are still read.
+/// Encodes [s] as UTF-8, clamped to at most [maxBytes] bytes on a valid code point boundary.
+List<int> _clampUtf8(String s, int maxBytes) {
+  final bytes = utf8.encode(s);
+  if (bytes.length <= maxBytes) return bytes;
+  var end = maxBytes;
+  while (end > 0 && (bytes[end] & 0xC0) == 0x80) {
+    end--;
+  }
+  return bytes.sublist(0, end);
+}
+
 Uint8List encodeStrokes(Map<int, List<DrawingStroke>> strokes) {
   final all = [
     for (final e in strokes.entries)
       for (final s in e.value)
         if (s.points.length >= 2) (e.key, s),
   ];
-  final ids = [for (final (_, s) in all) utf8.encode(s.id)];
-  final brushes = [for (final (_, s) in all) s.brush == penBrushId ? const <int>[] : utf8.encode(s.brush).take(255).toList()];
-  final layers = [for (final (_, s) in all) s.layer == baseLayerId ? const <int>[] : utf8.encode(s.layer).take(255).toList()];
+  final ids = [for (final (_, s) in all) _clampUtf8(s.id, 255)];
+  final brushes = [for (final (_, s) in all) s.brush == penBrushId ? const <int>[] : _clampUtf8(s.brush, 255)];
+  final layers = [for (final (_, s) in all) s.layer == baseLayerId ? const <int>[] : _clampUtf8(s.layer, 255)];
   var size = 12;
   for (var i = 0; i < all.length; i++) {
     size += 17 + 6 + 1 + 1 + 1 + ids[i].length + brushes[i].length + layers[i].length + all[i].$2.points.length * 9;

@@ -74,18 +74,36 @@ Future<bool> showShareDeck(
 /// Asks for the name of a private copy of a shared deck; null: not wanted.
 Future<String?> askPrivateCopy(BuildContext context, {required String name}) => showDialog<String>(
       context: context,
-      builder: (context) {
-        final controller = TextEditingController(text: tr('{name} (copy)', {'name': name}));
-        return PlatformAlertDialog(
-          title: Text(tr('Make a private copy')),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr('The copy is yours alone: nobody else can change it, and it does not follow the owner. It starts unanswered.')),
-            TextField(key: const ValueKey('deck-copy-name'), controller: controller, decoration: InputDecoration(labelText: tr('Name of the deck'))),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-            FilledButton(key: const ValueKey('deck-copy-confirm'), onPressed: () => Navigator.pop(context, controller.text.trim().isEmpty ? null : controller.text.trim()), child: Text(tr('Make a copy'))),
-          ],
-        );
-      },
+      builder: (_) => _PrivateCopyDialog(initial: tr('{name} (copy)', {'name': name})),
     );
+
+class _PrivateCopyDialog extends StatefulWidget {
+  final String initial;
+  const _PrivateCopyDialog({required this.initial});
+
+  @override
+  State<_PrivateCopyDialog> createState() => _PrivateCopyDialogState();
+}
+
+class _PrivateCopyDialogState extends State<_PrivateCopyDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(tr('Make a private copy')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('The copy is yours alone: nobody else can change it, and it does not follow the owner. It starts unanswered.')),
+          TextField(key: const ValueKey('deck-copy-name'), controller: _controller, decoration: InputDecoration(labelText: tr('Name of the deck'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('deck-copy-confirm'), onPressed: () => Navigator.pop(context, _controller.text.trim().isEmpty ? null : _controller.text.trim()), child: Text(tr('Make a copy'))),
+        ],
+      );
+}

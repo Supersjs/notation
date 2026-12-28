@@ -136,6 +136,16 @@ void main() {
     test('a zip with only folders is explained like one with no PDF', () async {
       await expectLater(goodnotesPdfs(zipOf({'readme.txt': text('hello hello hello')}), name: 'n'), throwsA(isA<FormatException>()));
     });
+
+    test('entries of 1024 to 1026 bytes do not throw RangeError', () async {
+      for (final len in [1024, 1025, 1026]) {
+        final noPdf = List.filled(len, 0x20);
+        await expectLater(goodnotesPdfs(zipOf({'entry_$len': noPdf}), name: 'n'), throwsA(isA<FormatException>()));
+        final withPdfAtEnd = [...List.filled(len - 4, 0x20), ...text('%PDF')];
+        final found = await goodnotesPdfs(zipOf({'pdf_$len': withPdfAtEnd}), name: 'n');
+        expect(found.single.name, 'pdf_$len');
+      }
+    });
   });
 
   group('Obsidian pages that are not tidy', () {
@@ -150,6 +160,23 @@ void main() {
       expect(open.text, contains('no end of it'));
       final junk = convertObsidianPage('---\n: : :\n\t\t[[\n---\nBody', envFor(), title: 'T');
       expect(junk.text, contains('Body'));
+    });
+
+    test('YAML frontmatter decodes double-quoted scalars, quoted keys with colons, and quote-aware inline lists', () {
+      final parsed = splitFrontmatter(
+        '---\n'
+        'title: "Hello \\"World\\"\\nLine 2"\n'
+        'bad_escape: "keep \\q raw"\n'
+        '"my:key": "value:with:colons"\n'
+        'list: ["a, b", "c\\"d, e", \'f, \'\'g\'\'\', plain]\n'
+        '---\n'
+        'Body text\n',
+      );
+      expect(parsed.properties['title'], ['Hello "World"\nLine 2']);
+      expect(parsed.properties['bad_escape'], [r'keep \q raw']);
+      expect(parsed.properties['my:key'], ['value:with:colons']);
+      expect(parsed.properties['list'], ['a, b', 'c"d, e', "f, 'g'", 'plain']);
+      expect(parsed.body, 'Body text\n');
     });
 
     test('brackets that never close are left as they are', () {

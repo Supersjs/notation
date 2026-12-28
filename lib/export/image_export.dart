@@ -102,9 +102,19 @@ Future<Uint8List> drawImage(ImagePlan plan, void Function(ui.Canvas canvas) pain
   }
 }
 
+final _reservedWindowsName = RegExp(r'^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)', caseSensitive: false);
+
 /// A name for a file made from [title]: no characters a file system does not take.
 String fileNameOf(String title, [String fallback = 'Note']) {
   final cleaned = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '-').trim().replaceAll(RegExp(r'\s+'), ' ');
-  final trimmed = cleaned.length > 80 ? cleaned.substring(0, 80).trim() : cleaned;
-  return trimmed.isEmpty || trimmed == '.' || trimmed == '..' ? fallback : trimmed;
+  var trimmed = cleaned;
+  if (trimmed.length > 80) {
+    var cut = 80;
+    final last = trimmed.codeUnitAt(cut - 1);
+    if (last >= 0xD800 && last <= 0xDBFF) cut--;
+    trimmed = trimmed.substring(0, cut);
+  }
+  trimmed = trimmed.replaceAll(RegExp(r'[. ]+$'), '');
+  if (trimmed.isEmpty || trimmed == '.' || trimmed == '..') return fallback;
+  return _reservedWindowsName.hasMatch(trimmed) ? '_$trimmed' : trimmed;
 }

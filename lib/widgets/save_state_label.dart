@@ -14,8 +14,9 @@ enum NoteSaveState { saved, saving, failed }
 class SaveStateLabel extends StatelessWidget {
   final ValueListenable<NoteSaveState> state;
   final bool compact;
+  final VoidCallback? onRetry;
 
-  const SaveStateLabel({super.key, required this.state, this.compact = false});
+  const SaveStateLabel({super.key, required this.state, this.compact = false, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -24,20 +25,42 @@ class SaveStateLabel extends StatelessWidget {
       valueListenable: state,
       builder: (context, s, _) {
         final (word, icon, color) = switch (s) {
-          NoteSaveState.saved => (tr('Saved'), Symbols.cloud_done, scheme.onSurfaceVariant),
+          NoteSaveState.saved => (tr('Saved'), Symbols.check_circle, scheme.onSurfaceVariant),
           NoteSaveState.saving => (tr('Saving...'), Symbols.sync, scheme.onSurfaceVariant),
           NoteSaveState.failed => (tr('Not saved'), Symbols.error, scheme.error),
         };
+        final retry = s == NoteSaveState.failed ? onRetry : null;
+        final tip = retry != null ? tr('Not saved. Tap to try again.') : word;
+        final inner = compact
+            ? Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Icon(icon, size: 16, color: color))
+            : Text.verbatim(word, maxLines: 1, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color));
         return Semantics(
           key: const ValueKey('save-state'),
           liveRegion: s == NoteSaveState.failed,
-          label: word,
+          button: retry != null,
+          label: tip,
           excludeSemantics: true,
           child: Tooltip(
-            message: word,
-            child: compact
-                ? Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Icon(icon, size: 16, color: color))
-                : Text.verbatim(word, maxLines: 1, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
+            message: tip,
+            child: retry != null
+                ? InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: retry,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: compact
+                          ? Icon(icon, size: 16, color: color)
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(icon, size: 14, color: color),
+                                const SizedBox(width: 4),
+                                Text.verbatim(word, maxLines: 1, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color)),
+                              ],
+                            ),
+                    ),
+                  )
+                : inner,
           ),
         );
       },

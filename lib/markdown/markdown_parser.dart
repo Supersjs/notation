@@ -64,6 +64,16 @@ final _footnoteDef = RegExp(r'^\[\^([\w-]+)\]:\s?');
 /// What the pages of the document have at the top and the bottom: `[header]: My report` and `[footer]: Page {page} of {pages}`.
 final _setting = RegExp(r'^\[(header|footer|columns|style-(?:body|h[1-6]))\]:\s?');
 
+final _namedStyleAttr = RegExp(r'(font|size|color)=("[^"]*"|\S+)');
+final _anchorId = RegExp(r'^[\w:.\-]+$');
+final _footnoteId = RegExp(r'^[\w-]+$');
+final _whitespace = RegExp(r'\s');
+final Expando<int> _firstUnclosedFence = Expando('first unclosed fence');
+
+/// The offset of the first unclosed code fence line in [blocks] (or `-1` if none), when [blocks] came from [parseMarkdown] or
+/// [reparsed]; `null` when unknown.
+int? firstUnclosedFenceOf(List<MdBlock> blocks) => _firstUnclosedFence[blocks];
+
 /// How a kind of paragraph looks in a document (a named style): its font ([documentFonts]), size in points and colour (ARGB).
 /// Written as a setting, `[style-h1]: font=Serif size=20 color=#1565C0` (`style-body` for the usual text).
 class NamedStyle {
@@ -78,7 +88,7 @@ class NamedStyle {
     String? font;
     double? size;
     int? color;
-    for (final m in RegExp(r'(font|size|color)=("[^"]*"|\S+)').allMatches(s)) {
+    for (final m in _namedStyleAttr.allMatches(s)) {
       final v = m.group(2)!.replaceAll('"', '');
       switch (m.group(1)) {
         case 'font':
@@ -576,13 +586,24 @@ ParsedText reparsed(String old, List<MdBlock> blocks, String now, {int from = 0,
   for (var i = 0; i < fences.length; i++) {
     if (fences[i] != fencesNow[i]) return ParsedText(now, parseMarkdown(now));
   }
+  final oldUnclosed = _firstUnclosedFence[blocks];
+  final reparsedBlocks = [
+    ...blocks.take(first),
+    for (final b in parseMarkdown(after)) at == 0 ? b : b.shifted(at),
+    for (var i = last + 1; i < blocks.length; i++) delta == 0 ? blocks[i] : blocks[i].shifted(delta),
+  ];
+  if (oldUnclosed != null) {
+    if (oldUnclosed < 0) {
+      _firstUnclosedFence[reparsedBlocks] = -1;
+    } else if (oldUnclosed < at) {
+      _firstUnclosedFence[reparsedBlocks] = oldUnclosed;
+    } else if (oldUnclosed >= to) {
+      _firstUnclosedFence[reparsedBlocks] = oldUnclosed + delta;
+    }
+  }
   return ParsedText(
     now,
-    [
-      ...blocks.take(first),
-      for (final b in parseMarkdown(after)) at == 0 ? b : b.shifted(at),
-      for (var i = last + 1; i < blocks.length; i++) delta == 0 ? blocks[i] : blocks[i].shifted(delta),
-    ],
+    reparsedBlocks,
     previous: old,
     changedFrom: at,
     changedTo: to + delta,
@@ -593,6 +614,7 @@ ParsedText reparsed(String old, List<MdBlock> blocks, String now, {int from = 0,
 List<MdBlock> parseMarkdown(String source) {
   final blocks = <MdBlock>[];
   var offset = 0;
+  var firstUnclosed = -1;
   final lines = source.split('\n');
   for (var n = 0; n < lines.length; n++) {
     final line = lines[n];
@@ -614,6 +636,8 @@ List<MdBlock> parseMarkdown(String source) {
             code: body.join('\n'), lang: fence.lang, start: start, end: offset - 1, tokenEnd: start, contentStart: start));
         n = end;
         continue;
+      } else if (firstUnclosed < 0) {
+        firstUnclosed = offset;
       }
     }
     // a multi-line display formula: between two lines of `$$`
@@ -766,10 +790,17 @@ List<MdBlock> parseMarkdown(String source) {
         label: label));
     offset += line.length + 1;
   }
+  _firstUnclosedFence[blocks] = firstUnclosed;
   return blocks;
 }
 
-bool _isWordChar(String c) => RegExp(r'[A-Za-z0-9]').hasMatch(c);
+bool _isWordChar(String c) {
+  if (c.isEmpty) return false;
+  final u = c.codeUnitAt(0);
+  return (u >= 0x41 && u <= 0x5A) || (u >= 0x61 && u <= 0x7A) || (u >= 0x30 && u <= 0x39);
+}
+
+bool _isAsciiDigit(int u) => u >= 0x30 && u <= 0x39;
 
 /// Parses `line[start, end)`; [base] is the source offset of `line[0]`. The inline Markdown found goes into [markup].
 void _inline(String line, int start, int end, int base, List<MdRun> out, List<MdMarkup> markup,
@@ -810,7 +841,7 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
     if (c == '{' && i + 2 < end && (line[i + 1] == '#' || line[i + 1] == '@')) {
       final close = line.indexOf('}', i + 2);
       final id = close < 0 || close >= end ? '' : line.substring(i + 2, close);
-      if (RegExp(r'^[\w:.\-]+$').hasMatch(id)) {
+      if (_anchorId.hasMatch(id)) {
         // (a name takes the space before it along: it is not part of the text)
         var from = i;
         if (line[i + 1] == '#' && buf.isNotEmpty && buf.toString().endsWith(' ')) {
@@ -872,7 +903,7 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
       if (close > i + 1 &&
           close < end &&
           line[close - 1] != ' ' &&
-          !(close + 1 < end && RegExp(r'[0-9]').hasMatch(line[close + 1]))) {
+          !(close + 1 < end && _isAsciiDigit(line.codeUnitAt(close + 1)))) {
         flush(close + 1);
         markup.add(MdMarkup(MdMarkupKind.math, base + i, base + close + 1, base + i + 1, base + close));
         out.add(MdRun(line.substring(i + 1, close), base + i + 1, bold: bold, italic: italic, strike: strike, math: true));
@@ -885,7 +916,7 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
     // a reference to a footnote: `[^1]`
     if (c == '[' && i + 2 < end && line[i + 1] == '^') {
       final close = line.indexOf(']', i + 2);
-      if (close > i + 2 && close < end && RegExp(r'^[\w-]+$').hasMatch(line.substring(i + 2, close))) {
+      if (close > i + 2 && close < end && _footnoteId.hasMatch(line.substring(i + 2, close))) {
         flush(close + 1);
         markup.add(MdMarkup(MdMarkupKind.footnote, base + i, base + close + 1, base + i, base + close + 1));
         out.add(MdRun(line.substring(i, close + 1), base + i, bold: bold, italic: italic, footnote: line.substring(i + 2, close)));
@@ -1001,7 +1032,7 @@ void _inline(String line, int start, int end, int base, List<MdRun> out, List<Md
           !(marker.length == 1 && close + 1 < end && line.startsWith(marker * 2, close)) &&
           !(marker == '_' && close + 1 < end && _isWordChar(line[close + 1])) &&
           // `^raised^`, `~lowered~`: no spaces in them (so "~5 to ~10" stays as it is)
-          !((marker == '^' || marker == '~') && line.substring(i + 1, close).contains(RegExp(r'\s')));
+          !((marker == '^' || marker == '~') && line.substring(i + 1, close).contains(_whitespace));
       if (valid) {
         flush(close + marker.length);
         markup.add(MdMarkup(MdMarkupKind.pair, base + i, base + close + marker.length, base + i + marker.length, base + close));

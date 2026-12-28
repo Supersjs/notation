@@ -10,6 +10,8 @@ import { WebSocketServer } from 'ws';
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const MAX_PEERS = 8; // devices per room
+const MAX_ROOMS = 10000;
+const MAX_SOCKETS = 20000;
 const MAX_BYTES = 64 * 1024; // per frame
 // A device may ask for the servers of a relay (TURN); this server has none, and says so at once, so that nobody waits for it.
 const ICE_REQUEST = '{"s":"ice"}';
@@ -27,6 +29,11 @@ const rooms = new Map();
 /** Sync rooms: the devices that proved themselves, and those that have not yet. */
 const syncRooms = new Map();
 const syncWaiting = new Map();
+let activeSockets = 0;
+
+function roomCount() {
+  return rooms.size + syncRooms.size + syncWaiting.size;
+}
 
 /** Whether `signature` answers `nonce` for the room that the public key names (the proof of knowing the profile's secret). */
 function proofIsGood(publicKey, room, nonce, signature) {
@@ -54,11 +61,23 @@ function refuse(socket, status, text) {
 }
 
 function acceptSync(req, socket, head, name) {
+  if (activeSockets >= MAX_SOCKETS) return refuse(socket, 503, 'Service Unavailable');
+  if (!syncWaiting.has(name) && !syncRooms.has(name) && roomCount() >= MAX_ROOMS) {
+    return refuse(socket, 503, 'Service Unavailable');
+  }
   const waiting = syncWaiting.get(name) ?? new Set();
   if (waiting.size >= MAX_UNAUTHENTICATED) return refuse(socket, 429, 'Too Many Requests');
   wss.handleUpgrade(req, socket, head, (ws) => {
-    waiting.add(ws);
-    syncWaiting.set(name, waiting);
+    const currentWaiting = syncWaiting.get(name) ?? new Set();
+    if (activeSockets >= MAX_SOCKETS || currentWaiting.size >= MAX_UNAUTHENTICATED) {
+      return ws.close(1013, 'full');
+    }
+    if (!syncWaiting.has(name) && !syncRooms.has(name) && roomCount() >= MAX_ROOMS) {
+      return ws.close(1013, 'full');
+    }
+    activeSockets++;
+    currentWaiting.add(ws);
+    syncWaiting.set(name, currentWaiting);
     const nonce = randomBytes(16).toString('hex');
     ws.send(JSON.stringify({ s: 'challenge', n: nonce }));
     let authenticated = false;
@@ -90,7 +109,8 @@ function acceptSync(req, socket, head, name) {
         if (room.size >= MAX_PEERS) return ws.close(1013, 'full');
         authenticated = true;
         clearTimeout(deadline);
-        waiting.delete(ws);
+        currentWaiting.delete(ws);
+        if (currentWaiting.size === 0) syncWaiting.delete(name);
         room.add(ws);
         syncRooms.set(name, room);
         return ws.send(JSON.stringify({ s: 'ready' }));
@@ -103,9 +123,10 @@ function acceptSync(req, socket, head, name) {
     });
     ws.on('error', () => {});
     ws.on('close', () => {
+      activeSockets--;
       clearTimeout(deadline);
-      waiting.delete(ws);
-      if (waiting.size === 0) syncWaiting.delete(name);
+      currentWaiting.delete(ws);
+      if (currentWaiting.size === 0) syncWaiting.delete(name);
       const room = syncRooms.get(name);
       if (room?.delete(ws)) {
         if (room.size === 0) syncRooms.delete(name);
@@ -123,11 +144,21 @@ http.on('upgrade', (req, socket, head) => {
   if (sync && req.headers.upgrade?.toLowerCase() === 'websocket') return acceptSync(req, socket, head, sync[1]);
   const match = ROOM.exec(path);
   if (!match || req.headers.upgrade?.toLowerCase() !== 'websocket') return refuse(socket, 404, 'Not Found');
+  if (activeSockets >= MAX_SOCKETS) return refuse(socket, 503, 'Service Unavailable');
+  if (!rooms.has(match[1]) && roomCount() >= MAX_ROOMS) return refuse(socket, 503, 'Service Unavailable');
   const room = rooms.get(match[1]) ?? new Set();
   if (room.size >= MAX_PEERS) return refuse(socket, 429, 'Too Many Requests');
   wss.handleUpgrade(req, socket, head, (ws) => {
-    room.add(ws);
-    rooms.set(match[1], room);
+    const currentRoom = rooms.get(match[1]) ?? new Set();
+    if (activeSockets >= MAX_SOCKETS || currentRoom.size >= MAX_PEERS) {
+      return ws.close(1013, 'full');
+    }
+    if (!rooms.has(match[1]) && roomCount() >= MAX_ROOMS) {
+      return ws.close(1013, 'full');
+    }
+    activeSockets++;
+    currentRoom.add(ws);
+    rooms.set(match[1], currentRoom);
     let second = 0;
     let count = 0;
     ws.isAlive = true;
@@ -142,14 +173,15 @@ http.on('upgrade', (req, socket, head) => {
       const text = data.toString();
       if (text === 'ping') return ws.send('pong');
       if (text === ICE_REQUEST) return ws.send(NO_RELAY);
-      for (const other of room) {
+      for (const other of currentRoom) {
         if (other !== ws && other.readyState === other.OPEN) other.send(text);
       }
     });
     ws.on('error', () => {});
     ws.on('close', () => {
-      room.delete(ws);
-      if (room.size === 0) rooms.delete(match[1]);
+      activeSockets--;
+      currentRoom.delete(ws);
+      if (currentRoom.size === 0) rooms.delete(match[1]);
     });
   });
 });

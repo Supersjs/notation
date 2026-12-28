@@ -190,15 +190,19 @@ void main() {
   });
 
   group('the rest of the iOS look', () {
-    test('a text field is a grey rounded field with no line, whatever border the field asks for', () {
-      final t = iosLook(base()).inputDecorationTheme;
+    test('a text field is a grey rounded field with no line until focused or in error', () {
+      final theme = iosLook(base());
+      final t = theme.inputDecorationTheme;
       expect(t.filled, isTrue);
-      for (final b in [t.border, t.enabledBorder, t.focusedBorder, t.disabledBorder]) {
+      for (final b in [t.border, t.enabledBorder, t.disabledBorder]) {
         expect(b, isA<OutlineInputBorder>());
         expect(b!.borderSide, BorderSide.none);
       }
+      expect(t.focusedBorder, isA<OutlineInputBorder>());
+      expect(t.focusedBorder!.borderSide.width, 1.5);
+      expect(t.focusedBorder!.borderSide.color, theme.colorScheme.primary);
       expect(t.errorBorder!.borderSide.width, 1);
-      expect(t.errorBorder!.borderSide.color, iosLook(base()).colorScheme.error);
+      expect(t.errorBorder!.borderSide.color, theme.colorScheme.error);
     });
 
     test('the Material look has the theme it had', () {

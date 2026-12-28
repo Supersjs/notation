@@ -69,6 +69,10 @@ class MainActivity : FlutterFragmentActivity() {
                     fastInk.end()
                     result.success(null)
                 }
+                "cancel" -> {
+                    fastInk.cancel()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

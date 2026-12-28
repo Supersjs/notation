@@ -38,6 +38,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../l10n/text.dart';
 import '../web/temporary_session.dart';
+import '../web/web_tab_guard.dart';
 import '../features/feature.dart';
 import '../shortcuts/shortcut_action.dart';
 import '../shortcuts/shortcut_service.dart';
@@ -56,7 +57,7 @@ import 'command_palette.dart';
 import 'search_view.dart';
 import 'job_desk.dart';
 import 'job_notice.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'board_new.dart';
 import 'workspace_tabs.dart';
 import '../widgets/note_properties_strip.dart';
@@ -103,8 +104,12 @@ import '../widgets/notation_logo.dart';
 import '../widgets/notation_sidebar.dart';
 import 'folder_view.dart';
 import '../data/note_data.dart' show NoteSummary, isUntitled;
+import '../data/note_sort.dart' show NoteSort;
+import '../data/file_gc.dart';
 import '../data/live_query.dart';
 import '../data/repo_changes.dart';
+import '../painters/canvas_painters.dart' show InkLayerPainter;
+import '../painters/soft_strokes.dart' show softRaster;
 import 'bulk_note_actions.dart' show selectionBarsShowing;
 import 'fixed_page_note_editor.dart';
 import '../style/motion.dart';
@@ -238,12 +243,14 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       final raw = await _app.repository.settings.get(_sidebarOrderKey);
       if (raw == null || !mounted) return;
       setState(() => _sidebarOrder = [for (final v in jsonDecode(raw) as List) v as int]);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[shell] could not restore sidebar order: $e');
+    }
   }
 
   void _sidebarReordered(List<int> ids) {
     setState(() => _sidebarOrder = ids);
-    _app.repository.settings.set(_sidebarOrderKey, jsonEncode(ids));
+    unawaited(_app.repository.settings.set(_sidebarOrderKey, jsonEncode(ids)).catchError((Object e) => debugPrint('[shell] could not save sidebar order: $e')));
   }
 
   SidebarItem _sidebarItem(int i) {
@@ -267,7 +274,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Keeps the open tabs, the ones on screen and the one with the keyboard for the next launch.
   void _saveTabs() {
-    _app.repository.settings.set(_tabsKey, jsonEncode({'tabs': _tabs, 'shown': _shown, 'focused': _focused}));
+    unawaited(_app.repository.settings.set(_tabsKey, jsonEncode({'tabs': _tabs, 'shown': _shown, 'focused': _focused})).catchError((Object e) => debugPrint('[shell] could not save tabs: $e')));
   }
 
   /// Opens the tabs of the last run again (what is gone since, a note that was deleted or a place that was switched off, is left out;
@@ -392,12 +399,11 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   late final LiveQuery<void> _favouritesLive = LiveQuery<void>(query: _loadSideFavourites, onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note}));
 
   Future<void> _loadSideFavourites() async {
-    final all = await _app.repository.listNotes();
-    final favs = [for (final n in all) if (n.favorite) n]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final favs = await _app.repository.listNotesPage(favoritesOnly: true, sort: NoteSort.changed, limit: 5);
     if (!mounted) return;
-    final ids = [for (final n in favs.take(5)) '${n.id}|${n.title}'];
+    final ids = [for (final n in favs) '${n.id}|${n.title}'];
     if (ids.join('\n') == [for (final n in _sideFavourites) '${n.id}|${n.title}'].join('\n')) return;
-    setState(() => _sideFavourites = favs.take(5).toList());
+    setState(() => _sideFavourites = favs);
   }
 
   /// What the bar shows in its empty room: a few favourites (as many as fit, at most five) and a button for all of them.
@@ -631,10 +637,55 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// One key per note, so that the open editor can be asked to export itself.
   final Map<String, GlobalKey> _editorKeys = {};
+  final Map<String, FocusScopeNode> _paneFocusScopes = {};
   bool _navigating = false;
+  ({List<String>? tabs, List<String>? shown, String? focus})? _pendingTransition;
 
   StreamSubscription<NavigationRequest>? _requests;
+  StreamSubscription<RepoChange>? _repoChangesSub;
   WidgetData? _widgetData;
+  final _tabGuard = WebTabGuard();
+
+  Set<String> _fileGcActivePaths() => _app.navigation.activeFilePaths();
+
+  void _tabGuardChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Set<String> _collectActiveFilePaths() {
+    final paths = <String>{};
+    for (final key in _editorKeys.values) {
+      final state = key.currentState;
+      if (state is ActiveFileReporter) {
+        paths.addAll((state as ActiveFileReporter).activeFilePaths());
+      }
+    }
+    return paths;
+  }
+
+  void _onRepoChange(RepoChange change) {
+    if (!mounted || change.kind != RepoKind.note) return;
+    final noteTabs = [
+      for (final k in _tabs)
+        if (_isNote(k) && (change.ids.isEmpty || change.ids.contains(k))) k,
+    ];
+    if (noteTabs.isEmpty) return;
+    unawaited(_pruneDeletedNoteTabs(noteTabs));
+  }
+
+  Future<void> _pruneDeletedNoteTabs(List<String> ids) async {
+    for (final id in ids) {
+      if (!mounted || !_tabs.contains(id)) continue;
+      final exists = await _app.repository.noteExists(id);
+      if (exists || !mounted || !_tabs.contains(id)) continue;
+      final info = await _app.repository.noteInfo(id);
+      if (info != null || !mounted || !_tabs.contains(id)) continue;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tabs.contains(id)) unawaited(_closeTab(id));
+      });
+    }
+  }
 
   /// A service asked for something to be shown (see NavigationRequests).
   void _onRequest(NavigationRequest request) {
@@ -739,7 +790,30 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// A note that leaves the screen runs the automations for closing it (while its editor is still there) and is put away if locked; one
   /// that comes onto it is fetched and unlocked first, and the automations for opening it run once it has loaded.
   Future<void> _transition({List<String>? tabs, List<String>? shown, String? focus}) async {
-    if (_navigating) return;
+    if (_navigating) {
+      _pendingTransition = (tabs: tabs, shown: shown, focus: focus);
+      return;
+    }
+    var nextTabs = tabs;
+    var nextShown = shown;
+    var nextFocus = focus;
+    while (mounted) {
+      _navigating = true;
+      try {
+        await _runTransition(tabs: nextTabs, shown: nextShown, focus: nextFocus);
+      } finally {
+        _navigating = false;
+      }
+      final pending = _pendingTransition;
+      if (pending == null || !mounted) break;
+      _pendingTransition = null;
+      nextTabs = pending.tabs;
+      nextShown = pending.shown;
+      nextFocus = pending.focus;
+    }
+  }
+
+  Future<void> _runTransition({List<String>? tabs, List<String>? shown, String? focus}) async {
     final automations = _app.automations;
     var newTabs = tabs ?? _tabs;
     var newShown = shown ?? _shown;
@@ -754,39 +828,25 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final leaving = [for (final n in oldLive) if (!newLive.contains(n)) n];
 
     // a note that is only listed here (a temporary browser) has to be fetched first, a locked one opened
-    if (entering.isNotEmpty) {
-      _navigating = true;
-      try {
-        for (final n in entering) {
-          if (!await _fetched(n) || !mounted) return;
-        }
-      } finally {
-        _navigating = false;
-      }
-      for (final n in entering) {
-        if (!await _unlocked(n) || !mounted) return;
-      }
+    for (final n in entering) {
+      if (!await _fetched(n) || !mounted) return;
+    }
+    for (final n in entering) {
+      if (!await _unlocked(n) || !mounted) return;
     }
 
     final flushed = <String, Future<void>>{};
-    if (leaving.isNotEmpty) {
-      _navigating = true;
-      try {
-        for (final id in leaving) {
-          final handle = _editorOf(id);
-          final save = handle?.saveNow();
-          if (save != null) {
-            flushed[id] = save;
-            await save; // automations, history, and shared copies see its latest state
-          }
-          if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
-          if (automations != null) {
-            final info = await _app.repository.noteInfo(id);
-            await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
-          }
-        }
-      } finally {
-        _navigating = false;
+    for (final id in leaving) {
+      final handle = _editorOf(id);
+      final save = handle?.saveNow();
+      if (save != null) {
+        flushed[id] = save;
+        await save; // automations, history, and shared copies see its latest state
+      }
+      if (handle case final CardOfferOnLeave offering) _sayCardOffer(id, offering.cardOfferOnLeave()); // (not waited for)
+      if (automations != null && await _app.repository.locks.lockModeOf(id) == 0) {
+        final info = await _app.repository.noteInfo(id);
+        await automations.bus.emit(AppEvent(AutomationEvent.noteClosed.name, noteId: id, title: handle?.noteTitle ?? info?.title ?? '', folderId: info?.folderId, editor: handle));
       }
     }
     if (!mounted) return;
@@ -803,6 +863,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     if (!newTabs.contains(focused)) focused = null;
     if (_openWithFind != null && !newShown.contains(_openWithFind!.note)) _openWithFind = null;
     final lost = {..._tabs}.difference({...newTabs});
+    final droppedScopes = <FocusScopeNode>[];
     setState(() {
       _tabs = newTabs;
       _shown = newShown;
@@ -816,7 +877,10 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
         _recent.remove(k);
         _alive.remove(k);
         _pageKeys.remove(k);
+        _navKeys.remove(k);
         _kept.remove(k);
+        final scope = _paneFocusScopes.remove(k);
+        if (scope != null) droppedScopes.add(scope);
       }
       for (final id in entering) {
         _kept.remove(id);
@@ -837,6 +901,13 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           }
         });
       }
+      if (droppedScopes.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          for (final s in droppedScopes) {
+            s.dispose();
+          }
+        });
+      }
       if (_kept.length > _keptMax) WidgetsBinding.instance.addPostFrameCallback((_) => _expireKept());
       // (sessions moved or deleted in the calendar app are seen as soon as the study plans come to the front)
       if (focused != null && focused != before && _pageOf(focused) == 10) unawaited(_app.planner?.refresh(lookAtCalendar: true));
@@ -845,6 +916,18 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
       if (_lastNote != null && !newTabs.contains(_lastNote)) _lastNote = null;
     });
     _focusedPane.value = focused;
+    if (before != null && focused != null && focused != before) {
+      final targetPane = focused;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _focused != targetPane) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+        final scope = _paneFocusScopes[targetPane];
+        if (scope == null || !scope.canRequestFocus) return;
+        final current = FocusManager.instance.primaryFocus;
+        if (current != null && scope.descendants.contains(current)) return;
+        scope.requestFocus();
+      });
+    }
     _saveTabs();
     final graphId = focused == null ? null : _graphIdOf(focused);
     if (graphId != null) _graphs.selectedId = graphId; // (the one looked at last is the one the menu opens)
@@ -870,6 +953,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
           final handle = _editorOf(id);
           if (handle == null) return;
           await handle.ready;
+          if (!mounted || await _app.repository.locks.lockModeOf(id) != 0) return;
           final info = await _app.repository.noteInfo(id);
           await automations.bus.emit(AppEvent(AutomationEvent.noteOpened.name, noteId: id, title: handle.noteTitle, folderId: info?.folderId, editor: handle));
           // dates in an imported PDF (in the background; the note is usable meanwhile)
@@ -1020,6 +1104,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final automations = _app.automations;
     final handle = _editorOf(id);
     if (automations == null || handle == null || !_f(Feature.calendar)) return; // (the dates go to the calendar)
+    if (await _app.repository.locks.lockModeOf(id) != 0) return;
     final info = await _app.repository.noteInfo(id);
     final report = await automations.scanForDates(handle, noteId: id, folderId: info?.folderId);
     if (!mounted) return;
@@ -1324,6 +1409,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void didHaveMemoryPressure() {
     // (the models that are not in use are let go too; the handwriting and formula readers also hear it themselves)
+    InkLayerPainter.forgetPixels();
+    softRaster.clear();
+    _knowledge.clearCache();
     unawaited(_app.memory?.onMemoryPressure());
     if (_kept.isEmpty || !mounted) return;
     setState(() {
@@ -1400,6 +1488,15 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _mastery.dispose();
     _favouritesLive.dispose();
     _showFavourites.dispose();
+    _folderRequest.dispose();
+    _repoChangesSub?.cancel();
+    if (FileGc.activePaths == _fileGcActivePaths) FileGc.activePaths = null;
+    _tabGuard.removeListener(_tabGuardChanged);
+    _tabGuard.dispose();
+    for (final s in _paneFocusScopes.values) {
+      s.dispose();
+    }
+    _paneFocusScopes.clear();
     _knowledge.stopIndexing();
     _notesChat?.dispose();
     _notesDraft.dispose();
@@ -1438,11 +1535,22 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final _ = _mastery; // (made now: it reads the cards and the log in the background, so that the first screen that asks has them)
     // what services ask of the window (the editor that has a note open, the notes an editor holds, a place to draw and to ask) and what
     // they want shown (a tap on a reminder): see NavigationRequests
-    _app.navigation.attachShell(owner: this, editorOf: _editorOf, heldNotes: () => _heldNotes, context: () => mounted ? context : null, activeNote: () {
-      final id = _activeNoteId;
-      return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
-    });
+    _app.navigation.attachShell(
+      owner: this,
+      editorOf: _editorOf,
+      heldNotes: () => _heldNotes,
+      context: () => mounted ? context : null,
+      activeNote: () {
+        final id = _activeNoteId;
+        return id == null ? null : (id: id, title: _liveTitle(id) ?? _titles[id] ?? '');
+      },
+      activeFilePaths: _collectActiveFilePaths,
+    );
+    FileGc.activePaths = _fileGcActivePaths;
     _requests = _app.navigation.requests.listen(_onRequest);
+    _repoChangesSub = RepoChanges.shared.stream.listen(_onRepoChange);
+    _tabGuard.addListener(_tabGuardChanged);
+    unawaited(_tabGuard.start());
     SettingsLinks.open = (tab) {
       SettingsScreen.jumpTo.value = tab;
       _go(index: 5);
@@ -1507,6 +1615,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     final automations = _app.automations;
     if (automations == null || !mounted) return;
     final id = _activeNoteId;
+    if (id != null && await _app.repository.locks.lockModeOf(id) != 0) return;
     final handle = id == null ? null : _editorOf(id);
     final info = id == null ? null : await _app.repository.noteInfo(id);
     final rules = automations.all.where((a) => a.enabled && a.event == AutomationEvent.triggerPressed && (a.params['trigger'] ?? '1') == '$n').length;
@@ -1683,14 +1792,51 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   void _setRailHidden(bool hidden) {
     setState(() => _railHidden = hidden);
     unawaited(hidden ? _railSlide.reverse() : _railSlide.forward());
-    _app.repository.settings.set(_railHiddenKey, hidden ? '1' : '0');
+    unawaited(_app.repository.settings.set(_railHiddenKey, hidden ? '1' : '0').catchError((Object e) => debugPrint('[shell] could not save rail state: $e')));
+  }
+
+  Widget _webTabBanner(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final message = _tabGuard.takenOver
+        ? tr('This note is open in another tab.')
+        : tr('Another browser tab is open with Notation.');
+    return Material(
+      key: const ValueKey('web-tab-guard-banner'),
+      color: scheme.tertiaryContainer,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(children: [
+            Icon(Symbols.tab, size: 18, color: scheme.onTertiaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.verbatim(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onTertiaryContainer),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('web-tab-take-over'),
+              onPressed: _tabGuard.takeOver,
+              child: const Text('Take over here'),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        Positioned.fill(child: _shell(context)),
-        // (after a run that ended unexpectedly: a quiet note at the bottom, see CrashBanner)
-        Positioned(left: 0, right: 0, bottom: 0, child: CrashBanner(log: ErrorLog.instance)),
+  Widget build(BuildContext context) => Column(children: [
+        if (_tabGuard.anotherTabActive || _tabGuard.takenOver) _webTabBanner(context),
+        Expanded(
+          child: Stack(children: [
+            Positioned.fill(child: _shell(context)),
+            // (after a run that ended unexpectedly: a quiet note at the bottom, see CrashBanner)
+            Positioned(left: 0, right: 0, bottom: 0, child: CrashBanner(log: ErrorLog.instance)),
+          ]),
+        ),
       ]);
 
   Widget _shell(BuildContext context) {
@@ -2082,17 +2228,35 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             });
           }
 
+          String splitPct(int i, double step) {
+            final l0 = weights[i - 1], r0 = weights[i];
+            final least = total / visible.length * 0.4;
+            final move = total * step;
+            final l = l0 + move, r = r0 - move;
+            final shown = (l < least || r < least) ? l0 : l;
+            return '${(shown / (l0 + r0) * 100).round()}%';
+          }
+
           final row = Flex(direction: stacked ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < visible.length; i++) ...[
               if (i > 0)
-                MouseRegion(
-                  cursor: stacked ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeColumn,
-                  child: GestureDetector(
-                    key: ValueKey('split-divider${i == 1 ? '' : '-$i'}'),
-                    behavior: HitTestBehavior.opaque,
-                    onHorizontalDragUpdate: stacked ? null : (d) => drag(i, d.delta.dx),
-                    onVerticalDragUpdate: stacked ? (d) => drag(i, d.delta.dy) : null,
-                    child: Container(width: stacked ? null : gap, height: stacked ? gap : null, color: Theme.of(context).dividerColor.withValues(alpha: 0.3), child: Center(child: Container(width: stacked ? 40 : 3, height: stacked ? 3 : 40, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2))))),
+                Semantics(
+                  slider: true,
+                  label: tr(stacked ? 'Resize top and bottom panes' : 'Resize side-by-side panes'),
+                  value: splitPct(i, 0),
+                  increasedValue: splitPct(i, 0.05),
+                  decreasedValue: splitPct(i, -0.05),
+                  onIncrease: () => drag(i, share * 0.05),
+                  onDecrease: () => drag(i, -share * 0.05),
+                  child: MouseRegion(
+                    cursor: stacked ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeColumn,
+                    child: GestureDetector(
+                      key: ValueKey('split-divider${i == 1 ? '' : '-$i'}'),
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: stacked ? null : (d) => drag(i, d.delta.dx),
+                      onVerticalDragUpdate: stacked ? (d) => drag(i, d.delta.dy) : null,
+                      child: Container(width: stacked ? null : gap, height: stacked ? gap : null, color: Theme.of(context).dividerColor.withValues(alpha: 0.3), child: Center(child: Container(width: stacked ? 40 : 3, height: stacked ? 3 : 40, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2))))),
+                    ),
                   ),
                 ),
               SizedBox(
@@ -2255,49 +2419,59 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// One of the tabs on screen: a click or a touch in it makes the keyboard shortcuts its own, and a bar on top says which.
   Widget _pane(String key, Widget child) => Listener(
         onPointerDown: (_) => _focusPane(key),
-        child: Column(children: [
-          // ends the split view: the same place in every pane, notes included
-          if (_visible.length > 1)
-            Row(children: [
-              Expanded(child: _strip(key)),
-              IconButton(
-                key: ValueKey('close-split-$key'),
-                tooltip: tr('Close this pane (end the split view)'),
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Symbols.close_fullscreen, size: 20),
-                onPressed: () => _unshow(key),
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (has) {
+            if (has) _focusPane(key);
+          },
+          child: FocusScope(
+            node: _paneFocusScopes.putIfAbsent(key, () => FocusScopeNode(debugLabel: 'pane-$key')),
+            child: Column(children: [
+              // ends the split view: the same place in every pane, notes included
+              if (_visible.length > 1)
+                Row(children: [
+                  Expanded(child: _strip(key)),
+                  IconButton(
+                    key: ValueKey('close-split-$key'),
+                    tooltip: tr('Close this pane (end the split view)'),
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Symbols.close_fullscreen, size: 20),
+                    onPressed: () => _unshow(key),
+                  ),
+                ])
+              else
+                _strip(key),
+              ValueListenableBuilder<String?>(
+                valueListenable: _focusedPane,
+                builder: (context, focused, _) => Container(height: 3, color: _visible.length > 1 && focused == key ? Theme.of(context).colorScheme.primary : Colors.transparent),
               ),
-            ])
-          else
-            _strip(key),
-          ValueListenableBuilder<String?>(
-            valueListenable: _focusedPane,
-            builder: (context, focused, _) => Container(height: 3, color: _visible.length > 1 && focused == key ? Theme.of(context).colorScheme.primary : Colors.transparent),
+              // the properties of the note: a row of chips above it (the same for a written note and for a page note)
+              if (_isNote(key)) NotePropertiesStrip(key: ValueKey('properties-$key'), noteId: key, repository: _app.repository),
+              // the note lays itself out for the room it has, not for the whole window; but not for the room the keyboard leaves: the keyboard
+              // covers the pane for a moment, it does not make a tablet a phone (the height it takes is given back here, or the editor's bars
+              // switch to the phone layout as the keyboard comes up, the title field is made anew and the keyboard closes again at once)
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
+                    return MediaQuery(data: MediaQuery.of(context).copyWith(size: Size(box.maxWidth, box.maxHeight + keyboard)), child: child);
+                  },
+                ),
+              ),
+            ]),
           ),
-          // the properties of the note: a row of chips above it (the same for a written note and for a page note)
-          if (_isNote(key)) NotePropertiesStrip(key: ValueKey('properties-$key'), noteId: key, repository: _app.repository),
-          // the note lays itself out for the room it has, not for the whole window; but not for the room the keyboard leaves: the keyboard
-          // covers the pane for a moment, it does not make a tablet a phone (the height it takes is given back here, or the editor's bars
-          // switch to the phone layout as the keyboard comes up, the title field is made anew and the keyboard closes again at once)
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final keyboard = MediaQueryData.fromView(View.of(context)).viewInsets.bottom;
-                return MediaQuery(data: MediaQuery.of(context).copyWith(size: Size(box.maxWidth, box.maxHeight + keyboard)), child: child);
-              },
-            ),
-          ),
-        ]),
+        ),
       );
 
   /// The keyboard goes to the pane that was touched (the menu follows when that is the graph or a note).
   void _focusPane(String key) {
-    if (_focused == key) return;
+    if (!mounted || _focused == key) return;
     _focused = key;
     _focusedPane.value = key;
     if (_isGraph(key)) {
       _lastGraph = key;
-    } else {
+    } else if (_isNote(key)) {
       _lastNote = key;
     }
     final index = _navOf(key);

@@ -10,7 +10,7 @@ import '../../l10n/text.dart';
 import '../../review/note_cards.dart';
 import '../../style/platform_dialog.dart';
 import '../card_editor.dart';
-import '../note_picker_dialog.dart';
+import '../../widgets/note_picker_dialog.dart';
 import '../quiz_launch.dart' show runQuizWork;
 
 /// "Make cards from a note...": the person picks a note; the assistant (when it is there) writes cards from the note's text, kept for review

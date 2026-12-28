@@ -382,7 +382,20 @@ class _SyncPeersState extends State<SyncPeers> {
                       key: ValueKey('sync-remove-${p.id}'),
                       tooltip: tr('Take this device out of the profile'),
                       icon: const Icon(Symbols.link_off, size: 20),
-                      onPressed: () => s.removeDevice(p.id),
+                      onPressed: () async {
+                        final sure = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => PlatformAlertDialog(
+                            title: Text(tr('Remove this device?')),
+                            content: Text.verbatim(tr('"{name}" will be removed from the profile and a new profile secret will be made for your remaining devices.', {'name': p.name})),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                              FilledButton(key: ValueKey('sync-remove-confirm-${p.id}'), onPressed: () => Navigator.pop(context, true), child: const Text('Remove')),
+                            ],
+                          ),
+                        );
+                        if (sure == true && mounted) s.removeDevice(p.id);
+                      },
                     ),
                   ]),
                 ),

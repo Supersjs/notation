@@ -6,7 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 
 import '../cloudsync/cloud_folder.dart';
 import '../data/app_secure_storage.dart';
@@ -221,7 +221,11 @@ class GoogleDriveStorage extends OAuthShareStorage {
     final listener = await _listen();
     oauth.redirectUri = 'http://127.0.0.1:${listener.port}';
     final page = await oauth.begin();
-    unawaited(listener.redirect.then(_finish, onError: (_) {}));
+    unawaited(listener.redirect.then(_finish, onError: (Object e) {
+      signInProblem = userMessage(e);
+      debugPrint('[google_drive] sign-in redirect failed: $e');
+      notifyListeners();
+    }));
     return page;
   }
 

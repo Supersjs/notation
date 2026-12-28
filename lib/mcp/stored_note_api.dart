@@ -240,7 +240,16 @@ class StoredNoteApi extends ExtensionApi {
     final keep = _cards;
     if (keep == null) throw ExtensionError('Flashcards cannot be made here.');
     await _load();
-    return keep.addAll(noteId, [for (final c in cards) Flashcard(c['front']!, c['back']!)]);
+    final built = <Flashcard>[];
+    for (final c in cards) {
+      final Object? front = c['front'];
+      final Object? back = c['back'];
+      if (front is! String || back is! String) {
+        throw ExtensionError('Each flashcard needs "front" and "back" text.');
+      }
+      built.add(Flashcard(front, back));
+    }
+    return keep.addAll(noteId, built);
   }
 
   Future<List<String>> _pdfPages(String? id) async {

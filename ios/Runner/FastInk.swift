@@ -104,6 +104,8 @@ final class FastInkOverlay: NSObject {
   private var pipelineState: MTLRenderPipelineState?
   private var vertexBuffers: [MTLBuffer?] = [nil, nil, nil]
   private var vertexBufferIndex = 0
+  private let frameSemaphore = DispatchSemaphore(value: 3)
+  private var clipRect: CGRect?
   private var vertices: [InkVertex] = []
   private var failed = false
   private var suspended = false
@@ -204,6 +206,7 @@ final class FastInkOverlay: NSObject {
   }
 
   /// Flutter begins a plain pen stroke: sets its visual style and renders what was captured since `.began`.
+  /// Optional [clipRect] is in drawable pixels (top-left origin).
   func begin(
     color: UInt32,
     width: Double,
@@ -211,7 +214,8 @@ final class FastInkOverlay: NSObject {
     pixelRatio: Double,
     sensitivity: Double,
     curve: Double,
-    tilt: Double
+    tilt: Double,
+    clipRect: CGRect? = nil
   ) -> Bool {
     guard !suspended, available(), activeTouchID != nil else { return false }
     if let view = metalView, let superview = view.superview, superview.subviews.last !== view {
@@ -224,9 +228,9 @@ final class FastInkOverlay: NSObject {
       curve: Float(curve),
       tilt: Float(tilt)
     )
+    self.clipRect = clipRect
     beganGeneration = generation
     showing = true
-    metalView?.isHidden = false
     render(final: penUp)
     return true
   }
@@ -363,6 +367,7 @@ final class FastInkOverlay: NSObject {
   private func clearNow() {
     showing = false
     style = nil
+    clipRect = nil
     beganGeneration = -1
     committedPoints.removeAll(keepingCapacity: true)
     predictedPoints.removeAll(keepingCapacity: true)
@@ -396,6 +401,19 @@ final class FastInkOverlay: NSObject {
     let predictedCount = final ? 0 : predictedPoints.count
     let total = committedCount + predictedCount
     guard total > 0 else { return }
+
+    // Drop excess 240 Hz intermediate frames instead of blocking sendEvent or racing active vertexBuffers.
+    let waitResult = final
+      ? frameSemaphore.wait(timeout: .now() + .milliseconds(16))
+      : frameSemaphore.wait(timeout: .now())
+    guard waitResult == .success else { return }
+
+    var handedToGPU = false
+    defer {
+      if !handedToGPU {
+        frameSemaphore.signal()
+      }
+    }
 
     // Match FastInk.kt / StylusSettings.response / pressureFactor width calculation.
     let exponent = pow(2.0, Double(min(1, max(-1, style.curve))) * 1.5)
@@ -466,6 +484,23 @@ final class FastInkOverlay: NSObject {
 
     guard let drawable = view.metalLayer.nextDrawable(),
           let commandBuffer = queue.makeCommandBuffer() else { return }
+
+    var scissor: MTLScissorRect?
+    if let rect = clipRect,
+       rect.origin.x.isFinite, rect.origin.y.isFinite,
+       rect.size.width.isFinite, rect.size.height.isFinite {
+      let texW = drawable.texture.width
+      let texH = drawable.texture.height
+      let minX = max(0, min(texW, Int(floor(rect.minX))))
+      let minY = max(0, min(texH, Int(floor(rect.minY))))
+      let maxX = max(0, min(texW, Int(ceil(rect.maxX))))
+      let maxY = max(0, min(texH, Int(ceil(rect.maxY))))
+      let w = maxX - minX
+      let h = maxY - minY
+      guard w > 0, h > 0 else { return }
+      scissor = MTLScissorRect(x: minX, y: minY, width: w, height: h)
+    }
+
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = drawable.texture
     pass.colorAttachments[0].loadAction = .clear
@@ -474,12 +509,19 @@ final class FastInkOverlay: NSObject {
 
     guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
     encoder.setRenderPipelineState(pipeline)
+    if let scissor = scissor {
+      encoder.setScissorRect(scissor)
+    }
     encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
     encoder.setVertexBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
     encoder.setFragmentBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count)
     encoder.endEncoding()
 
+    handedToGPU = true
+    commandBuffer.addCompletedHandler { [weak self] _ in
+      self?.frameSemaphore.signal()
+    }
     view.isHidden = false
     commandBuffer.present(drawable)
     commandBuffer.commit()

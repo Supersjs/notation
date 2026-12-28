@@ -69,8 +69,11 @@ class LectureRecorder {
     _tick?.cancel();
     final length = _mic.length;
     _kept.add(_mic.take());
-    _kept.add(await _mic.stop());
-    _mic.dispose();
+    try {
+      _kept.add(await _mic.stop());
+    } finally {
+      _mic.dispose();
+    }
     if (length < const Duration(seconds: 1)) return null;
     return LectureResult(_kept.finish(), length, List.of(_marks.marks));
   }
@@ -81,7 +84,10 @@ class LectureRecorder {
     _on = false;
     _running--;
     _tick?.cancel();
-    await _mic.stop();
-    _mic.dispose();
+    try {
+      await _mic.stop();
+    } finally {
+      _mic.dispose();
+    }
   }
 }

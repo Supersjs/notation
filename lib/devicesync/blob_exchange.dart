@@ -57,8 +57,23 @@ class BlobStore {
   final Future<Directory> Function() _support;
   BlobStore(this._support);
 
-  // the hash of a local file by where it is, its length and its time: a file is hashed once while the app runs
+  // the hash of a local file by where it is, its length and its time: a file is hashed once while the app runs (LRU-capped)
+  static const maxCachedHashes = 1024;
   static final Map<String, String> _hashes = {};
+
+  static String? _cachedHash(String key) {
+    final hash = _hashes.remove(key);
+    if (hash != null) _hashes[key] = hash;
+    return hash;
+  }
+
+  static void _cacheHash(String key, String hash) {
+    _hashes.remove(key);
+    _hashes[key] = hash;
+    while (_hashes.length > maxCachedHashes) {
+      _hashes.remove(_hashes.keys.first);
+    }
+  }
 
   /// The folders of the app that hold files a note file carries.
   static const folders = ['images', 'pdfs'];
@@ -116,7 +131,11 @@ class BlobStore {
         try {
           final stat = await File(path).stat();
           final key = '$path|${stat.size}|${stat.modified.microsecondsSinceEpoch}';
-          final hash = _hashes[key] ??= await sha256OfFile(path);
+          var hash = _cachedHash(key);
+          if (hash == null) {
+            hash = await sha256OfFile(path);
+            _cacheHash(key, hash);
+          }
           if (hashes.contains(hash)) {
             out.add(hash);
             _found[hash] = path;

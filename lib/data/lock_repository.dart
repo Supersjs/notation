@@ -235,8 +235,11 @@ class LockRepository {
         await LinkRepository.reindexNoteLinks(txn, id);
       });
 
+  static final _documentImage = RegExp(r'\(image:([^)\s]+)\)');
+
   /// Takes everything of a note out of the database (its pen strokes, text, pictures, PDF, title, what was read from it) and
-  /// gives back the files that held pictures and the PDF, for the caller to delete. The note itself stays, empty.
+  /// gives back the files that held pictures and the PDF (and `image:<file>` targets from its document text), for the caller to
+  /// wipe if no other note still uses them. The note itself stays, empty.
   Future<List<String>> purgeContent(String id, {Future<void> Function()? extraPurge}) async {
     final files = <String>[];
     // (what a database of an older schema has is purged too: this also runs on the copy made before an upgrade)
@@ -246,13 +249,20 @@ class LockRepository {
     final columns = await columnsOf('notes');
     final hasMarksBase = tables.contains('sync_marks') && (await columnsOf('sync_marks')).contains('base');
     final hasDigestBase = tables.contains('sync_digest') && (await columnsOf('sync_digest')).contains('base');
-    final rows = await _db.query('notes', columns: [for (final c in ['pdf_path', 'pdf_files', 'theme_image']) if (columns.contains(c)) c], where: 'id = ?', whereArgs: [id]);
+    final rows = await _db.query('notes', columns: [for (final c in ['pdf_path', 'pdf_files', 'theme_image', 'document_text']) if (columns.contains(c)) c], where: 'id = ?', whereArgs: [id]);
     if (rows.isNotEmpty) {
       for (final k in ['pdf_path', 'theme_image']) {
         if (rows.single[k] != null) files.add(rows.single[k] as String);
       }
       for (final f in NotePdfs.fromJsonText(rows.single['pdf_files'] as String?)?.files ?? const <NotePdf>[]) {
         if (!files.contains(f.path)) files.add(f.path);
+      }
+      final doc = columns.contains('document_text') ? rows.single['document_text'] as String? : null;
+      if (doc != null && doc.contains('image:')) {
+        for (final m in _documentImage.allMatches(doc)) {
+          final target = 'image:${m.group(1)!}';
+          if (!files.contains(target)) files.add(target);
+        }
       }
     }
     if (tables.contains('images')) {
@@ -344,6 +354,7 @@ class LockRepository {
           'document_page': null,
           'form_values': null,
           'ink_looks': null,
+          'layers': null,
       };
       cleared.removeWhere((k, _) => !columns.contains(k));
       await txn.update('notes', cleared, where: 'id = ?', whereArgs: [id]);
