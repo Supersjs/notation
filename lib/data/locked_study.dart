@@ -20,7 +20,8 @@ import 'settings_repository.dart';
 
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
 /// the database while it is put away: its flashcards (with their history and pictures), the saved quiz questions that name it (with the
-/// attempts that hold answers to them; a quiz made only of them goes as a whole), the edits of graphs that name it, the questions
+/// attempts that hold answers to them; a quiz made only of them goes as a whole), the edits of graphs that name it, the state of its
+/// problem sheet, the questions
 /// practice exams kept of its pages and the summary points study plans hold of its parts.
 ///
 /// What the block holds is written down in `locked_study` (ids and digests, no content). Only a row that is there exactly as the block
@@ -119,6 +120,7 @@ class LockedStudy {
     for (final r in await _db.query('learning_items', where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:')", orderBy: 'grp, id')) {
       if (madeFrom(r['grp'] as String, LearningRepository.decodeData(r['data']), {noteId})) out.add(r);
     }
+    out.addAll(await _db.query('learning_items', where: 'removed = 0 AND grp = ?', whereArgs: [LearningRepository.sheetGroup(noteId)], orderBy: 'id'));
     return out;
   }
 
