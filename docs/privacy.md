@@ -1,6 +1,6 @@
 # Notation privacy policy
 
-*Last updated: 2026-12-26*
+*Last updated: 2026-12-28*
 
 Notation is a free, open-source app (AGPL-3.0-or-later). The author offers no accounts for it, and it has no advertising, no analytics tools and no tracking. The author keeps no database of users and stores none of your notes. This policy covers the released versions and the ones in preparation; where they differ, it says so. It says what data reaches the author's services, what reaches other parties, and what you decide yourself.
 
@@ -103,7 +103,13 @@ If you add an external AI provider (an OpenAI-compatible address such as OpenAI,
 
 **Whole jobs.** A ready-made job (preparing an exam, catching up on a lecture, a study set, a weekly review) shows its steps, its notes and where their text goes before it starts. After *Start*, each step sends the text of those notes it needs to the provider, one step after the other, also while you are elsewhere in the app. Locked notes are left out. The list of the job (its name, steps, notes and what was made) is kept on this device only and is not synced. A job that was interrupted because the app was closed does not go on by itself: nothing is sent until you tap *Go on*.
 
-**This can also happen without a question from you:** a rule you set up under Automations (a summary or flashcards when a note is closed, for example) sends the note each time it runs, and an extension you allowed to use the AI can send what it works on. A locked note is not used for questions about other notes, but if you open it and use the AI in it, its content is sent too. Reading handwriting, transcribing recordings and searching by meaning always stay on your device.
+**Knowledge graphs.** Making or updating a graph of facts or of concepts sends the text of the notes chosen (typed, handwriting as read, PDF text) to the provider, part by part; notes already read and unchanged are not sent again. For concepts it may also send pairs of names with their definitions or quoted words, to ask whether they are one. Naming topics sends words and titles from your notes. Flashcards and quizzes made in a graph send its facts, or the definitions and relations of its concepts. When the assistant looks up a concept, names, definitions and quoted words go to it with the answer. Locked notes are left out of all of this: what was read from a note is deleted when you lock it, and it is taken out of saved graphs.
+
+What is read for graphs (the concepts, facts and relations kept from your notes) is not synced, shared or put in backups. Saved graphs themselves are synced between your devices and are in the library backup, and a graph of concepts holds definitions and quoted words from your notes.
+
+**Reading changed notes in the background** is **off** unless you switch it on in the settings (not available in the web version). Switched on, the app reads changed notes for your concept graphs while you are not using it, without asking each time, up to a number of requests a day that you set (50 unless changed). Your yes is for one place: your device, or the one service chosen when you gave it. If you choose another service, nothing is read until you allow that one. The setting, the service you allowed and the day's count stay on that device: they are not synced or put in backups.
+
+**This can also happen without a question from you:** background reading of notes, if you switched it on (above); a rule you set up under Automations (a summary or flashcards when a note is closed, for example) sends the note each time it runs, and an extension you allowed to use the AI can send what it works on. A locked note is not used for questions about other notes, but if you open it and use the AI in it, its content is sent too. Reading handwriting, transcribing recordings and searching by meaning always stay on your device.
 
 Adding a provider is your decision, and the following applies:
 
