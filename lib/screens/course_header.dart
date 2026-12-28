@@ -14,6 +14,7 @@ import '../review/ai_role.dart';
 import '../review/course.dart';
 import '../review/course_outline.dart';
 import '../review/course_plans.dart';
+import '../review/mastery.dart';
 import '../review/deadlines.dart';
 import '../review/study_progress.dart';
 import '../style/paper_tokens.dart';
@@ -26,6 +27,7 @@ import '../review/mock_exam.dart';
 import '../review/timetable.dart';
 import 'timetable_screen.dart';
 import 'mock_exam_screen.dart';
+import 'past_papers_screen.dart';
 import 'problem_strip.dart';
 import 'review_view.dart';
 
@@ -181,6 +183,28 @@ class _CourseHeaderState extends State<CourseHeader> {
         },
       );
 
+  /// Opens the past papers of the course by question; null: they cannot be read here.
+  VoidCallback? get _pastPapers {
+    final app = AppScope.maybeOf(context);
+    final cards = widget.cards, exams = widget.exams, tools = widget.examTools;
+    if (app == null || cards == null || exams == null || tools.papers == null || widget.noteIds.isEmpty) return null;
+    return () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => PastPapersScreen(
+                notes: app.repository,
+                cards: cards,
+                exams: exams,
+                courses: widget.courses,
+                course: widget.course,
+                name: widget.name,
+                noteIds: widget.noteIds,
+                tools: tools,
+                index: () => widget.mastery?.index ?? MasteryIndex.empty,
+                find: appPlaceFinder(app),
+                clock: widget.clock)));
+  }
+
   /// The decks of this course, as the learning hub has them.
   Future<Set<String>> _decksHere(CardRepository cards) async => courseDecks(await cards.decks(), widget.course.folderId, widget.noteIds);
 
@@ -295,8 +319,9 @@ class _CourseHeaderState extends State<CourseHeader> {
             ),
           if (AppScope.maybeOf(context) case final app? when app.timetable != null) _timetableRow(context, app),
           CourseSheetLines(course: c, noteIds: widget.noteIds, clock: _now),
-          if (widget.onStudyNow != null || widget.onAsk != null)
+          if (widget.onStudyNow != null || widget.onAsk != null || _pastPapers != null)
             Wrap(spacing: 8, children: [
+              if (_pastPapers case final open?) TextButton.icon(key: const ValueKey('course-past-papers'), onPressed: open, icon: const Icon(Symbols.history_edu), label: const Text('Past papers')),
               if (widget.onStudyNow != null) TextButton.icon(key: const ValueKey('course-study-now'), onPressed: widget.onStudyNow, icon: const Icon(Symbols.play_arrow), label: const Text('Study now')),
               if (widget.onAsk != null) TextButton.icon(key: const ValueKey('course-ask'), onPressed: widget.onAsk, icon: const Icon(Symbols.auto_awesome), label: const Text('Ask this course')),
             ]),

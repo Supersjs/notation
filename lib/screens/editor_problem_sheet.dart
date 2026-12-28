@@ -141,54 +141,16 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
     }
   }
 
-  /// The question of [p] as one picture: its parts of the sheet's pages, cut off after their last words. Null: it cannot be drawn.
+  /// The question of [p] as one picture of its parts of the sheet's pages (see [drawAreas]). Null: it cannot be drawn.
   Future<({Uint8List png, int width, int height})?> _questionPicture(SheetProblem p) async {
     final sheet = _sheet?.sheet, doc = _pdfDocument;
     if (sheet == null || doc == null) return null;
     final index = sheet.problems.indexWhere((x) => x.id == p.id);
-    final areas = problemAreas(sheet.cuts, index, math.min(sheet.pages, doc.pages.length)).take(2).toList();
-    const width = 1200;
-    final pieces = <({ui.Image image, Rect from})>[];
     try {
-      for (final a in areas) {
-        final lines = await readSheetLines(doc.pages[a.page]);
-        var bottom = a.top;
-        for (final l in lines) {
-          if (l.top >= a.top && l.bottom <= a.bottom && l.left >= a.left - 0.02 && l.left < a.right) bottom = math.max(bottom, l.bottom + 0.012);
-        }
-        // (a page without text, a scan: all of the part)
-        if (bottom <= a.top) bottom = a.bottom;
-        final image = await renderPageImage(doc.pages[a.page], width);
-        final from = Rect.fromLTRB(a.left * image.width, a.top * image.height, a.right * image.width, math.min(bottom, a.bottom) * image.height);
-        pieces.add((image: image, from: from));
-      }
-      if (pieces.isEmpty) return null;
-      final w = pieces.fold(0.0, (most, x) => math.max(most, x.from.width)).round();
-      final h = pieces.fold(0.0, (sum, x) => sum + x.from.height).round();
-      if (w <= 0 || h <= 0) return null;
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      var y = 0.0;
-      for (final x in pieces) {
-        canvas.drawImageRect(x.image, x.from, Rect.fromLTWH(0, y, x.from.width, x.from.height), Paint()..filterQuality = FilterQuality.medium);
-        y += x.from.height;
-      }
-      final picture = recorder.endRecording();
-      final out = await picture.toImage(w, h);
-      picture.dispose();
-      try {
-        final data = await out.toByteData(format: ui.ImageByteFormat.png);
-        return data == null ? null : (png: data.buffer.asUint8List(), width: w, height: h);
-      } finally {
-        out.dispose();
-      }
+      return await drawAreas(doc.pages, problemAreas(sheet.cuts, index, math.min(sheet.pages, doc.pages.length)).take(2).toList(), 1200);
     } catch (e) {
       debugPrint('drawing the question of a problem failed: $e');
       return null;
-    } finally {
-      for (final x in pieces) {
-        x.image.dispose();
-      }
     }
   }
 

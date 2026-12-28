@@ -17,6 +17,7 @@ import 'problem_strip.dart';
 import '../pdf/question_split.dart';
 import '../pdf/sheet_read.dart';
 import '../review/problem_sheet.dart';
+import '../review/mock_paper.dart' show drawAreas;
 import 'written_answer.dart';
 import '../review/step_questions.dart';
 import '../automations/note_sorter.dart';

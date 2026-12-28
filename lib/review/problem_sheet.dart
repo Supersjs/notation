@@ -58,7 +58,10 @@ class SheetProblem {
   /// The page of its own, after the sheet; null: it has none.
   final int? ownPage;
 
-  const SheetProblem({required this.id, required this.cut, this.state = ProblemState.open, this.places = const [], this.placesByHand = false, this.help = ProblemHelp.none, this.scored = const {}, this.ownPage});
+  /// Of a question of a past paper: the topic the person put it in (null: that of its place), and the card a practice exam made of it.
+  final String? topic, cardId;
+
+  const SheetProblem({required this.id, required this.cut, this.state = ProblemState.open, this.places = const [], this.placesByHand = false, this.help = ProblemHelp.none, this.scored = const {}, this.ownPage, this.topic, this.cardId});
 
   String get label => cut.label;
 
@@ -76,13 +79,16 @@ class ProblemSheet {
   /// The graded part of the course it is handed in as; null: none chosen.
   final String? partId;
 
+  /// Whether it was read as a past paper (its problems are its questions).
+  final bool past;
+
   /// The pages of the sheet itself (what follows them is the person's work).
   final int pages;
 
   /// In the order they are read.
   final List<SheetProblem> problems;
 
-  const ProblemSheet({required this.noteId, this.on = true, this.partId, this.pages = 0, this.problems = const []});
+  const ProblemSheet({required this.noteId, this.on = true, this.partId, this.past = false, this.pages = 0, this.problems = const []});
 
   List<SheetCut> get cuts => [for (final p in problems) p.cut];
 
@@ -195,6 +201,8 @@ class ProblemSheetRepository {
         placesByHand: d['hand'] == 1,
         help: ProblemHelp.values.where((h) => h.name == d['help']).firstOrNull ?? ProblemHelp.none,
         scored: {for (final s in d['sc'] is List ? d['sc'] as List : const []) ?_number(s)},
+        topic: d['topic'] is String && (d['topic'] as String).isNotEmpty ? d['topic'] as String : null,
+        cardId: d['card'] is String ? d['card'] as String : null,
         ownPage: d['own'] is int ? own.current(d['own'] as int, d['ownAt'] is int ? d['ownAt'] as int : r.updatedAt) : null,
       ));
     }
@@ -205,7 +213,7 @@ class ProblemSheetRepository {
     final d = head.data;
     final count = d['pages'] is int ? d['pages'] as int : 0;
     final last = count > 0 ? own.current(count - 1, LearningRepository.pagesSince(d, head.updatedAt)) : null;
-    return ProblemSheet(noteId: noteId, on: d['on'] == true, partId: d['part'] is String ? d['part'] as String : null, pages: last == null ? count : last + 1, problems: problems);
+    return ProblemSheet(noteId: noteId, on: d['on'] == true, partId: d['part'] is String ? d['part'] as String : null, past: d['past'] == 1, pages: last == null ? count : last + 1, problems: problems);
   }
 
   static double? _number(Object? v) => v is num ? v.toDouble() : null;
@@ -243,6 +251,28 @@ class ProblemSheetRepository {
     final old = await learning.get(_sheetId(noteId));
     await _head(noteId, {'on': true, if (old?.data['pages'] == null) 'pages': pages, if (old?.data['pages'] == null) 'pt': await _now(noteId)});
   }
+
+  /// Keeps the questions of the past paper [noteId], read as [split] with [pages] pages. It is not shown as a problem sheet, and one
+  /// that was read before keeps what it had.
+  Future<void> readPaper(String noteId, SheetSplit split, int pages) async {
+    final old = await learning.get(_sheetId(noteId));
+    final was = old?.data['on'] == true;
+    await mark(noteId, split, pages);
+    await _head(noteId, {'on': was, 'past': 1});
+  }
+
+  Future<void> setTopic(SheetProblem p, String? topic) => _change(p.id, {'topic': topic == null || topic.trim().isEmpty ? null : topic.trim()});
+
+  Future<void> setCard(SheetProblem p, String cardId) => _change(p.id, {'card': cardId});
+
+  /// The past papers there are.
+  Future<List<ProblemSheet>> papers() async => [
+        for (final g in await learning.groups(prefix: LearningRepository.sheetPrefix))
+          if (await of(noteOf(g)) case final s? when s.past) s,
+      ];
+
+  /// Where the question of the paper [noteId] that became the card [cardId] is about; empty: not one of those, or no place was found.
+  Future<List<Place>> placesOfCard(String noteId, String cardId) async => (await of(noteId))?.problems.where((p) => p.cardId == cardId).firstOrNull?.places ?? const [];
 
   /// Says that [noteId] is no problem sheet: it is not offered again, and nothing of it is shown. [mark] takes this back.
   Future<void> dismiss(String noteId) => _head(noteId, {'on': false});
