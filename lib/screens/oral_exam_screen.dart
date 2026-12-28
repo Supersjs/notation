@@ -51,12 +51,14 @@ class OralExamHost {
     final ready = provider != null && provider.state == ProviderState.ready;
     final offDevice = provider is OffDevice && (provider as OffDevice).sendsOffDevice ? (provider as OffDevice).destination : null;
     final courses = app?.courses?.courses.keys.toSet() ?? const <String>{};
-    final roles = AiRoleRepository(repository.settings);
-    await roles.load();
+    // (the app's own, which knows what was chosen a moment ago; read from the settings where there is none)
+    final shared = app?.aiRoles;
+    final roles = shared ?? AiRoleRepository(repository.settings);
+    if (shared == null) await roles.load();
     final parents = {for (final f in await repository.listFolders()) f.id: f.parentId};
     final folders = {for (final n in await repository.listNotes()) n.id: n.folderId};
     final of = {for (final e in folders.entries) e.key: roles.roleIn(e.value, parents, courses)};
-    roles.dispose();
+    if (shared == null) roles.dispose();
     return OralExamHost(
       repository: repository,
       cards: cards ?? app?.cards,
