@@ -20,6 +20,9 @@ class GraphFilter {
   /// Leave out the nodes that have no line left.
   final bool hideLoose;
 
+  /// Draw every line of likeness, not only those that hold the picture together (see `skeletonOf`). It leaves nothing out.
+  final bool showAllLinks;
+
   const GraphFilter({
     this.tags = const {},
     this.notes = const {},
@@ -27,25 +30,30 @@ class GraphFilter {
     this.minWeight = 0,
     this.hideHubs = false,
     this.hideLoose = false,
+    this.showAllLinks = false,
   });
 
-  bool get active => tags.isNotEmpty || notes.isNotEmpty || hiddenEdges.isNotEmpty || minWeight > 0 || hideHubs || hideLoose;
+  bool get active => narrows || showAllLinks;
+
+  /// Whether something may be left out.
+  bool get narrows => tags.isNotEmpty || notes.isNotEmpty || hiddenEdges.isNotEmpty || minWeight > 0 || hideHubs || hideLoose;
 
   /// How many of the settings are in use (for the badge on the button).
-  int get count => (tags.isNotEmpty ? 1 : 0) + (notes.isNotEmpty ? 1 : 0) + (hiddenEdges.isNotEmpty ? 1 : 0) + (minWeight > 0 ? 1 : 0) + (hideHubs ? 1 : 0) + (hideLoose ? 1 : 0);
+  int get count => (tags.isNotEmpty ? 1 : 0) + (notes.isNotEmpty ? 1 : 0) + (hiddenEdges.isNotEmpty ? 1 : 0) + (minWeight > 0 ? 1 : 0) + (hideHubs ? 1 : 0) + (hideLoose ? 1 : 0) + (showAllLinks ? 1 : 0);
 
-  GraphFilter copyWith({Set<String>? tags, Set<String>? notes, Set<GraphEdgeKind>? hiddenEdges, double? minWeight, bool? hideHubs, bool? hideLoose}) => GraphFilter(
+  GraphFilter copyWith({Set<String>? tags, Set<String>? notes, Set<GraphEdgeKind>? hiddenEdges, double? minWeight, bool? hideHubs, bool? hideLoose, bool? showAllLinks}) => GraphFilter(
         tags: tags ?? this.tags,
         notes: notes ?? this.notes,
         hiddenEdges: hiddenEdges ?? this.hiddenEdges,
         minWeight: minWeight ?? this.minWeight,
         hideHubs: hideHubs ?? this.hideHubs,
         hideLoose: hideLoose ?? this.hideLoose,
+        showAllLinks: showAllLinks ?? this.showAllLinks,
       );
 
   /// What is left of [g]: the indexes of the nodes shown and the lines between them.
   FilteredGraph apply(KnowledgeGraph g) {
-    if (!active) return FilteredGraph(null, g.edges);
+    if (!narrows) return FilteredGraph(null, g.edges);
     bool passes(GraphNode n) {
       if (hideHubs && (n.kind == GraphNodeKind.topic || (n.kind == GraphNodeKind.note && g.mode == 'facts'))) return false;
       if (tags.isNotEmpty && n.tag != null && !tags.contains(n.tag)) return false;
@@ -66,10 +74,10 @@ class GraphFilter {
 
   @override
   bool operator ==(Object other) =>
-      other is GraphFilter && other.minWeight == minWeight && other.hideHubs == hideHubs && other.hideLoose == hideLoose && _same(other.tags, tags) && _same(other.notes, notes) && _same(other.hiddenEdges, hiddenEdges);
+      other is GraphFilter && other.minWeight == minWeight && other.hideHubs == hideHubs && other.hideLoose == hideLoose && other.showAllLinks == showAllLinks && _same(other.tags, tags) && _same(other.notes, notes) && _same(other.hiddenEdges, hiddenEdges);
 
   @override
-  int get hashCode => Object.hash(minWeight, hideHubs, hideLoose, tags.length, notes.length, hiddenEdges.length);
+  int get hashCode => Object.hash(minWeight, hideHubs, hideLoose, showAllLinks, tags.length, notes.length, hiddenEdges.length);
 
   static bool _same<T>(Set<T> a, Set<T> b) => a.length == b.length && a.containsAll(b);
 }

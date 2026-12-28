@@ -171,7 +171,7 @@ extension _GraphSidePanel on _GraphViewState {
           Row(
             children: [
               Expanded(child: Text.verbatim(n.label, style: Theme.of(context).textTheme.titleMedium)),
-              IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 18), onPressed: () => setState(() => _selected = null)),
+              IconButton(tooltip: tr('Close'), icon: const Icon(Symbols.close, size: 18), onPressed: () => _trail.isEmpty ? setState(() => _selected = null) : _closeFocus()),
             ],
           ),
           if (n.tag != null)
@@ -206,7 +206,7 @@ extension _GraphSidePanel on _GraphViewState {
               icon: const Icon(Symbols.open_in_new, size: 16),
               label: Text(n.page == null ? 'Open the note' : n.kind == GraphNodeKind.fact ? 'Show in note' : 'Open the note at the page'),
             ),
-          if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => setState(() => _topic = n.cluster), child: const Text('Show only this topic')),
+          if (n.kind == GraphNodeKind.topic) FilledButton.tonal(onPressed: () => _showTopic(g, n.cluster), child: const Text('Show only this topic')),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _knowledge(context, g, n.cluster)),
           if (n.kind == GraphNodeKind.topic) Padding(padding: const EdgeInsets.only(top: 8), child: _studyButtons(g, n.cluster, n.label)),
           if (n.kind == GraphNodeKind.topic) ..._citedPlaces(context, g, n.cluster),

@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 
 import '../graph/graph_filter.dart';
 import '../graph/graph_model.dart';
+import '../graph/graph_overview.dart';
 
 /// The colour of the nodes of topic [cluster] (grey for one in none), the same in the picture and beside it.
 Color graphClusterColor(int cluster, Brightness brightness) {
@@ -39,7 +41,16 @@ class GraphPainter extends CustomPainter {
   final Size viewport;
   final Map<String, TextPainter> labels;
 
-  GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom}) : super(repaint: controller);
+  /// The lines to draw (not all that [filtered] has: see `skeletonOf`).
+  final List<GraphEdge> edges;
+
+  /// Whether only a few nodes are in view around one: all of them are named.
+  final bool around;
+
+  /// Whether names are sized and chosen by the true scale (a big graph, or around a node), not by what the matrix says is its biggest.
+  final bool trueScale;
+
+  GraphPainter(this.graph, this.filtered, this.origin, this.controller, this.selected, this.lit, this.scheme, this.brightness, {required this.viewport, required this.labels, this.added, this.changed, this.tint, this.faded, this.moves = 0, this.line, this.linkFrom, List<GraphEdge>? edges, this.around = false, this.trueScale = false}) : edges = edges ?? filtered.edges, super(repaint: controller);
 
   /// The nodes from the biggest to the smallest, worked out once per graph (the painter is made again at every change, and paints at every pan).
   static final _importance = Expando<List<int>>();
@@ -67,7 +78,8 @@ class GraphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = controller.value.getMaxScaleOnAxis();
+    // (the matrix does not scale depth, so its biggest scale is never under 1: in a big graph the names would shrink with the picture)
+    final scale = trueScale ? controller.value.entry(0, 0) : controller.value.getMaxScaleOnAxis();
     Rect? vis;
     if (!viewport.isEmpty) {
       final inv = Matrix4.tryInvert(controller.value);
@@ -79,11 +91,8 @@ class GraphPainter extends CustomPainter {
     final dim = lit != null;
     bool on(int i) => !dim || lit!.contains(i);
 
-    // edges: when zoomed out only the stronger ones
-    final minWeight = scale < 0.3 ? 0.75 : (scale < 0.6 ? 0.6 : 0.0);
     final edgePaint = Paint()..style = PaintingStyle.stroke;
-    for (final e in filtered.edges) {
-      if (e.kind == GraphEdgeKind.similar && e.weight < minWeight) continue;
+    for (final e in edges) {
       final a = graph.nodes[e.a], b = graph.nodes[e.b];
       if (vis != null && (math.max(a.x, b.x) < vis.left || math.min(a.x, b.x) > vis.right || math.max(a.y, b.y) < vis.top || math.min(a.y, b.y) > vis.bottom)) continue;
       final active = on(e.a) && on(e.b);
@@ -206,14 +215,123 @@ class GraphPainter extends CustomPainter {
     final byImportance = _importance[graph] ??= ([for (var i = 0; i < graph.nodes.length; i++) i]..sort((a, b) => graph.nodes[b].size.compareTo(graph.nodes[a].size)));
     for (final i in byImportance) {
       final n = graph.nodes[i];
-      final show = n.kind == GraphNodeKind.topic ? scale > 0.2 : (graph.mode == 'notes' ? scale > 0.35 : scale > 0.9);
+      final show = around ? true : n.kind == GraphNodeKind.topic ? scale > 0.2 : (graph.mode == 'notes' ? scale > 0.35 : scale > 0.9);
       if (show && filtered.shows(i) && on(i) && i != selected) label(i, bold: n.kind == GraphNodeKind.topic);
     }
     if (selected != null) label(selected!, bold: true, force: true);
   }
 
   @override
-  bool shouldRepaint(covariant GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom;
+  bool shouldRepaint(covariant GraphPainter old) => old.graph != graph || old.viewport != viewport || !identical(old.labels, labels) || !_sameSet(old.added, added) || !_sameSet(old.changed, changed) || old.filtered != filtered || old.selected != selected || old.lit != lit || old.brightness != brightness || !identical(old.tint, tint) || !identical(old.faded, faded) || old.moves != moves || old.line != line || old.linkFrom != linkFrom || !identical(old.edges, edges) || old.around != around || old.trueScale != trueScale;
+}
+
+/// Draws a big graph from far: a bubble for each topic with its name under it, a line between topics that are joined, the thicker the
+/// more joins them, and a dot for each node in no topic.
+class GraphOverviewPainter extends CustomPainter {
+  final KnowledgeGraph graph;
+  final GraphOverview overview;
+  final Offset origin;
+  final TransformationController controller;
+  final ColorScheme scheme;
+  final Brightness brightness;
+  final TextStyle style;
+  final Map<String, TextPainter> labels;
+
+  /// What stands under the name of each bubble (how many nodes, how many match or are new), in the order of the bubbles.
+  final List<String> notes;
+
+  /// With the "What I know" lens: the colour of each topic, and the topics that are dimmed.
+  final Map<int, Color>? tint;
+  final Set<int>? faded;
+
+  /// The topics and loose nodes that stand out while the others are dimmed (null: all), for a search or a chosen topic.
+  final Set<int>? litTopics, litNodes;
+
+  /// The colour of the ring of a topic with new or changed nodes, when the graph is compared.
+  final Map<int, Color> rings;
+
+  GraphOverviewPainter(this.graph, this.overview, this.origin, this.controller, this.scheme, this.brightness, {required this.style, required this.labels, required this.notes, this.tint, this.faded, this.litTopics, this.litNodes, this.rings = const {}}) : super(repaint: controller);
+
+  TextPainter _label(String name, String note, bool dim) => labels.putIfAbsent('overview|$name|$note|$dim|${scheme.onSurface.toARGB32()}', () {
+        if (labels.length >= 800) {
+          for (final tp in labels.values) {
+            tp.dispose();
+          }
+          labels.clear();
+        }
+        final ink = dim ? 0.3 : 1.0;
+        return TextPainter(
+          text: TextSpan(
+            style: style.copyWith(color: scheme.onSurface.withValues(alpha: ink)),
+            children: [TextSpan(text: name), TextSpan(text: '\n$note', style: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: ink)))],
+          ),
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          maxLines: 3,
+          ellipsis: '…',
+        )..layout(maxWidth: 140);
+      });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = controller.value.entry(0, 0);
+    final px = 1 / math.max(scale, 0.01);
+    canvas.translate(-origin.dx, -origin.dy);
+    var strongest = 0.0;
+    for (final l in overview.links) {
+      strongest = math.max(strongest, l.weight);
+    }
+    bool on(int topic) => litTopics == null || litTopics!.contains(topic);
+    final line = Paint()..style = PaintingStyle.stroke;
+    for (final l in overview.links) {
+      final a = overview.bubbles[l.a], b = overview.bubbles[l.b];
+      line
+        ..strokeWidth = (1 + 4 * math.sqrt(l.weight / strongest)) * px
+        ..color = scheme.onSurface.withValues(alpha: on(a.topic) && on(b.topic) ? 0.18 : 0.05);
+      canvas.drawLine(Offset(a.x, a.y), Offset(b.x, b.y), line);
+    }
+    final fill = Paint();
+    for (final i in overview.loose) {
+      final n = graph.nodes[i];
+      final lit = litNodes == null || litNodes!.contains(i);
+      canvas.drawCircle(Offset(n.x, n.y), 3 * px, fill..color = graphClusterColor(-1, brightness).withValues(alpha: lit ? 1 : 0.2));
+    }
+    for (final b in overview.bubbles) {
+      final colour = tint?[b.topic] ?? graphClusterColor(b.topic, brightness);
+      final dim = !on(b.topic) || (faded?.contains(b.topic) ?? false);
+      final c = Offset(b.x, b.y);
+      // (ground first, so that the lines end at the rim)
+      canvas.drawCircle(c, b.radius, fill..color = scheme.surface);
+      canvas.drawCircle(c, b.radius, fill..color = colour.withValues(alpha: dim ? 0.06 : 0.24));
+      canvas.drawCircle(c, b.radius, line..strokeWidth = 1.5 * px..color = colour.withValues(alpha: dim ? 0.25 : 1));
+      final ring = rings[b.topic];
+      if (ring != null) canvas.drawCircle(c, b.radius + 4 * px, line..strokeWidth = 2.5 * px..color = ring);
+    }
+    // the names, those that stand out and then the biggest first; one that would lie on another is left out
+    final order = [for (var i = 0; i < overview.bubbles.length; i++) i]..sort((x, y) {
+        final a = overview.bubbles[x], b = overview.bubbles[y];
+        var c = (on(a.topic) ? 0 : 1).compareTo(on(b.topic) ? 0 : 1);
+        if (c == 0) c = b.members.length.compareTo(a.members.length);
+        return c != 0 ? c : x.compareTo(y);
+      });
+    final labelled = <Rect>[];
+    for (final i in order) {
+      final b = overview.bubbles[i];
+      final tp = _label(graph.clusters[b.topic].label, notes[i], !on(b.topic) || (faded?.contains(b.topic) ?? false));
+      final at = Offset(b.x - tp.width * px / 2, b.y + b.radius + 3 * px);
+      final rect = Rect.fromLTWH(at.dx, at.dy, tp.width * px, tp.height * px);
+      if (labelled.any(rect.overlaps)) continue;
+      labelled.add(rect);
+      canvas.save();
+      canvas.translate(at.dx, at.dy);
+      canvas.scale(px, px);
+      tp.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant GraphOverviewPainter old) => old.graph != graph || !identical(old.overview, overview) || old.origin != origin || old.scheme != scheme || old.style != style || !identical(old.labels, labels) || !listEquals(old.notes, notes) || !identical(old.tint, tint) || !identical(old.faded, faded) || !setEquals(old.litTopics, litTopics) || !setEquals(old.litNodes, litNodes) || !mapEquals(old.rings, rings);
 }
 
 /// Uniform 2D spatial grid indexing [KnowledgeGraph.nodes] by `(x, y)` for O(1) average hit-testing.
