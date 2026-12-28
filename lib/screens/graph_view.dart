@@ -2062,7 +2062,7 @@ _graphMenu(g),
       final fresh = b.members.where(added.contains).length, other = b.members.where(changed.contains).length;
       notes.add([
         searching ? trCount(found, '{n} match', '{n} matches') : trCount(b.members.length, '{n} node', '{n} nodes'),
-        if (fresh > 0) tr('{n} new', {'n': fresh}),
+        if (fresh > 0) tr('{n} added', {'n': fresh}),
         if (other > 0) tr('{n} changed', {'n': other}),
       ].join(' · '));
       if (fresh > 0) {

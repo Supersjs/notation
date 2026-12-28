@@ -2539,6 +2539,7 @@ const germanTexts = <String, String>{
   'Else only the strongest lines of likeness are drawn.': 'Sonst werden nur die stärksten Ähnlichkeitslinien gezeichnet.',
   'Graph, {n} topic': 'Graph, {n} Thema',
   'Graph, {n} topics': 'Graph, {n} Themen',
+  '{n} added': '{n} hinzugefügt',
   '{n} changed': '{n} geändert',
   '1 step': '1 Schritt',
   '2 steps': '2 Schritte',

@@ -2397,6 +2397,7 @@ const italianTexts = <String, String>{
   'Else only the strongest lines of likeness are drawn.': 'Altrimenti si disegnano solo le linee di somiglianza più forti.',
   'Graph, {n} topic': 'Grafo, {n} argomento',
   'Graph, {n} topics': 'Grafo, {n} argomenti',
+  '{n} added': '{n} aggiunti',
   '{n} changed': '{n} modificati',
   '1 step': '1 passo',
   '2 steps': '2 passi',

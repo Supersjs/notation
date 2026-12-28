@@ -2397,6 +2397,7 @@ const spanishTexts = <String, String>{
   'Else only the strongest lines of likeness are drawn.': 'Si no, solo se dibujan las líneas de parecido más fuertes.',
   'Graph, {n} topic': 'Grafo, {n} tema',
   'Graph, {n} topics': 'Grafo, {n} temas',
+  '{n} added': '{n} añadidos',
   '{n} changed': '{n} modificados',
   '1 step': '1 paso',
   '2 steps': '2 pasos',

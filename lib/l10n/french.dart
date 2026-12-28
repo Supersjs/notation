@@ -2397,6 +2397,7 @@ const frenchTexts = <String, String>{
   'Else only the strongest lines of likeness are drawn.': 'Sinon, seuls les liens de ressemblance les plus forts sont tracés.',
   'Graph, {n} topic': 'Graphe, {n} thème',
   'Graph, {n} topics': 'Graphe, {n} thèmes',
+  '{n} added': '{n} ajoutés',
   '{n} changed': '{n} modifiés',
   '1 step': '1 pas',
   '2 steps': '2 pas',
