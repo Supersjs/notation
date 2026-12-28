@@ -8,11 +8,31 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
 
   bool get _canBeSheet => !_isBlank && !_infinite && _pdfDocument != null && _on(Feature.pdf);
 
-  /// Called once the note is shown: looks up whether it is a sheet, and offers to use it as one when it looks like it.
+  /// Notices that the note has another PDF than the strip goes by: one imported into the open note, taken out, or replaced.
+  void _watchSheetPdf() {
+    if (!_loaded || identical(_sheetDoc, _pdfDocument)) return;
+    _sheetDoc = _pdfDocument;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sheetPdfChanged());
+  }
+
+  void _sheetPdfChanged() {
+    if (!mounted) return;
+    final controller = _sheet;
+    final step = sheetPdfStep(can: _canBeSheet, have: controller != null, marked: controller?.sheet != null, otherFile: _sheetFile != _pdfFilePath);
+    if (controller != null && (step == SheetPdfStep.drop || step == SheetPdfStep.again)) {
+      _inkShows(() => _sheet = null);
+      controller.dispose();
+    }
+    if (step == SheetPdfStep.open || step == SheetPdfStep.again) _openSheet();
+    _sheetFile = _pdfFilePath;
+  }
+
+  /// Looks up whether it is a sheet, and offers to use it as one when it looks like it.
   void _openSheet() {
     if (!mounted || _sheet != null || !_canBeSheet) return;
     final app = AppScope.maybeOf(context);
     final sheet = SheetController(notes: widget.repository, noteId: widget.noteId, readLines: _sheetLines, courses: app?.courses, focus: app?.focus, find: app == null ? null : appPlaceFinder(app));
+    _sheetFile = _pdfFilePath;
     _inkShows(() => _sheet = sheet);
     unawaited((_totalPages <= _offerPages ? sheet.consider() : sheet.load()).catchError((Object e) => debugPrint('looking for a problem sheet failed: $e')));
   }

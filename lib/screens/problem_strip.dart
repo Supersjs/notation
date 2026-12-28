@@ -213,6 +213,18 @@ class SheetController extends ChangeNotifier {
   }
 }
 
+/// What the editor does with the strip when the note's PDF changes.
+enum SheetPdfStep { keep, open, drop, again }
+
+/// [can]: the note can be a sheet now; [have]: there is a strip; [marked]: the person said what the note is; [otherFile]: the
+/// PDF is another file than the one the strip was made for. A sheet that was marked stays through changes of its pages; one that
+/// was not is looked at again for another file.
+SheetPdfStep sheetPdfStep({required bool can, required bool have, required bool marked, required bool otherFile}) {
+  if (!can) return have ? SheetPdfStep.drop : SheetPdfStep.keep;
+  if (!have) return SheetPdfStep.open;
+  return !marked && otherFile ? SheetPdfStep.again : SheetPdfStep.keep;
+}
+
 /// Marks the graded part [partId] as handed in, as the course has it now: the export before may have taken long, and a part that
 /// was taken away meanwhile is left alone.
 Future<void> markPartHandedIn(CourseRepository courses, String folderId, String partId) async {

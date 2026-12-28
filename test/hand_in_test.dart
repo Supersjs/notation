@@ -63,4 +63,13 @@ void main() {
     await markPartHandedIn(courses, 'f', 'p1');
     expect(courses.of('f')!.handedIn, {'p1'});
   });
+
+  test('the strip follows the PDF of an open note', () {
+    expect(sheetPdfStep(can: true, have: false, marked: false, otherFile: true), SheetPdfStep.open); // (imported into an open note)
+    expect(sheetPdfStep(can: false, have: true, marked: true, otherFile: true), SheetPdfStep.drop); // (taken out)
+    expect(sheetPdfStep(can: true, have: true, marked: true, otherFile: true), SheetPdfStep.keep); // (pages added to a sheet)
+    expect(sheetPdfStep(can: true, have: true, marked: false, otherFile: true), SheetPdfStep.again);
+    expect(sheetPdfStep(can: true, have: true, marked: false, otherFile: false), SheetPdfStep.keep);
+    expect(sheetPdfStep(can: false, have: false, marked: false, otherFile: false), SheetPdfStep.keep);
+  });
 }

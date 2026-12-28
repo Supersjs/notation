@@ -2608,7 +2608,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _loaded = true;
         _originChanged();
         _applyStartMode();
-        WidgetsBinding.instance.addPostFrameCallback((_) => _openSheet());
         if (!_ready.isCompleted) _ready.complete();
         _lastSavedSignature = _signature();
         _dbStamp = stamp;
@@ -3132,6 +3131,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    _watchSheetPdf();
     _toolsSeen = _toolsLook();
     if (!_loaded) {
       return Scaffold(
@@ -3265,6 +3265,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// What is known of the note as a problem sheet (see editor_problem_sheet.dart); null: it is none that could be one.
   SheetController? _sheet;
+
+  /// The PDF the strip was made for, as last seen (see `_watchSheetPdf`).
+  NotePdfDocument? _sheetDoc;
+  String? _sheetFile;
 
   /// The help the model gave for problems of the sheet, while the note is open.
   final Map<String, SheetHelpText> _sheetHelp = {};
