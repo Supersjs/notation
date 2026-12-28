@@ -160,9 +160,11 @@ class _TrashViewState extends State<TrashView> {
                     Expanded(
                       child: shown.isEmpty
                           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text.verbatim(tr('No note in the trash matches "{q}".', {'q': _query.trim()}), textAlign: TextAlign.center, style: muted)))
-                          : ListView(children: [
-                              for (final n in shown)
-                                ListTile(
+                          : ListView.builder(
+                              itemCount: shown.length,
+                              itemBuilder: (context, i) {
+                                final n = shown[i];
+                                return ListTile(
                                   key: ValueKey('trashed-${n.id}'),
                                   leading: Icon(n.lockMode != 0 ? Symbols.lock : (n.isPdf ? Symbols.picture_as_pdf : Symbols.description)),
                                   title: Text.verbatim(n.shownTitle),
@@ -187,8 +189,9 @@ class _TrashViewState extends State<TrashView> {
                                       onPressed: () => _forever(n),
                                     ),
                                   ]),
-                                ),
-                            ]),
+                                );
+                              },
+                            ),
                     ),
                   ]),
                 ),

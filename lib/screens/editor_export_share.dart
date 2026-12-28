@@ -19,13 +19,49 @@ extension _EditorExportShare on _FixedPageNoteEditorState {
 
   Widget? _shareButton() {
     if (!_canShare) return null;
-    final live = widget.collab != null && _live != null && _live!.state != SessionState.ended;
-    return IconButton(
-      key: const ValueKey('share-button'),
-      tooltip: tr(live ? 'Share... (a live session is on)' : 'Share...'),
-      visualDensity: _barDensity,
-      icon: Badge(isLabelVisible: live, smallSize: 8, child: const Icon(Symbols.share, size: 20)),
-      onPressed: _openShareSheet,
+    return ListenableBuilder(
+      listenable: _collab,
+      builder: (context, _) {
+        final session = _live;
+        final live = widget.collab != null && session != null && session.state != SessionState.ended;
+        final bandName = live ? session.linkBand.name : 'unknown';
+        final badLink = bandName == 'fair' || bandName == 'poor';
+        final scheme = Theme.of(context).colorScheme;
+        // Mirrors LinkDot / LinkSignal (Wave 4 can import link_signal.dart in fixed_page_note_editor.dart and reuse them directly).
+        final dotColor = bandName == 'fair' ? Colors.orange.shade700 : scheme.error;
+        final quality = bandName == 'fair' ? tr('Unstable connection') : tr('Poor connection');
+        const shareIcon = Icon(Symbols.share, size: 20);
+        return IconButton(
+          key: const ValueKey('share-button'),
+          tooltip: badLink
+              ? '${tr('Share...')} ($quality)'
+              : tr(live ? 'Share... (a live session is on)' : 'Share...'),
+          visualDensity: _barDensity,
+          icon: badLink
+              ? Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    shareIcon,
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        key: ValueKey('link-dot-$bandName'),
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: scheme.surface, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Badge(isLabelVisible: live, smallSize: 8, child: shareIcon),
+          onPressed: _openShareSheet,
+        );
+      },
     );
   }
 

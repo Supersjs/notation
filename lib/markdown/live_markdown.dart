@@ -546,7 +546,7 @@ class _LiveBuilder {
     // (the same widget as the last time for a table that did not change, so that what is typed elsewhere leaves it alone)
     final look = (source, fontSize, textColor);
     final table = _tablesNow[look] = _tablesBefore[look] ?? MarkdownBlocksView(
-          controller: RichInlineTextController()..text = source,
+          source: source,
           fontSize: fontSize,
           textColor: textColor,
           onTableWidths: actions.onTableWidths == null ? null : (widths) => actions.onTableWidths!(b.start, widths),
@@ -1310,18 +1310,53 @@ class LiveMarkdownController extends RichInlineTextController {
   }
 }
 
+final _fenceOpenCache = Expando<({String text, int firstOpen})>('unclosed fence cache');
+
+bool _maybeFenceOpen(String text, int start, int end) {
+  var i = start;
+  var spaces = 0;
+  while (i < end && spaces < 3 && text.codeUnitAt(i) == 0x20) {
+    i++;
+    spaces++;
+  }
+  if (i + 2 >= end) return false;
+  final c = text.codeUnitAt(i);
+  if (c != 0x60 && c != 0x7E) return false;
+  return text.codeUnitAt(i + 1) == c && text.codeUnitAt(i + 2) == c;
+}
+
 /// Whether the line that starts at [line] of [text] is in a block of code: between two fences, or after one that was not closed yet.
 bool opensCode(String text, List<MdBlock> blocks, int line) {
+  if (blocks.isEmpty || line <= blocks.first.start) return false;
+  final idx = blockAt(blocks, line);
+  final hit = blocks[idx];
+  if (hit.type == MdBlockType.code && hit.start < line && line <= hit.end) return true;
+  final known = firstUnclosedFenceOf(blocks);
+  if (known != null) return known >= 0 && known < line;
+  final cached = _fenceOpenCache[blocks];
+  if (cached != null && identical(cached.text, text)) {
+    return cached.firstOpen >= 0 && cached.firstOpen < line;
+  }
+  var firstOpen = -1;
   for (final b in blocks) {
-    if (b.start >= line) return false;
-    if (b.type == MdBlockType.code) {
-      if (line <= b.end) return true;
-    } else if (b.end > b.start && matchFenceOpen(text.substring(b.start, b.end)) != null) {
-      return true;
+    if (b.type != MdBlockType.code &&
+        b.end > b.start &&
+        _maybeFenceOpen(text, b.start, b.end) &&
+        matchFenceOpen(text.substring(b.start, b.end)) != null) {
+      firstOpen = b.start;
+      break;
     }
   }
-  return false;
+  _fenceOpenCache[blocks] = (text: text, firstOpen: firstOpen);
+  return firstOpen >= 0 && firstOpen < line;
 }
+
+final _fenceLineOpen = RegExp(r'^\s*(```|~~~)', multiLine: true);
+final _quoteOpener = RegExp(r'[\s(\[{“‘—–-]');
+final _sentenceFirstWord = RegExp(r'(?<=^|[\s}])\p{Ll}+$', unicode: true);
+final _leadingFormatToken = RegExp(r'^\{[a-z]+=[^}\n]*\}');
+final _leadingBlockMarker = RegExp(r'^\s*(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|\[\^[^\]]+\]:\s*)?');
+final _sentenceEnd = RegExp(r'(\S*[.!?])[”’"\)]?\s+$');
 
 final _listMarker = RegExp(r'^(\s*)(?:([-*+])\s+\[[ xX]\]\s+|([-*+])\s+|(\d+)([.)])\s+|>\s?)');
 
@@ -1388,18 +1423,18 @@ TextEditingValue? autocorrect(String text, int p, {bool Function(int line)? inCo
   // in code (between backticks, or in a block of code) or in a formula: as typed
   if ('`'.allMatches(before).length.isOdd || '\$'.allMatches(before).length.isOdd) return null;
   // (in a block of code: after an opening fence, closed or not yet)
-  if (inCode?.call(start) ?? RegExp(r'^\s*(```|~~~)', multiLine: true).allMatches(text.substring(0, start)).length.isOdd) return null;
+  if (inCode?.call(start) ?? _fenceLineOpen.allMatches(text.substring(0, start)).length.isOdd) return null;
   TextEditingValue put(int from, int to, String s, int caret) =>
       TextEditingValue(text: text.replaceRange(from, to, s), selection: TextSelection.collapsed(offset: caret));
   final prev = p == 0 ? '\n' : text[p - 1];
-  final opens = RegExp(r'[\s(\[{“‘—–-]').hasMatch(prev);
+  final opens = _quoteOpener.hasMatch(prev);
   if (c == '"') return put(p, p + 1, opens ? '“' : '”', p + 1);
   if (c == "'") return put(p, p + 1, opens ? '‘' : '’', p + 1);
   // `a -- ` -> `a – ` (not a rule or a list marker at the start of a line)
   if (before.endsWith(' --') && before.trim().length > 2) return put(p - 2, p, '–', p);
   // a sentence starts with a capital letter: the word just finished, when it is the first of its sentence (and written all small:
   // "iPhone" stays)
-  final word = RegExp(r'(?<=^|[\s}])\p{Ll}+$', unicode: true).firstMatch(before);
+  final word = _sentenceFirstWord.firstMatch(before);
   if (word != null && _startsSentence(before.substring(0, word.start))) {
     final w = word.group(0)!;
     return put(start + word.start, p, w[0].toUpperCase() + w.substring(1), p + 1);
@@ -1410,11 +1445,11 @@ TextEditingValue? autocorrect(String text, int p, {bool Function(int line)? inCo
 /// Whether a word after [before] (the start of its line) is the first of a sentence: at the start of the line, after what marks
 /// the line as a heading, a list item, a quote or a footnote, or after a sentence's end. Not in settings or tables.
 bool _startsSentence(String before) {
-  final line = before.replaceFirst(RegExp(r'^\{[a-z]+=[^}\n]*\}'), '');
+  final line = before.replaceFirst(_leadingFormatToken, '');
   if (line.startsWith('[') && !line.startsWith('[^') || line.trimLeft().startsWith('|')) return false;
-  final rest = line.replaceFirst(RegExp(r'^\s*(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|\[\^[^\]]+\]:\s*)?'), '');
+  final rest = line.replaceFirst(_leadingBlockMarker, '');
   if (rest.isEmpty) return true;
-  final end = RegExp(r'(\S*[.!?])[”’"\)]?\s+$').firstMatch(rest);
+  final end = _sentenceEnd.firstMatch(rest);
   if (end == null) return false;
   final last = end.group(1)!;
   return !last.endsWith('.') || !(isAbbreviation(last) || last.endsWith('...'));

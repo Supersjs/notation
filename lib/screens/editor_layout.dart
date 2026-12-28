@@ -320,19 +320,22 @@ extension _EditorLayout on _FixedPageNoteEditorState {
                   child: Text(tr(b.label)),
                 ),
           ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Symbols.grid_on_rounded, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  tr(_background.label),
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const Icon(Symbols.arrow_drop_down, size: 16),
-              ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: touchMin(context), minHeight: touchMin(context)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Symbols.grid_on_rounded, size: 16),
+                  const SizedBox(width: 4),
+                  Text(
+                    tr(_background.label),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const Icon(Symbols.arrow_drop_down, size: 16),
+                ],
+              ),
             ),
           ),
         ),
@@ -356,19 +359,22 @@ extension _EditorLayout on _FixedPageNoteEditorState {
               child: Text(PageFormat.infinite.label),
             ),
           ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Symbols.crop_portrait_rounded, size: 16),
-                const SizedBox(width: 4),
-                Text(
-                  _pageFormat.label,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const Icon(Symbols.arrow_drop_down, size: 16),
-              ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: touchMin(context), minHeight: touchMin(context)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Symbols.crop_portrait_rounded, size: 16),
+                  const SizedBox(width: 4),
+                  Text(
+                    _pageFormat.label,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  const Icon(Symbols.arrow_drop_down, size: 16),
+                ],
+              ),
             ),
           ),
         ),

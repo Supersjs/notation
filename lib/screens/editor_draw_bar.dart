@@ -700,6 +700,12 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
         },
       );
 
+  String _toolTipWithShortcut(String label, String actionId) {
+    final key = _shortcuts.bindingsOf(actionId).firstOrNull?.label();
+    final base = tr(label);
+    return key == null ? base : '$base ($key)';
+  }
+
   /// Every tool of the drawing bar by its id, in the order of the bar. Each is only built if its feature is on. The wide bar lays them
   /// out in columns; the phone's bar pins some of them in a row and puts all of them in a sheet.
   Map<String, Widget> _drawToolMap() => <String, Widget>{
@@ -764,7 +770,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.colorize, size: 20, fill: 1),
             icon: const Icon(Symbols.colorize, size: 20),
-            tooltip: tr('Eyedropper: touch anything on the page to draw in its colour (I)'),
+            tooltip: _toolTipWithShortcut('Eyedropper: touch anything on the page to draw in its colour', 'tool.eyedropper'),
             onPressed: _toggleEyedropper,
           ),
         if (_on(Feature.fillBucket)) ...{
@@ -774,7 +780,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.format_color_fill, size: 20, fill: 1),
             icon: const Icon(Symbols.format_color_fill, size: 20),
-            tooltip: tr('Fill bucket: touch a closed area to fill it with the pen colour (G)'),
+            tooltip: _toolTipWithShortcut('Fill bucket: touch a closed area to fill it with the pen colour', 'tool.fillBucket'),
             onPressed: _toggleBucket,
           ),
           'bucket-gap': _fillGapButton(),
@@ -786,7 +792,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             style: toggleToolStyle(context),
             selectedIcon: const Icon(Symbols.expand, size: 20, fill: 1),
             icon: const Icon(Symbols.expand, size: 20),
-            tooltip: tr('Insert space: press on the page and drag down to push everything below down, or up to take space out (J)'),
+            tooltip: _toolTipWithShortcut('Insert space: press on the page and drag down to push everything below down, or up to take space out', 'tool.insertSpace'),
             onPressed: _toggleGapTool,
           ),
         if (_on(Feature.studyTape)) ...{

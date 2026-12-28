@@ -83,7 +83,9 @@ extension _EditorComments on _FixedPageNoteEditorState {
 
   double _textHeight(String text, double width) {
     final painter = TextPainter(text: TextSpan(text: text.isEmpty ? ' ' : text, style: _commentText), textDirection: TextDirection.ltr)..layout(maxWidth: width);
-    return painter.height;
+    final h = painter.height;
+    painter.dispose();
+    return h;
   }
 
   /// About how tall the card of [b] is: its text, who wrote it, the replies, the box to reply in and the buttons.

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/language.dart';
+
 /// A ruler across the top of the page with a handle at each end of the text
 /// area, to drag the left and right margins. Values are in page units
 /// ([pageWidth] wide); the ruler itself may be drawn narrower.
@@ -32,18 +34,39 @@ class MarginRuler extends StatelessWidget {
       final leftX = left * scale;
       final rightX = (pageWidth - right) * scale;
 
-      Widget handle(Key key, double x, void Function(double dx) drag, {required bool isLeft}) => Positioned(
+      const step = 10.0;
+      Widget handle(
+        Key key,
+        double x,
+        void Function(double dx) drag, {
+        required bool isLeft,
+        required String label,
+        required double value,
+        required VoidCallback onIncrease,
+        required VoidCallback onDecrease,
+      }) =>
+          Positioned(
             left: x - _grip / 2,
             top: 0,
             width: _grip,
             height: height,
-            child: GestureDetector(
-              key: key,
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: (d) => drag(d.delta.dx / scale),
-              child: CustomPaint(painter: _HandlePainter(scheme.primary, pointsRight: isLeft)),
+            child: Semantics(
+              slider: true,
+              label: label,
+              value: '${value.round()}',
+              onIncrease: onIncrease,
+              onDecrease: onDecrease,
+              child: GestureDetector(
+                key: key,
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragUpdate: (d) => drag(d.delta.dx / scale),
+                child: CustomPaint(painter: _HandlePainter(scheme.primary, pointsRight: isLeft)),
+              ),
             ),
           );
+
+      double clampLeft(double v) => v < minMargin ? minMargin : math.min(v, pageWidth - right - minText);
+      double clampRight(double v) => v < minMargin ? minMargin : math.min(v, pageWidth - left - minText);
 
       return SizedBox(
         height: height,
@@ -51,12 +74,26 @@ class MarginRuler extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(painter: _RulerPainter(scale, left, right, pageWidth, scheme)),
           ),
-          handle(const ValueKey('margin-left'), leftX,
-              (dx) => onChanged(left + dx < minMargin ? minMargin : math.min(left + dx, pageWidth - right - minText), right),
-              isLeft: true),
-          handle(const ValueKey('margin-right'), rightX,
-              (dx) => onChanged(left, right - dx < minMargin ? minMargin : math.min(right - dx, pageWidth - left - minText)),
-              isLeft: false),
+          handle(
+            const ValueKey('margin-left'),
+            leftX,
+            (dx) => onChanged(clampLeft(left + dx), right),
+            isLeft: true,
+            label: tr('Left margin'),
+            value: left,
+            onIncrease: () => onChanged(clampLeft(left + step), right),
+            onDecrease: () => onChanged(clampLeft(left - step), right),
+          ),
+          handle(
+            const ValueKey('margin-right'),
+            rightX,
+            (dx) => onChanged(left, clampRight(right - dx)),
+            isLeft: false,
+            label: tr('Right margin'),
+            value: right,
+            onIncrease: () => onChanged(left, clampRight(right + step)),
+            onDecrease: () => onChanged(left, clampRight(right - step)),
+          ),
         ]),
       );
     });
@@ -141,16 +178,34 @@ class VerticalMarginRuler extends StatelessWidget {
     return LayoutBuilder(builder: (context, box) {
       final scale = box.maxHeight / pageHeight; // screen pixels per page unit
 
-      Widget handle(Key key, double y, void Function(double dy) drag, {required bool isTop}) => Positioned(
+      const step = 10.0;
+      Widget handle(
+        Key key,
+        double y,
+        void Function(double dy) drag, {
+        required bool isTop,
+        required String label,
+        required double value,
+        required VoidCallback onIncrease,
+        required VoidCallback onDecrease,
+      }) =>
+          Positioned(
             top: y - grip / 2,
             left: 0,
             width: width,
             height: grip,
-            child: GestureDetector(
-              key: key,
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (d) => drag(d.delta.dy / scale),
-              child: CustomPaint(painter: _VerticalHandlePainter(scheme.primary, pointsDown: isTop)),
+            child: Semantics(
+              slider: true,
+              label: label,
+              value: '${value.round()}',
+              onIncrease: onIncrease,
+              onDecrease: onDecrease,
+              child: GestureDetector(
+                key: key,
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragUpdate: (d) => drag(d.delta.dy / scale),
+                child: CustomPaint(painter: _VerticalHandlePainter(scheme.primary, pointsDown: isTop)),
+              ),
             ),
           );
 
@@ -158,8 +213,26 @@ class VerticalMarginRuler extends StatelessWidget {
         width: width,
         child: Stack(clipBehavior: Clip.none, children: [
           Positioned.fill(child: CustomPaint(painter: _VerticalRulerPainter(scale, top, bottom, pageHeight, scheme))),
-          handle(const ValueKey('margin-top'), top * scale, (dy) => onChanged(clampTop(top + dy, bottom, pageHeight), bottom), isTop: true),
-          handle(const ValueKey('margin-bottom'), (pageHeight - bottom) * scale, (dy) => onChanged(top, clampBottom(bottom - dy, top, pageHeight)), isTop: false),
+          handle(
+            const ValueKey('margin-top'),
+            top * scale,
+            (dy) => onChanged(clampTop(top + dy, bottom, pageHeight), bottom),
+            isTop: true,
+            label: tr('Top margin'),
+            value: top,
+            onIncrease: () => onChanged(clampTop(top + step, bottom, pageHeight), bottom),
+            onDecrease: () => onChanged(clampTop(top - step, bottom, pageHeight), bottom),
+          ),
+          handle(
+            const ValueKey('margin-bottom'),
+            (pageHeight - bottom) * scale,
+            (dy) => onChanged(top, clampBottom(bottom - dy, top, pageHeight)),
+            isTop: false,
+            label: tr('Bottom margin'),
+            value: bottom,
+            onIncrease: () => onChanged(top, clampBottom(bottom + step, top, pageHeight)),
+            onDecrease: () => onChanged(top, clampBottom(bottom - step, top, pageHeight)),
+          ),
         ]),
       );
     });

@@ -139,7 +139,10 @@ class AccessibilitySettings extends ChangeNotifier {
     if (_highContrast) {
       t = t.copyWith(
         dividerTheme: DividerThemeData(color: t.colorScheme.onSurface.withValues(alpha: 0.6), thickness: 1.5),
-        inputDecorationTheme: const InputDecorationTheme(enabledBorder: OutlineInputBorder(borderSide: BorderSide(width: 1.5))),
+        inputDecorationTheme: InputDecorationTheme(
+          enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: t.colorScheme.onSurface, width: 1.5)),
+          focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: t.colorScheme.primary, width: 2.5)),
+        ),
         // what is outlined, focused or selected stands out from what is not
         outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(side: BorderSide(color: t.colorScheme.onSurface, width: 1.5))),
         cardTheme: t.cardTheme.copyWith(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: t.colorScheme.onSurface.withValues(alpha: 0.6)))),

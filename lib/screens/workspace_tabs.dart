@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../style/touch_size.dart';
 
 /// What the strip needs to know about one tab.
 class WorkspaceTab {
@@ -66,10 +67,18 @@ class WorkspaceTabStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final minButtonSize = Theme.of(context).iconButtonTheme.style?.minimumSize?.resolve(const <WidgetState>{});
+    final touchMinSize = _touch ? math.max(44.0, touchMin(context)) : 0.0;
+    final stripHeight = math.max(
+      40.0,
+      math.max(
+        minButtonSize != null ? minButtonSize.height + 4.0 : 0.0,
+        touchMinSize > 0 ? touchMinSize + 4.0 : 0.0,
+      ),
+    );
     return Material(
       color: scheme.surface,
       child: Container(
-        height: minButtonSize != null ? math.max(40.0, minButtonSize.height + 4.0) : 40,
+        height: stripHeight,
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
         child: Row(children: [
           ?leading,
@@ -150,74 +159,127 @@ class WorkspaceTabStrip extends StatelessWidget {
     }
 
     final minButtonSize = Theme.of(context).iconButtonTheme.style?.minimumSize?.resolve(const <WidgetState>{});
-    void activate() => _touch && hasKeys
-        ? menu(_tapAt ?? Offset.zero)
-        : onSelect(
-            t.key,
-            beside: HardwareKeyboard.instance.isControlPressed ||
-                HardwareKeyboard.instance.isShiftPressed ||
-                HardwareKeyboard.instance.isMetaPressed,
-          );
+    final touchCloseSize = _touch ? math.max(44.0, touchMin(context)) : 0.0;
     return _TabState(
-      builder: (hovered, focused, onHover, onFocusChange) => Semantics(
-        key: ValueKey('tab-${t.key}'),
-        selected: hasKeys,
-        button: true,
-        label: title,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          // (a long press is the drag on a touch screen: there the menu comes with a tap on the tab that has the keyboard)
-          onLongPressStart: _touch ? null : (d) => menu(d.globalPosition),
-          // a middle click closes, as in a browser
-          onTertiaryTapUp: (_) => onClose(t.key),
-          child: InkWell(
-            onTapDown: (d) => _tapAt = d.globalPosition,
-            onSecondaryTapDown: (d) => menu(d.globalPosition),
-            onHover: onHover,
+      builder: (tabContext, hovered, focused, onHover, onFocusChange, getTapAt, setTapAt) {
+        Offset menuAnchor() {
+          final last = getTapAt();
+          if (last != null) return last;
+          final rb = tabContext.findRenderObject();
+          if (rb is RenderBox && rb.hasSize) return rb.localToGlobal(rb.size.bottomLeft(Offset.zero));
+          return Offset.zero;
+        }
+
+        void activate() => _touch && hasKeys
+            ? menu(menuAnchor())
+            : onSelect(
+                t.key,
+                beside: HardwareKeyboard.instance.isControlPressed ||
+                    HardwareKeyboard.instance.isShiftPressed ||
+                    HardwareKeyboard.instance.isMetaPressed,
+              );
+
+        return MouseRegion(
+          onEnter: (_) => onHover(true),
+          onExit: (_) => onHover(false),
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
             onFocusChange: onFocusChange,
-            onTap: activate,
             child: Container(
               constraints: const BoxConstraints(minWidth: 90, maxWidth: 220),
-              padding: const EdgeInsetsDirectional.only(start: 10, end: 2),
               decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(width: 1.5, color: hasKeys ? scheme.onSurface : (on ? scheme.onSurface.withValues(alpha: 0.35) : Colors.transparent))),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                ExcludeSemantics(child: Icon(t.icon, size: 16, color: hasKeys ? scheme.onSurface : scheme.onSurfaceVariant)),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: ExcludeSemantics(
-                    child: Text.verbatim(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: hasKeys ? FontWeight.w500 : FontWeight.normal, color: hasKeys ? scheme.onSurface : scheme.onSurfaceVariant)),
+                border: Border(
+                  bottom: BorderSide(
+                    width: 1.5,
+                    color: hasKeys ? scheme.onSurface : (on ? scheme.onSurface.withValues(alpha: 0.35) : Colors.transparent),
                   ),
                 ),
-                // the close mark shows on the tabs that are open on screen, under the pointer, focused, or on touch; elsewhere it is a gap (a middle click or the menu close it)
-                if (!(on || hovered || focused || _touch)) const SizedBox(width: 14) else IconButton(
-                  key: ValueKey('tab-close-${t.key}'),
-                  tooltip: tr('Close tab'),
-                  visualDensity: minButtonSize != null ? null : VisualDensity.compact,
-                  iconSize: 14,
-                  padding: EdgeInsets.zero,
-                  constraints: minButtonSize != null ? null : const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: const Icon(Symbols.close),
-                  onPressed: () => onClose(t.key),
-                ),
-              ]),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Flexible(
+                    child: Semantics(
+                      key: ValueKey('tab-${t.key}'),
+                      selected: hasKeys,
+                      button: true,
+                      label: title,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        // (a long press is the drag on a touch screen: there the menu comes with a tap on the tab that has the keyboard)
+                        onLongPressStart: _touch ? null : (d) => menu(d.globalPosition),
+                        // a middle click closes, as in a browser
+                        onTertiaryTapUp: (_) => onClose(t.key),
+                        child: InkWell(
+                          onTapDown: (d) => setTapAt(d.globalPosition),
+                          onSecondaryTapDown: (d) => menu(d.globalPosition),
+                          onTap: activate,
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              ExcludeSemantics(child: Icon(t.icon, size: 16, color: hasKeys ? scheme.onSurface : scheme.onSurfaceVariant)),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: ExcludeSemantics(
+                                  child: Text.verbatim(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: hasKeys ? FontWeight.w500 : FontWeight.normal, color: hasKeys ? scheme.onSurface : scheme.onSurfaceVariant)),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // the close mark shows on the tabs that are open on screen, under the pointer, focused, or on touch; elsewhere it is a gap (a middle click or the menu close it)
+                  if (!(on || hovered || focused || _touch))
+                    const SizedBox(width: 14)
+                  else
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 2),
+                      child: Center(
+                        child: IconButton(
+                          key: ValueKey('tab-close-${t.key}'),
+                          tooltip: tr('Close tab'),
+                          visualDensity: minButtonSize != null
+                              ? null
+                              : (_touch ? VisualDensity.standard : VisualDensity.compact),
+                          iconSize: _touch ? 18 : 14,
+                          padding: EdgeInsets.zero,
+                          constraints: minButtonSize != null
+                              ? null
+                              : (_touch
+                                  ? BoxConstraints(minWidth: touchCloseSize, minHeight: touchCloseSize)
+                                  : const BoxConstraints(minWidth: 28, minHeight: 28)),
+                          icon: const Icon(Symbols.close),
+                          onPressed: () => onClose(t.key),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-
-Offset? _tapAt; // where the last tap on a tab went down (the menu opens there)
-
 bool get _touch => const {TargetPlatform.android, TargetPlatform.iOS}.contains(defaultTargetPlatform);
 
-/// Tracks whether the pointer is over a tab or keyboard focus is on/inside it.
+/// Tracks whether the pointer is over a tab, keyboard focus is on/inside it, and where the last tap landed.
 class _TabState extends StatefulWidget {
-  final Widget Function(bool hovered, bool focused, ValueChanged<bool> onHover, ValueChanged<bool> onFocusChange) builder;
+  final Widget Function(
+    BuildContext context,
+    bool hovered,
+    bool focused,
+    ValueChanged<bool> onHover,
+    ValueChanged<bool> onFocusChange,
+    Offset? Function() getTapAt,
+    ValueChanged<Offset> setTapAt,
+  ) builder;
   const _TabState({required this.builder});
 
   @override
@@ -227,9 +289,11 @@ class _TabState extends StatefulWidget {
 class _TabStateState extends State<_TabState> {
   bool _hovered = false;
   bool _focused = false;
+  Offset? _tapAt;
 
   @override
   Widget build(BuildContext context) => widget.builder(
+        context,
         _hovered,
         _focused,
         (v) {
@@ -238,5 +302,7 @@ class _TabStateState extends State<_TabState> {
         (v) {
           if (_focused != v && mounted) setState(() => _focused = v);
         },
+        () => _tapAt,
+        (at) => _tapAt = at,
       );
 }

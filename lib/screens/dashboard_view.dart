@@ -165,7 +165,20 @@ class _DashboardViewState extends State<DashboardView> {
   String? _welcomeId;
 
   /// Loads the notes again when they change under the list (an agent, a sync, another window of the app).
-  late final LiveQuery<void> _live = LiveQuery<void>(query: () async => _reload(), onResult: (_) {}, relevant: LiveQuery.ofKinds(const {RepoKind.note, RepoKind.folder}));
+  /// Deferred while the dashboard is offstage so hidden tabs do not churn the database.
+  bool _visible = true;
+  bool _staleWhileHidden = false;
+  late final LiveQuery<void> _live = LiveQuery<void>(
+    query: () async {
+      if (!_visible) {
+        _staleWhileHidden = true;
+        return;
+      }
+      _reload();
+    },
+    onResult: (_) {},
+    relevant: LiveQuery.ofKinds(const {RepoKind.note, RepoKind.folder}),
+  );
   Offset _lastPress = Offset.zero;
 
   /// The folders (on a phone they sit in a strip above the notes, so a note can be dragged onto one) and where the notes are.
@@ -175,7 +188,9 @@ class _DashboardViewState extends State<DashboardView> {
     try {
       final folders = await widget.repository.listFolders();
       if (mounted) setState(() => _folders = folders);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[dashboard] could not load folders: $e');
+    }
   }
 
   Future<void> _dropNote(NoteSummary note, String? folderId) async {
@@ -259,7 +274,13 @@ class _DashboardViewState extends State<DashboardView> {
       _cloud = cloud?..addListener(_syncChanged);
     }
     final syncing = _syncing;
-    if (_wasSyncing && !syncing && mounted) _reload();
+    if (_wasSyncing && !syncing && mounted) {
+      if (_visible) {
+        _reload();
+      } else {
+        _staleWhileHidden = true;
+      }
+    }
     _wasSyncing = syncing;
   }
 
@@ -280,6 +301,14 @@ class _DashboardViewState extends State<DashboardView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    final becameVisible = visible && !_visible;
+    _visible = visible;
+    if (becameVisible && _staleWhileHidden) {
+      _staleWhileHidden = false;
+      _notes = widget.repository.listNotes();
+      if (_phone && _foldersAsked) _loadFolders();
+    }
     // (only a phone shows the folders here: a wide screen has them on the Folders page, and asks the database nothing more)
     if (_phone && !_foldersAsked) {
       _foldersAsked = true;
@@ -732,23 +761,59 @@ class _DashboardViewState extends State<DashboardView> {
                       tooltip: tr(note.favorite ? 'Remove from favourites' : 'Add to favourites'),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-                      icon: FavouriteStar(on: note.favorite, size: 20, offColor: Colors.black45),
+                      icon: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.80),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                        ),
+                        alignment: Alignment.center,
+                        child: FavouriteStar(on: note.favorite, size: 18, offColor: Colors.black54),
+                      ),
                       onPressed: () => _toggleFavorite(note),
                     ),
                   ),
-                PositionedDirectional(
-                  end: 8,
-                  bottom: 6,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    SharedBadge(
-                      key: ValueKey('shared-badge-${note.id}'),
-                      kind: widget.collab?.shared.kindOf(note.id) ?? SharedKind.none,
-                      from: widget.collab?.shared.fromWhom(note.id),
-                      color: Colors.black54,
+                Builder(builder: (context) {
+                  final sharedKind = widget.collab?.shared.kindOf(note.id) ?? SharedKind.none;
+                  final showCornerIcon = note.locked || note.isPdf;
+                  final showBadgePill = sharedKind.isShared || showCornerIcon;
+                  final badgeLabel = tr(note.locked ? 'Locked note' : 'PDF note');
+                  return PositionedDirectional(
+                    end: 6,
+                    bottom: 6,
+                    child: Container(
+                      padding: showBadgePill ? const EdgeInsets.symmetric(horizontal: 5, vertical: 3) : EdgeInsets.zero,
+                      decoration: showBadgePill
+                          ? BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.80),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
+                            )
+                          : null,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        SharedBadge(
+                          key: ValueKey('shared-badge-${note.id}'),
+                          kind: sharedKind,
+                          from: widget.collab?.shared.fromWhom(note.id),
+                          color: Colors.black87,
+                        ),
+                        if (sharedKind.isShared && showCornerIcon) const SizedBox(width: 4),
+                        if (showCornerIcon)
+                          Tooltip(
+                            message: badgeLabel,
+                            child: Icon(
+                              note.locked ? Symbols.lock_outline : Symbols.picture_as_pdf,
+                              size: 16,
+                              color: Colors.black87,
+                              semanticLabel: badgeLabel,
+                            ),
+                          ),
+                      ]),
                     ),
-                    if (note.locked || note.isPdf) Icon(note.locked ? Symbols.lock_outline : Symbols.picture_as_pdf, size: 16, color: Colors.black54),
-                  ]),
-                ),
+                  );
+                }),
               ]),
             )),
           ),

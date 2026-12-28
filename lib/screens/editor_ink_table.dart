@@ -48,59 +48,77 @@ extension _EditorInkTable on _FixedPageNoteEditorState {
       if (navigator.mounted) navigator.pop();
     }
 
+    var doneDisposed = false;
+    var dialogBuilt = false;
+    void disposeDone() {
+      if (doneDisposed) return;
+      doneDisposed = true;
+      done.dispose();
+    }
+
     unawaited(showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
-      pageBuilder: (context, _, _) => PopScope(
-        canPop: false,
-        child: Center(
-          child: PlatformAlertDialog(
-            content: ValueListenableBuilder<int>(
-              valueListenable: done,
-              builder: (context, n, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    const SizedBox(width: 24, height: 24, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
-                    const SizedBox(width: 16),
-                    Text.verbatim(tr('Reading the table... {done} of {total} cells', {'done': n, 'total': total})),
-                  ]),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(value: total == 0 ? null : n / total),
-                ],
+      pageBuilder: (context, _, _) {
+        dialogBuilt = true;
+        return _DisposeOnUnmount(
+          onDispose: disposeDone,
+          child: PopScope(
+            canPop: false,
+            child: Center(
+              child: PlatformAlertDialog(
+                content: ValueListenableBuilder<int>(
+                  valueListenable: done,
+                  builder: (context, n, _) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        const SizedBox(width: 24, height: 24, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+                        const SizedBox(width: 16),
+                        Text.verbatim(tr('Reading the table... {done} of {total} cells', {'done': n, 'total': total})),
+                      ]),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(value: total == 0 ? null : n / total),
+                    ],
+                  ),
+                ),
+                actions: [TextButton(key: const ValueKey('ink-table-cancel'), onPressed: () => cancelled = true, child: Text(tr('Cancel')))],
               ),
             ),
-            actions: [TextButton(key: const ValueKey('ink-table-cancel'), onPressed: () => cancelled = true, child: Text(tr('Cancel')))],
           ),
-        ),
-      ),
+        );
+      },
     ));
 
     final rows = <List<String>>[];
     final unread = <String>[];
-    for (var r = 0; r < table.rows; r++) {
-      final row = <String>[];
-      for (var c = 0; c < table.columns; c++) {
-        final cell = table.cells[r][c];
-        var text = '';
-        if (cell.isNotEmpty && !cancelled) {
-          try {
-            text = _ink?.lookupText(cell) ??
-                await (_ink?.exclusive(() => reader.recognize(cell)) ?? reader.recognize(cell));
-            if (text.trim().isNotEmpty) _ink?.remember(cell, text);
-          } catch (_) {
-            text = '';
+
+    try {
+      for (var r = 0; r < table.rows; r++) {
+        final row = <String>[];
+        for (var c = 0; c < table.columns; c++) {
+          final cell = table.cells[r][c];
+          var text = '';
+          if (cell.isNotEmpty && !cancelled) {
+            try {
+              text = _ink?.lookupText(cell) ??
+                  await (_ink?.exclusive(() => reader.recognize(cell)) ?? reader.recognize(cell));
+              if (text.trim().isNotEmpty) _ink?.remember(cell, text);
+            } catch (_) {
+              text = '';
+            }
+            if (text.trim().isEmpty) unread.add(tr('row {row}, column {column}', {'row': r + 1, 'column': c + 1}));
+            if (!doneDisposed) done.value++;
           }
-          if (text.trim().isEmpty) unread.add(tr('row {row}, column {column}', {'row': r + 1, 'column': c + 1}));
-          done.value++;
+          row.add(_cellText(text));
         }
-        row.add(_cellText(text));
+        rows.add(row);
       }
-      rows.add(row);
+    } finally {
+      closeBusy();
+      if (!dialogBuilt) disposeDone();
     }
-    closeBusy();
-    done.dispose();
     if (cancelled || !mounted) return;
     if (vocabulary) {
       await _keepVocabulary(vocabularyFromRows(rows), page: page);

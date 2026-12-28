@@ -129,11 +129,13 @@ extension _EditorShortcuts on _FixedPageNoteEditorState {
         }
 
       case 'mode.select':
+        if (typing) return false;
         _selectMode(CanvasInteractionMode.selectText);
       case 'mode.draw':
+        if (typing) return false;
         _selectMode(CanvasInteractionMode.draw);
       case 'mode.document':
-        if (!(_isBlank && !_infinite || _pdfEditable)) return false;
+        if (typing || !(_isBlank && !_infinite || _pdfEditable)) return false;
         _selectMode(CanvasInteractionMode.document);
       case 'tool.pen':
         _chooseTool();

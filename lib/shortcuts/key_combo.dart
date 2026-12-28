@@ -40,8 +40,9 @@ class KeyCombo {
   /// Held together with Ctrl, Alt or Cmd: such a combination is not typing.
   bool get hasCommand => ctrl || alt || meta;
 
-  /// Whether the key can be pressed while a text is being typed without writing anything (the function keys, or any key with a command modifier).
-  bool get worksInText => hasCommand || _functionKeys.contains(keyId);
+  /// Whether the key can be pressed while a text is being typed without writing anything (the function keys, or a key held with
+  /// Ctrl or Cmd; bare Alt/Option writes characters on macOS and EU AltGr layouts).
+  bool get worksInText => ctrl || meta || _functionKeys.contains(keyId);
 
   /// How it reads, e.g. "Ctrl+Shift+Z" (Cmd and Option on a Mac).
   String label([TargetPlatform? platform]) {

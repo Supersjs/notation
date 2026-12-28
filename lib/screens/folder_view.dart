@@ -579,7 +579,9 @@ class _FolderViewState extends State<FolderView> {
     try {
       final views = await ViewRepository(_repo.settings).all();
       if (mounted && gen == _reloadGen) setState(() => _savedViews = views);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Could not load saved views: $e');
+    }
   }
 
   Future<void> _loadMore() async {
@@ -873,25 +875,11 @@ class _FolderViewState extends State<FolderView> {
 
   // ---- dialogs -------------------------------------------------------------
 
-  Future<String?> _askName(String title, {String initial = '', String verb = 'Create'}) {
-    final controller = TextEditingController(text: initial);
-    return showDialog<String>(
-      context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: tr('Name')),
-          onSubmitted: (v) => Navigator.pop(context, v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(tr(verb))),
-        ],
-      ),
-    ).then((name) => name == null || name.isEmpty ? null : name);
-  }
+  Future<String?> _askName(String title, {String initial = '', String verb = 'Create'}) =>
+      showDialog<String>(
+        context: context,
+        builder: (_) => _FolderNameDialog(title: title, initial: initial, verb: verb),
+      ).then((name) => name == null || name.isEmpty ? null : name);
 
   /// Picks a folder (see [pickFolder]).
   Future<(String?,)?> _pickFolder(String title, {Set<String> exclude = const {}, String? current}) =>
@@ -1206,7 +1194,11 @@ class _FolderViewState extends State<FolderView> {
         ),
       );
     }
-    return ListView(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8), children: rows);
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      itemCount: rows.length,
+      itemBuilder: (_, i) => rows[i],
+    );
   }
 
   /// A saved view opens as a screen of its own.
@@ -1842,4 +1834,39 @@ class _MenuPreviewLayout extends SingleChildLayoutDelegate {
   @override
   bool shouldRelayout(_MenuPreviewLayout old) =>
       anchor != old.anchor || padding != old.padding || textDirection != old.textDirection;
+}
+
+class _FolderNameDialog extends StatefulWidget {
+  final String title;
+  final String initial;
+  final String verb;
+  const _FolderNameDialog({required this.title, required this.initial, required this.verb});
+
+  @override
+  State<_FolderNameDialog> createState() => _FolderNameDialogState();
+}
+
+class _FolderNameDialogState extends State<_FolderNameDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(widget.title),
+        content: TextField(
+          controller: _controller,
+          autofocus: true,
+          decoration: InputDecoration(labelText: tr('Name')),
+          onSubmitted: (v) => Navigator.pop(context, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, _controller.text.trim()), child: Text(tr(widget.verb))),
+        ],
+      );
 }
