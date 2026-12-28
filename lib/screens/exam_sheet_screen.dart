@@ -40,10 +40,11 @@ Future<void> openExamSheet(BuildContext context,
   final app = AppScope.maybeOf(context);
   if (app == null) return;
   final navigator = Navigator.of(context);
-  final role = AiRoleRepository(SettingsRepository(app.repository.database));
-  await role.load();
-  final chosen = role.roleOf(folderId);
-  role.dispose();
+  final shared = app.aiRoles;
+  final roles = shared ?? AiRoleRepository(SettingsRepository(app.repository.database));
+  if (shared == null) await roles.load();
+  final chosen = roles.roleOf(folderId);
+  if (shared == null) roles.dispose();
   final repository = ExamSheetRepository(LearningRepository(app.repository.database));
   final sheet = await repository.open(folderId, partId, title);
   final log = app.mastery;

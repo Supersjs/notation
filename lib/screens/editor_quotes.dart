@@ -130,10 +130,12 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     final folders = await widget.repository.listFolders();
     if (!mounted) return null;
     final courses = AppScope.maybeOf(context)?.courses?.courses.keys.toSet() ?? const <String>{};
-    final roles = AiRoleRepository(widget.repository.settings);
-    await roles.load();
+    // (the app's own, which knows what was chosen a moment ago; read from the settings where there is none)
+    final shared = AppScope.maybeOf(context)?.aiRoles;
+    final roles = shared ?? AiRoleRepository(widget.repository.settings);
+    if (shared == null) await roles.load();
     final role = roles.roleIn(_quoteScope, {for (final f in folders) f.id: f.parentId}, courses);
-    roles.dispose();
+    if (shared == null) roles.dispose();
     final draft = _noteCitationText();
     final room = provider is ContextSized ? (provider as ContextSized).contextChars : 24000;
     if (draft.length > room) throw StateError('the draft is too long for the model');
