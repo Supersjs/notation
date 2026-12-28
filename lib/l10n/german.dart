@@ -5051,6 +5051,7 @@ const germanTexts = <String, String>{
   'The result is kept with the course as a practice exam; it does not count towards the grade.': 'Das Ergebnis wird als Probeprüfung beim Kurs gespeichert; es zählt nicht für die Note.',
   '{n} part is weak or fading before the exam: make the plan again to give it more time.': '{n} Teil ist vor der Prüfung schwach oder verblasst: Erstelle den Plan neu, damit er mehr Zeit bekommt.',
   '{n} parts are weak or fading before the exam: make the plan again to give them more time.': '{n} Teile sind vor der Prüfung schwach oder verblasst: Erstelle den Plan neu, damit sie mehr Zeit bekommen.',
+  'Covered by your results: {n} %': 'Durch deine Ergebnisse abgedeckt: {n} %',
   'Covered {c} % · no tests yet': 'Abgedeckt {c} % · noch keine Tests',
   'Covered {c} % · recall on exam day {r} %': 'Abgedeckt {c} % · Erinnerung am Prüfungstag {r} %',
   'Show more': 'Mehr anzeigen',

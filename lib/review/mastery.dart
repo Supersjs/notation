@@ -298,6 +298,37 @@ class MasteryIndex {
   /// The ids of the cards at [places] that are due at [when]: what a review of those places goes through.
   Set<String> dueCardIds(Iterable<Place> places, DateTime when) => {for (final c in cardsAt(places)) if (c.schedule.isDue(when) && !_suspended.contains(c.id)) c.id};
 
+  /// Whether the checked answers in [log] (in the order they happened) show that it is known: the last one was right, and the last three
+  /// together were at least 0.8. So one wrong answer is made good by three right ones, not by the next lucky one.
+  static bool _strong(List<MasteryEntry> log) {
+    if (log.isEmpty || _answer(log.last.score) != Recall.good) return false;
+    final last = log.length > 3 ? log.sublist(log.length - 3) : log;
+    return last.fold<double>(0, (n, e) => n + e.score) / last.length >= 0.8 - 1e-9;
+  }
+
+  /// How many right answers show a part that has no pages (a section of a written document).
+  static const answersForSection = 3;
+
+  /// The share (0 to 1) of [u] that strong checked results show to be known, without a study session. Only the log counts (quizzes, exams,
+  /// problems, oral exams), not the cards: those are answered in passing and graded by feeling.
+  ///
+  /// A part with pages: the share of its pages with strong results of their own; an answer about the note as a whole says nothing of a page.
+  /// A part without pages takes all answers of its note, and there have to be [answersForSection] right ones for each of the [sharing]
+  /// parts of the plan that go by this note as a whole: which of them an answer was about is not known.
+  double provenShare(StudyUnit u, {int sharing = 1}) {
+    final n = u.manual ? null : _notes[u.noteId];
+    if (n == null) return 0;
+    if (u.hasPages) {
+      final from = u.fromPage!, to = u.toPage!;
+      if (to < from) return 0;
+      return [for (var p = from; p <= to; p++) if (_strong(n.pages[p]?.log ?? const [])) p].length / (to - from + 1);
+    }
+    final log = [for (final b in [...n.pages.values, ?n.whole]) ...b.log]..sort((x, y) => x.at.compareTo(y.at));
+    if (!_strong(log)) return 0;
+    final right = log.where((e) => _answer(e.score) == Recall.good).length;
+    return math.min(1.0, right / (answersForSection * math.max(1, sharing)));
+  }
+
   Mastery forUnit(StudyUnit u, DateTime when) => recallAt(placesOfUnit(u), when);
 
   Mastery forTopic(KnowledgeGraph g, int cluster, DateTime when) => recallAt(placesOfTopic(g, cluster), when);

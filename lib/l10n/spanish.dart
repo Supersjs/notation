@@ -5214,6 +5214,7 @@ const spanishTexts = <String, String>{
   'Facts of the graph (older cards)': 'Hechos del grafo (tarjetas antiguas)',
   '{n} part is weak or fading before the exam: make the plan again to give it more time.': '{n} parte es débil o se está olvidando antes del examen: vuelve a hacer el plan para darle más tiempo.',
   '{n} parts are weak or fading before the exam: make the plan again to give them more time.': '{n} partes son débiles o se están olvidando antes del examen: vuelve a hacer el plan para darles más tiempo.',
+  'Covered by your results: {n} %': 'Cubierto por tus resultados: {n} %',
   'Covered {c} % · no tests yet': 'Cubierto {c} % · aún sin pruebas',
   'Covered {c} % · recall on exam day {r} %': 'Cubierto {c} % · recuerdo el día del examen {r} %',
   'Not tested yet': 'Aún sin probar',

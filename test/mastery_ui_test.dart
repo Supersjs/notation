@@ -167,6 +167,25 @@ void main() {
       mastery.dispose();
     });
 
+    testWidgets('says what is covered by results, in the plan and at the part', (tester) async {
+      phone(tester);
+      await data(tester, evidence: false);
+      await tester.runAsync(() async {
+        for (var p = 0; p < 5; p++) {
+          await log.add(MasteryEntry.now(noteId, 1, page: p, at: now.subtract(const Duration(days: 1))));
+        }
+        await mastery.refresh();
+      });
+      await tester.pumpWidget(MaterialApp(home: StudyPlanDetail(planner: planner, planId: 'p1', clock: () => now, cards: cards, mastery: mastery)));
+      await settle(tester);
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('plan-by-results'))).data, 'Covered by your results: 25 %');
+      await tester.tap(find.byKey(const ValueKey('plan-tab-parts')));
+      await settle(tester);
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('plan-part-standing-u1'))).data, 'Covered by your results: 50 %');
+      expect(tester.widget<app.Text>(find.byKey(const ValueKey('plan-part-standing-u2'))).data, 'Not started');
+      mastery.dispose();
+    });
+
     testWidgets('has no Show in graph without the graph, and no recall without evidence', (tester) async {
       phone(tester);
       await data(tester, evidence: false);

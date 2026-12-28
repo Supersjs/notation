@@ -66,6 +66,7 @@ void main() {
     // 2. Each problem is set beside the lecture, worked on and checked
     PlanProgress progress(Iterable<MasteryEntry> entries) => PlanProgress.of(plan, now, index: MasteryIndex.of(const [], entries.toList()));
     expect(progress(const []).recallAtExam, isNull);
+    expect(progress(const []).readiness, 0);
     await real(tester, () async {
       await sheets.mark(sheet, split, 1);
       var problems = (await sheets.of(sheet))!.problems;
@@ -79,6 +80,8 @@ void main() {
     }, 'step 2: the sheet is worked on');
     final after = progress(await real(tester, () => log.all(), 'step 2: the evidence is read'));
     expect(after.recallAtExam, isNotNull, reason: 'step 2: what was solved counts for the lecture part of the plan');
+    expect(after.covered, inExclusiveRange(0, 0.5), reason: 'step 2: the solved problem covers its page, and only that, without a session');
+    expect(after.readiness, inExclusiveRange(0, after.covered));
     final unsolved = await real(tester, () => unsolvedProblems(sheets), 'step 2: what is not solved');
     expect([for (final u in unsolved) u.problem.label].join(', '), '2');
 

@@ -149,11 +149,11 @@ void main() {
       return percent();
     }
 
-    // answers on the note tell how much of what was covered will still be there: well answered is readier than badly answered, and
-    // neither is more than was covered
+    // right answers on every page cover the parts no session was done of; wrong ones after them cover nothing and lower what was done
     final well = await answered(1);
     final badly = await answered(0);
-    expect(well, lessThanOrEqualTo(covered));
+    expect(well, greaterThan(covered));
+    expect(badly, lessThan(covered));
     expect(well, greaterThan(badly));
 
     // the plan is deleted: no dead link

@@ -194,7 +194,7 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     final now = (clock ?? DateTime.now)();
     final days = DateTime(e.exam.year, e.exam.month, e.exam.day).difference(DateTime(now.year, now.month, now.day)).inDays;
     final progress = PlanProgress.of(e, now, current: planner.current()?.plan.id == e.id ? planner.current()!.session : null, index: _index);
-    final curve = PlanProgress.curve(e, now);
+    final curve = PlanProgress.curve(e, now, index: _index);
     final sessions = [...e.sessions]..sort((a, b) => a.session.start.compareTo(b.session.start));
     final done = sessions.where((s) => s.credited).length;
     final left = sessions.where((s) => !s.credited && s.session.end.isAfter(now)).fold<int>(0, (n, s) => n + s.session.minutes);
@@ -319,6 +319,8 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                   key: const ValueKey('plan-recall'),
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
+              if ((progress.coveredByResults * 100).round() case final n when progress.hasParts && n > 0)
+                Text.verbatim(tr('Covered by your results: {n} %', {'n': n}), key: const ValueKey('plan-by-results'), style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
               const SizedBox(height: 6),
               Text.verbatim(facts.join('  ·  '), style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
             ]),
@@ -340,7 +342,8 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   Widget _standing(BuildContext context, StudyPlanEntry e, List<StudyUnit> parts) {
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final count = {for (final s in PartStanding.values) s: parts.where((u) => partStanding(e.progress[u.id]) == s).length};
+    final at = PlanProgress.progressWithResults(e, _index);
+    final count = {for (final s in PartStanding.values) s: parts.where((u) => partStanding(at[u.id]) == s).length};
     final colors = {
       PartStanding.notStarted: scheme.surfaceContainerHighest,
       PartStanding.learning: scheme.primary.withValues(alpha: 0.35),
@@ -381,7 +384,8 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   Widget _focus(BuildContext context, StudyPlanEntry e, List<StudyUnit> parts) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final focus = focusParts(e);
+    final at = PlanProgress.progressWithResults(e, _index);
+    final focus = focusParts(e, progress: at);
     if (focus.isEmpty) {
       return Column(key: const ValueKey('plan-focus'), crossAxisAlignment: CrossAxisAlignment.start, children: [
         _section(context, tr('Focus on these')),
@@ -410,10 +414,10 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text.verbatim(u.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyLarge)),
-                    Text.verbatim(names[partStanding(e.progress[u.id])]!, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                    Text.verbatim(names[partStanding(at[u.id])]!, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
                   ]),
                   const SizedBox(height: 6),
-                  LayeredBar(value: e.progress[u.id]?.reviewed ?? 0, behind: e.progress[u.id]?.learned ?? 0, height: 3),
+                  LayeredBar(value: at[u.id]?.reviewed ?? 0, behind: at[u.id]?.learned ?? 0, height: 3),
                 ]),
               ),
             ),
@@ -571,6 +575,10 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
   Widget _part(BuildContext context, StudyPlanEntry e, StudyUnit u) {
     final theme = Theme.of(context);
     final p = e.progress[u.id];
+    final at = PlanProgress.progressWithResults(e, _index)[u.id];
+    // (said only where the results show more than the sessions did)
+    final proven = PlanProgress.resultShares(e, _index)[u.id] ?? 0;
+    final byResults = proven > (p?.reviewed ?? 0) + 0.005 ? tr('Covered by your results: {n} %', {'n': (proven * 100).round()}) : null;
     final points = e.material[u.id]?.points ?? const <String>[];
     final difficulty = switch (u.difficulty) { Difficulty.easy => tr('Easy'), Difficulty.medium => tr('Medium'), Difficulty.hard => tr('Hard') };
     return _flat(
@@ -585,16 +593,21 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
               Text.verbatim(u.title, style: theme.textTheme.bodyLarge),
               Text.verbatim([if (u.hasPages) pagesTitle(u.fromPage!, u.toPage!), _length(u.learnMinutes), difficulty].join(' · '), style: theme.textTheme.bodySmall),
               const SizedBox(height: 4),
-              LayeredBar(value: (p?.reviewed ?? 0).clamp(0.0, p?.learned ?? 0), behind: p?.learned ?? 0, height: 6),
+              LayeredBar(value: (at?.reviewed ?? 0).clamp(0.0, at?.learned ?? 0), behind: at?.learned ?? 0, height: 6),
               const SizedBox(height: 2),
               Text.verbatim(
-                p == null || p.learned == 0
-                    ? tr('Not started')
-                    : p.reviewed >= 0.99
+                [
+                  if (p != null && p.learned > 0)
+                    p.reviewed >= 0.99
                         ? tr('Learnt and gone over')
                         : p.learned >= 0.99
                             ? tr('Learnt, to be gone over')
-                            : tr('{n} % learnt', {'n': (p.learned * 100).round()}),
+                            : tr('{n} % learnt', {'n': (p.learned * 100).round()})
+                  else if (byResults == null)
+                    tr('Not started'),
+                  ?byResults,
+                ].join(' · '),
+                key: ValueKey('plan-part-standing-${u.id}'),
                 style: theme.textTheme.labelSmall,
               ),
               if (!u.manual) _partRecall(context, e, u),
