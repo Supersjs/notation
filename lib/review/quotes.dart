@@ -314,7 +314,7 @@ Map<String, String> headingsOfQuotes(List<Quote> quotes, String document) {
   close();
   return {
     for (final q in quotes)
-      for (final (title, text) in sections.where((s) => isUsed(q, s.$2)).take(1)) q.anchor: title,
+      for (final (title, _) in sections.where((s) => isUsed(q, s.$2)).take(1)) q.anchor: title,
   };
 }
 
