@@ -76,6 +76,11 @@ bool syncedSetting(String key) =>
     key.startsWith('planpart:') ||
     // how the assistant helps in each course (see AiRoleRepository): the person's own, a shared course does not carry it
     key.startsWith('course_ai:') ||
+    // what the colours of highlights mean in a course, and what was said about quotes (see QuoteStore)
+    key.startsWith('course_colors:') ||
+    key.startsWith('quote_source:') ||
+    key.startsWith('quote_headings:') ||
+    key.startsWith('quote_text:') ||
     key.startsWith('mock_exam:') ||
     // the stretches of the focus timer, one key each, and the class timetable of each course (see FocusRepository, TimetableRepository)
     key.startsWith('focus:') ||
