@@ -117,6 +117,75 @@ void main() {
       expect(const RecallBandPainter(0, Color(0xFF000000)).shouldRepaint(const RecallBandPainter(1, Color(0xFF000000))), isTrue);
     });
 
+    testWidgets('the band moves with its page when the page is scrolled sideways, without a jump', (tester) async {
+      final model = MarginModel(MarginRegistry()..register(marks()), prefs: const MarginPrefs(band: true));
+      addTearDown(model.dispose);
+      model.refresh();
+      final left = ValueNotifier<double>(0);
+      addTearDown(left.dispose);
+      var room = 40.0;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: MarginOverlay(
+            model: model,
+            view: left,
+            snapshot: () => MarginSnapshot(area: const Size(800, 600), scale: 1, pageRect: (p) => Rect.fromLTWH(left.value, 0, 1200, 170), pages: const [0], rightLimit: 760, leftRoom: room),
+            onLens: () {},
+          ),
+        ),
+      ));
+      // room beside the page, none (zoomed wider than the screen), and less than the band hangs out
+      for (final (space, out) in [(40.0, 8.0), (0.0, 0.0), (5.0, 5.0)]) {
+        room = space;
+        for (final x in [40.0, 8.0, 7.0, 0.0, -3.0]) {
+          left.value = x;
+          await tester.pump();
+          expect(tester.getTopLeft(find.byKey(const ValueKey('margin-band-0'), skipOffstage: false)).dx, x - out, reason: 'room $space, page at $x');
+        }
+      }
+    });
+
+    testWidgets('the band is at its new place in the same frame as the pages when a bar takes room beside them', (tester) async {
+      final model = MarginModel(MarginRegistry()..register(marks()), prefs: const MarginPrefs(band: true));
+      addTearDown(model.dispose);
+      model.refresh();
+      final view = ValueNotifier(0), bar = ValueNotifier<double>(0);
+      addTearDown(view.dispose);
+      addTearDown(bar.dispose);
+      var width = 0.0; // measured by the pages at layout, as the editor does
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<double>(
+            valueListenable: bar,
+            builder: (context, taken, _) => Row(children: [
+              SizedBox(width: taken),
+              Expanded(
+                child: Stack(children: [
+                  LayoutBuilder(builder: (context, box) {
+                    width = box.maxWidth;
+                    return const SizedBox.expand();
+                  }),
+                  Positioned.fill(
+                    child: MarginOverlay(
+                      model: model,
+                      view: view,
+                      snapshot: () => MarginSnapshot(area: Size(width, 600), scale: 0.5, pageRect: (p) => p == 0 ? Rect.fromLTWH((width - 400) / 2, 0, 400, 170) : null, pages: const [0], rightLimit: width - 40),
+                      onLens: () {},
+                    ),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ));
+      for (final taken in [0.0, 100.0, 0.0]) {
+        bar.value = taken;
+        await tester.pump();
+        expect(tester.getTopLeft(find.byKey(const ValueKey('margin-band-0'))).dx, taken + (800 - taken - 400) / 2 - 8);
+      }
+    });
+
     testWidgets('the band is turned on in the settings of the margin', (tester) async {
       late NoteRepository repo;
       await tester.runAsync(() async {
