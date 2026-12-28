@@ -328,7 +328,10 @@ class GraphService extends ChangeNotifier {
   /// How the notes of the kept graph [id] differ from what it was made of, and about how many requests to the AI model bringing it up to
   /// date takes (null: there is no such graph). Asked when a graph is shown, not at every change of anything: an answer is kept until
   /// the notes change.
-  Future<GraphChanges?> changesOf(int id) => _looking[id] ??= _changesOf(id).whenComplete(() => _looking.remove(id));
+  Future<GraphChanges?> changesOf(int id) => _looking[id] ??= _changesOf(id).whenComplete(() {
+        // (in braces: `remove` gives back this very future, and whenComplete would wait for it, that is for itself)
+        _looking.remove(id);
+      });
 
   /// The notes of [folder] and the folders in it (null: all), by their stamps, locked ones included.
   Future<Map<String, NoteStamp>> stampsIn(String? folder) async {
