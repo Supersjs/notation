@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/flashcards.dart';
+import 'package:notes/ai/spaced_repetition.dart';
+import 'package:notes/data/card_repository.dart';
 import 'package:notes/review/mastery.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/study_material.dart';
@@ -167,7 +170,69 @@ void main() {
       final rx = idx.forUnit(x, exam).recall!, rb = idx.forUnit(big, exam).recall!;
       expect(p.recallAtExam, closeTo((x.learnMinutes * rx + big.learnMinutes * rb) / (x.learnMinutes + big.learnMinutes), 1e-9));
       expect(p.unknownShare, closeTo(0, 1e-9));
-      expect(p.readiness, 0, reason: 'nothing was covered');
+      // x has one right answer of the three a part without pages needs; the wrong one covers nothing
+      final share = x.learnMinutes / (x.learnMinutes + big.learnMinutes) / 3;
+      expect(p.covered, closeTo(share, 1e-9));
+      expect(p.readiness, closeTo(share * rx, 1e-9));
+    });
+  });
+
+  group('what strong checked results cover', () {
+    const pages = StudyUnit(id: 'x', noteId: 'n', title: 'X', fromPage: 0, toPage: 3, minutes: 30);
+    const other = StudyUnit(id: 'y', noteId: 'm', title: 'Y', fromPage: 0, toPage: 3, minutes: 30);
+    var minute = 0;
+    MasteryEntry right(int? page, [double score = 1]) => MasteryEntry.now('n', score, page: page, at: now.subtract(const Duration(days: 1)).add(Duration(minutes: minute++)));
+    MasteryIndex log(List<MasteryEntry> rows) => MasteryIndex.of(const [], rows);
+    StudyPlanEntry of(List<StudyUnit> units, [Map<String, UnitProgress> progress = const {}]) =>
+        StudyPlanEntry(id: 'p', name: 'P', exam: DateTime(2026, 12, 2), units: units, progress: progress);
+
+    test('without a session, the pages with right answers are covered, and readiness is that times the recall', () {
+      final idx = log([right(0), right(1)]);
+      final p = PlanProgress.of(of(const [pages, other]), now, index: idx);
+      expect(p.covered, closeTo(0.25, 1e-9), reason: 'two of four pages of one of two parts');
+      expect(p.coveredByResults, closeTo(0.25, 1e-9));
+      expect(p.readiness, closeTo(0.25 * idx.forUnit(pages, DateTime(2026, 12, 2)).recall!, 1e-9));
+      expect(PlanProgress.of(of(const [pages, other]), now).covered, 0, reason: 'without the results it is what the sessions did');
+    });
+
+    test('a half right or wrong answer covers nothing, and a wrong one is made good by three right ones', () {
+      expect(log([right(0, 0.5)]).provenShare(pages), 0);
+      expect(log([right(0), right(0, 0)]).provenShare(pages), 0);
+      expect(log([right(0, 0), right(0)]).provenShare(pages), 0);
+      expect(log([right(0, 0), right(0), right(0), right(0)]).provenShare(pages), 0.25);
+    });
+
+    test('an answer about the whole note covers no page; a part without pages needs three for each part that shares the note', () {
+      expect(log([right(null), right(null), right(null)]).provenShare(pages), 0);
+      const s1 = StudyUnit(id: 's1', noteId: 'n', title: 'S1', minutes: 30), s2 = StudyUnit(id: 's2', noteId: 'n', title: 'S2', minutes: 30);
+      final idx = log([right(null), right(null), right(null)]);
+      expect(PlanProgress.resultShares(of(const [s1]), idx), {'s1': 1.0});
+      expect(PlanProgress.resultShares(of(const [s1, s2]), idx), {'s1': 0.5, 's2': 0.5});
+    });
+
+    test('cards cover nothing', () {
+      final card = ReviewCard(id: 'c', source: 'n', card: const Flashcard('Q', 'A', page: 0), schedule: const CardSchedule().review(Recall.easy, now.subtract(const Duration(days: 1))));
+      final idx = MasteryIndex.of([card], const []);
+      expect(idx.forUnit(pages, now).recall, isNotNull);
+      expect(idx.provenShare(pages), 0);
+    });
+
+    test('sessions and results are not added up: the one that shows more counts', () {
+      final idx = log([right(0), right(1)]);
+      final more = PlanProgress.of(of(const [pages], const {'x': (learned: 1.0, reviewed: 1.0)}), now, index: idx);
+      expect((more.covered, more.coveredByResults), (1.0, 0.0));
+      final less = PlanProgress.of(of(const [pages], const {'x': (learned: 0.25, reviewed: 0.0)}), now, index: idx);
+      expect(less.covered, closeTo(0.5, 1e-9));
+      expect(less.coveredByResults, closeTo(0.5 - 0.6 * 0.25, 1e-9));
+    });
+
+    test('a part the results cover fully is done, and no longer one to focus on', () {
+      final idx = log([for (var i = 0; i < 4; i++) right(i)]);
+      final e = of(const [pages, other]);
+      final at = PlanProgress.progressWithResults(e, idx);
+      expect(partStanding(at['x']), PartStanding.done);
+      expect([for (final u in focusParts(e, progress: at)) u.id], ['y']);
+      expect(e.progress, isEmpty, reason: 'the plan itself is not changed');
     });
   });
 }

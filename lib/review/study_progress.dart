@@ -16,8 +16,12 @@ class PlanProgress {
   /// of it (cards answered, quizzes graded) counts that much times the chance of remembering it on the day of the exam.
   final double readiness;
 
-  /// How much is covered (0..1), counted like [readiness] but without what is remembered: what the sessions did.
+  /// How much is covered (0..1), counted like [readiness] but without what is remembered: what the sessions did, or what strong checked
+  /// results show to be known, whichever is more for a part (see [progressWithResults]).
   final double covered;
+
+  /// The share of [covered] that is there by the results alone: what the sessions did not cover.
+  final double coveredByResults;
 
   /// The chance of remembering the parts on the day of the exam (0..1), weighed by how long each part takes to learn, over the parts that
   /// have evidence; null when none has (nothing was tested yet, or there is no mastery to ask).
@@ -52,6 +56,7 @@ class PlanProgress {
   const PlanProgress({
     required this.readiness,
     double? covered,
+    this.coveredByResults = 0,
     this.recallAtExam,
     this.unknownShare = 1,
     required this.planned,
@@ -94,6 +99,31 @@ class PlanProgress {
     return {for (final u in e.units) if (u.included) u.id: index.forUnit(u, day).recall};
   }
 
+  /// The share (0..1) of each included part of [e] that strong checked results show to be known (see [MasteryIndex.provenShare]); a part
+  /// with none is left out.
+  static Map<String, double> resultShares(StudyPlanEntry e, MasteryIndex index) {
+    final whole = <String, int>{};
+    for (final u in e.units) {
+      if (u.included && !u.manual && !u.hasPages) whole[u.noteId] = (whole[u.noteId] ?? 0) + 1;
+    }
+    return {
+      for (final u in e.units)
+        if (u.included)
+          if (index.provenShare(u, sharing: whole[u.noteId] ?? 1) case final share when share > 0) u.id: share,
+    };
+  }
+
+  /// What is done of each part: by the sessions, or by the results where these show more. The two are not added up, as they may be about
+  /// the same pages. (Only worked out, never written into the plan: the results may change.)
+  static Map<String, UnitProgress> progressWithResults(StudyPlanEntry e, MasteryIndex index) {
+    final out = {...e.progress};
+    resultShares(e, index).forEach((id, share) {
+      final p = out[id] ?? (learned: 0.0, reviewed: 0.0);
+      out[id] = (learned: math.max(p.learned, share), reviewed: math.max(p.reviewed, share));
+    });
+    return out;
+  }
+
   /// A part's own readiness (0..1), the same way as for the plan.
   static double partReady(UnitProgress? p) {
     if (p == null) return 0;
@@ -125,11 +155,12 @@ class PlanProgress {
       }
     }
     final recall = index == null ? null : recallsAtExam(e, index);
-    final covered = _ready(e, e.progress);
-    final readiness = recall == null ? covered : _ready(e, e.progress, recall: recall);
+    final progress = index == null ? e.progress : progressWithResults(e, index);
+    final covered = _ready(e, progress);
+    final readiness = recall == null ? covered : _ready(e, progress, recall: recall);
     // the marker is scaled by the same recall as the ring, so that a ring below it is behind by the same measure
     final planned = _ready(e, promised, recall: recall);
-    // (the pace is about what the sessions did, not about what is remembered: it compares coverage with coverage)
+    // (the pace is about what is covered, not about what is remembered: it compares coverage with coverage)
     final gap = covered - _ready(e, promised);
     final parts = [for (final u in e.units) if (u.included) u];
     final minutes = parts.fold<int>(0, (n, u) => n + u.learnMinutes);
@@ -140,6 +171,7 @@ class PlanProgress {
     return PlanProgress(
       readiness: readiness,
       covered: covered,
+      coveredByResults: math.max(0, covered - _ready(e, e.progress)),
       recallAtExam: testedMinutes == 0 ? null : tested.fold<double>(0, (n, u) => n + u.learnMinutes * recall![u.id]!) / testedMinutes,
       unknownShare: minutes == 0 ? 1 : 1 - testedMinutes / minutes,
       planned: planned,
@@ -155,8 +187,9 @@ class PlanProgress {
   }
 
   /// How ready the plan is at the end of each day from its first session to the exam: what the sessions promise ([ProgressPoint.planned])
-  /// and what was done ([ProgressPoint.actual], only up to [now]: null after it).
-  static List<ProgressPoint> curve(StudyPlanEntry e, DateTime now) {
+  /// and what was done ([ProgressPoint.actual], only up to [now]: null after it). Today's point also counts what the results in [index] show.
+  static List<ProgressPoint> curve(StudyPlanEntry e, DateTime now, {MasteryIndex? index}) {
+    final standing = index == null ? e.progress : progressWithResults(e, index);
     final sessions = e.sessions.where((s) => !s.gone).toList();
     if (sessions.isEmpty || !e.units.any((u) => u.included)) return const [];
     DateTime day(DateTime t) => DateTime(t.year, t.month, t.day);
@@ -192,7 +225,7 @@ class PlanProgress {
           }
         }
       }
-      out.add(ProgressPoint(d, _ready(e, planned), d.isAfter(today) ? null : (d == today ? math.max(_ready(e, actual), _ready(e, e.progress)) : _ready(e, actual))));
+      out.add(ProgressPoint(d, _ready(e, planned), d.isAfter(today) ? null : (d == today ? math.max(_ready(e, actual), _ready(e, standing)) : _ready(e, actual))));
     }
     return out;
   }
@@ -246,10 +279,11 @@ PartStanding partStanding(UnitProgress? p) {
 }
 
 /// The parts of [e] that still need the most work (what is left of each, weighed by how long it takes to learn), most first, at most
-/// [count]. Parts that are done are left out.
-List<StudyUnit> focusParts(StudyPlanEntry e, {int count = 3}) {
-  final open = [for (final u in e.units) if (u.included && partStanding(e.progress[u.id]) != PartStanding.done) u];
-  double left(StudyUnit u) => (1 - PlanProgress.partReady(e.progress[u.id])) * u.learnMinutes;
+/// [count]. Parts that are done are left out. [progress] is how far each part is (that of the sessions of [e] when not given).
+List<StudyUnit> focusParts(StudyPlanEntry e, {int count = 3, Map<String, UnitProgress>? progress}) {
+  final at = progress ?? e.progress;
+  final open = [for (final u in e.units) if (u.included && partStanding(at[u.id]) != PartStanding.done) u];
+  double left(StudyUnit u) => (1 - PlanProgress.partReady(at[u.id])) * u.learnMinutes;
   open.sort((a, b) => left(b).compareTo(left(a)));
   return open.take(count).toList();
 }

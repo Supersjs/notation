@@ -71,8 +71,14 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 
 ## Plans
 
-* **Readiness** is coverage times recall on the exam day: each part counts what the sessions covered (learnt, and gone over) times its recall
+* **Readiness** is coverage times recall on the exam day: each part counts what is covered of it (learnt, and gone over) times its recall
   on the exam day (1 when nothing was tested), weighed by how long the part takes to learn. The plan says "Covered c % · recall on exam day r %".
+* **Coverage** comes from the sessions, or from strong checked results where these show more (`MasteryIndex.provenShare`); the two are not
+  added up. A page is covered by results when the last logged answer there was right (0.8 or more) and the last three average at least 0.8;
+  a part counts the share of its pages that are. An answer about the note as a whole covers no page. A part without pages needs three right
+  answers in its note, and three for each part of the plan that goes by that note as a whole. Cards do not cover anything: they are graded by
+  feeling. The plan says "Covered by your results: n %" where they add to the sessions. It is worked out each time and never written into the
+  plan, and the booked sessions stay as they are.
 * The **marker** on the ring (what the sessions that are over promised) is scaled by the same recall, so that a ring below it is behind by
   the same measure.
 * **Pace** (on track, ahead, behind) compares coverage with coverage: a poor recall does not by itself say "behind".

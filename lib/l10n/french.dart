@@ -5195,6 +5195,7 @@ const frenchTexts = <String, String>{
   'Facts of the graph (older cards)': 'Faits du graphe (anciennes cartes)',
   '{n} part is weak or fading before the exam: make the plan again to give it more time.': '{n} partie est faible ou s’estompe avant l’examen : refaites le plan pour lui consacrer plus de temps.',
   '{n} parts are weak or fading before the exam: make the plan again to give them more time.': '{n} parties sont faibles ou s’estompent avant l’examen : refaites le plan pour leur consacrer plus de temps.',
+  'Covered by your results: {n} %': 'Couvert par vos résultats : {n} %',
   'Covered {c} % · no tests yet': 'Couvert {c} % · pas encore de tests',
   'Covered {c} % · recall on exam day {r} %': 'Couvert {c} % · rappel le jour de l’examen {r} %',
   'Not tested yet': 'Pas encore testé',
