@@ -103,6 +103,11 @@ class LearningSync {
             final note = grp.substring(grp.indexOf(':') + 1);
             if (closed.contains(note) || (await txn.query('sync_tombstones', columns: ['id'], where: "kind = 'note' AND id = ?", whereArgs: [note])).isNotEmpty) continue;
           }
+          // (nor a line of an exam sheet that was taken from a note that is deleted for good)
+          if (removed == 0 && grp.startsWith(LearningRepository.examSheetPrefix)) {
+            final from = (t['data'] as Map)['noteId'];
+            if (from is String && (await txn.query('sync_tombstones', columns: ['id'], where: "kind = 'note' AND id = ?", whereArgs: [from])).isNotEmpty) continue;
+          }
           // (what was kept with a note that is deleted for good does not come back)
           if (removed == 0 && grp.startsWith(LearningRepository.noteMadePrefix) && (await txn.query('sync_tombstones', columns: ['id'], where: "kind = 'note' AND id = ?", whereArgs: [grp.substring(LearningRepository.noteMadePrefix.length)])).isNotEmpty) continue;
           final old = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
