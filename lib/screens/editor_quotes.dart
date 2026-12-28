@@ -92,7 +92,65 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
       onType: (q, text) => _quoteReader.store.saveTypedText(q.anchor, text),
       onInsert: _insertQuote,
       onPutUnder: (q, heading) => _quoteReader.store.putUnder(widget.noteId, q.anchor, heading),
+      onGoHeading: (title) {
+        final at = offsetOfFragment(_documentController.text, title);
+        if (at == null) return;
+        if (sheet) close();
+        _jumpToText(at);
+      },
+      below: _canLookOver ? (context, data) => EssayLookBox(look: (cancel) => _lookOver(data, cancel), onAccept: _acceptOutline) : null,
     );
+  }
+
+  bool get _canLookOver {
+    final provider = widget.ai?.provider;
+    return provider != null && provider.state == ProviderState.ready && _on(Feature.assistant) && (AppScope.maybeOf(context)?.aiSwitch?.enabled ?? true);
+  }
+
+  /// Asks the model to look over the written document against the quotes of [data]; null: nothing was sent.
+  Future<({String look, String? proposal})?> _lookOver(QuotesData data, AiCancel cancel) async {
+    final provider = widget.ai?.provider;
+    if (provider == null) return null;
+    if (provider is OffDevice && (provider as OffDevice).sendsOffDevice) {
+      final send = await showDialog<bool>(
+        context: context,
+        builder: (context) => PlatformAlertDialog(
+          content: Text.verbatim(tr('Looking it over sends your text and the highlighted passages to {destination}.', {'destination': (provider as OffDevice).destination})),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            FilledButton(key: const ValueKey('essay-send'), onPressed: () => Navigator.pop(context, true), child: const Text('Send it')),
+          ],
+        ),
+      );
+      if (send != true) return null;
+    }
+    // how the assistant helps in the course of this note
+    final folders = await widget.repository.listFolders();
+    if (!mounted) return null;
+    final courses = AppScope.maybeOf(context)?.courses?.courses.keys.toSet() ?? const <String>{};
+    final roles = AiRoleRepository(widget.repository.settings);
+    await roles.load();
+    final role = roles.roleIn(_quoteScope, {for (final f in folders) f.id: f.parentId}, courses);
+    roles.dispose();
+    final draft = _noteCitationText();
+    final room = provider is ContextSized ? (provider as ContextSized).contextChars : 24000;
+    if (draft.length > room) throw StateError('the draft is too long for the model');
+    final prompt = essayLookPrompt(draft, data.quotes, role: role, names: data.names, room: room);
+    final answer = await AiService.completeWhole(provider, prompt, maxTokens: 900, cancel: cancel);
+    // what a quoted passage of the answer may be from: the draft, the passages, and the pages of the PDFs they are in
+    final sources = [draft, for (final q in data.quotes) q.text];
+    for (final id in {for (final q in data.quotes) q.noteId}) {
+      sources.addAll((await widget.repository.text.pdfPages(id)) ?? const <String>[]);
+    }
+    return essayLookAnswer(answer, sources, role: role, leftOut: tr('[a quote that is not in your sources was left out]'));
+  }
+
+  /// The accepted outline goes to the end of the written document.
+  void _acceptOutline(String outline) {
+    _flushMeta();
+    final all = insertParagraph(_documentController.text, outline);
+    setState(() => _documentController.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length)));
+    _recordMeta();
   }
 
   QuoteReader get _quoteReader => _quoteReaderKept ??= QuoteReader(widget.repository, scan: widget.ocr == null ? null : scanWith(widget.ocr!));

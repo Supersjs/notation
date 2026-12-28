@@ -124,6 +124,9 @@ class QuotesPanel extends StatefulWidget {
   final Future<void> Function(Quote, String? heading)? onPutUnder;
   final Future<void> Function(Quote)? onMakeCard;
 
+  /// Shows the heading [title] of the note.
+  final void Function(String title)? onGoHeading;
+
   /// Opens the meanings of the colours.
   final Future<void> Function(List<Quote>)? onNameColours;
 
@@ -144,6 +147,7 @@ class QuotesPanel extends StatefulWidget {
     this.onInsert,
     this.onType,
     this.onPutUnder,
+    this.onGoHeading,
     this.onMakeCard,
     this.onNameColours,
     this.below,
@@ -301,7 +305,8 @@ class _QuotesPanelState extends State<QuotesPanel> {
             then: _then,
           );
       Widget head(String text, {String? heading, bool drop = false}) {
-        final label = Padding(padding: const EdgeInsets.only(top: Paper.gapL, bottom: Paper.gapS), child: Text.verbatim(text, style: muted?.copyWith(letterSpacing: 0.6)));
+        Widget label = Padding(padding: const EdgeInsets.only(top: Paper.gapL, bottom: Paper.gapS), child: Text.verbatim(text, style: muted?.copyWith(letterSpacing: 0.6)));
+        if (heading != null && widget.onGoHeading != null) label = InkWell(onTap: () => widget.onGoHeading!(heading), child: label);
         if (!drop || widget.onPutUnder == null) return label;
         return DragTarget<Quote>(
           onAcceptWithDetails: (d) => _then(widget.onPutUnder!(d.data, heading)),

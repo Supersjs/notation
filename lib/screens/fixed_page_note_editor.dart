@@ -394,7 +394,9 @@ import '../widgets/pen_tip.dart';
 import 'review_bar.dart';
 import 'replay_screen.dart';
 
-import '../review/ai_role.dart' show courseFolderOf;
+import '../review/ai_role.dart';
+import '../review/essay_look.dart';
+import 'essay_look_box.dart';
 import '../review/quote_reader.dart';
 import '../review/quotes.dart';
 import 'quotes_panel.dart';
