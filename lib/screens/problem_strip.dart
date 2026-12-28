@@ -60,6 +60,12 @@ class SheetController extends ChangeNotifier {
 
   Map<String, String?> _parents = const {};
 
+  /// The name of that folder.
+  String courseName = '';
+
+  /// Whether the sheet's graded part is handed in.
+  bool get handedIn => course?.handedIn.contains(sheet?.partId) ?? false;
+
   /// Minutes of focus on this note.
   int minutes = 0;
 
@@ -96,13 +102,15 @@ class SheetController extends ChangeNotifier {
     final found = await repository.of(noteId);
     final db = notes.database;
     final row = await db.query('notes', columns: ['folder_id'], where: 'id = ?', whereArgs: [noteId]);
-    _parents = {for (final f in await notes.listFolders()) f.id: f.parentId};
+    final folders = await notes.listFolders();
+    _parents = {for (final f in folders) f.id: f.parentId};
     final folder = row.isEmpty ? null : row.single['folder_id'] as String?;
     final of = courseFolderOf(folder, _parents, {...?courses?.courses.keys});
     if (_disposed) return;
     sheet = found;
     course = courses?.of(of);
     folderId = of ?? folder;
+    courseName = folders.where((f) => f.id == of).firstOrNull?.name ?? '';
     minutes = _minutes();
     if (found != null) offer = null;
     _notify();
@@ -227,7 +235,7 @@ class ProblemStrip extends StatelessWidget {
     final summary = [
       tr('{n} of {m} done', {'n': sheet.done, 'm': sheet.problems.length}),
       if (controller.minutes > 0) tr('{n} min', {'n': controller.minutes}),
-      if (due != null) tr('due {day}', {'day': MaterialLocalizations.of(context).formatShortMonthDay(due)}),
+      if (controller.handedIn) tr('handed in') else if (due != null) tr('due {day}', {'day': MaterialLocalizations.of(context).formatShortMonthDay(due)}),
     ].join(' · ');
     final current = controller.current;
     final chips = [
@@ -335,6 +343,8 @@ class ProblemStrip extends StatelessWidget {
             ],
             child: const Text('Graded as'),
           ),
+        if (controller.handedIn)
+          MenuItemButton(key: const ValueKey('sheet-not-handed'), onPressed: () => unawaited(controller.courses?.markHandedIn(course!.folderId, sheet.partId!, handedIn: false)), child: const Text('Not handed in after all')),
         MenuItemButton(key: const ValueKey('sheet-borders'), onPressed: onBorders, child: const Text('Change where problems begin')),
         MenuItemButton(key: const ValueKey('sheet-undo'), onPressed: () => unawaited(controller.refuse()), child: const Text('Not a problem sheet')),
       ],
@@ -395,7 +405,7 @@ class _CourseSheetLinesState extends State<CourseSheetLines> {
     for (final sheet in await repository.all()) {
       if (!here.contains(sheet.noteId) || sheet.problems.isEmpty) continue;
       final part = widget.course.parts.where((p) => p.id == sheet.partId).firstOrNull;
-      if (part != null && part.gradeOn(widget.course.scale) != null) continue;
+      if (part != null && (part.gradeOn(widget.course.scale) != null || widget.course.handedIn.contains(part.id))) continue;
       final days = part?.due == null ? null : daysUntil(part!.due!, widget.clock());
       if (days != null && days < -overdueShownDays) continue;
       if ((days == null || days < 0) && sheet.done == sheet.problems.length) continue;

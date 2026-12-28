@@ -9,6 +9,7 @@ import '../coach/coach_lesson.dart';
 import '../coach/coach_quotes.dart';
 import '../coach/coach_state.dart';
 import 'coach_panel.dart';
+import 'hand_in_dialog.dart';
 import 'problem_borders.dart';
 import 'problem_help.dart';
 import '../review/ai_role.dart';

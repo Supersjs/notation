@@ -32,6 +32,7 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
         onMorePage: (p) => unawaited(_morePage(p)),
         onMark: (p, result) => unawaited(_markProblem(p, result)),
         onBorders: _editBorders,
+        onHandIn: () => unawaited(_handIn()),
         onHelp: _canHelp ? (p) => unawaited(_helpWith(p)) : null,
       );
 
@@ -212,6 +213,75 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
     if (work.isEmpty) return;
     if (!_canShapePages) return _showPageMessage(tr('This PDF cannot be given more pages here.'));
     await _insertPage(work.last + 1);
+  }
+
+  /// Whether anything of the person's is on [page] (within [area]).
+  bool _written(int page, [Rect? area]) =>
+      (_strokesPerPage[page] ?? const <DrawingStroke>[]).any((s) => area == null || area.overlaps(s.bounds)) ||
+      (_textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]).any((b) => b.text.trim().isNotEmpty && (area == null || area.contains(b.position)));
+
+  /// The pages [p] was worked on: its own with something on them, else the sheet's pages where something is written at the problem.
+  List<int> _pagesWorked(ProblemSheet sheet, SheetProblem p) {
+    final own = [
+      for (final page in sheet.workPages(p, _totalPages))
+        // (the pinned question alone is no work)
+        if (_written(page)) page,
+    ];
+    if (own.isNotEmpty) return own;
+    final index = sheet.problems.indexWhere((x) => x.id == p.id);
+    return [
+      for (final a in problemAreas(sheet.cuts, index, math.min(sheet.pages, _totalPages)))
+        if (_written(a.page, Rect.fromLTRB(a.left * _paperWidth, a.top * _heightOf(a.page), a.right * _paperWidth, a.bottom * _heightOf(a.page)))) a.page,
+    ];
+  }
+
+  Future<void> _handIn() async {
+    final controller = _sheet, sheet = _sheet?.sheet;
+    if (controller == null || sheet == null) return;
+    final l = MaterialLocalizations.of(context);
+    final part = controller.part, course = controller.course;
+    final name = _titleController.text.trim().isEmpty ? tr('Problem sheet') : _titleController.text.trim();
+    final total = course?.parts.where((x) => x.counts).fold<double>(0, (sum, x) => sum + x.weight) ?? 0;
+    final subtitle = [
+      if (part?.due case final due?) tr('Due {day}', {'day': l.formatMediumDate(due)}),
+      if (controller.courseName.isNotEmpty && course != null) controller.courseName,
+      if (part != null && part.counts && total > 0) tr('{n} %', {'n': (part.weight / total * 100).round()}),
+    ].join(' · ');
+    String status(SheetProblem x) {
+      final worked = _pagesWorked(sheet, x);
+      if (worked.isEmpty && x.state != ProblemState.done) return tr('Nothing written yet');
+      final where = worked.isEmpty
+          ? ''
+          : (worked.length == 1 ? tr('page {n}', {'n': worked.single + 1}) : tr('pages {a} to {b}', {'a': worked.first + 1, 'b': worked.last + 1}));
+      return [tr(x.state.title), if (where.isNotEmpty) where].join(' · ');
+    }
+
+    final on = math.min(sheet.pages, _totalPages);
+    final choice = await showDialog<HandInChoice>(
+      context: context,
+      builder: (_) => HandInDialog(
+        title: tr('Hand in {sheet}', {'sheet': name}),
+        subtitle: subtitle,
+        name: name,
+        canMark: part != null && controller.courses != null,
+        problems: [for (final x in sheet.problems) (id: x.id, label: x.label, status: status(x), open: x.state != ProblemState.done)],
+        pages: [
+          (title: on == 1 ? tr('Page 1, with the questions') : tr('Pages 1 to {n}, with the questions', {'n': on}), pages: [for (var i = 0; i < on; i++) i], chosen: true),
+          for (var i = on; i < _totalPages; i++) (title: tr('Page {n}', {'n': i + 1}), pages: [i], chosen: _written(i)),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.goTo != null) {
+      final target = sheet.problems.where((x) => x.id == choice.goTo).firstOrNull;
+      if (target != null) {
+        controller.select(target.id);
+        _goToProblem(target);
+      }
+      return;
+    }
+    final failed = await _exportPdf(onlyPages: choice.pages.length == _totalPages ? null : choice.pages, name: name);
+    if (failed == null && choice.mark && part != null && course != null) await controller.courses?.markHandedIn(course.folderId, part.id);
   }
 
   /// Puts the question as a picture at the top of [page]: the person's to move, and part of what is handed in.
