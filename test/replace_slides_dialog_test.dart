@@ -37,18 +37,27 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      // (on a phone with large text the line is below the title and what is said under it: it is scrolled to)
+      // (scrolled to, and drawn there before it is tapped: what is only just built is still under the buttons below the list)
+      Future<void> reach(String key, Finder list) async {
+        final it = find.byKey(ValueKey(key));
+        await tester.scrollUntilVisible(it, 100, scrollable: list);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(it);
+        await tester.pumpAndSettle();
+      }
+
+      // (on a phone with large text the line is below the title and what is said under it)
       final list = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-summary')), 100, scrollable: list);
+      await reach('replace-summary', list);
       // (the fourth slide, a step of an animation with nothing of the person's on it, only goes: it is not one to check)
       expect(find.text('1 slide matches · 1 new · 1 to check · 1 kept · 1 old slide without your writing goes'), findsOneWidget);
       // (what is to be checked comes first)
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-change-1')), 100, scrollable: list);
+      await reach('replace-change-1', list);
       expect(find.text('To check'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('replace-change-1')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-keep')), 100, scrollable: find.byType(Scrollable).last);
+      await reach('replace-keep', find.byType(Scrollable).last);
       await tester.tap(find.byKey(const ValueKey('replace-keep')));
       await tester.pumpAndSettle();
       expect(find.text('To check'), findsNothing);
