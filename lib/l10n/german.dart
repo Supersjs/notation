@@ -7178,6 +7178,8 @@ const germanTexts = <String, String>{
   'Degree': 'Grad',
   'The errors of the points are taken as absolute, and as independent of each other.': 'Die Fehler der Punkte gelten als absolut und als unabhängig voneinander.',
   'No errors are given, so the uncertainties come from the scatter of the points.': 'Es sind keine Fehler angegeben, daher ergeben sich die Unsicherheiten aus der Streuung der Punkte.',
+  'Not every point has an error above zero, so none is used: the uncertainties come from the scatter of the points.': 'Nicht jeder Punkt hat einen Fehler über null, daher wird keiner verwendet: Die Unsicherheiten ergeben sich aus der Streuung der Punkte.',
+  'The errors across are drawn, but the fit does not use them.': 'Die waagerechten Fehler werden gezeichnet, aber die Anpassung verwendet sie nicht.',
   'Show residuals': 'Residuen zeigen',
   'Label across': 'Beschriftung waagerecht',
   'Label up': 'Beschriftung senkrecht',

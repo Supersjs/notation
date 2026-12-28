@@ -185,8 +185,11 @@ class _PlotSettingsState extends State<_PlotSettings> {
           Text(
               fit.fromErrors
                   ? 'The errors of the points are taken as absolute, and as independent of each other.'
-                  : 'No errors are given, so the uncertainties come from the scatter of the points.',
+                  : data.points.any((p) => p.yError != null)
+                      ? 'Not every point has an error above zero, so none is used: the uncertainties come from the scatter of the points.'
+                      : 'No errors are given, so the uncertainties come from the scatter of the points.',
               style: faint),
+          if (data.points.any((p) => (p.xError ?? 0) > 0)) Text('The errors across are drawn, but the fit does not use them.', style: faint),
           SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show residuals'), value: _residuals, onChanged: (v) => setState(() => _residuals = v)),
         ],
         gap,

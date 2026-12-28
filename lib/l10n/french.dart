@@ -7152,6 +7152,8 @@ const frenchTexts = <String, String>{
   'Degree': 'Degré',
   'The errors of the points are taken as absolute, and as independent of each other.': 'Les erreurs des points sont prises comme absolues et indépendantes les unes des autres.',
   'No errors are given, so the uncertainties come from the scatter of the points.': 'Aucune erreur n\'est donnée : les incertitudes viennent de la dispersion des points.',
+  'Not every point has an error above zero, so none is used: the uncertainties come from the scatter of the points.': 'Tous les points n\'ont pas une erreur supérieure à zéro, donc aucune n\'est utilisée : les incertitudes viennent de la dispersion des points.',
+  'The errors across are drawn, but the fit does not use them.': 'Les erreurs horizontales sont dessinées, mais l\'ajustement ne les utilise pas.',
   'Show residuals': 'Afficher les résidus',
   'Label across': 'Titre des abscisses',
   'Label up': 'Titre des ordonnées',

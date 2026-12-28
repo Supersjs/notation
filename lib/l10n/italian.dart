@@ -7152,6 +7152,8 @@ const italianTexts = <String, String>{
   'Degree': 'Grado',
   'The errors of the points are taken as absolute, and as independent of each other.': 'Gli errori dei punti sono presi come assoluti e indipendenti tra loro.',
   'No errors are given, so the uncertainties come from the scatter of the points.': 'Non sono dati errori, quindi le incertezze derivano dalla dispersione dei punti.',
+  'Not every point has an error above zero, so none is used: the uncertainties come from the scatter of the points.': 'Non tutti i punti hanno un errore maggiore di zero, quindi non se ne usa nessuno: le incertezze derivano dalla dispersione dei punti.',
+  'The errors across are drawn, but the fit does not use them.': 'Gli errori orizzontali sono disegnati, ma l\'adattamento non li usa.',
   'Show residuals': 'Mostra i residui',
   'Label across': 'Etichetta orizzontale',
   'Label up': 'Etichetta verticale',

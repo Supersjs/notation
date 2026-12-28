@@ -7152,6 +7152,8 @@ const spanishTexts = <String, String>{
   'Degree': 'Grado',
   'The errors of the points are taken as absolute, and as independent of each other.': 'Los errores de los puntos se toman como absolutos e independientes entre sí.',
   'No errors are given, so the uncertainties come from the scatter of the points.': 'No se dan errores, así que las incertidumbres salen de la dispersión de los puntos.',
+  'Not every point has an error above zero, so none is used: the uncertainties come from the scatter of the points.': 'No todos los puntos tienen un error mayor que cero, así que no se usa ninguno: las incertidumbres salen de la dispersión de los puntos.',
+  'The errors across are drawn, but the fit does not use them.': 'Los errores horizontales se dibujan, pero el ajuste no los usa.',
   'Show residuals': 'Mostrar los residuos',
   'Label across': 'Rótulo horizontal',
   'Label up': 'Rótulo vertical',
