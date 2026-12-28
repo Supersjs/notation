@@ -283,12 +283,12 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
       small += smallLines([for (final l in lines) l.height], across, rules.paper);
       outside += lines.where((l) => l.left < inside.left || l.top < inside.top || l.right > inside.right || l.bottom > inside.bottom).length;
     }
-    final pages = data.strokes.entries.where((e) => e.value.isNotEmpty).fold<int>(0, (most, e) => math.max(most, e.key + 1));
+    final written = await writtenSides(NoteExportService(widget.notes), noteId, rules.sides);
     return [
       if (data.pageFormat != _formatOf(rules.paper)) tr('The page you wrote on is not {paper}: in the PDF it is scaled to fit.', {'paper': rules.paper.label}),
       if (small > 0) tr('Lines of writing smaller than 2 mm on paper: {n}. They may be too small to read.', {'n': small}),
       if (outside > 0) tr('Lines that reach into the margin: {n}.', {'n': outside}),
-      if (pages > rules.sides) tr('There is writing on more pages than the sheet has sides: only the first are printed.'),
+      if (written.more) tr('There is writing on more pages than the sheet has sides: only the first are printed.'),
     ].join(' ');
   }
 
@@ -303,9 +303,9 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
         final note = await _handNote();
         final warning = await _checkWriting(note);
         if (mounted) setState(() => _warning = warning);
-        final data = (await widget.notes.loadNote(note))!;
-        final last = data.strokes.entries.where((e) => e.value.isNotEmpty).fold<int>(0, (most, e) => math.max(most, e.key));
-        pages.addAll(await NoteExportService(widget.notes).exportImages(note, preset: ImagePreset.print, pages: [for (var i = 0; i <= math.min(last, rules.sides - 1); i++) i]));
+        final service = NoteExportService(widget.notes);
+        final written = await writtenSides(service, note, rules.sides);
+        pages.addAll(await service.exportImages(note, preset: ImagePreset.print, pages: written.pages));
       } else {
         for (var side = 0; side < rules.sides; side++) {
           final boundary = _pageKeys[side].currentContext?.findRenderObject();
