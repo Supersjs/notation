@@ -303,6 +303,14 @@ Said nothing about, on purpose: an equation to solve (`2x + 3 = 11`), formulas (
 a matrix of a single number, sums with a limit that is not a whole number, and anything that cannot be read. A misread character makes a wrong mark,
 so the sheet says what was read. The formula reader is TexTeller (see the model settings); the check works on the tablet.
 
+## Lab data: from a table to the report
+
+**Measured values in tables.** A cell reads `4.2 ± 0.1` (also `+-`, `+/-`, a decimal comma, a unit, `± 2 %`). Formulas carry the error on by the derivatives, for errors that do not depend on each other (`lib/algebra/uncertain.dart`); a value used twice counts once (`x - x` is `0 ± 0`). Results are shown with the error to two digits (one when the second is a zero) and the value to the same place, and calculated unrounded. A result has no unit.
+
+**Fits** (`lib/algebra/fit.dart`, no model): a straight line, polynomials to degree 5, exponential and power law, by least squares, with the uncertainty of each parameter, R², reduced chi squared and residuals. When every point has an error the points are weighted by it and the errors are taken as absolute; without, the uncertainties come from the scatter. Exponential and power law are fitted to the values themselves, starting from the straight line through the logarithms. The fit uses the errors up, not those across. When there is no fit the figure says why. The tests check against NIST StRD (Norris, Pontius, DanWood, Misra1a).
+
+**The figure.** With the caret in a table, the table menu has *Plot this table* (areas that have *Plots*): series in columns or rows, across and up, error bars (from the `±` in the cells or from a column of errors), points or a line, linear or logarithmic axes, the fit, residuals, labels and a caption. It goes under the table as a fenced block `dataplot` (one `key: value` a line, `lib/algebra/data_plot.dart`) with a numbered `Figure:` caption that can be referred to. An older version of the app shows the block as code and keeps it. The figure is drawn from the nearest table above (else below) that has both heads, so it follows the table; cells that are not numbers are left out and counted under the figure. The button on the figure opens its settings (a sheet on a phone), where the result of the fit can also be written into the text. It is drawn in the PDF, web page and LaTeX exports as vectors, in Word as a picture. Search, the assistant, cards and study plans leave the block's lines out. A report is no evidence of what is known, so it logs nothing for mastery. No model is used.
+
 ## Spell checking
 
 The tool *Spell checking* (Writing group; on in the basics) puts a wavy red line under misspelled words in text boxes (while

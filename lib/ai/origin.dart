@@ -1,4 +1,5 @@
 import 'ai_texts.dart';
+import '../core/data_plot_blocks.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -245,7 +246,7 @@ class OriginReader {
     final parts = <String>[];
     final blank = note.pdfPath == null;
     final documentPage = documentPageOf(isBlank: blank, infinite: blank && note.pageFormat.isInfinite, nativePages: note.nativePages, pageCount: note.pdfPageCount ?? 0, kept: note.documentPage);
-    if (page == null || page == documentPage) parts.add(_withoutOrigin(note.documentText, note.documentSpans));
+    if (page == null || page == documentPage) parts.add(withoutDataPlots(_withoutOrigin(note.documentText, note.documentSpans)));
     for (final p in (note.textBoxes.keys.toList()..sort())) {
       if (page != null && p != page) continue;
       for (final b in note.textBoxes[p]!) {

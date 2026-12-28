@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../core/data_plot_blocks.dart';
 import '../coach/slide_classifier.dart';
 import '../l10n/language.dart';
 
@@ -436,6 +437,7 @@ List<({int line, int level, String title})> _headsOf(List<String> lines) {
 /// next heading that cuts), the words before the first heading (any other name), or one of the even parts ("name (2/3)") of a long text
 /// without headings. The whole text when nothing fits.
 String textOfSection(String text, String title) {
+  text = withoutDataPlots(text);
   final lines = text.split('\n');
   final heads = _headsOf(lines);
   final part = RegExp(r'^(.*) \((\d+)/(\d+)\)$').firstMatch(title);
@@ -462,13 +464,13 @@ String textOfSection(String text, String title) {
 /// headings is one section ([lead]), or several of about half an hour each when it is long. Empty when there is nothing to study.
 List<StudyUnit> unitsFromText(String noteId, String text, {String? lead, int idFrom = 0}) {
   lead ??= tr('Introduction');
-  final lines = text.split('\n');
+  final lines = withoutDataPlots(text).split('\n');
   final heads = _headsOf(lines);
   int minutesOf(int words) => math.max(2, (words / studyWordsPerMinute).round());
   var n = idFrom;
   final out = <StudyUnit>[];
   if (heads.isEmpty) {
-    final words = _words(text);
+    final words = _words(withoutDataPlots(text));
     if (words < 20) return const [];
     // a long text without headings: even parts of about half an hour
     final parts = math.max(1, (words / (studyWordsPerMinute * 30)).round());
