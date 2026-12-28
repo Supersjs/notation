@@ -26,6 +26,7 @@ import '../sync/caldav_remote.dart' show DayEvent;
 import '../review/mock_exam.dart';
 import '../review/timetable.dart';
 import 'timetable_screen.dart';
+import 'exam_sheet_screen.dart';
 import 'mock_exam_screen.dart';
 import 'past_papers_screen.dart';
 import 'place_finder.dart';
@@ -352,6 +353,16 @@ class _CourseHeaderState extends State<CourseHeader> {
                   for (final p in next) ...[
                     Text.verbatim(p.due == null ? p.name : '${p.name} · ${l.formatShortDate(p.due!)}', key: ValueKey('course-next-${p.id}')),
                     if (widget.planning case final planning? when !isPracticePart(p)) _plan(context, planning, p, quiet),
+                    if (p.kind == 'exam' && !isPracticePart(p) && AppScope.maybeOf(context) != null)
+                      TextButton(
+                          key: ValueKey('course-exam-sheet-${p.id}'),
+                          onPressed: () => unawaited(openExamSheet(context,
+                              folderId: widget.course.folderId,
+                              partId: p.id,
+                              title: tr('{name}: exam sheet', {'name': p.name}),
+                              noteIds: widget.noteIds,
+                              index: widget.mastery == null ? null : () => widget.mastery!.index)),
+                          child: const Text('Exam sheet')),
                   ],
                 ]),
               ),

@@ -597,6 +597,16 @@ made from a topic or from all questions.
 The *Mistakes* filter of the Learning hub lists forgotten flashcards, kept maths mistakes, quiz questions answered wrong the last time and practice
 exam questions that lost points.
 
+## Exam sheet
+
+*Exam sheet* beside an exam in a course (or in its study plan) makes the sheet you may bring: paper, one or two sides, margins, smallest text, typed
+or by hand. What your exam allows is for you to check. The formulas and definitions of the course's notes are listed with what you know least first,
+each with its page. Typed, you choose lines (in a course that drafts first, a proposal fills the sheet, without any AI model), order them, and a
+gauge shows how full each side is and what no longer fits, which is marked and never cut off. By hand, you write on an empty page of the true size
+beside the list and tick off what you wrote; writing too small to read on paper is warned about. *Save as PDF* makes pages of exactly the paper's
+size, to be printed at 100 %. A study plan can hold a time to make the sheet. The sheet is no evidence of what you know. It syncs and is in backups;
+lines from a note that is locked are taken off it; it is not part of a live session.
+
 ## Changing what the AI is told
 
 *Settings > AI assistant* (with *Advanced* on) > **Prompts** holds everything the app itself tells a model: the prompt of each task (standing
