@@ -167,7 +167,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       if (_canShapePages || (!_infinite && _studyTools.cardsOn)) _pagesMenu() else IconButton(key: const ValueKey('replay-writing'), tooltip: tr('Replay writing'), icon: const Icon(Symbols.replay, size: 20), onPressed: _panelActions.replayWriting),
       if (_on(Feature.outline) && (widget.bookmarks != null || widget.links != null)) _panelActions.outlineButton(),
       if (!_infinite && _on(Feature.present)) _panelActions.playPagesButton(),
-      if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _soundButton(),
+      if ((widget.audio != null || widget.speech != null || widget.readAloud != null) && _on(Feature.audio)) _media.soundButton(),
       if (AppScope.maybeOf(context)?.focus case final focus?) FocusStartButton(focus: focus, placeNow: () => FocusPlace(noteId: widget.noteId, page: _infinite ? null : _penPage)),
       if (widget.ai != null && _on(Feature.translate)) _refs.translateButton(),
       if (widget.reminders != null && _on(Feature.reminders))
@@ -743,7 +743,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           onCitation: (run) => _refs.editCitation(_documentController, run),
           spell: widget.spell,
           blocksKey: _documentEditor,
-          onContent: _insertKeyboardPicture,
+          onContent: _media.insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
           undoController: _documentUndo,
           onUndoTriggered: _absorbMeta,

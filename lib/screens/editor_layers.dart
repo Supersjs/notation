@@ -190,7 +190,7 @@ extension _EditorLayers on _FixedPageNoteEditorState {
                   child: ValueListenableBuilder<int>(
                     valueListenable: _inkRevisionOf(pageIndex),
                     builder: (context, _, _) => CustomPaint(
-                      painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? const <DrawingStroke>[], skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: sensitivity, only: {part.layer}, pixelScale: _inkPixelScale, hidden: _inkHidden(pageIndex)),
+                      painter: InkLayerPainter(strokes: _strokesPerPage[pageIndex] ?? const <DrawingStroke>[], skip: _currentActiveStroke ?? _penEditing, layers: _layers, pressureSensitivity: sensitivity, only: {part.layer}, pixelScale: _inkPixelScale, hidden: _inkFeatures.inkHidden(pageIndex)),
                       isComplex: true,
                     ),
                   ),

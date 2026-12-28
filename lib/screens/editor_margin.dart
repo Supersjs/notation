@@ -7,27 +7,27 @@ extension _EditorMargin on _FixedPageNoteEditorState {
   void _initMargin() {
     _marginRegistry
       ..register(ReadMarks(
-        readings: () => _ink?.readings() ?? const [],
-        unsureOf: (key) => _ink?.unsureOf(key) ?? const <String>{},
-        couldNotRead: (key) => _ink?.couldNotRead(key) ?? false,
+        readings: () => _inkFeatures.ink?.readings() ?? const [],
+        unsureOf: (key) => _inkFeatures.ink?.unsureOf(key) ?? const <String>{},
+        couldNotRead: (key) => _inkFeatures.ink?.couldNotRead(key) ?? false,
         alternatives: (word) => widget.spell != null && widget.spell!.active ? widget.spell!.checker.suggestions(word, max: 4) : const [],
         correct: (key, text) {
-          if (_ink?.correctText(key, text) ?? false) {
-            _refreshInkSpelling();
+          if (_inkFeatures.ink?.correctText(key, text) ?? false) {
+            _inkFeatures.refreshInkSpelling();
             _reader.sendCorrection(key);
           }
           _margin.refreshSoon();
         },
-        edit: _correctReading,
+        edit: _inkFeatures.correctReading,
         showAsText: (key, text) {
-          final found = (_ink?.readings() ?? const []).where((r) => r.block.key == key).firstOrNull;
-          if (found != null) unawaited(_showAsText(found.block.page, found.block.strokes));
+          final found = (_inkFeatures.ink?.readings() ?? const []).where((r) => r.block.key == key).firstOrNull;
+          if (found != null) unawaited(_inkFeatures.showAsText(found.block.page, found.block.strokes));
         },
         ask: widget.ai != null && _assistant != null ? (key, text) => _askAboutReading(text) : null,
       ))
       ..register(AiMarks(_aiSpans))
       ..register(ChangedLookMarks(
-        changed: _changedLooks,
+        changed: _inkFeatures.changedLooks,
         again: (page, p) {
           // the writing as it is now: the blocks the strokes of the look are part of
           final ids = p.look.ids.toSet();
@@ -35,9 +35,9 @@ extension _EditorMargin on _FixedPageNoteEditorState {
             for (final c in clusterStrokes(page, _strokesPerPage[page] ?? const <DrawingStroke>[]))
               if (c.ids.any(ids.contains)) ...c.strokes,
           ];
-          unawaited(_showAsText(page, strokes.isEmpty ? p.strokes : strokes));
+          unawaited(_inkFeatures.showAsText(page, strokes.isEmpty ? p.strokes : strokes));
         },
-        keepInk: (page, p) => _showInk(p.look),
+        keepInk: (page, p) => _inkFeatures.showInk(p.look),
       ))
       ..register(EchoMarks(
         echoes: () => _refs.echoes,
@@ -64,16 +64,16 @@ extension _EditorMargin on _FixedPageNoteEditorState {
       ))
       ..register(UsedMarks(
         entries: () => _usedIn,
-        blocks: () => [for (final r in _ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
+        blocks: () => [for (final r in _inkFeatures.ink?.readings() ?? const []) (key: r.block.key, page: r.block.page, bounds: r.block.bounds, ids: r.block.ids.toSet())],
         strokes: (page) => _strokesPerPage[page] ?? const [],
         pageCount: () => _pageCount,
         open: (item) => unawaited(_openUsedIn(item)),
-        writtenAt: _writtenAt,
+        writtenAt: _media.writtenAt,
       ))
       ..register(SaidMarks(
         recordings: () => _lockMode == LockMode.none ? _heard : const [],
-        blocks: _saidBlocks,
-        play: (audioId, ms) => unawaited(_playMoment(audioId, ms)),
+        blocks: _media.saidBlocks,
+        play: (audioId, ms) => unawaited(_media.playMoment(audioId, ms)),
       ))
       ..register(_math.workMarks)
       ..register(QuestionMarks(enabled: () => _questionMarksOn, strokes: _questionStrokes, ask: (mark, page) => unawaited(_askAboutQuestion(mark, page))));
@@ -85,7 +85,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
       if (c.kind == RepoKind.note && _usedIn.any((u) => u.owner != widget.noteId && c.ids.contains(u.owner))) unawaited(_loadUsedIn());
     }));
     unawaited(_loadUsedIn());
-    if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_loadSaid())));
+    if (widget.audio case final audio?) _usedSubs.add(audio.changes.listen((_) => unawaited(_media.loadSaid())));
     widget.stylus?.addListener(_margin.refreshSoon);
     _inkView.addListener(_margin.refreshSoon);
     _reader.pending.addListener(_margin.refreshSoon);

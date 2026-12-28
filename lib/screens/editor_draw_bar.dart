@@ -243,7 +243,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
       if (_findOpen && wide) ..._panelActions.sidePanel('find', _findPanel()),
       if (_pictureEditing != null && wide) ..._panelActions.sidePanel('picture-edit', _pictureEditPanel()),
       if (_stampsOpen && wide) ..._panelActions.sidePanel('stamps', _panelActions.stampsPanel(onClose: () => _panels.close(SidePanel.stamps))),
-      if (_audioOpen && widget.audio != null && wide) ..._panelActions.sidePanel('audio', _audioPanel(onClose: () => _panels.close(SidePanel.audio))),
+      if (_audioOpen && widget.audio != null && wide) ..._panelActions.sidePanel('audio', _media.audioPanel(onClose: () => _panels.close(SidePanel.audio))),
     ];
     // on a phone the drawing tools stand in a row below the page (upright) or in a slim column that scrolls (sideways), and the
     // written document's formatting is a row above the keyboard
@@ -604,7 +604,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
             value: tool,
             child: Row(
               children: [
-                _shapeIcon(tool),
+                shapeIcon(tool),
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(tr(tool.label), overflow: TextOverflow.ellipsis),
@@ -619,7 +619,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           shape: BoxShape.circle,
           color: shaped ? scheme.secondaryContainer : null,
         ),
-        child: _shapeIcon(
+        child: shapeIcon(
           _shape,
           color: shaped ? scheme.onSecondaryContainer : null,
         ),

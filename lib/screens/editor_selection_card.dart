@@ -88,9 +88,9 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       if (_isDocumentPage(page)) _documentController.text,
       for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]) b.controller.text,
       if (_pdfPageTexts != null && page < _pdfPageTexts!.length) _pdfPageTexts![page],
-      if (_lockMode == LockMode.none && _ink != null)
+      if (_lockMode == LockMode.none && _inkFeatures.ink != null)
         for (final c in clusterStrokes(page, _strokesPerPage[page] ?? const <DrawingStroke>[]))
-          if (!c.strokes.any((s) => selected.contains(s.id))) _ink!.lookupText(c.strokes) ?? '',
+          if (!c.strokes.any((s) => selected.contains(s.id))) _inkFeatures.ink!.lookupText(c.strokes) ?? '',
     ].where((t) => t.trim().isNotEmpty).join('\n');
     final most = widget.ai!.aroundChars * 2;
     return [
@@ -111,20 +111,20 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
       read: strokes.isEmpty
           ? null
           : () async {
-              final read = await _textOfInk(strokes);
+              final read = await _inkFeatures.textOfInk(strokes);
               final formula = RegExp(r'^\$(.*)\$$', dotAll: true).firstMatch(read)?.group(1);
               return SelectionReading(kind: SelectionKind.ink, text: formula == null ? read : '', latex: formula, noteId: reading.noteId, page: reading.page, bounds: bounds, strokeIds: reading.strokeIds);
             },
       readMaths: strokes.isEmpty || math_ == null || math_.status != HandwritingStatus.installed
           ? null
           : () async {
-              final known = _ink?.lookupMath(strokes)?.trim();
+              final known = _inkFeatures.ink?.lookupMath(strokes)?.trim();
               if (known != null && known.isNotEmpty) return mathLines(known);
               final rows = [...clusterStrokes(page, strokes, rows: true)]..sort((a, b) => a.bounds.top.compareTo(b.bounds.top));
               final lines = <String>[];
               for (final row in rows) {
                 Future<String> read() => math_.recognize(row.strokes);
-                lines.add((await (_ink?.exclusive(read) ?? read())).trim());
+                lines.add((await (_inkFeatures.ink?.exclusive(read) ?? read())).trim());
                 if (!mounted) return const [];
               }
               return [for (final l in lines) if (l.isNotEmpty) l];
@@ -148,13 +148,13 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
             }
           : null,
       corrected: (text, {required bool maths}) {
-        final key = _ink?.correctableKey(strokes);
+        final key = _inkFeatures.ink?.correctableKey(strokes);
         if (key == null) return;
         if (maths) {
-          _ink?.correct(key, text);
+          _inkFeatures.ink?.correct(key, text);
           _math.refreshMarks();
-        } else if (_ink?.correctText(key, text) ?? false) {
-          _refreshInkSpelling();
+        } else if (_inkFeatures.ink?.correctText(key, text) ?? false) {
+          _inkFeatures.refreshInkSpelling();
           _reader.sendCorrection(key);
         }
       },
@@ -168,8 +168,8 @@ extension _EditorSelectionCard on _FixedPageNoteEditorState {
     if (_selection.isEmpty) return false;
     if (_selection.where((s) => !isInkStroke(s)).length * 2 > _selection.length) return true;
     // (the reader looked and could make nothing of it)
-    final key = _ink?.correctableKey(_selection);
-    return key != null && (_ink?.couldNotRead(key) ?? false);
+    final key = _inkFeatures.ink?.correctableKey(_selection);
+    return key != null && (_inkFeatures.ink?.couldNotRead(key) ?? false);
   }
 
   /// Puts a rewrite where [place] was, as one step that is marked as the AI's.

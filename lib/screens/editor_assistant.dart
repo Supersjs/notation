@@ -427,7 +427,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   /// Plays a cited moment of a recording of this note ([noteId] null or its own), or opens the note it is in.
   void _openCitedMoment(String? noteId, String audioId, int ms) {
     if (noteId == null || noteId == widget.noteId) {
-      unawaited(_playMoment(audioId, ms));
+      unawaited(_media.playMoment(audioId, ms));
     } else if (widget.onOpenMoment != null) {
       widget.onOpenMoment!(noteId, audioId, ms);
     } else {

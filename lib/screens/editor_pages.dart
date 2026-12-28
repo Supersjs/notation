@@ -30,8 +30,8 @@ extension _EditorPages on _FixedPageNoteEditorState {
     put(_highlightsPerPage, c.highlights);
     _boxes.reflowAll(); // (a page with a frame of a chain may be gone)
     // (the writing is on other pages now: the underlines and marks follow it, instead of staying at the old page numbers)
-    _ink?.changed();
-    _inkProgressed();
+    _inkFeatures.ink?.changed();
+    _inkFeatures.inkProgressed();
   }
 
   /// Sets the notebook pages to [after] and moves the page kept for the written document to where [to] takes the page it is on now (so
@@ -565,7 +565,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
             child: Text.rich(TextSpan(text: table.files[f].name, children: [TextSpan(text: '  ${tr('{n} pages', {'n': table.layout.where((r) => r.file == f).length})}', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant))])),
           ),
         const PopupMenuDivider(),
-        for (var f = 0; f < table.files.length; f++) _replaceSlidesItem(f, key: ValueKey('replace-pdf-$f'), label: tr('Replace {name}...', {'name': table.files[f].name})),
+        for (var f = 0; f < table.files.length; f++) _media.replaceSlidesItem(f, key: ValueKey('replace-pdf-$f'), label: tr('Replace {name}...', {'name': table.files[f].name})),
         for (var f = 0; f < table.files.length; f++)
           PopupMenuItem(key: ValueKey('remove-pdf-$f'), value: () => _removePdfFile(f), enabled: table.files.length > 1, child: Text(tr('Remove {name}...', {'name': table.files[f].name}))),
       ],
@@ -909,7 +909,7 @@ extension _EditorPages on _FixedPageNoteEditorState {
           if (!_isBlank) PopupMenuItem(key: const ValueKey('insert-pdf-after'), value: () => _addPdfs(at: page + 1), enabled: _canShapePages, child: Text(tr('Insert PDFs after this page...'))),
           const PopupMenuDivider(),
         ],
-        if (!_isBlank && !_infinite && _pdfTable == null && _pdfFilePath != null) _replaceSlidesItem(null, key: const ValueKey('replace-slides'), label: tr('Replace the slides...')),
+        if (!_isBlank && !_infinite && _pdfTable == null && _pdfFilePath != null) _media.replaceSlidesItem(null, key: const ValueKey('replace-slides'), label: tr('Replace the slides...')),
         if (_studyTools.sheet case final sheet? when !sheet.shown)
           PopupMenuItem(key: const ValueKey('use-as-sheet'), value: () => unawaited(sheet.use(_totalPages)), child: Text(tr('Use as a problem sheet'))),
         PopupMenuItem(key: const ValueKey('replay-writing'), value: _panelActions.replayWriting, child: Text(tr('Replay writing'))),

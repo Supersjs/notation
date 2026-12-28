@@ -356,7 +356,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
     final asked = nav?.momentFor(widget.noteId);
     if (!mounted || asked == null) return;
     nav!.momentDone(widget.noteId);
-    await _playMoment(asked.audioId, asked.ms);
+    await _media.playMoment(asked.audioId, asked.ms);
   }
 
   Future<void> _takeCitation() async {
@@ -393,7 +393,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
   /// Asks what the writing of [row] says: the same correction as in the margin. The reader may still be starting.
   Future<void> _correctCited(InkText row) async {
     for (var tries = 0; tries < 20 && mounted; tries++) {
-      final ink = _ink;
+      final ink = _inkFeatures.ink;
       if (ink == null) return;
       String? key;
       var most = 0.0;
@@ -406,7 +406,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
           key = r.block.key;
         }
       }
-      if (key != null) return _correctReading(key);
+      if (key != null) return _inkFeatures.correctReading(key);
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
   }
@@ -414,7 +414,7 @@ extension _EditorFind on _FixedPageNoteEditorState {
   /// "What the AI read" for a citation: in this note from the panel beside it, in another from there.
   Future<void> _showReading(String? noteId, int? page, String quote) async {
     final id = noteId ?? widget.noteId, here = id == widget.noteId;
-    final edit = await showWhatAiRead(context, repository: widget.repository, noteId: id, page: page, quote: quote, strokes: here ? (p) => _strokesPerPage[p] : null, canEdit: here ? _ink != null : widget.onOpenCited != null);
+    final edit = await showWhatAiRead(context, repository: widget.repository, noteId: id, page: page, quote: quote, strokes: here ? (p) => _strokesPerPage[p] : null, canEdit: here ? _inkFeatures.ink != null : widget.onOpenCited != null);
     if (!mounted || edit == null) return;
     if (here) {
       await _correctCited(edit);

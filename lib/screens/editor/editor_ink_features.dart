@@ -72,7 +72,7 @@ abstract interface class EditorInkFeaturesHost {
   double get pageScale;
   double get paperWidth;
   int get pageCount;
-  String get layersFingerprint;
+  int get layersFingerprint;
 
   bool isLayerVisible(String layerId);
   bool isLayerEditable(DrawingStroke stroke);
@@ -122,6 +122,13 @@ class EditorInkFeatures {
 
   /// The look whose ink is temporarily peeked, if any.
   String? get lookPeek => _lookPeek;
+  set lookPeek(String? value) {
+    if (value == null) {
+      _lookPeekTimer?.cancel();
+      _lookPeekTimer = null;
+    }
+    _lookPeek = value;
+  }
 
   /// Clears cached page look calculations (for example when note data reloads).
   void clearLookCache() => _lookCache.clear();
@@ -1094,7 +1101,7 @@ class EditorInkFeatures {
     if (!host.mounted || !context.mounted) return;
     final answer = await showDialog<({InkLink? link, bool remove})>(
       context: context,
-      builder: (context) => _InkLinkDialog(notes: notes, current: current, pages: host.pageCount, titleOf: (id) => notes.where((n) => n.id == id).firstOrNull?.shownTitle),
+      builder: (context) => InkLinkDialog(notes: notes, current: current, pages: host.pageCount, titleOf: (id) => notes.where((n) => n.id == id).firstOrNull?.shownTitle),
     );
     if (answer == null || !host.mounted) return;
     final before = [for (final s in strokes) s.inkLink];
@@ -1256,19 +1263,19 @@ class _InkLinkPainter extends CustomPainter {
 }
 
 /// The dialog that asks where a link leads: a note (and a page of it), a web address, or a page of this note.
-class _InkLinkDialog extends StatefulWidget {
+class InkLinkDialog extends StatefulWidget {
   final List<NoteSummary> notes;
   final InkLink? current;
   final int pages;
   final String? Function(String id) titleOf;
 
-  const _InkLinkDialog({required this.notes, required this.current, required this.pages, required this.titleOf});
+  const InkLinkDialog({super.key, required this.notes, required this.current, required this.pages, required this.titleOf});
 
   @override
-  State<_InkLinkDialog> createState() => _InkLinkDialogState();
+  State<InkLinkDialog> createState() => _InkLinkDialogState();
 }
 
-class _InkLinkDialogState extends State<_InkLinkDialog> {
+class _InkLinkDialogState extends State<InkLinkDialog> {
   late InkLinkKind _kind = widget.current?.kind ?? InkLinkKind.note;
   late String? _noteId = widget.current?.noteId;
   late final _page = TextEditingController(text: widget.current?.page == null ? '' : '${widget.current!.page! + 1}');
