@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/algebra/data_plot.dart';
+import 'package:notes/algebra/fit.dart';
 import 'package:notes/core/data_plot_blocks.dart';
 import 'package:notes/markdown/block_svg.dart';
 import 'package:notes/markdown/data_plot_dialog.dart';
@@ -18,7 +19,7 @@ void main() {
     const notes = '# Pendulum\n\n$_table';
 
     // 1. The figure goes under the table, with a caption of its own
-    const plot = DataPlot(x: 'L (m)', y: 'T² (s²)', byRows: true);
+    const plot = DataPlot(x: 'L (m)', y: 'T² (s²)', byRows: true, fit: FitKind.line);
     final report = insertDataPlot(const TextEditingValue(text: notes), notes.length, plot, 'Squared period against length.').text;
     final blocks = parseMarkdown(report);
     final at = blocks.firstWhere(isDataPlot);
@@ -31,7 +32,7 @@ void main() {
       return fitSentence(read, readPlot(read, tableFor(read, text, b, block.start)!));
     }
 
-    expect(sentence(report), contains('s²/m'));
+    expect(sentence(report), allOf(contains('4.03 ± 0.19'), contains('s²/m')));
     expect(sentence(report.replaceFirst('4.04', '5.04')), isNot(sentence(report)), reason: 'step 2: a corrected value changes the result');
 
     // 3. The exported report draws the figure; its source is nowhere read as text
