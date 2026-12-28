@@ -22,6 +22,7 @@ import '../export/note_export_service.dart';
 import '../ink/ink_grouping.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
+import '../models/editor_handles.dart';
 import '../models/page_format.dart';
 import '../review/ai_role.dart';
 import '../review/study_planner.dart';
@@ -231,6 +232,8 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
     final old = sheet.handNote;
     final format = _formatOf(sheet.rules.paper);
     if (old != null) {
+      // (what is loaded here may be saved again: nothing just written is to be lost)
+      await _savePending(old);
       final there = await widget.notes.loadNote(old);
       if (there != null) {
         // (another paper was chosen before anything was written)
@@ -251,8 +254,22 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
 
   static PageFormat _formatOf(ExamPaper paper) => switch (paper) { ExamPaper.a4 => PageFormat.a4, ExamPaper.a5 => PageFormat.a5, ExamPaper.letter => PageFormat.letter };
 
+  /// Writes to the database what the page beside the list (or a tab the note is open in) has not saved yet: the editor saves a
+  /// moment after the pen is lifted.
+  Future<void> _savePending(String noteId) async {
+    final beside = _editorKey.currentState;
+    final there = AppScope.maybeOf(context)?.navigation.editorOf(noteId);
+    for (final editor in [if (beside is NoteEditorHandle) beside as NoteEditorHandle, ?there]) {
+      await editor.ready;
+      await editor.saveNow();
+    }
+  }
+
+  final _editorKey = GlobalKey();
+
   /// What of the handwriting would be hard to read on paper, or lies in the margin.
   Future<String> _checkWriting(String noteId) async {
+    await _savePending(noteId);
     final data = await widget.notes.loadNote(noteId);
     final rules = _sheet!.rules;
     if (data == null) return '';
@@ -528,7 +545,7 @@ class _ExamSheetScreenState extends State<ExamSheetScreen> {
 
   Widget _editor(BuildContext context, String id) {
     final app = AppScope.maybeOf(context);
-    return FixedPageNoteEditor(noteId: id, repository: widget.notes, stylus: app?.stylus, shortcuts: app?.shortcuts, features: app?.features);
+    return FixedPageNoteEditor(key: _editorKey, noteId: id, repository: widget.notes, stylus: app?.stylus, shortcuts: app?.shortcuts, features: app?.features);
   }
 
   Future<void> _writeOwn() async {
