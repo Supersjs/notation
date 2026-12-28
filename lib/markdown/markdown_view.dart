@@ -10,7 +10,9 @@ import '../citations/citation_service.dart';
 import '../models/rich_text.dart';
 import 'markdown_parser.dart';
 import 'markdown_table.dart' show emPerDash, minColumnEm;
+import '../algebra/data_plot.dart';
 import 'code_highlight.dart';
+import 'data_plot_view.dart';
 import 'extension_block.dart';
 import 'document_images.dart';
 import '../widgets/bounded_image.dart';
@@ -272,6 +274,10 @@ class MarkdownBlocksView extends StatelessWidget {
   Widget _code(MdBlock b, List<MdBlock> blocks) {
     // (several blocks of code in one text need keys of their own; the first keeps the plain one)
     final nth = blocks.where((x) => x.type == MdBlockType.code).toList().indexOf(b);
+    if (isDataPlot(b)) {
+      return LayoutBuilder(
+          builder: (context, box) => DataPlotView(code: b.code, text: controller.text, blocks: blocks, at: b.start, width: box.maxWidth.isFinite ? box.maxWidth : 600, fontSize: fontSize, textColor: textColor));
+    }
     if (ExtensionBlocks.handles(b.lang)) {
       return LayoutBuilder(builder: (context, box) => ExtensionBlockView(language: b.lang, code: b.code, width: box.maxWidth.isFinite ? box.maxWidth : 600, fontSize: fontSize, textColor: textColor));
     }

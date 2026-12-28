@@ -145,7 +145,7 @@ List<String> columnAligns(String separator) => [
     ];
 
 /// What can be done to the table the caret is in.
-enum TableAction { rowAbove, rowBelow, deleteRow, columnLeft, columnRight, deleteColumn, alignLeft, alignCenter, alignRight, sortAscending, sortDescending, totals }
+enum TableAction { rowAbove, rowBelow, deleteRow, columnLeft, columnRight, deleteColumn, alignLeft, alignCenter, alignRight, sortAscending, sortDescending, totals, plot }
 
 /// [rows] (the head first) with the rows under the head put in order of column [column] (zero-based): numbers by value, other text
 /// alphabetically without regard to case, empty cells last. Rows of equal key stay in their order. Rows at the end that add up a
@@ -295,6 +295,9 @@ TextEditingValue? editTable(TextEditingValue v, TableAction action) {
   }
   var row = t.row, column = t.column.clamp(0, width - 1);
   switch (action) {
+    // (a figure is set up in a dialog of its own, see insertDataPlot)
+    case TableAction.plot:
+      return null;
     case TableAction.rowAbove:
       if (row == 0) return null;
       rows.insert(row, List.filled(width, ''));
