@@ -101,7 +101,18 @@ void main() {
   }
 
   testWidgets('a session made with lowPriority works and its threads yield; another one does not make more threads that yield', (tester) async {
-    final before = await threadPriorities();
+    var before = await threadPriorities();
+    if (Platform.isMacOS) {
+      // (the system's own threads of low priority, see below, would hide one that the low session leaves behind: wait for a moment
+      // without them, or take the fewest seen)
+      final watch = Stopwatch()..start();
+      while (before != null && yielding(before) > 0 && watch.elapsed < const Duration(seconds: 20)) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        final again = await threadPriorities();
+        if (again != null && yielding(again) < yielding(before)) before = again;
+      }
+      debugPrint('${before == null ? null : yielding(before)} threads yield before the low session, after ${watch.elapsedMilliseconds} ms');
+    }
     debugPrint('opening the low session');
     final low = await openOnnxSession(model, options: OrtSessionOptions(intraOpNumThreads: 4, interOpNumThreads: 1, lowPriority: true));
     debugPrint('opened; running');
