@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/core/quote_keys.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/settings_repository.dart';
 import 'package:notes/devicesync/sync_library.dart';
@@ -14,14 +15,21 @@ void main() {
     final store = QuoteStore(SettingsRepository(db));
     await store.saveNames('f', {1: 'Claim', 2: ' '});
     expect(await store.namesOf('f'), {1: 'Claim'});
-    await store.putUnder('n', 'a', 'One');
-    await store.putUnder('n', 'b', 'Two');
-    await store.putUnder('n', 'a', null);
+    await store.putUnder('n', ['a'], 'One');
+    await store.putUnder('n', ['b', 'c'], 'Two');
+    await store.putUnder('n', ['a'], null);
     expect(await store.headingsOfNote('n'), {'b': 'Two'});
-    await store.saveSource('k', 'kant');
-    expect(await store.sourceOf('k'), 'kant');
-    await store.saveTypedText('a', '  what it says ');
-    expect(await store.typedText('a'), 'what it says');
+    await store.saveSource('n', 'k', 'kant', marks: {'a', 'b'});
+    expect(await store.sourceFor('n', 'k'), 'kant');
+    // (the file was written anew: its marks find the source; another file of the note does not)
+    expect(await store.sourceFor('n', 'k2', marks: {'b'}), 'kant');
+    expect(await store.sourceFor('n', 'other', marks: {'z'}), isNull);
+    expect(await store.sourceFor('n', 'k3', onlyFile: true), 'kant');
+    await store.saveTypedText('n', 'a', '  what it says ');
+    expect(await store.typedText('n', ['x', 'a']), 'what it says');
+    expect(quoteContentNote('quote_text:n/a'), 'n');
+    expect(quoteContentNote('quote_headings:n'), 'n');
+    expect(quoteContentNote('quote_source:k'), isNull);
     for (final prefix in QuoteStore.syncedPrefixes) {
       expect(syncedSetting('${prefix}x'), isTrue, reason: prefix);
     }

@@ -9,11 +9,12 @@ import 'dart:ui' show ImageByteFormat, Rect;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:notation_content/data/note_data.dart';
-import 'package:notation_content/data/note_pdfs.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../ai/flashcards.dart';
+import '../core/page_moves.dart';
 import '../data/note_repository.dart';
+import '../data/page_move_repository.dart';
 import '../l10n/language.dart';
 import '../models/canvas_models.dart';
 import '../models/page_format.dart';
@@ -52,18 +53,18 @@ Flashcard quoteCardDraft(Quote q, String source) => Flashcard('', '\u201C${q.tex
 /// The card as [written] in the card maker, citing the page of [q] (so that it counts for that place).
 Flashcard quoteCard(Flashcard written, Quote q) => Flashcard(written.front, written.back, page: q.page, kind: written.kind, media: written.media);
 
-/// The page of a note that the place [anchor] (see [Quote.anchor]) is on, by the files of the note; null: its file is not there.
-int? pageOfAnchor(String anchor, NotePdfs? table) {
-  final parts = anchor.split(':');
-  if (parts.length < 3) return null;
-  final page = int.tryParse(parts[parts.length - 2]);
-  if (page == null) return null;
-  if (table == null) return page;
-  final key = parts.sublist(0, parts.length - 2).join(':');
-  for (final (i, ref) in table.layout.indexed) {
-    if (!ref.isBlank && ref.page == page && table.files[ref.file].sha256 == key) return i;
+/// The page of [note] that the place [anchor] of a quote's link is on now: where its mark is, else (the mark was taken away) where
+/// the page it was on went by the note's [moves]; null: that page is gone.
+int? pageOfAnchor(String anchor, NoteData note, PageMoves moves) {
+  final place = parseQuoteAnchor(anchor);
+  if (place == null) return null;
+  for (final e in note.highlights.entries) {
+    if (e.value.any((h) => h.id == place.mark)) return e.key;
   }
-  return null;
+  for (final e in note.strokes.entries) {
+    if (e.value.any((s) => s.id == place.mark)) return e.key;
+  }
+  return moves.current(place.page, place.since);
 }
 
 /// The brush the marker is (see brushes).
@@ -75,10 +76,10 @@ List<QuoteMark> marksOf(NoteData note) {
   final comments = {for (final boxes in note.textBoxes.values) for (final b in boxes) b.id: b.text.replaceFirst(RegExp(r'^Comment:\s*'), '').trim()};
   return [
     for (final e in note.highlights.entries)
-      for (final h in e.value) QuoteMark(page: e.key, rect: h.rect, color: h.color.toARGB32(), comment: comments[h.commentBox] ?? ''),
+      for (final h in e.value) QuoteMark(id: h.id, page: e.key, rect: h.rect, color: h.color.toARGB32(), comment: comments[h.commentBox] ?? ''),
     for (final e in note.strokes.entries)
       for (final s in e.value)
-        if (_band(s) case final band?) QuoteMark(page: e.key, rect: band, color: s.color.toARGB32()),
+        if (_band(s) case final band?) QuoteMark(id: s.id, page: e.key, rect: band, color: s.color.toARGB32()),
   ];
 }
 
@@ -154,28 +155,31 @@ class QuoteReader {
       if (!_labels.containsKey(key)) _labels[key] = await labels(entry.key);
     }
 
+    final since = await PageMoveStore.stampIn(repository.database, id, DateTime.now().millisecondsSinceEpoch);
     final out = <Quote>[];
     for (final passage in passagesOf([for (final m in marks) if (fileOf(m.page) != null) m], words)) {
       final first = passage.marks.first;
       final file = fileOf(first.page)!;
       final r = first.rect;
-      final anchor = '${file.key}:${file.page}:${r.left.round()},${r.top.round()},${r.right.round()},${r.bottom.round()}';
+      final ids = [for (final m in passage.marks) m.id];
+      // (what a scan was read as is of this file only)
+      final scanned = '${file.key}:${first.id}';
       var text = passage.text;
       if (text.isEmpty) {
         // (a pen line over no words of a page that has words is drawing, not a quote)
         if ((words[first.page]?.lines.isNotEmpty ?? false) && !(note.highlights[first.page]?.any((h) => h.rect == first.rect) ?? false)) continue;
-        text = await store.typedText(anchor) ?? _scans[anchor] ?? '';
+        text = await store.typedText(id, ids) ?? _scans[scanned] ?? '';
         if (text.isEmpty && scan != null) {
           var area = r;
           for (final m in passage.marks) {
             area = area.expandToInclude(m.rect);
           }
           text = joinLines([await scan!(file.path, file.page, area, basePageWidth) ?? '']);
-          if (text.isNotEmpty) _scans[anchor] = text;
+          if (text.isNotEmpty) _scans[scanned] = text;
         }
       }
       out.add(Quote(
-          noteId: id, noteTitle: note.title, marks: passage.marks, text: text, pageLabel: printedPage(_labels[file.key], file.page), anchor: anchor, fileKey: file.key, fileName: file.name));
+          noteId: id, noteTitle: note.title, marks: passage.marks, text: text, pageLabel: printedPage(_labels[file.key], file.page), anchor: first.id, fileKey: file.key, fileName: file.name, since: since, onlyFile: table == null));
     }
     return out;
   }

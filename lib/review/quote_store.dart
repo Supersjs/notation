@@ -4,20 +4,22 @@ library;
 
 import 'dart:convert';
 
+import '../core/quote_keys.dart';
 import '../data/settings_repository.dart';
 
 class QuoteStore {
   /// What the colours mean, one key for each course (see [namesOf]).
   static const colorsPrefix = 'course_colors:';
 
-  /// The source a PDF is cited as, one key for each file.
+  /// The source a PDF is cited as: one key for each file by its hash, and one for each note (`quote_source:note:<id>`), which finds it
+  /// again when the file was rewritten (pages put in or moved) or replaced by a corrected one.
   static const sourcePrefix = 'quote_source:';
 
   /// The headings of a note that quotes were put under.
-  static const headingsPrefix = 'quote_headings:';
+  static const headingsPrefix = quoteHeadingsPrefix;
 
-  /// The words of a marked place that could not be read, one key for each place.
-  static const textPrefix = 'quote_text:';
+  /// The words of a marked place that could not be read, one key for each mark.
+  static const textPrefix = quoteTextPrefix;
 
   static const syncedPrefixes = [colorsPrefix, sourcePrefix, headingsPrefix, textPrefix];
 
@@ -40,26 +42,54 @@ class QuoteStore {
   Future<void> saveNames(String folderId, Map<int, String> names) =>
       settings.set('$colorsPrefix$folderId', jsonEncode({for (final e in names.entries) if (e.value.trim().isNotEmpty) '${e.key}': e.value.trim()}));
 
-  Future<String?> sourceOf(String fileKey) async {
-    final key = await settings.get('$sourcePrefix$fileKey');
-    return key == null || key.isEmpty ? null : key;
+  Future<List<({String file, String key, Set<String> marks})>> _sourcesOfNote(String noteId) async {
+    try {
+      final j = jsonDecode(await settings.get('${sourcePrefix}note:$noteId') ?? '[]');
+      return [
+        if (j is List)
+          for (final e in j)
+            if (e is Map && e['s'] is String && e['k'] is String && e['m'] is List) (file: e['s'] as String, key: e['k'] as String, marks: {...(e['m'] as List).whereType<String>()}),
+      ];
+    } on FormatException {
+      return [];
+    }
   }
 
-  Future<void> saveSource(String fileKey, String key) => settings.set('$sourcePrefix$fileKey', key);
+  /// The key the file [fileKey] of note [noteId] is cited as. [marks] are the marks on it: they are the same after the file was written
+  /// again. With [onlyFile] the note has one PDF, so the one source it was given is that PDF's.
+  Future<String?> sourceFor(String noteId, String fileKey, {Set<String> marks = const {}, bool onlyFile = false}) async {
+    final byFile = await settings.get('$sourcePrefix$fileKey');
+    if (byFile != null && byFile.isNotEmpty) return byFile;
+    final kept = await _sourcesOfNote(noteId);
+    return (kept.where((e) => e.marks.any(marks.contains)).firstOrNull ?? kept.where((e) => e.file == fileKey).firstOrNull ?? (onlyFile && kept.length == 1 ? kept.single : null))?.key;
+  }
+
+  Future<void> saveSource(String noteId, String fileKey, String key, {Set<String> marks = const {}}) async {
+    await settings.set('$sourcePrefix$fileKey', key);
+    final others = [for (final e in await _sourcesOfNote(noteId)) if (e.file != fileKey && !e.marks.any(marks.contains)) e];
+    await settings.set('${sourcePrefix}note:$noteId', jsonEncode([
+      for (final e in [...others, (file: fileKey, key: key, marks: marks)]) {'s': e.file, 'k': e.key, 'm': e.marks.toList()},
+    ]));
+  }
 
   Future<Map<String, String>> headingsOfNote(String noteId) => _map('$headingsPrefix$noteId');
 
-  /// Puts the quote at [anchor] under [heading] of [noteId] (null: under none).
-  Future<void> putUnder(String noteId, String anchor, String? heading) async {
+  /// Puts the quote with the marks [marks] under [heading] of [noteId] (null: under none).
+  Future<void> putUnder(String noteId, List<String> marks, String? heading) async {
     final all = await headingsOfNote(noteId);
-    heading == null ? all.remove(anchor) : all[anchor] = heading;
+    marks.forEach(all.remove);
+    if (heading != null) all[marks.first] = heading;
     await settings.set('$headingsPrefix$noteId', jsonEncode(all));
   }
 
-  Future<String?> typedText(String anchor) async {
-    final t = await settings.get('$textPrefix$anchor');
-    return t == null || t.isEmpty ? null : t;
+  /// What was typed for one of the [marks] of note [noteId].
+  Future<String?> typedText(String noteId, List<String> marks) async {
+    for (final mark in marks) {
+      final t = await settings.get('$textPrefix$noteId/$mark');
+      if (t != null && t.isNotEmpty) return t;
+    }
+    return null;
   }
 
-  Future<void> saveTypedText(String anchor, String text) => settings.set('$textPrefix$anchor', text.trim());
+  Future<void> saveTypedText(String noteId, String mark, String text) => settings.set('$textPrefix$noteId/$mark', text.trim());
 }

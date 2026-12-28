@@ -12,12 +12,14 @@ import '../models/pdf_models.dart';
 /// One mark over a page of a note: a highlight, or a line of the highlighter or marker that lies over words. [rect] is in page units,
 /// [color] as ARGB (without the see-through part it is the same colour for a highlight and a pen), [comment] what was said about it.
 class QuoteMark {
+  /// The id of the highlight or line: the same after pages were moved, the file written again or the slides replaced.
+  final String id;
   final int page;
   final Rect rect;
   final int color;
   final String comment;
 
-  const QuoteMark({required this.page, required this.rect, required this.color, this.comment = ''});
+  const QuoteMark({this.id = '', required this.page, required this.rect, required this.color, this.comment = ''});
 }
 
 /// The colour of [argb] as colours are told apart: without how see-through it is.
@@ -38,21 +40,29 @@ class Quote {
   /// The page number as it is printed (see [printedPage]).
   final String pageLabel;
 
-  /// Names the place by what does not change when pages move: the file, the page of the file and the corner of the first mark.
+  /// Names the passage by the id of its first mark.
   final String anchor;
+
+  /// When the passage was read, after every move of the note's pages made before (see `PageMoves`).
+  final int since;
+
+  /// Whether the note has one PDF only.
+  final bool onlyFile;
 
   /// The file the passage is in: what a source is asked for once.
   final String fileKey;
   final String fileName;
 
-  const Quote({required this.noteId, this.noteTitle = '', required this.marks, required this.text, required this.pageLabel, required this.anchor, this.fileKey = '', this.fileName = ''});
+  const Quote({required this.noteId, this.noteTitle = '', required this.marks, required this.text, required this.pageLabel, required this.anchor, this.fileKey = '', this.fileName = '', this.since = 0, this.onlyFile = true});
 
   /// The page of the note the passage starts on.
   int get page => marks.first.page;
   int get color => quoteColor(marks.first.color);
   String get comment => {for (final m in marks) if (m.comment.isNotEmpty) m.comment}.join(' ');
 
-  Quote withText(String typed) => Quote(noteId: noteId, noteTitle: noteTitle, marks: marks, text: typed, pageLabel: pageLabel, anchor: anchor, fileKey: fileKey, fileName: fileName);
+  List<String> get markIds => [for (final m in marks) m.id];
+
+  Quote withTitle(String title) => Quote(noteId: noteId, noteTitle: title, marks: marks, text: text, pageLabel: pageLabel, anchor: anchor, fileKey: fileKey, fileName: fileName, since: since, onlyFile: onlyFile);
 }
 
 /// The printed number of page [filePage] (zero-based) of a file: its page label where the PDF has one, else the page of the PDF.
@@ -264,7 +274,15 @@ String withoutInventedQuotes(String answer, List<String> sources, {required Stri
 /// still finds its page after pages were moved.
 const quoteFragment = 'quote=';
 
-String quoteLink(Quote q) => '[\u2197](note:${q.noteId}#$quoteFragment${q.anchor})';
+String quoteLink(Quote q) => '[\u2197](note:${q.noteId}#$quoteFragment${q.anchor}.${q.since}.${q.page})';
+
+/// What [quoteLink] names after [quoteFragment]: the mark, and the page it was on at the time it was read; null when it is not that.
+({String mark, int since, int page})? parseQuoteAnchor(String anchor) {
+  final parts = anchor.split('.');
+  if (parts.length < 3) return null;
+  final since = int.tryParse(parts[parts.length - 2]), page = int.tryParse(parts.last);
+  return since == null || page == null ? null : (mark: parts.sublist(0, parts.length - 2).join('.'), since: since, page: page);
+}
 
 final _quoteLink = RegExp('[ \t]*\\[\u2197\\]\\(note:[^)\\s]*#quote=[^)\\s]*\\)');
 

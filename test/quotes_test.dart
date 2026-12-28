@@ -1,9 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notation_content/data/note_pdfs.dart';
 import 'package:notes/models/pdf_models.dart';
-import 'package:notes/review/quote_reader.dart';
 import 'package:notes/review/quotes.dart';
 
 /// Passages from marks and the words under them, on invented pages.
@@ -94,7 +92,7 @@ void main() {
 
     test('the block cites the source and the printed page, and exports leave the link out', () {
       final block = quoteBlock(quote, key: 'kant');
-      expect(block, '> “not everyone could follow” [@kant, p. 31] [↗](note:n#quote=a)');
+      expect(block, '> “not everyone could follow” [@kant, p. 31] [↗](note:n#quote=a.0.4)');
       expect(withoutQuoteLinks(block), '> “not everyone could follow” [@kant, p. 31]');
       expect(quoteBlock(quote), startsWith('> “not everyone could follow” (Kant, p. 31)'));
     });
@@ -108,7 +106,7 @@ void main() {
   });
 
   group('putting a quote in', () {
-    const quote = Quote(noteId: 'n', marks: [QuoteMark(page: 4, rect: Rect.zero, color: 1)], text: 'not everyone could follow', pageLabel: '31', anchor: 'k:4:0,0,1,1', fileName: 'Kant.pdf');
+    const quote = Quote(noteId: 'n', marks: [QuoteMark(page: 4, rect: Rect.zero, color: 1)], text: 'not everyone could follow', pageLabel: '31', anchor: 'm1', fileName: 'Kant.pdf');
     const document = '# One\n\nFirst.\n\n# Two\n\nSecond.\n';
 
     test('under a heading it goes before the next one, and is used until it is taken out again', () {
@@ -123,13 +121,6 @@ void main() {
       expect(insertParagraph(document, 'Q', at: paragraphEnd(document, document.indexOf('First'))), '# One\n\nFirst.\n\nQ\n\n# Two\n\nSecond.\n');
       expect(insertParagraph(document, 'Q'), '# One\n\nFirst.\n\n# Two\n\nSecond.\n\nQ\n');
       expect(insertParagraph('', 'Q'), 'Q\n');
-    });
-
-    test('its place is found by file and page after the pages were moved', () {
-      final table = NotePdfs(const [NotePdf(name: 'a.pdf', path: 'a', sha256: 'k', pages: 9)], const [PdfPageRef.blank(), PdfPageRef(0, 4)]);
-      expect(pageOfAnchor(quote.anchor, table), 1);
-      expect(pageOfAnchor(quote.anchor, null), 4);
-      expect(pageOfAnchor('other:1:0,0,1,1', table), isNull);
     });
   });
 }

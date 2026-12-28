@@ -90,10 +90,10 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
         if (sheet) close();
         _goToQuote(q);
       },
-      onType: (q, text) => _quoteReader.store.saveTypedText(q.anchor, text),
+      onType: (q, text) => _quoteReader.store.saveTypedText(q.noteId, q.anchor, text),
       onInsert: _insertQuote,
       onMakeCard: widget.cards == null || !_on(Feature.flashcards) ? null : _cardFromQuote,
-      onPutUnder: (q, heading) => _quoteReader.store.putUnder(widget.noteId, q.anchor, heading),
+      onPutUnder: (q, heading) => _quoteReader.store.putUnder(widget.noteId, q.markIds, heading),
       onGoHeading: (title) {
         final at = offsetOfFragment(_documentController.text, title);
         if (at == null) return;
@@ -193,19 +193,21 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     final reader = _quoteReader;
     final found = await reader.of(ids, open: _quoteNote());
     // (this note's own title says nothing in its own list)
-    final quotes = [for (final q in found) q.noteId == widget.noteId ? Quote(noteId: q.noteId, marks: q.marks, text: q.text, pageLabel: q.pageLabel, anchor: q.anchor, fileKey: q.fileKey, fileName: q.fileName) : q];
+    final quotes = [for (final q in found) q.noteId == widget.noteId ? q.withTitle('') : q];
     if (!mounted) return const QuotesData();
     final service = CitationScope.maybeOf(context);
     final sources = <String, String>{};
     for (final key in {for (final q in quotes) q.fileKey}) {
-      final cited = await reader.store.sourceOf(key);
+      final of = [for (final q in quotes) if (q.fileKey == key) q];
+      final cited = await reader.store.sourceFor(of.first.noteId, key, marks: {for (final q in of) ...q.markIds}, onlyFile: of.first.onlyFile);
       final source = cited == null ? null : service?.sources.where((s) => s.id == cited).firstOrNull;
       if (source != null) sources[key] = quoteSourceLabel(source);
     }
+    final stored = await reader.store.headingsOfNote(widget.noteId);
     return QuotesData(
       quotes: quotes,
       names: scope == null ? const {} : await reader.store.namesOf(scope),
-      under: await reader.store.headingsOfNote(widget.noteId),
+      under: {for (final q in quotes) q.anchor: ?q.markIds.map((m) => stored[m]).nonNulls.firstOrNull},
       sources: sources,
     );
   }
@@ -234,8 +236,14 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
   Future<String?> _sourceForQuote(Quote q) async {
     final service = CitationScope.maybeOf(context);
     if (service == null) return null;
-    final kept = await _quoteReader.store.sourceOf(q.fileKey);
-    if (kept != null && service.has(kept)) return kept;
+    // (the marks of the file find its source again after the file was written anew)
+    final ofFile = await _quoteReader.of([q.noteId], open: q.noteId == widget.noteId ? _quoteNote() : null);
+    final marks = {...q.markIds, for (final other in ofFile) if (other.fileKey == q.fileKey) ...other.markIds};
+    final kept = await _quoteReader.store.sourceFor(q.noteId, q.fileKey, marks: marks, onlyFile: q.onlyFile);
+    if (kept != null && service.has(kept)) {
+      await _quoteReader.store.saveSource(q.noteId, q.fileKey, kept, marks: marks);
+      return kept;
+    }
     final doi = CitationLookup.doiIn(await widget.repository.text.pdfStartText(q.noteId));
     CitationSource? found;
     if (doi != null) {
@@ -247,7 +255,7 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     final name = q.fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '').replaceAll(RegExp(r'[_]+'), ' ');
     final made = await addSourceByHand(context, service, initial: found ?? CitationSource(id: '', title: name, doi: doi ?? ''));
     if (made == null) return '';
-    await _quoteReader.store.saveSource(q.fileKey, made.id);
+    await _quoteReader.store.saveSource(q.noteId, q.fileKey, made.id, marks: marks);
     return made.id;
   }
 
@@ -293,7 +301,9 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     final fragment = nav?.fragmentFor(widget.noteId);
     if (!mounted || fragment == null || !fragment.startsWith(quoteFragment)) return;
     nav!.fragmentDone(widget.noteId);
-    final page = pageOfAnchor(fragment.substring(quoteFragment.length), _pdfTable);
+    final moves = await PageMoveStore(widget.repository.database).of(widget.noteId);
+    if (!mounted) return;
+    final page = pageOfAnchor(fragment.substring(quoteFragment.length), _quoteNote(), moves);
     if (page != null) _jumpToPage(page);
   }
 }
