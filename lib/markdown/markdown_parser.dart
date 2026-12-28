@@ -494,6 +494,7 @@ final _numbered = RegExp(r'^(\s*)(\d+)[.)]\s+');
 final _quote = RegExp(r'^(\s*)>\s?');
 final _rule = RegExp(r'^\s{0,3}([-*_])(\s*\1){2,}\s*$');
 final _displayMath = RegExp(r'^\s*\$\$(.+?)\$\$\s*$');
+final _mathFence = RegExp(r'^[ \t]*\$\$[ \t]*$');
 
 /// A line of its own that is the list of the sources the note cites, wherever it is put.
 final bibliographyMarker = RegExp(r'^\s*\[bibliography\]\s*$');
@@ -544,7 +545,7 @@ int blockAt(List<MdBlock> blocks, int at) {
   return low;
 }
 
-final _fenceLine = RegExp(r'^ {0,3}(?:`{3,}|~{3,}).*$', multiLine: true);
+final _fenceLine = RegExp(r'^(?: {0,3}(?:`{3,}|~{3,}).*|[ \t]*\$\$[ \t]*)$', multiLine: true);
 
 /// The blocks of [now], made from [blocks], those of [old]: what lies before the change stays as it is, what lies after it moves, and
 /// only the blocks it touches are read. Every line is a block of its own but for tables and code: the rows next to a change are read
@@ -612,6 +613,31 @@ List<MdBlock> parseMarkdown(String source) {
         blocks.add(MdBlock(MdBlockType.code, const [],
             code: body.join('\n'), lang: fence.lang, start: start, end: offset - 1, tokenEnd: start, contentStart: start));
         n = end;
+        continue;
+      }
+    }
+    // a multi-line display formula: between two lines of `$$`
+    if (_mathFence.hasMatch(line)) {
+      int? closing;
+      for (var k = n + 1; k < lines.length; k++) {
+        if (_mathFence.hasMatch(lines[k])) {
+          closing = k;
+          break;
+        }
+      }
+      if (closing != null) {
+        final start = offset;
+        final bodyStart = start + line.length + 1;
+        final rawBody = lines.sublist(n + 1, closing).join('\n');
+        final trimmedLeft = rawBody.trimLeft();
+        final tex = trimmedLeft.trimRight();
+        final texSrc = tex.isEmpty ? bodyStart : bodyStart + (rawBody.length - trimmedLeft.length);
+        for (var k = n; k <= closing; k++) {
+          offset += lines[k].length + 1;
+        }
+        blocks.add(MdBlock(MdBlockType.math, [MdRun(tex, texSrc, math: true)],
+            start: start, end: offset - 1, tokenEnd: start, contentStart: texSrc));
+        n = closing;
         continue;
       }
     }

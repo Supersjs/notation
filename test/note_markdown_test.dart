@@ -13,6 +13,7 @@ import 'package:notes/data/note_data.dart';
 import 'package:notes/export/note_markdown.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
+import 'package:notes/properties/note_property.dart';
 import 'package:notes/search/search_query.dart';
 import 'support/temp_dir.dart';
 
@@ -73,6 +74,106 @@ void main() {
 
   test('a note with nothing in it gives an empty file, not an error', () async {
     expect((await noteToMarkdown(NoteData(id: 'n'))).markdown.trim(), isEmpty);
+  });
+
+  test('inline document images are bundled without collisions and safe names', () async {
+    final note = NoteData(id: 'n')
+      ..documentText = 'Doc ![first](image:diagram.png) and ![again](image:diagram.png) and ![gone](image:missing.png) and ![evil](image:../secret.png)'
+      ..textBoxes[0] = [box('b1', 0, 0, 'Box ![pic](image:picture-1.png)')]
+      ..images[0] = [ImageItem(id: 'i1', path: '/x/photo.png', position: const Offset(0, 100), size: const Size(100, 100))];
+    final made = await noteToMarkdown(
+      note,
+      readPicture: (_) async => Uint8List.fromList([9]),
+      readDocumentImage: (target) async => switch (target) {
+        'image:diagram.png' => Uint8List.fromList([1, 2]),
+        'image:picture-1.png' => Uint8List.fromList([3, 4]),
+        'image:../secret.png' => Uint8List.fromList([5, 6]),
+        _ => null,
+      },
+    );
+    expect(made.markdown, contains('![first](images/diagram.png)'));
+    expect(made.markdown, contains('![again](images/diagram.png)'));
+    expect(made.markdown, contains('![gone](image:missing.png)'));
+    expect(made.markdown, contains('![evil](images/secret.png)'));
+    expect(made.markdown, contains('![pic](images/picture-1.png)'));
+    expect(made.markdown, contains('![photo](images/picture-'));
+    expect(made.files['images/diagram.png'], [1, 2]);
+    expect(made.files['images/picture-1.png'], [3, 4]);
+    expect(made.files['images/secret.png'], [5, 6]);
+    expect(made.files.values.any((b) => b.length == 1 && b[0] == 9), isTrue);
+    expect(made.files.length, 4);
+  });
+
+  test('internal note links are rewritten by linkOf without touching images', () async {
+    final note = NoteData(id: 'n')
+      ..documentText = 'See [Alpha](note:id-1) and [Block](note:id-2#^b1) and ![not a link](note:id-3)'
+      ..textBoxes[0] = [box('b1', 0, 0, 'Also [Beta](note:id-4)')];
+    final seen = <String>[];
+    final made = await noteToMarkdown(
+      note,
+      linkOf: (id, frag, label) {
+        seen.add('$id|${frag ?? ''}|$label');
+        return '[$label](target/$id.md${frag ?? ''})';
+      },
+    );
+    expect(made.markdown, contains('[Alpha](target/id-1.md)'));
+    expect(made.markdown, contains('[Block](target/id-2.md#^b1)'));
+    expect(made.markdown, contains('![not a link](note:id-3)'));
+    expect(made.markdown, contains('[Beta](target/id-4.md)'));
+    expect(seen, ['id-1||Alpha', 'id-2|#^b1|Block', 'id-4||Beta']);
+  });
+
+  test('tags and properties emit valid escaped YAML frontmatter only when non-empty', () async {
+    final plain = await noteToMarkdown(NoteData(id: 'n', title: 'Plain'), tags: const [], properties: const [
+      NoteProperty('Old', PropertyType.text, 'gone', removed: true),
+    ]);
+    expect(plain.markdown, '# Plain\n');
+
+    final note = NoteData(id: 'n', title: 'YAML Note')..documentText = 'Body text.';
+    final made = await noteToMarkdown(
+      note,
+      tags: const ['school/maths', 'has: colon', 'true'],
+      properties: const [
+        NoteProperty('Status', PropertyType.select, 'In progress'),
+        NoteProperty('Score', PropertyType.number, '42.5'),
+        NoteProperty('Code', PropertyType.text, '007'),
+        NoteProperty('Flag', PropertyType.text, 'true'),
+        NoteProperty('Done', PropertyType.checkbox, 'true'),
+        NoteProperty('Due', PropertyType.date, '2026-12-31'),
+        NoteProperty('DateText', PropertyType.text, '2026-12-31'),
+        NoteProperty('Quoted', PropertyType.text, 'he said "hi"\nnext #note'),
+        NoteProperty('Empty', PropertyType.text, ''),
+        NoteProperty('Topics', PropertyType.multiSelect, '["Algebra","a: b"]'),
+        NoteProperty('NoTopics', PropertyType.multiSelect, '[]'),
+        NoteProperty('my key', PropertyType.text, 'value'),
+        NoteProperty('Removed', PropertyType.text, 'skip', removed: true),
+      ],
+    );
+    expect(
+      made.markdown,
+      '---\n'
+      'tags:\n'
+      '  - school/maths\n'
+      '  - "has: colon"\n'
+      '  - "true"\n'
+      'Status: In progress\n'
+      'Score: 42.5\n'
+      'Code: "007"\n'
+      'Flag: "true"\n'
+      'Done: true\n'
+      'Due: 2026-12-31\n'
+      'DateText: "2026-12-31"\n'
+      'Quoted: "he said \\"hi\\"\\nnext #note"\n'
+      'Empty: ""\n'
+      'Topics:\n'
+      '  - Algebra\n'
+      '  - "a: b"\n'
+      'NoTopics: []\n'
+      '"my key": value\n'
+      '---\n\n'
+      '# YAML Note\n\n'
+      'Body text.\n',
+    );
   });
 
   group('from the editor', () {

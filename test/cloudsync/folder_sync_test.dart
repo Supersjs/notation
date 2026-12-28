@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/cloudsync/cloud_folder.dart';
 import 'package:notes/cloudsync/folder_sync.dart';
+import 'package:notes/collab/compression.dart';
 import 'package:notes/collab/secure_box.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/devicesync/device_trust.dart';
@@ -368,6 +369,84 @@ void main() {
     expect(cloud.files.keys.any((p) => p.endsWith('.uninote') && p.contains(onA)), isTrue);
     await run(b, encrypted: false);
     expect(await b.text(onA), 'plain text qwerty');
+  });
+
+  test('unencrypted manifests scrub native_shares secrets while encrypted manifests and direct manifests keep them', () async {
+    const liveSecret = 'dGhpcy1pcy1hLWxpdmUtc2VjcmV0';
+    const shareKey = 'c2hhcmUta2V5LTMydi1ieXRlcy1zZWNyZXQ';
+    final sharesJson = jsonEncode({
+      'v': 1,
+      'shares': [
+        {
+          'id': 'share1',
+          'provider': 'nextcloud',
+          'direction': 'out',
+          'kind': 'note',
+          'root': 'note1',
+          'state': 'active',
+          'created': 1000,
+          'data': {
+            'name': 'Shared note',
+            'place': 'Notation Shares/Shared note',
+            'recipients': [],
+            'role': 'editor',
+            'owner': '',
+            'shareId': '',
+            'live': liveSecret,
+            'shareKey': shareKey,
+            'at': 2000,
+          },
+        },
+      ],
+      'gone': {},
+    });
+    await a.settings.set('native_shares', sharesJson);
+
+    // Direct P2P manifest keeps secrets
+    final directSetting = (await a.library.manifest()).settings.singleWhere((s) => s.key == 'native_shares');
+    expect(directSetting.value, contains(liveSecret));
+    expect(directSetting.value, contains(shareKey));
+
+    // Unencrypted folder sync manifest strips secrets
+    final plainFolder = MemoryCloudFolder();
+    final plainRes = await syncOf(a, encrypted: false, folder: plainFolder).run();
+    expect(plainRes.problems, isEmpty);
+    final plainManifestBytes = plainFolder.files.entries.singleWhere((e) => e.key.endsWith('/manifest.json')).value;
+    final plainManifestText = utf8.decode(plainManifestBytes);
+    expect(plainManifestText, isNot(contains(liveSecret)));
+    expect(plainManifestText, isNot(contains(shareKey)));
+    final plainManifest = jsonDecode(plainManifestText) as Map;
+    final plainSharesSetting = ((plainManifest['m'] as Map)['settings'] as List)
+        .cast<Map>()
+        .singleWhere((s) => s['k'] == 'native_shares');
+    final plainShares = jsonDecode(plainSharesSetting['v'] as String) as Map;
+    final plainData = ((plainShares['shares'] as List).single as Map)['data'] as Map;
+    expect(plainData.containsKey('live'), isFalse);
+    expect(plainData.containsKey('shareKey'), isFalse);
+    expect(plainData['name'], 'Shared note');
+
+    // Local setting still has secrets
+    expect(await a.settings.get('native_shares'), contains(liveSecret));
+    expect(await a.settings.get('native_shares'), contains(shareKey));
+
+    // Malformed native_shares JSON fails closed when stripped
+    expect(stripNativeShareSecrets('{not valid json'), isEmpty);
+
+    // Encrypted folder sync manifest preserves secrets
+    final encFolder = MemoryCloudFolder();
+    final encRes = await syncOf(a, encrypted: true, folder: encFolder).run();
+    expect(encRes.problems, isEmpty);
+    final encManifestPath = '${FolderSync.directory(secret.cloudKey, a.identity.id, true)}/m';
+    final encRaw = encFolder.files[encManifestPath]!;
+    final encOpened = await openApart(secret.cloudKey, encRaw, aad: utf8.encode('notation-cloud-file-v1|$encManifestPath'));
+    final encManifest = jsonDecode(utf8.decode(await unpackMessage(encOpened))) as Map;
+    final encSharesSetting = ((encManifest['m'] as Map)['settings'] as List)
+        .cast<Map>()
+        .singleWhere((s) => s['k'] == 'native_shares');
+    final encShares = jsonDecode(encSharesSetting['v'] as String) as Map;
+    final encData = ((encShares['shares'] as List).single as Map)['data'] as Map;
+    expect(encData['live'], liveSecret);
+    expect(encData['shareKey'], shareKey);
   });
 
   test('a device reads the other kind of files too when migration fallback is enabled; switching the kind rewrites the files and removes the old ones', () async {

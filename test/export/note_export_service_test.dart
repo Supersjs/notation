@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/automations/automation.dart';
 import 'package:notes/automations/automation_service.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/export/image_export.dart';
 import 'package:notes/export/note_export_service.dart';
@@ -14,6 +16,7 @@ import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/mcp/mcp_approvals.dart' show McpKind;
 import 'package:notes/mcp/mcp_protocol.dart';
 import 'package:notes/models/canvas_models.dart';
+import 'package:notes/properties/note_property.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
@@ -143,6 +146,35 @@ void main() {
       final said = await service.writeImagesInto(only, dir.path, ImagePreset.web);
       expect(said, contains(dir.path));
       expect(File('${dir.path}/Lines.png').existsSync(), isTrue);
+    });
+
+    test('standalone Markdown export bundles inline document images, rewrites note links to wikilinks, and includes frontmatter', () async {
+      final imagesDir = await Directory('${dir.path}/images').create(recursive: true);
+      final imgBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+      File('${imagesDir.path}/inline.png').writeAsBytesSync(imgBytes);
+      File('${dir.path}/secret.png').writeAsBytesSync([9, 9, 9]);
+
+      final targetId = await notebook('Linear Algebra', 'vectors');
+      final id = await repo.createNote(title: 'Main');
+      final note = (await repo.loadNote(id))!;
+      note.documentText = 'See [LA](note:$targetId#^p1), [Gone](note:missing-id), ![fig](image:inline.png), ![bad](image:../secret.png).';
+      await repo.saveNote(note);
+      await TagRepository(repo.database).setTags(id, ['maths/linear']);
+      await repo.properties.set(id, 'Status', PropertyType.select, 'Done');
+
+      final exportWithDir = NoteExportService(repo, supportDirectory: () async => dir);
+      final exported = await exportWithDir.exportMarkdown(id);
+      expect(exported.extension, 'zip');
+      final zip = ZipDecoder().decodeBytes(exported.bytes);
+      final md = String.fromCharCodes(zip.find('Main.md')!.content);
+      expect(md, startsWith('---\ntags:\n  - maths/linear\nStatus: Done\n---\n\n# Main\n\n'));
+      expect(md, contains('[[Linear Algebra]]'));
+      expect(md, contains('[[Gone]]'));
+      expect(md, isNot(contains('note:$targetId')));
+      expect(md, contains('![fig](images/inline.png)'));
+      expect(md, contains('![bad](image:../secret.png)'));
+      expect(zip.find('images/inline.png')!.content, imgBytes);
+      expect(zip.find('images/secret.png'), isNull);
     });
   });
 

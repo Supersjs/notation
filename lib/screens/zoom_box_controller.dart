@@ -39,6 +39,9 @@ class ZoomBoxController extends ChangeNotifier {
   /// The strip is looking for what is under a point of the page (the outline and grip over the page then take no touch).
   bool feeding = false;
 
+  /// The strip is forwarding a synthetic pointer event to the page (so native overlays watching raw window events skip it).
+  bool sending = false;
+
   /// A sharp picture of the part of the PDF page [backdropPage] round the target ([backdropRect], in page units), made at the strip's
   /// magnification; asked for when the target moves (see `_sharpenZoomTarget`). [backdropPixels] is how many pixels a unit of it has.
   ui.Image? backdropImage;

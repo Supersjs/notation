@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 
+import '../data/note_data.dart' show NoteSummary;
 import '../data/note_repository.dart';
 import 'bulk_export.dart';
 import 'image_export.dart' show fileNameOf;
@@ -90,7 +91,7 @@ class MarkdownMirror {
           continue;
         }
         try {
-          final entry = await _write(root, item, path, before, updated, planned);
+          final entry = await _write(root, item, path, before, updated, planned, plan, summaries);
           if (entry == null) {
             // it was locked after all (between the list and now)
             if (before != null) await _remove(root, before);
@@ -159,10 +160,32 @@ class MarkdownMirror {
   }
 
   /// Writes the note at [path] (and its attachments); null when it is locked. Removes what the note had before and has no more.
-  Future<_Entry?> _write(Directory root, BulkItem item, String path, _Entry? before, int updated, Set<String> planned) async {
+  Future<_Entry?> _write(
+    Directory root,
+    BulkItem item,
+    String path,
+    _Entry? before,
+    int updated,
+    Set<String> planned,
+    Map<String, String> plan,
+    Map<String, NoteSummary> summaries,
+  ) async {
     final NoteMarkdown made;
     try {
-      made = (await exporter.markdownOf(item.id)).$2;
+      made = (await exporter.markdownOf(
+        item.id,
+        linkOf: (targetId, fragment, label) {
+          final targetPath = plan[targetId];
+          if (targetPath != null) {
+            final rel = p.posix.relative(targetPath, from: p.posix.dirname(path));
+            return '[$label](${_link(rel)}${fragment ?? ''})';
+          }
+          final known = summaries[targetId]?.title;
+          final display = known != null && known.trim().isNotEmpty ? known : label;
+          final clean = display.replaceAll(RegExp(r'[\[\]\n]'), ' ').trim();
+          return clean.isEmpty ? '(deleted note)' : '[[$clean]]';
+        },
+      )).$2;
     } on ExportException {
       if (await repository.locks.lockModeOf(item.id) != 0) return null;
       rethrow;

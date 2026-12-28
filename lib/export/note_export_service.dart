@@ -9,11 +9,14 @@ import 'package:archive/archive.dart' show Archive, ArchiveFile, CompressionType
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show BuildContext, SizedBox;
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 
 import '../citations/citation_service.dart';
 import '../data/note_data.dart';
 import '../data/note_repository.dart';
+import '../data/safe_names.dart';
+import '../data/tag_repository.dart';
 import '../l10n/language.dart';
 import '../markdown/live_markdown.dart';
 import '../models/canvas_models.dart';
@@ -107,7 +110,17 @@ class NoteExportService {
   /// A place in the widget tree to draw things out of sight; null (or giving null): the app is not on screen.
   BuildContext? Function()? host;
 
-  NoteExportService(this.repository, {this.citations, this.stylus, this.readInk, this.inkReady, this.host});
+  final Future<Directory> Function() _support;
+
+  NoteExportService(
+    this.repository, {
+    this.citations,
+    this.stylus,
+    this.readInk,
+    this.inkReady,
+    this.host,
+    Future<Directory> Function()? supportDirectory,
+  }) : _support = supportDirectory ?? getApplicationSupportDirectory;
 
   static const _noHost = 'The app has to be on screen to draw the text of this note';
 
@@ -318,12 +331,29 @@ class NoteExportService {
   }
 
   /// The Markdown of the note before it is packed (its text and the pictures it points at as `images/...`), with the note's title.
-  Future<(String, NoteMarkdown)> markdownOf(String noteId, {String? document, bool allowLocked = false}) async {
+  Future<(String, NoteMarkdown)> markdownOf(
+    String noteId, {
+    String? document,
+    bool allowLocked = false,
+    String Function(String noteId, String? fragment, String label)? linkOf,
+  }) async {
     if (!allowLocked && await repository.locks.lockModeOf(noteId) != 0) throw ExportException(tr('This note is locked'));
     final note = await repository.loadNote(noteId);
     if (note == null) throw ExportException(tr('The note does not exist'));
     try {
       final text = repository.text;
+      final hasNoteLink = note.documentText.contains('](note:') ||
+          note.textBoxes.values.any((l) => l.any((b) => b.text.contains('](note:')));
+      final titles = linkOf == null && hasNoteLink
+          ? {for (final n in await repository.listNotes()) n.id: n.title}
+          : const <String, String>{};
+      String rewriteLink(String id, String? fragment, String label) {
+        final known = titles[id];
+        final display = known != null && known.trim().isNotEmpty ? known : label;
+        final clean = display.replaceAll(RegExp(r'[\[\]\n]'), ' ').trim();
+        return clean.isEmpty ? '(deleted note)' : '[[$clean]]';
+      }
+
       final made = await noteToMarkdown(
         note,
         handwriting: [...await text.inkTexts(noteId), ...await text.typedLookTexts(noteId)],
@@ -336,6 +366,26 @@ class NoteExportService {
             return null;
           }
         },
+        readDocumentImage: (target) async {
+          try {
+            if (!target.startsWith('image:')) return null;
+            final name = target.substring(6);
+            if (name.isEmpty || name.contains('/') || name.contains(r'\') || name.contains('\x00') || name == '.' || name == '..') {
+              return null;
+            }
+            final dir = p.join((await _support()).path, 'images');
+            final path = p.normalize(p.join(dir, name));
+            if (!isInside(dir, path)) return null;
+            final file = File(path);
+            if (!await file.exists()) return null;
+            return await file.readAsBytes();
+          } catch (_) {
+            return null;
+          }
+        },
+        linkOf: linkOf ?? rewriteLink,
+        tags: await TagRepository(repository.database).tagsOf(noteId),
+        properties: await repository.properties.forNote(noteId),
         document: document,
         cardTitles: await cardTitlesOf(note, repository),
       );

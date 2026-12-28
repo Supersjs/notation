@@ -17,6 +17,7 @@ import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
 import '../search/pdf_indexer.dart';
 import '../search/search_query.dart';
+import '../util/apart.dart';
 import 'citations.dart' show handwritingMark;
 import 'document_index.dart';
 import 'rank_terms.dart';
@@ -309,6 +310,12 @@ class NoteKnowledge {
     return scored.take(max).toList();
   }
 
+  /// Clears all cached note vectors, passage vectors, and in-memory passage indexes.
+  void clearCache() {
+    forgetVectors();
+    forgetIndex();
+  }
+
   Map<String, List<StoredChunk>>? _passageVectors;
   DateTime? _passageVectorsAt;
   String? _passageVectorsModel;
@@ -319,11 +326,10 @@ class NoteKnowledge {
     final held = _passageVectors;
     if (held != null && _passageVectorsModel == model && _passageVectorsAt != null && now.difference(_passageVectorsAt!) < const Duration(minutes: 2)) return held;
     final all = <String, List<StoredChunk>>{};
-    for (final id in ids) {
-      final state = await _notes.knowledge.chunkState(id);
-      if (state == null || state.model != model) continue;
-      final rows = [for (final c in await _notes.knowledge.chunksOf(id)) if (c.vector != null) c];
-      if (rows.isNotEmpty) all[id] = rows;
+    final fetched = await _notes.knowledge.chunksOfAll(ids.toList(), model);
+    for (final e in fetched.entries) {
+      final rows = [for (final c in e.value) if (c.vector != null) c];
+      if (rows.isNotEmpty) all[e.key] = rows;
     }
     _passageVectors = all;
     _passageVectorsAt = now;
@@ -348,17 +354,15 @@ class NoteKnowledge {
     final model = _embedder.modelId, by = _readBy;
     final open = [for (final n in await _notes.listNotes()) if (!n.locked && n.id != exceptNote) n.id];
     final passages = await _passagesOfAll(open, by);
-    final best = <String, ({int? page, String snippet, double score})>{};
+    final candidates = <({String noteId, int? page, String text, Float32List vector})>[];
     for (final id in open) {
       for (final c in passages[id] ?? const <StoredChunk>[]) {
         if (c.label.startsWith(spokenMark)) continue; // (the echoes are of what was written)
-        final score = cosineOf(qv, c.vector!);
-        if (score < from) continue;
-        final b = best[id];
-        if (b == null || score > b.score) best[id] = (page: c.page, snippet: _snippetOf(c.text), score: score);
+        candidates.add((noteId: id, page: c.page, text: c.text, vector: c.vector!));
       }
     }
     // notes without passage vectors: the vector of the whole note
+    final fallback = <String, Float32List>{};
     if (open.any((id) => !passages.containsKey(id))) {
       if (_noteVectors == null || _noteVectorsModel != model) {
         _noteVectors = Map.of(await _notes.knowledge.noteEmbeddings(model));
@@ -368,13 +372,13 @@ class NoteKnowledge {
       for (final id in open) {
         if (passages.containsKey(id)) continue;
         final v = _noteVectors![id];
-        if (v == null) continue;
-        final score = cosineOf(qv, v);
-        if (score >= from) best[id] = (page: null, snippet: '', score: score);
+        if (v != null) fallback[id] = v;
       }
     }
-    final out = [for (final e in best.entries) (noteId: e.key, page: e.value.page, snippet: e.value.snippet, score: e.value.score)]..sort((a, b) => b.score.compareTo(a.score));
-    return out.take(max).toList();
+    if (candidates.length + fallback.length > _isolateThreshold) {
+      return runApart(() => _scoreSimilarPassages(qv, candidates, fallback, from, max));
+    }
+    return _scoreSimilarPassages(qv, candidates, fallback, from, max);
   }
 
   static String _snippetOf(String text) {
@@ -399,18 +403,17 @@ class NoteKnowledge {
     try {
       final model = _embedder.modelId, by = _readBy;
       final wholes = await _notes.knowledge.noteEmbeddings(model);
-      final todo = <String>[];
-      for (final n in await _notes.listNotes()) {
-        if (n.locked) continue;
-        final state = await _notes.knowledge.chunkState(n.id);
-        if (state == null || state.model != by || !wholes.containsKey(n.id)) todo.add(n.id);
-      }
+      final open = [for (final n in await _notes.listNotes()) if (!n.locked) n.id];
+      final states = await _notes.knowledge.chunkStatesOfAll(open, by);
+      final todo = <String>[
+        for (final id in open)
+          if (!states.containsKey(id) || !wholes.containsKey(id)) id,
+      ];
       _indexProgress.value = (done: 0, total: todo.length);
       for (final id in todo) {
         if (!ready() || (stop?.call() ?? false)) break;
         try {
-          final state = await _notes.knowledge.chunkState(id);
-          if (state == null || state.model != by) await analyse(id);
+          if (!states.containsKey(id)) await analyse(id);
           if (!wholes.containsKey(id)) await _sorter.vectorOf(id);
         } catch (_) {
           break; // (the model went away: the next start tries again)
@@ -668,94 +671,62 @@ class NoteKnowledge {
         if (_index[n.id] case final i? when i.entries.isNotEmpty) n.id: (note: n, index: i, titleOv: _overlap(weights, names[n.id]!.contains)),
     };
     final all = [for (final h in byNote.values) ...h.index.entries];
+    final noteIds = [for (final e in all) e.noteId];
+    final idxs = [for (final e in all) e.idx];
+    final vectors = [for (final e in all) e.vector];
+    final tfs = [for (final e in all) e.tf];
+    final titleOvs = {for (final e in byNote.entries) e.key: e.value.titleOv};
+    final citingIds = citing.keys.toSet();
+    final checkWeak = relevant && !recent && citing.isEmpty && !byNote.values.any((h) => h.titleOv >= 0.5);
+    final limits = qv == null ? null : _fits[_embedder.modelId];
 
-    // the words: BM25 over all the passages
-    final bm = List<double>.filled(all.length, 0);
-    if (terms.isNotEmpty && all.isNotEmpty) {
-      for (final term in terms) {
-        var df = 0;
-        for (final e in all) {
-          if (e.tf.containsKey(term)) df++;
-        }
-        if (df == 0) continue;
-        final idf = math.log(1 + all.length / (1 + df));
-        for (var i = 0; i < all.length; i++) {
-          final tf = all[i].tf[term] ?? 0;
-          if (tf > 0) bm[i] += idf * tf / (tf + 1.2);
-        }
-      }
-    }
-    // the vectors
-    final cos = List<double>.filled(all.length, 0);
-    if (qv != null) {
-      for (var i = 0; i < all.length; i++) {
-        final v = all[i].vector;
-        if (v != null) cos[i] = math.max(0, cosine(qv, v));
-      }
-    }
-    // the best matches by a word that few passages have (a name, a term) are not to be cut for being far off in meaning
-    final exact = {
-      for (final i in ([for (var i = 0; i < all.length; i++) if (bm[i] > 0) i]..sort((a, b) => bm[b].compareTo(bm[a]))).take(3))
-        if (rare.any(all[i].tf.containsKey) && _overlap(weights, all[i].tf.containsKey) >= 0.3) all[i],
-    };
-    final exactNotes = {for (final e in exact) e.noteId};
-    // reciprocal rank fusion of the two orders
-    final fusedBy = List<double>.filled(all.length, 0);
-    void fuse(List<double> by) {
-      final order = [for (var i = 0; i < all.length; i++) if (by[i] > 0) i]..sort((a, b) => by[b].compareTo(by[a]));
-      for (var r = 0; r < order.length && r < 100; r++) {
-        fusedBy[order[r]] += 1 / (_rrfK + r + 1);
-      }
-    }
-
-    fuse(bm);
-    // (a passage with no vector yet is not to lose to every other for that: its words count for both)
-    if (qv != null) {
-      for (var i = 0; i < all.length; i++) {
-        if (all[i].vector == null) fusedBy[i] *= 2;
-      }
-    }
-    fuse(cos);
-    final rrfMax = (qv == null ? 1 : 2) / (_rrfK + 1);
-
-    // each passage: what it fits (for the cut) and how it ranks
-    final abs = List<double>.filled(all.length, 0);
-    final rank = List<double>.filled(all.length, 0);
-    final noteAbs = <String, double>{};
-    final noteRank = <String, List<double>>{};
-    for (var i = 0; i < all.length; i++) {
-      final e = all[i];
-      final h = byNote[e.noteId]!;
-      final ov = _overlap(weights, e.tf.containsKey);
-      var a = qv == null || e.vector == null ? ov : cos[i] + 0.3 * ov;
-      // (asked about what is new, a note is given from its start when nothing in it fits the words better)
-      if (recent) a += 0.05 / (1 + e.idx);
-      // (what is in a note the question names, by its title, folder or tags, is about it also when it does not say so; one word of many
-      // that is the name of a folder too names nothing)
-      if (h.titleOv >= 0.5) a = math.max(a, 0.6 * h.titleOv);
-      abs[i] = a;
-      rank[i] = recent ? a : fusedBy[i] / rrfMax + 0.3 * h.titleOv + (citing.containsKey(e.noteId) ? 0.5 : 0);
-      if (a > (noteAbs[e.noteId] ?? 0)) noteAbs[e.noteId] = a;
-      // (a note that cites what is asked about counts as such also before the sentence model has read it, with no word in common)
-      if (a > 0 || citing.containsKey(e.noteId)) (noteRank[e.noteId] ??= []).add(rank[i]);
-    }
-
-    // does any passage fit at all: the closest one is always some passage, however far off
-    var weak = false;
-    if (relevant && !recent && citing.isEmpty && !byNote.values.any((h) => h.titleOv >= 0.5)) {
-      final limits = qv == null ? null : _fits[_embedder.modelId];
-      var best = 0.0;
-      for (var i = 0; i < all.length; i++) {
-        final ov = _overlap(weights, all[i].tf.containsKey);
-        // (of a passage the model has not read yet only the words are known: it is never a reason to say that there is nothing)
-        final fit = limits == null ? ov : all[i].vector != null ? cos[i] + 0.6 * ov : ov >= _wordsFit ? limits.sure : ov >= minPassage ? limits.none : 0.0;
-        best = math.max(best, fit);
-      }
-      if (limits != null && best < limits.none) return Retrieval(const [], const [], byWords: unread.length);
-      weak = best < (limits?.sure ?? _wordsFit);
-      // (a few, for the case that the answer is among them after all)
-      if (weak) passages = math.min(passages, _weakPassages);
-    }
+    final sp = all.length > _isolateThreshold
+        ? await runApart(() => _scorePassages(
+              noteIds: noteIds,
+              idxs: idxs,
+              vectors: vectors,
+              tfs: tfs,
+              terms: terms,
+              qv: qv,
+              weights: weights,
+              rare: rare,
+              titleOvs: titleOvs,
+              citingIds: citingIds,
+              recent: recent,
+              checkWeak: checkWeak,
+              minPassage: minPassage,
+              limits: limits,
+              wordsFit: _wordsFit,
+              rrfK: _rrfK,
+            ))
+        : _scorePassages(
+            noteIds: noteIds,
+            idxs: idxs,
+            vectors: vectors,
+            tfs: tfs,
+            terms: terms,
+            qv: qv,
+            weights: weights,
+            rare: rare,
+            titleOvs: titleOvs,
+            citingIds: citingIds,
+            recent: recent,
+            checkWeak: checkWeak,
+            minPassage: minPassage,
+            limits: limits,
+            wordsFit: _wordsFit,
+            rrfK: _rrfK,
+          );
+    if (sp.tooWeak) return Retrieval(const [], const [], byWords: unread.length);
+    final weak = sp.weak;
+    // (a few, for the case that the answer is among them after all)
+    if (weak) passages = math.min(passages, _weakPassages);
+    final exact = {for (final i in sp.exactIdx) all[i]};
+    final exactNotes = sp.exactNotes;
+    final abs = sp.abs;
+    final rank = sp.rank;
+    final noteAbs = sp.noteAbs;
+    final noteRank = sp.noteRank;
 
     final now = DateTime.now();
     final scored = <({NoteSummary note, double score, double rank})>[];
@@ -985,4 +956,153 @@ class _Hit {
   final Passage passage;
   final double rank;
   _Hit(this.entry, this.passage, this.rank);
+}
+
+/// Passage count above which heavy cosine + BM25 scoring moves off the main isolate (no-op on web via [runApart]).
+const _isolateThreshold = 500;
+
+/// Pure scoring helper for [NoteKnowledge.similarPassages] so it can run inside [runApart].
+List<({String noteId, int? page, String snippet, double score})> _scoreSimilarPassages(
+  Float32List qv,
+  List<({String noteId, int? page, String text, Float32List vector})> chunks,
+  Map<String, Float32List> fallbackNoteVectors,
+  double from,
+  int max,
+) {
+  final best = <String, ({int? page, String text, double score})>{};
+  for (final c in chunks) {
+    final score = cosineOf(qv, c.vector);
+    if (score < from) continue;
+    final b = best[c.noteId];
+    if (b == null || score > b.score) best[c.noteId] = (page: c.page, text: c.text, score: score);
+  }
+  for (final e in fallbackNoteVectors.entries) {
+    final score = cosineOf(qv, e.value);
+    if (score >= from) best[e.key] = (page: null, text: '', score: score);
+  }
+  final out = [
+    for (final e in best.entries)
+      (noteId: e.key, page: e.value.page, snippet: e.value.text.isEmpty ? '' : NoteKnowledge._snippetOf(e.value.text), score: e.value.score),
+  ]..sort((a, b) => b.score.compareTo(a.score));
+  return out.take(max).toList();
+}
+
+/// Pure BM25 + cosine + RRF scoring helper for [NoteKnowledge.retrieve] so it can run inside [runApart].
+({
+  List<double> abs,
+  List<double> rank,
+  Set<int> exactIdx,
+  Set<String> exactNotes,
+  Map<String, double> noteAbs,
+  Map<String, List<double>> noteRank,
+  bool tooWeak,
+  bool weak,
+}) _scorePassages({
+  required List<String> noteIds,
+  required List<int> idxs,
+  required List<Float32List?> vectors,
+  required List<Map<String, int>> tfs,
+  required Set<String> terms,
+  required Float32List? qv,
+  required Map<String, double> weights,
+  required Set<String> rare,
+  required Map<String, double> titleOvs,
+  required Set<String> citingIds,
+  required bool recent,
+  required bool checkWeak,
+  required double minPassage,
+  required ({double none, double sure})? limits,
+  required double wordsFit,
+  required int rrfK,
+}) {
+  final n = noteIds.length;
+  // the words: BM25 over all the passages
+  final bm = List<double>.filled(n, 0);
+  if (terms.isNotEmpty && n > 0) {
+    for (final term in terms) {
+      var df = 0;
+      for (final tfMap in tfs) {
+        if (tfMap.containsKey(term)) df++;
+      }
+      if (df == 0) continue;
+      final idf = math.log(1 + n / (1 + df));
+      for (var i = 0; i < n; i++) {
+        final tf = tfs[i][term] ?? 0;
+        if (tf > 0) bm[i] += idf * tf / (tf + 1.2);
+      }
+    }
+  }
+  // the vectors
+  final cos = List<double>.filled(n, 0);
+  if (qv != null) {
+    for (var i = 0; i < n; i++) {
+      final v = vectors[i];
+      if (v != null) cos[i] = math.max(0, cosine(qv, v));
+    }
+  }
+  // the best matches by a word that few passages have (a name, a term) are not to be cut for being far off in meaning
+  final exactIdx = {
+    for (final i in ([for (var i = 0; i < n; i++) if (bm[i] > 0) i]..sort((a, b) => bm[b].compareTo(bm[a]))).take(3))
+      if (rare.any(tfs[i].containsKey) && NoteKnowledge._overlap(weights, tfs[i].containsKey) >= 0.3) i,
+  };
+  final exactNotes = {for (final i in exactIdx) noteIds[i]};
+  // reciprocal rank fusion of the two orders
+  final fusedBy = List<double>.filled(n, 0);
+  void fuse(List<double> by) {
+    final order = [for (var i = 0; i < n; i++) if (by[i] > 0) i]..sort((a, b) => by[b].compareTo(by[a]));
+    for (var r = 0; r < order.length && r < 100; r++) {
+      fusedBy[order[r]] += 1 / (rrfK + r + 1);
+    }
+  }
+
+  fuse(bm);
+  // (a passage with no vector yet is not to lose to every other for that: its words count for both)
+  if (qv != null) {
+    for (var i = 0; i < n; i++) {
+      if (vectors[i] == null) fusedBy[i] *= 2;
+    }
+  }
+  fuse(cos);
+  final rrfMax = (qv == null ? 1 : 2) / (rrfK + 1);
+
+  // each passage: what it fits (for the cut) and how it ranks
+  final abs = List<double>.filled(n, 0);
+  final rank = List<double>.filled(n, 0);
+  final noteAbs = <String, double>{};
+  final noteRank = <String, List<double>>{};
+  for (var i = 0; i < n; i++) {
+    final noteId = noteIds[i];
+    final titleOv = titleOvs[noteId]!;
+    final ov = NoteKnowledge._overlap(weights, tfs[i].containsKey);
+    var a = qv == null || vectors[i] == null ? ov : cos[i] + 0.3 * ov;
+    // (asked about what is new, a note is given from its start when nothing in it fits the words better)
+    if (recent) a += 0.05 / (1 + idxs[i]);
+    // (what is in a note the question names, by its title, folder or tags, is about it also when it does not say so; one word of many
+    // that is the name of a folder too names nothing)
+    if (titleOv >= 0.5) a = math.max(a, 0.6 * titleOv);
+    abs[i] = a;
+    rank[i] = recent ? a : fusedBy[i] / rrfMax + 0.3 * titleOv + (citingIds.contains(noteId) ? 0.5 : 0);
+    if (a > (noteAbs[noteId] ?? 0)) noteAbs[noteId] = a;
+    // (a note that cites what is asked about counts as such also before the sentence model has read it, with no word in common)
+    if (a > 0 || citingIds.contains(noteId)) (noteRank[noteId] ??= []).add(rank[i]);
+  }
+
+  // does any passage fit at all: the closest one is always some passage, however far off
+  var tooWeak = false;
+  var weak = false;
+  if (checkWeak) {
+    var best = 0.0;
+    for (var i = 0; i < n; i++) {
+      final ov = NoteKnowledge._overlap(weights, tfs[i].containsKey);
+      // (of a passage the model has not read yet only the words are known: it is never a reason to say that there is nothing)
+      final fit = limits == null ? ov : vectors[i] != null ? cos[i] + 0.6 * ov : ov >= wordsFit ? limits.sure : ov >= minPassage ? limits.none : 0.0;
+      best = math.max(best, fit);
+    }
+    if (limits != null && best < limits.none) {
+      tooWeak = true;
+    } else {
+      weak = best < (limits?.sure ?? wordsFit);
+    }
+  }
+  return (abs: abs, rank: rank, exactIdx: exactIdx, exactNotes: exactNotes, noteAbs: noteAbs, noteRank: noteRank, tooWeak: tooWeak, weak: weak);
 }

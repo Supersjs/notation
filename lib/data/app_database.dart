@@ -65,9 +65,24 @@ class AppDatabase {
       try {
         final db = await factory.openDatabase(dbPath, options: options);
         databaseFactory = factory;
-        if (!kIsWeb && path != inMemoryDatabasePath) await dropOldUpgradeCopy(db, dbPath);
+        if (!kIsWeb && path != inMemoryDatabasePath) {
+          final rows = await db.rawQuery('PRAGMA quick_check(1)');
+          final verdict = rows.isEmpty ? null : rows.first.values.first?.toString();
+          if (verdict != 'ok') {
+            debugPrint('The database failed quick_check(1) ($dbPath): $rows');
+            await db.close().catchError((Object _) {});
+            final backup = '$dbPath.before-upgrade';
+            final hasBackup = await File(backup).exists();
+            throw StateError(
+              'The notes database ($dbPath) appears to be corrupted (quick_check: ${verdict ?? 'no result'}). '
+              '${hasBackup ? 'A pre-upgrade copy exists at $backup.' : 'No pre-upgrade copy was found at $backup.'}',
+            );
+          }
+          await dropOldUpgradeCopy(db, dbPath);
+        }
         return db;
       } catch (e) {
+        if (e is StateError) rethrow;
         debugPrint('The database could not be opened that way: $e');
         failure ??= e;
       }

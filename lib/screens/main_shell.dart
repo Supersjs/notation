@@ -1568,7 +1568,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   /// of the extensions and the pages of the settings; see command_palette.dart.
   Future<void> _openPalette({bool notesOnly = false}) async {
     final ids = await _app.repository.recentlyOpenedIds();
-    final notes = {for (final n in await _app.repository.listNotes()) n.id: n};
+    final notes = {for (final n in await _app.repository.listNotesByIds(ids)) n.id: n};
     if (!mounted) return;
     final entries = <PaletteEntry>[
       for (final id in ids)

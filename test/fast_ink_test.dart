@@ -10,6 +10,7 @@ import 'package:notes/models/canvas_models.dart';
 import 'package:notes/painters/canvas_painters.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/stylus_settings_card.dart';
+import 'package:notes/screens/zoom_box_controller.dart';
 import 'package:notes/style/stylus_settings.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -217,16 +218,64 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('the settings card has the switch on Android only, off at first', (tester) async {
+  testWidgets('the settings card has the switch on Android and iOS only, off at first', (tester) async {
     final settings = StylusSettings.inMemory();
     Future<void> show() => tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: StylusSettingsCard(settings: settings)))));
     await show();
     expect(find.byKey(const ValueKey('stylus-fast-ink')), findsOneWidget); // (the test platform is Android)
+    expect(find.text('Fast ink on Android (test)'), findsOneWidget);
     expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('stylus-fast-ink'))).value, isFalse);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await show();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('stylus-fast-ink')), findsOneWidget);
+    expect(find.text('Fast ink on iOS (test)'), findsOneWidget);
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await show();
     await tester.pump();
     expect(find.byKey(const ValueKey('stylus-fast-ink')), findsNothing);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('FastInk.cancel invokes cancel on notation/fastink', (tester) async {
+    fakeNative(tester);
+    await FastInk.cancel();
+    expect(calls.map((c) => c.method), ['cancel']);
+  });
+
+  testWidgets('on iOS, FastInk is enabled and cancel is sent when stroke is cancelled', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      fakeNative(tester);
+      await tester.runAsync(FastInk.check);
+      final (repo, id) = await note(tester);
+      final stylus = StylusSettings.inMemory(fastInk: true, predict: false);
+      await openInDraw(tester, repo, id, stylus);
+      calls.clear();
+
+      final p = pointer++;
+      final from = pageOrigin(tester);
+      await tester.sendEventToBinding(PointerDownEvent(pointer: p, position: from, kind: PointerDeviceKind.stylus, buttons: kPrimaryButton, pressure: 0.5, pressureMin: 0, pressureMax: 1));
+      await tester.pump();
+      await tester.sendEventToBinding(PointerMoveEvent(pointer: p, position: from + const Offset(16, 4), kind: PointerDeviceKind.stylus, buttons: kPrimaryButton, pressure: 0.6, pressureMin: 0, pressureMax: 1));
+      await tester.pump();
+      expect(calls.map((c) => c.method), ['begin']);
+
+      // Cancel event clears active fast-ink line immediately.
+      await tester.sendEventToBinding(PointerCancelEvent(pointer: p, position: from + const Offset(16, 4), kind: PointerDeviceKind.stylus));
+      await tester.pump();
+      expect(calls.map((c) => c.method), ['begin', 'cancel']);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  test('ZoomBoxController.sending defaults to false', () {
+    final controller = ZoomBoxController();
+    addTearDown(controller.dispose);
+    expect(controller.feeding, isFalse);
+    expect(controller.sending, isFalse);
   });
 }

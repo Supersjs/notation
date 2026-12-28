@@ -21,7 +21,7 @@ void main() {
     });
 
     test('whatever is typed, the lines are those of the text and the others keep what they had', () {
-      const pieces = ['# Heading', 'A paragraph.', '- item', '- [ ] task', '| a | b |\n|---|---|\n| 1 | 2 |', '```\ncode\n```', '', '> quote', '\$\$x\$\$'];
+      const pieces = ['# Heading', 'A paragraph.', '- item', '- [ ] task', '| a | b |\n|---|---|\n| 1 | 2 |', '```\ncode\n```', '\$\$\na\nb\n\$\$', '\$\$', '', '> quote', '\$\$x\$\$'];
       const typed = ['a', ' ', '\n', '\n\n', '`', '```', '```\n', '|', '| x |', '|---|', '#', '# ', '- ', 'word\nword'];
       for (var seed = 0; seed < 300; seed++) {
         final r = Random(seed);
@@ -136,7 +136,7 @@ void main() {
   group('one block drawn alone', () {
     testWidgets('looks as it does with all of the text', (tester) async {
       const doc = '# Heading\n\nSome **bold** text and a [link](https://x.y) and \$x^2\$.\n\n- item one\n- [ ] a task\n- [x] done\n\n'
-          '> a quote\n\n{align=center}Centred\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```dart\nvar x = 1;\n```\n\n1. one\n2. two\n\nFootnote[^1] here\n\n[^1]: the note\n\nFigure: A caption\n\n---\n\nEnd';
+          '> a quote\n\n{align=center}Centred\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```dart\nvar x = 1;\n```\n\n\$\$\na + b\nc + d\n\$\$\n\n1. one\n2. two\n\nFootnote[^1] here\n\n[^1]: the note\n\nFigure: A caption\n\n---\n\nEnd';
       final c = LiveMarkdownController()..value = const TextEditingValue(text: doc);
       late BuildContext context;
       await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {

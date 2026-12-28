@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../citations/citation_document.dart' show findCitations;
 import '../core/hlc.dart';
+import 'link_repository.dart';
 import 'locked_graphs.dart';
 import 'locked_study.dart';
 import 'note_data.dart';
@@ -62,6 +63,24 @@ class KnowledgeRepository {
   Future<({String model, int textHash})?> chunkState(String id) async {
     final rows = await _db.query('note_chunk_state', where: 'note_id = ?', whereArgs: [id]);
     return rows.isEmpty ? null : (model: rows.single['model'] as String, textHash: wholeNumber( rows.single['text_hash']),);
+  }
+
+  /// The passage state for notes in [ids] that were read by [model], batched in chunks of 400.
+  Future<Map<String, ({int textHash, String model})>> chunkStatesOfAll(List<String> ids, String model) async {
+    final out = <String, ({int textHash, String model})>{};
+    for (var i = 0; i < ids.length; i += 400) {
+      final part = ids.skip(i).take(400).toList();
+      final rows = await _db.query(
+        'note_chunk_state',
+        columns: ['note_id', 'model', 'text_hash'],
+        where: 'model = ? AND note_id IN (${List.filled(part.length, '?').join(',')})',
+        whereArgs: [model, ...part],
+      );
+      for (final r in rows) {
+        out[r['note_id'] as String] = (textHash: wholeNumber(r['text_hash']), model: r['model'] as String);
+      }
+    }
+    return out;
   }
 
   /// Keeps [chunks] as the passages of note [id].
@@ -419,23 +438,16 @@ class KnowledgeRepository {
 
   /// The links from one note to another that are written in the notes (`note:<id>`): (from, to).
   Future<List<(String, String)>> noteLinks() async {
-    final live = {for (final r in await _db.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0')) r['id'] as String};
-    final found = <(String, String)>{};
-    final pattern = RegExp(r'note:([A-Za-z0-9]+-[A-Za-z0-9]+)');
-    void scan(String from, String text) {
-      for (final m in pattern.allMatches(text)) {
-        final to = m.group(1)!;
-        if (to != from && live.contains(to) && live.contains(from)) found.add((from, to));
-      }
-    }
-
-    for (final r in await _db.query('text_boxes', columns: ['note_id', 'text'], where: "text LIKE '%note:%'")) {
-      scan(r['note_id'] as String, r['text'] as String);
-    }
-    for (final r in await _db.query('notes', columns: ['id', 'document_text'], where: "document_text LIKE '%note:%'")) {
-      scan(r['id'] as String, r['document_text'] as String);
-    }
-    return found.toList();
+    await LinkRepository(_db).ensureLinksPopulated();
+    final rows = await _db.rawQuery('''
+      SELECT DISTINCT l.source_id, l.target_id
+      FROM note_links l
+      JOIN notes src ON src.id = l.source_id AND src.deleted_at IS NULL AND src.lock_mode = 0
+      JOIN notes dst ON dst.id = l.target_id AND dst.deleted_at IS NULL AND dst.lock_mode = 0
+      WHERE l.target_id IS NOT NULL
+        AND l.source_id != l.target_id
+    ''');
+    return [for (final r in rows) (r['source_id'] as String, r['target_id'] as String)];
   }
 
   /// The sources each note cites (`[@key]` or `@key` in its text boxes and written document), by the id of the note: the keys of the library.

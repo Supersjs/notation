@@ -94,8 +94,8 @@ class StylusSettings extends ChangeNotifier {
   /// for.
   bool get questionMark => _questionMark;
 
-  /// Android only, a test: the line being written is drawn by a native layer that is front buffered (see `fast_ink.dart`) instead of
-  /// by Flutter. Off unless asked for.
+  /// Android and iOS only, a test: the line being written is drawn by a native low-latency layer (see `fast_ink.dart`) instead of by
+  /// Flutter. Off unless asked for.
   bool get fastInk => _fastInk;
 
   /// The line is shown a little ahead of the pen (a guess, drawn only while the pen moves) so that it trails the tip less.

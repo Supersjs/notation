@@ -21,7 +21,7 @@ import '../models/brush_desc.dart';
 import 'extension_brush_desc.dart';
 import 'draw_result.dart';
 import '../models/canvas_models.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../data/app_secure_storage.dart';
 import '../import/import_source.dart';
 import 'door_results.dart';
 import 'extension_doors.dart';
@@ -114,7 +114,7 @@ class BlockDrawing {
 class _SecureSecrets extends ExtensionSecrets {
   final String extensionId;
   _SecureSecrets(this.extensionId);
-  static const _store = FlutterSecureStorage();
+  static const _store = appSecureStorage;
   String _key(String key) => 'extension/$extensionId/$key';
 
   @override

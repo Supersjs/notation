@@ -309,4 +309,129 @@ void main() {
     expect(savedEvents, 0);
     expect((await notes.loadNote(id))!.title, 'Concurrent Winner');
   });
+
+  test('searchFts pushes folder, tag, and note filters before LIMIT 500', () async {
+    final targetFolder = await notes.createFolder('Target');
+    final otherFolder = await notes.createFolder('Other');
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final oldMs = DateTime.now().subtract(const Duration(days: 60)).millisecondsSinceEpoch;
+
+    // Seed 520 distracting notes outside the target folder/tag with high BM25 relevance for "protocol".
+    await db.transaction((txn) async {
+      for (var i = 0; i < 520; i++) {
+        final id = 'noise-$i';
+        await txn.insert('notes', {
+          'id': id,
+          'title': 'Protocol Protocol $i',
+          'folder_id': otherFolder,
+          'favorite': 0,
+          'lock_mode': 0,
+          'document_text': 'protocol protocol protocol noise $i',
+          'created_at': oldMs,
+          'updated_at': oldMs,
+        });
+        await txn.insert('note_fts', {
+          'note_id': id,
+          'place': SearchPlace.document.name,
+          'page': 0,
+          'text': 'protocol protocol protocol noise $i',
+        });
+      }
+      await txn.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+
+    final hitId = await notes.createNote(title: 'Matching Note', folderId: targetFolder);
+    final hitNote = (await notes.loadNote(hitId))!;
+    hitNote.documentText = 'Single mention of protocol in target folder';
+    hitNote.pdfPath = '/tmp/match.pdf';
+    hitNote.pdfName = 'match.pdf';
+    await notes.saveNote(hitNote);
+    await notes.setFavorite(hitId, true);
+    await db.insert('note_tags', {'note_id': hitId, 'tag': 'project/alpha'});
+
+    // Trashed and locked notes inside the target folder/tag must stay excluded.
+    final trashedId = await notes.createNote(title: 'Trashed Match', folderId: targetFolder);
+    final trashedNote = (await notes.loadNote(trashedId))!;
+    trashedNote.documentText = 'protocol in trash';
+    await notes.saveNote(trashedNote);
+    await db.insert('note_tags', {'note_id': trashedId, 'tag': 'project/alpha'});
+    await notes.trashNote(trashedId);
+
+    final lockedId = await notes.createNote(title: 'Locked Match', folderId: targetFolder);
+    final lockedNote = (await notes.loadNote(lockedId))!;
+    lockedNote.documentText = 'protocol in locked note';
+    await notes.saveNote(lockedNote);
+    await db.insert('note_tags', {'note_id': lockedId, 'tag': 'project/alpha'});
+    await notes.locks.putLock(lockedId, LockRow(mode: 1, salt: Uint8List(16), iterations: 1000, open: true));
+
+    // Unfiltered search saturates LIMIT 500 with noise notes.
+    final unfiltered = await notes.text.searchFts('protocol', limit: 500);
+    expect(unfiltered, hasLength(500));
+    expect(unfiltered!.any((s) => s.noteId == hitId), isFalse);
+
+    // Filtered queries evaluate predicates before LIMIT 500 and find hitId.
+    final byFolder = await notes.text.searchFts('protocol', limit: 500, folderIds: {targetFolder});
+    expect(byFolder!.map((s) => s.noteId).toSet(), {hitId});
+
+    final byTag = await notes.text.searchFts('protocol', limit: 500, tags: const {'project'});
+    expect(byTag!.map((s) => s.noteId).toSet(), {hitId});
+
+    final byFav = await notes.text.searchFts('protocol', limit: 500, favoritesOnly: true);
+    expect(byFav!.map((s) => s.noteId).toSet(), {hitId});
+
+    final byPdf = await notes.text.searchFts('protocol', limit: 500, isPdf: true);
+    expect(byPdf!.map((s) => s.noteId).toSet(), {hitId});
+
+    final byNotPdf = await notes.text.searchFts('protocol', limit: 500, folderIds: {targetFolder}, isPdf: false);
+    expect(byNotPdf, isEmpty);
+
+    final byRecent = await notes.text.searchFts('protocol', limit: 500, sinceMs: nowMs - const Duration(days: 7).inMilliseconds);
+    expect(byRecent!.map((s) => s.noteId).toSet(), {hitId});
+
+    final byPlace = await notes.text.searchFts('protocol', limit: 500, folderIds: {targetFolder}, places: const {SearchPlace.title});
+    expect(byPlace, isEmpty);
+
+    expect(await notes.text.searchFts('protocol', folderIds: const {}), isEmpty);
+    expect(await notes.text.searchFts('protocol', places: const {}), isEmpty);
+  });
+
+  test('chunkStatesOfAll batches >400 ids and noteLinks reads indexed note_links', () async {
+    final ids = <String>[];
+    await db.transaction((txn) async {
+      for (var i = 0; i < 450; i++) {
+        final id = 'cs-$i';
+        ids.add(id);
+        await txn.insert('notes', {
+          'id': id,
+          'title': 'Note $i',
+          'created_at': 1000,
+          'updated_at': 1000,
+        });
+        await txn.insert('note_chunk_state', {
+          'note_id': id,
+          'model': i.isEven ? 'm1#2' : 'm2#2',
+          'text_hash': 1000 + i,
+        });
+      }
+    });
+    expect(await notes.knowledge.chunkStatesOfAll(const [], 'm1#2'), isEmpty);
+    final states = await notes.knowledge.chunkStatesOfAll(ids, 'm1#2');
+    expect(states, hasLength(225));
+    expect(states['cs-0'], (textHash: 1000, model: 'm1#2'));
+    expect(states.containsKey('cs-1'), isFalse);
+
+    final a = await notes.createNote(title: 'Alpha');
+    final b = await notes.createNote(title: 'Beta');
+    final locked = await notes.createNote(title: 'Secret');
+    final na = (await notes.loadNote(a))!;
+    na.documentText = 'Link to [Beta](note:$b) and [self](note:$a) and [secret](note:$locked)';
+    await notes.saveNote(na);
+    final nl = (await notes.loadNote(locked))!;
+    nl.documentText = 'Locked link to [Beta](note:$b)';
+    await notes.saveNote(nl);
+    await notes.locks.putLock(locked, LockRow(mode: 1, salt: Uint8List(16), iterations: 1000, open: true));
+
+    final linksFound = await notes.knowledge.noteLinks();
+    expect(linksFound, [(a, b)]);
+  });
 }
