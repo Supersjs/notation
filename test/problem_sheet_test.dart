@@ -125,6 +125,16 @@ void main() {
     expect((await repo.of('sheet')), isNull);
   });
 
+  test('only notes that are there and open are named', () async {
+    final db = await device();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.insert('notes', {'id': 'locked', 'title': 'Secret', 'created_at': now, 'updated_at': now, 'lock_mode': 1});
+    await db.insert('notes', {'id': 'gone', 'title': 'Old', 'created_at': now, 'updated_at': now, 'deleted_at': now});
+    final repo = ProblemSheetRepository(LearningRepository(db));
+    expect(await repo.titles({'sheet', 'locked', 'gone', 'missing'}), {'sheet': 'Sheet 4'});
+    expect(await repo.titles({}), isEmpty);
+  });
+
   test('the version of the rows read from a sheet is older than any change', () {
     expect(Hlc.fromMs(1000) < Hlc.tick(null), isTrue);
   });
