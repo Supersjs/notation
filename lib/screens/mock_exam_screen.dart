@@ -511,6 +511,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
     if (to < 0 || to >= _exam.cardIds.length) return;
     if (_keepWritten() case final kept?) await kept;
     await widget.exams.save(_exam);
+    if (!mounted) return; // (left while it was being saved)
     setState(() {
       _at = to;
       _answer.text = _exam.answers[_id] ?? '';
@@ -535,7 +536,7 @@ class _MockExamScreenState extends State<MockExamScreen> {
     await widget.exams.save(_exam);
     if (_exam.marked) {
       await _apply();
-    } else {
+    } else if (mounted) {
       final next = [for (var i = 1; i <= _exam.cardIds.length; i++) (_at + i) % _exam.cardIds.length].firstWhere((i) => !marks.containsKey(_exam.cardIds[i]), orElse: () => _at);
       setState(() => _at = next);
     }

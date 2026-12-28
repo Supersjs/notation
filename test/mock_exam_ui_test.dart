@@ -47,30 +47,38 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();
     }
+    // (each step saves the exam first, which takes a slow machine longer than any fixed wait: waited for until it is done)
+    Future<void> until(Future<bool> Function() done) async {
+      for (var i = 0; i < 200; i++) {
+        await tester.pump();
+        if ((await tester.runAsync(done))!) break;
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      }
+      await tester.pump();
+      await tester.pump();
+    }
+
     expect(find.text('30:00'), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-solution')), findsNothing, reason: 'no answer while taking the exam');
     await tester.enterText(find.byKey(const ValueKey('exam-answer')), 'my first answer');
     await tester.tap(find.byKey(const ValueKey('exam-flag')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('exam-q-1')));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('exam-answer'))).controller!.text, isEmpty);
+    String shown() => tester.widget<TextField>(find.byKey(const ValueKey('exam-answer'))).controller!.text;
+    await until(() async => shown().isEmpty);
+    expect(shown(), isEmpty);
     await tester.tap(find.byKey(const ValueKey('exam-hand-in')));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump();
+    await until(() async => (await exams.load('e1'))!.finished);
 
     expect(find.byKey(const ValueKey('exam-solution')), findsOneWidget);
     expect((await tester.runAsync(() => exams.load('e1')))!.finished, isTrue, reason: 'kept, so a restart does not lose it');
     // question 1 (the one shown after hand-in): right; the others: wrong and partly
-    for (final key in ['exam-mark-right', 'exam-mark-wrong', 'exam-mark-partly']) {
+    for (final (i, key) in ['exam-mark-right', 'exam-mark-wrong', 'exam-mark-partly'].indexed) {
       await tester.tap(find.byKey(ValueKey(key)));
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await tester.pump();
+      await until(() async => (await exams.load('e1'))!.marks.length == i + 1);
     }
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await tester.pump();
+    await until(() async => (courses.of('f1')?.parts ?? const []).isNotEmpty);
+    await until(() async => (await cards.all()).where((c) => c.schedule.lastReview != null).length >= 2);
 
     expect(find.text('50 %'), findsOneWidget);
     expect(find.text('That would be a 3.5 on your scale.'), findsOneWidget);
