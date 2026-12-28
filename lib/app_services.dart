@@ -1,4 +1,5 @@
 import 'ai/ai_service.dart';
+import 'core/data_plot_blocks.dart';
 import 'ai/ai_switch.dart';
 import 'ai/study_makers.dart';
 import 'jobs/job_runner.dart';
@@ -475,7 +476,7 @@ class AppServices {
       planner.topics ??= StudyTopicSplitter(pageTexts: (id) => readPageTexts(repository.text, id), model: () => ai?.provider, enabled: aiOn);
       planner.maker ??= StudyMaterialMaker(
         pageTexts: (id) => readPageTexts(repository.text, id),
-        documentText: (id) async => (await planner.readNote?.call(id))?.documentText ?? '',
+        documentText: (id) async => withoutDataPlots((await planner.readNote?.call(id))?.documentText ?? ''),
         model: () => ai?.provider,
         enabled: aiOn,
       );

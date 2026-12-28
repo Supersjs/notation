@@ -5,11 +5,14 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
+import '../app_services.dart' show AppScope;
 import '../editor/rich_text_controller.dart';
+import '../features/feature.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../models/rich_text.dart';
 import '../style/tool_columns.dart';
+import 'data_plot_dialog.dart';
 import 'document_dialogs.dart';
 import 'document_templates.dart';
 import 'live_markdown.dart';
@@ -190,6 +193,18 @@ class DocumentToolbar extends StatelessWidget {
   void _set(TextEditingValue v) {
     final c = controller;
     c is LiveMarkdownController ? c.setDirectly(v) : c.value = v;
+  }
+
+  /// Sets up a figure of the table the caret is in and puts it under the table.
+  Future<void> _plotTable(BuildContext context) async {
+    final caret = _sel.start;
+    final table = tableAt(controller.text, caret);
+    final rows = table == null ? null : parseTableText(controller.text.substring(table.start, table.end));
+    if (table == null || rows == null) return;
+    final was = controller.text.substring(table.start, table.end);
+    final choice = await showDataPlotSettings(context, rows, firstPlot(rows), isNew: true);
+    if (choice == null || table.end > controller.text.length || controller.text.substring(table.start, table.end) != was) return;
+    _set(insertDataPlot(controller.value, table.end, choice.plot, choice.caption));
   }
 
   void _decide({required bool accept, required bool all}) {
@@ -500,11 +515,15 @@ class DocumentToolbar extends StatelessWidget {
           tooltip: tr('Change the table'),
           icon: Icon(Symbols.table_view, size: 20, color: scheme.primary),
           onSelected: (a) {
+            if (a == TableAction.plot) {
+              unawaited(_plotTable(context));
+              return;
+            }
             final changed = editTable(controller.value, a);
             if (changed != null) _set(changed);
           },
           itemBuilder: (_) => [
-            for (final (action, icon, label) in const [
+            for (final (action, icon, label) in [
               (TableAction.rowAbove, Symbols.arrow_upward, 'Add a row above'),
               (TableAction.rowBelow, Symbols.arrow_downward, 'Add a row below'),
               (TableAction.deleteRow, Symbols.playlist_remove, 'Delete this row'),
@@ -517,6 +536,7 @@ class DocumentToolbar extends StatelessWidget {
               (TableAction.sortAscending, Symbols.arrow_upward, 'Sort by this column, lowest first'),
               (TableAction.sortDescending, Symbols.arrow_downward, 'Sort by this column, highest first'),
               (TableAction.totals, Symbols.functions, 'Add a row of totals'),
+              if (AppScope.maybeOf(context)?.features?.on(Feature.plots) ?? true) (TableAction.plot, Symbols.show_chart, 'Plot this table'),
             ])
               PopupMenuItem(key: ValueKey('doc-table-${action.name}'), value: action, child: _item(icon, label, physical: action == TableAction.columnLeft || action == TableAction.columnRight)),
           ],

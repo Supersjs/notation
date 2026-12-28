@@ -433,7 +433,8 @@ class MdBlock {
 
   /// How many words the block has as it reads (its Markdown and layout not counted); counted once for a block.
   int get words => _words ??= () {
-        if (type == MdBlockType.code) return _word.allMatches(code).length;
+        // (the block of a data plot is settings, not words)
+        if (type == MdBlockType.code) return lang.toLowerCase() == 'dataplot' ? 0 : _word.allMatches(code).length;
         var count = 0;
         if (type == MdBlockType.table) {
           for (final row in _rows) {
