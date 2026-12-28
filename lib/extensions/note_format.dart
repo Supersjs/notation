@@ -914,8 +914,10 @@ bool moveNoteText(List<RichInlineTextController> texts, String what, {String? af
   return move(texts);
 }
 
+const _underHeading = 15;
+
 /// The place in [texts] where [text] stands, for who put it there: its section, and the lines above and below it. Empty when it is
-/// not found.
+/// not found. Of a heading alone: all the lines that are under it now (the first [_underHeading]), as it may have caught lines that belong elsewhere.
 String placeOfNoteText(List<RichInlineTextController> texts, String text) {
   String short(String l) => l.length > 90 ? '${l.substring(0, 90)}...' : l;
   for (final c in texts) {
@@ -924,7 +926,9 @@ String placeOfNoteText(List<RichInlineTextController> texts, String text) {
     if (text.trim().isEmpty || at < 0) continue;
     final own = t.substring(_lineStart(t, at), _lineEnd(t, at + text.trim().length)).split('\n').where((l) => l.trim().isNotEmpty).toList();
     final above = t.substring(0, _lineStart(t, at)).split('\n').where((l) => l.trim().isNotEmpty).toList();
-    final below = t.substring(_lineEnd(t, at + text.trim().length)).split('\n').where((l) => l.trim().isNotEmpty);
+    final below = t.substring(_lineEnd(t, at + text.trim().length)).split('\n').where((l) => l.trim().isNotEmpty).toList();
+    final level = own.length == 1 ? _headingLevel(own.first) : 0;
+    final under = level == 0 ? const <String>[] : below.takeWhile((l) => _headingLevel(l) == 0 || _headingLevel(l) > level).toList();
     final section = above.reversed.where((l) => _headingLevel(l) > 0).firstOrNull;
     return [
       if (section != null && section != above.last) '${short(section)}\n...',
@@ -932,7 +936,8 @@ String placeOfNoteText(List<RichInlineTextController> texts, String text) {
       short(own.first),
       if (own.length > 2) '...',
       if (own.length > 1) short(own.last),
-      if (below.isNotEmpty) short(below.first) else '(end)',
+      for (final l in under.take(_underHeading)) short(l),
+      if (under.length > _underHeading) '...' else if (under.length < below.length) short(below[under.length]) else '(end)',
     ].join('\n');
   }
   return '';

@@ -269,6 +269,20 @@ void main() {
       expect(deletesMoved(const [], 'note.deleteText', {'text': section}), isFalse);
     });
 
+    test('a heading put into a note: the model is told all the lines that are under it now', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
+      final note = _Editor('- Cells\nHomework: page 34\n- Ribosomes: proteins\nHomework: page 41\n## Dates\nExam in April');
+      final told = await tool.run(note, {'text': '## Homework tasks', 'before': 'Homework: page 34'});
+      expect(told, allOf(startsWith('Done'), contains('- Cells\n## Homework tasks\nHomework: page 34\n- Ribosomes: proteins\nHomework: page 41\n## Dates\n'), contains('note.moveText'), isNot(contains('Exam in April'))));
+      // (nothing to move: a heading with its own text, one with nothing under it)
+      expect(await tool.run(note, {'text': '## Sources\nThe book.', 'before': '## Dates'}), isNot(contains('note.moveText')));
+      expect(await tool.run(note, {'text': '## Questions'}), isNot(contains('note.moveText')));
+      expect(await tool.run(note, {'text': '## Rooms', 'before': '## Dates'}), isNot(contains('note.moveText')));
+      // (a long section is not told whole)
+      final long = _Editor([for (var i = 0; i < 40; i++) 'Line $i.'].join('\n'));
+      expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));
+    });
+
     test('a place that is not there: the model is told which lines are, the person is not shown them', () async {
       final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
       final note = _Note('# Joins\nTwo tables.');

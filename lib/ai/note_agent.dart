@@ -406,7 +406,10 @@ final agentTools = <AgentTool>[
       } else {
         await api.insertText(text);
       }
-      return _withPlace(api, 'Done: the text was added.', text);
+      final told = await _withPlace(api, 'Done: the text was added.', text);
+      // (a heading put into a note catches all the lines down to the next one)
+      final heads = RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()), next = told.split('${text.trim()}\n').last.split('\n').first;
+      return heads && next != '(end)' && !next.startsWith('#') && told.contains('${text.trim()}\n') ? '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText.' : told;
     },
   ),
   AgentTool(

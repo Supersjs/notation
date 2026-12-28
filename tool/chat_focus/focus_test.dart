@@ -141,9 +141,12 @@ class _Case {
   /// Another note than [_course], as typed (none of it handwritten), for what is looked at in the note itself.
   final String? typed;
 
+  /// Two texts that are about different things: they must not stand under the same heading.
+  final List<(String, String)> apart;
+
   /// Words of the note that are selected when the question is asked.
   final String selected;
-  const _Case(this.kind, this.id, this.question, {this.typed, this.selected = '', this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
+  const _Case(this.kind, this.id, this.question, {this.typed, this.selected = '', this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.apart = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
 const _cases = [
@@ -249,7 +252,7 @@ const _cases = [
   _Case('note', 'real-second', 'Change the second homework to page 43.', typed: _biology, look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Hausaufgabe: Seite 43', 'Prüfung am']),
   _Case('note', 'real-sort', 'Put the line about ribosomes with the other bullet points, so that all four are together.', typed: _biology, look: _Look.whole, order: ['Biologie 12.3.', 'Zellmembran:', '- Ribosomen', 'Seite 34', 'Skizze', 'Seite 41', 'Prüfung am']),
   _Case('note', 'real-done', 'Die Hausaufgaben sind erledigt, nimm sie raus.', typed: _biology, look: _Look.whole, never: ['hausaufgabe', 'seite 34', 'seite 41'], order: ['Biologie 12.3.', 'Mitochondrien', 'Zellmembran:', 'Skizze', 'Ribosomen', 'Prüfung am 17. April']),
-  _Case('note', 'real-headings', 'Bring some order into this note with headings, but keep everything I wrote.', typed: _biology, look: _Look.whole, need: [['# '], ['zelle = kleinste'], ['atp'], ['phospholipide'], ['seite 34'], ['seite 41'], ['skizze'], ['proteine'], ['17. april']]),
+  _Case('note', 'real-headings', 'Bring some order into this note with headings, but keep everything I wrote.', typed: _biology, look: _Look.whole, need: [['# '], ['zelle = kleinste'], ['atp'], ['phospholipide'], ['seite 34'], ['seite 41'], ['skizze'], ['proteine'], ['17. april']], apart: [('seite 34', 'proteine'), ('seite 41', 'proteine'), ('seite 34', 'phospholipide')]),
   _Case('note', 'real-under', 'Add a line about chloroplasts below the one about ribosomes.', typed: _biology, look: _Look.whole, need: [['chloroplast']], order: ['Seite 34', 'Ribosomen', 'hloroplast', 'Seite 41', 'Prüfung am']),
   _Case('note', 'real-ask', 'Wann ist die Prüfung?', typed: _biology, look: _Look.same, need: [['17']]),
   _Case('note', 'real-check', 'Something is wrong in the worked example. Check it and correct it in the note.', typed: _physics, look: _Look.whole, need: [['50']], never: ['s = 40 m'], keeps: ['Stopping time: t = 5 s', r'2. $s = v_0 t', '| speed | m/s |', '- [ ] repeat free fall']),
@@ -583,6 +586,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
         ..._disordered(note.body.text, c.order),
+        for (final (a, b) in c.apart) if (_headingOver(note.body.text, a) == _headingOver(note.body.text, b)) '"$a" and "$b" are under one heading',
         if (c.look == _Look.whole && !chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false)))) 'never changed the note',
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',
         if (c.look == _Look.whole) ..._doubled(note.body.text, start),
@@ -608,6 +612,12 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
       ..dispose();
     note.body.dispose();
   }
+}
+
+/// The line number of the heading [words] stand under; -1: none.
+int _headingOver(String text, String words) {
+  final lines = text.toLowerCase().split('\n'), at = lines.indexWhere((l) => l.contains(words));
+  return at < 0 ? -1 : lines.lastIndexWhere((l) => RegExp('^#{1,6} ').hasMatch(l), at);
 }
 
 /// What reads as a slip in any changed note: a line that is there twice now (a title above itself), a heading that is a line of a list.
