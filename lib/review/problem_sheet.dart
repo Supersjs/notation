@@ -65,8 +65,9 @@ class SheetProblem {
 
   String get label => cut.label;
 
-  /// Whether it was tried and not solved: what a study plan and a practice exam are offered.
-  bool get unsolved => state != ProblemState.done || (scored.isNotEmpty && !scored.any((s) => s > 0));
+  /// Whether it is stuck, failed or left: what a study plan and a practice exam are offered. One solved in a check needs no "Done",
+  /// and "Done" without any check counts as solved here.
+  bool get unsolved => state == ProblemState.stuck || (!scored.any((s) => s > 0) && !(state == ProblemState.done && scored.isEmpty));
 }
 
 /// A note marked as a problem sheet, or one the person said is none.
@@ -226,6 +227,14 @@ class ProblemSheetRepository {
   }
 
   /// The sheets there are (not the notes said to be none).
+  /// The names of the notes [ids] that are there and open (a locked note is not named).
+  Future<Map<String, String>> titles(Set<String> ids) async => ids.isEmpty
+      ? const {}
+      : {
+          for (final r in await learning.database.query('notes', columns: ['id', 'title'], where: 'deleted_at IS NULL AND locked = 0 AND id IN (${List.filled(ids.length, '?').join(',')})', whereArgs: ids.toList()))
+            r['id'] as String: (r['title'] as String?) ?? '',
+        };
+
   Future<List<ProblemSheet>> all() async => [
         for (final g in await learning.groups(prefix: LearningRepository.sheetPrefix))
           if (await of(noteOf(g)) case final s? when s.on) s,

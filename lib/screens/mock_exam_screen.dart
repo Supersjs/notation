@@ -18,6 +18,7 @@ import '../review/mastery.dart' show MasteryIndex;
 import '../review/mastery_repository.dart';
 import '../review/mock_paper.dart';
 import '../review/problem_sheet.dart';
+import '../review/unsolved_problems.dart';
 import '../pdf/question_split.dart';
 import '../review/study_generate.dart' show StudyMaterialMaker;
 import 'exam_questions.dart';
@@ -83,6 +84,8 @@ Future<void> startMockExam(
   final all = await examPool(cards, noteIds: noteIds, decks: decks);
   final papers = tools.papers == null ? const <PaperNote>[] : await tools.papers!.pdfNotes(noteIds);
   final maker = tools.maker != null && tools.maker!.ready ? tools.maker : null;
+  final unsolved = tools.papers == null ? const <UnsolvedProblem>[] : await unsolvedProblems(ProblemSheetRepository(cards.learning), noteIds.toSet());
+  var withUnsolved = false;
   if (!context.mounted) return;
   final sources = [
     if (all.length >= 2) ExamSource.cards,
@@ -180,6 +183,18 @@ Future<void> startMockExam(
               onChanged: (v) => setState(() => useCount(v.round())),
             ),
           ],
+          if (unsolved.isNotEmpty)
+            CheckboxListTile.adaptive(
+              key: const ValueKey('exam-unsolved'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: withUnsolved,
+              title: Text.verbatim(tr('Add the sheet problems you have not solved ({n})', {'n': unsolved.length})),
+              onChanged: (v) => setState(() {
+                withUnsolved = v ?? false;
+                minutes = (minutes + (withUnsolved ? 1 : -1) * 10 * unsolved.length).clamp(1, 180);
+              }),
+            ),
           Text.verbatim(tr('Time: {n} minutes', {'n': minutes})),
           Slider.adaptive(
             key: const ValueKey('exam-minutes'),
@@ -241,6 +256,17 @@ Future<void> startMockExam(
           made.addAll(kept.made);
         }
     }
+    if (withUnsolved && context.mounted) {
+      final wanted = <String, Set<String>>{};
+      for (final u in unsolved.take(30)) {
+        (wanted[u.sheet.noteId] ??= {}).add(u.problem.id);
+      }
+      final more = await _busy(context, tr('Drawing the pages of the paper...'), questionCards(tools.papers!, cards, wanted));
+      if (more != null) {
+        ids.addAll([for (final id in more.ids) if (!ids.contains(id)) id]);
+        made.addAll(more.made);
+      }
+    }
   } catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not make the exam: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 8)));
     return;
@@ -261,6 +287,29 @@ Future<List<({PaperPage picture, int page})>> _paperQuestions(PaperReader reader
   }
   final drawn = await reader.pages(noteId, from, to);
   return [for (final (i, p) in drawn.indexed) (picture: p, page: from + i)];
+}
+
+/// The cards of the questions [wanted] (ids of problems, by the note they are in): each a picture of the question, kept on the
+/// question so that what marking it shows goes to the places it is about.
+Future<({List<String> ids, Set<String> made})> questionCards(PaperReader reader, CardRepository cards, Map<String, Set<String>> wanted) async {
+  final sheets = ProblemSheetRepository(cards.learning);
+  final ids = <String>[];
+  final made = <String>{};
+  for (final MapEntry(key: noteId, value: questions) in wanted.entries) {
+    final sheet = await sheets.of(noteId);
+    if (sheet == null) continue;
+    final drawn = await reader.questions(noteId, sheet.cuts, [for (var i = 0; i < sheet.problems.length; i++) if (questions.contains(sheet.problems[i].id)) i], pages: sheet.pages > 0 ? sheet.pages : null);
+    for (final d in drawn) {
+      final question = sheet.problems[d.index];
+      final picture = await cards.putPicture(d.picture.png, width: d.picture.width, height: d.picture.height);
+      final Flashcard card = RegionCard(picture: picture, width: d.picture.width, height: d.picture.height, note: noteId, page: question.cut.page).card(answer: tr('Check your answer against the mark scheme.'));
+      final kept = await keepExamCards(cards, noteId, [card]);
+      ids.addAll([for (final id in kept.ids) if (!ids.contains(id)) id]);
+      made.addAll(kept.made);
+      await sheets.setCard(question, kept.ids.first);
+    }
+  }
+  return (ids: ids, made: made);
 }
 
 /// Opens an exam that is under way, to be marked, or marked.

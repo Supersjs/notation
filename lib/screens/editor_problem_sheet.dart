@@ -33,7 +33,7 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
         onMark: (p, result) => unawaited(_markProblem(p, result)),
         onBorders: _editBorders,
         onHandIn: () => unawaited(_handIn()),
-        onHelp: _canHelp ? (p) => unawaited(_helpWith(p)) : null,
+        onHelp: _canHelp ? (p) => unawaited(_helpWithProblem(p)) : null,
       );
 
   /// Whether there is a model to help with a problem. Without one there is no such entry.
@@ -65,7 +65,7 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
     final words = <String>[];
     AiImage? picture;
     for (final (page, area) in parts) {
-      final strokes = [for (final s in _strokesPerPage[page] ?? const <DrawingStroke>[]) if (area == null || area.overlaps(s.bounds)) s];
+      final strokes = [for (final s in _strokesPerPage[page] ?? const <DrawingStroke>[]) if (area == null || area.overlaps(_inkRect(s))) s];
       final boxes = [for (final b in _textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]) if (b.text.trim().isNotEmpty && (area == null || area.contains(b.position))) b.text.trim()];
       words.addAll(boxes);
       if (strokes.isEmpty) continue;
@@ -73,12 +73,12 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
         if (row.read.isNotEmpty) words.add(row.read);
       }
       // (one picture: of the first page written on)
-      picture ??= await _workPicture(page, strokes.map((s) => s.bounds).reduce((a, b) => a.expandToInclude(b)).inflate(12));
+      picture ??= await _workPicture(page, strokes.map(_inkRect).reduce((a, b) => a.expandToInclude(b)).inflate(12));
     }
     return (text: words.join('\n'), picture: picture);
   }
 
-  Future<void> _helpWith(SheetProblem p) async {
+  Future<void> _helpWithProblem(SheetProblem p) async {
     final sheet = _sheet, app = AppScope.maybeOf(context);
     if (sheet == null || !_canHelp) return;
     sheet.select(p.id);
@@ -89,7 +89,7 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
     }
     final words = await _problemWords(p);
     final question = await _questionPicture(p);
-    final picture = question == null ? null : await prepareAiImage(question.png, label: problemName(p));
+    final picture = question == null ? null : prepareAiImage(question.png, label: problemName(p));
     final role = app?.aiRoles?.roleOf(sheet.course == null ? null : sheet.folderId) ?? AiRole.youFirst;
     final mastery = app?.mastery;
     if (!mounted) return;
@@ -177,9 +177,19 @@ extension _EditorProblemSheet on _FixedPageNoteEditorState {
     await _insertPage(work.last + 1);
   }
 
+  /// The rectangle the points of [s] are in (with the width of the line: a straight line has a rectangle too).
+  Rect _inkRect(DrawingStroke s) {
+    if (s.points.isEmpty) return Rect.zero;
+    var box = Rect.fromPoints(s.points.first, s.points.first);
+    for (final p in s.points) {
+      box = box.expandToInclude(Rect.fromPoints(p, p));
+    }
+    return box.inflate(s.width / 2);
+  }
+
   /// Whether anything of the person's is on [page] (within [area]).
   bool _written(int page, [Rect? area]) =>
-      (_strokesPerPage[page] ?? const <DrawingStroke>[]).any((s) => area == null || area.overlaps(s.bounds)) ||
+      (_strokesPerPage[page] ?? const <DrawingStroke>[]).any((s) => area == null || area.overlaps(_inkRect(s))) ||
       (_textBoxesPerPage[page] ?? const <TextBoxWidgetModel>[]).any((b) => b.text.trim().isNotEmpty && (area == null || area.contains(b.position)));
 
   /// The pages [p] was worked on: its own with something on them, else the sheet's pages where something is written at the problem.

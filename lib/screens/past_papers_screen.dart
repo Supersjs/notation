@@ -7,7 +7,6 @@ import 'dart:async';
 import 'package:flutter/material.dart' hide Text;
 import 'package:material_symbols_icons/symbols.dart';
 
-import '../ai/flashcards.dart';
 import '../ai/note_knowledge.dart';
 import '../automations/note_sorter.dart';
 import '../app_services.dart';
@@ -154,24 +153,11 @@ class _PastPapersScreenState extends State<PastPapersScreen> {
 
   /// A practice exam of [questions]: each a card with its picture, as the pages of a past paper are.
   Future<void> _practise(List<PaperQuestion> questions) => _while(tr('Drawing the pages of the paper...'), () async {
-        final reader = widget.tools.papers!;
-        final ids = <String>[];
-        final made = <String>{};
-        for (final noteId in {for (final q in questions) q.noteId}) {
-          final sheet = await _repository.of(noteId);
-          if (sheet == null) continue;
-          final wanted = {for (final q in questions) if (q.noteId == noteId) q.question.id};
-          final drawn = await reader.questions(noteId, sheet.cuts, [for (var i = 0; i < sheet.problems.length; i++) if (wanted.contains(sheet.problems[i].id)) i]);
-          for (final d in drawn) {
-            final question = sheet.problems[d.index];
-            final picture = await widget.cards.putPicture(d.picture.png, width: d.picture.width, height: d.picture.height);
-            final Flashcard card = RegionCard(picture: picture, width: d.picture.width, height: d.picture.height, note: noteId, page: question.cut.page).card(answer: tr('Check your answer against the mark scheme.'));
-            final kept = await keepExamCards(widget.cards, noteId, [card]);
-            ids.addAll([for (final id in kept.ids) if (!ids.contains(id)) id]);
-            made.addAll(kept.made);
-            await _repository.setCard(question, kept.ids.first);
-          }
+        final wanted = <String, Set<String>>{};
+        for (final q in questions) {
+          (wanted[q.noteId] ??= {}).add(q.question.id);
         }
+        final (:ids, :made) = await questionCards(widget.tools.papers!, widget.cards, wanted);
         if (ids.isEmpty) throw StateError(tr('The pages of this PDF could not be drawn.'));
         final exam = await saveMockExam(widget.cards, widget.exams, courseId: widget.course.folderId, title: tr('Practice exam: {name}', {'name': widget.name}), minutes: (ids.length * 15).clamp(1, 180), ids: ids, made: made, startedAt: _now());
         if (!mounted) return;

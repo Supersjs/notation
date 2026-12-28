@@ -77,13 +77,14 @@ class PaperReader {
   }
 
   /// The questions [wanted] (places in [cuts]) of the note's PDF, each as one picture of its parts of the pages; the page of each is
-  /// where it begins. One that cannot be drawn is left out.
-  Future<List<({int index, PaperPage picture})>> questions(String noteId, List<SheetCut> cuts, Iterable<int> wanted, {int pixelWidth = 1100}) async =>
+  /// where it begins. One that cannot be drawn is left out. [pages] is how many pages the questions have (null: all of the note; a
+  /// problem sheet's own work pages come after them).
+  Future<List<({int index, PaperPage picture})>> questions(String noteId, List<SheetCut> cuts, Iterable<int> wanted, {int? pages, int pixelWidth = 1100}) async =>
       await _open(noteId, (note) async {
         final out = <({int index, PaperPage picture})>[];
         for (final i in wanted) {
           try {
-            final picture = await drawAreas(note.pages, problemAreas(cuts, i, note.pages.length).take(3).toList(), pixelWidth);
+            final picture = await drawAreas(note.pages, problemAreas(cuts, i, math.min(pages ?? note.pages.length, note.pages.length)).take(3).toList(), pixelWidth);
             if (picture != null) out.add((index: i, picture: picture));
           } catch (e) {
             debugPrint('drawing question $i of a paper failed: $e');
