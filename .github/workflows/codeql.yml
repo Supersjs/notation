@@ -127,7 +127,8 @@ jobs:
 
     - name: Build macOS (Swift)
       if: matrix.language == 'swift'
-      timeout-minutes: 40
+      # (it takes 31 to 36 minutes; a slow runner went over 40)
+      timeout-minutes: 60
       run: |
         # a fresh derived-data folder: CodeQL only sees what is compiled under the tracer. One architecture, macOS only: the iOS shell has no Swift of its own worth the doubled traced build time
         xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug -derivedDataPath "$RUNNER_TEMP/dd-macos" ONLY_ACTIVE_ARCH=YES build CODE_SIGNING_ALLOWED=NO

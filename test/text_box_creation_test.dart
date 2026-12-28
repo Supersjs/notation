@@ -37,14 +37,12 @@ void main() {
   var now = Duration.zero;
   var pointers = 100;
 
-  Future<void> clicks(WidgetTester tester, Offset at, int n, {PointerDeviceKind kind = PointerDeviceKind.mouse, int gap = 80, bool wait = true}) async {
+  Future<void> clicks(WidgetTester tester, Offset at, int n, {PointerDeviceKind kind = PointerDeviceKind.mouse, int gap = 80}) async {
     for (var i = 0; i < n; i++) {
       final pointer = TestPointer(pointers++, kind, null, kind == PointerDeviceKind.mouse ? kPrimaryMouseButton : 0);
       await tester.sendEventToBinding(pointer.down(at, timeStamp: now));
       await tester.sendEventToBinding(pointer.up(timeStamp: now));
       now += Duration(milliseconds: gap);
-      // (the box that is made is left alone for a moment by the clock of the machine: a test that leaves it be gives it that)
-      if (wait) await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: gap)));
       await tester.pump(Duration(milliseconds: gap));
     }
   }
@@ -58,6 +56,7 @@ void main() {
     await clicks(tester, origin + const Offset(300, 300), 3);
     await tester.pumpAndSettle();
     expect(boxes(tester), 1);
+    await tester.pump(const Duration(milliseconds: 700)); // (the box that is made is left alone for a moment)
 
     // three clicks that are far apart, or slow, are not a triple click (and the first box, still empty, goes when it is left)
     await clicks(tester, origin + const Offset(500, 600), 1);
@@ -75,10 +74,23 @@ void main() {
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
     final origin = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
-    await clicks(tester, origin + const Offset(300, 300), 3, wait: false);
+    await clicks(tester, origin + const Offset(300, 300), 3);
     await tester.pumpAndSettle();
     expect(boxes(tester), 1);
     await closeEditor(tester); // (the note is saved as it closes: no timer is left running)
+  });
+
+  testWidgets('a device that stands still as the box is made keeps it', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Draw'));
+    await tester.pumpAndSettle();
+    final origin = tester.getTopLeft(find.byKey(const ValueKey('page-0')));
+    await clicks(tester, origin + const Offset(300, 300), 3);
+    // (the time of day goes on, nothing else does: the click has not ended yet)
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+    await tester.pumpAndSettle();
+    expect(boxes(tester), 1);
+    await closeEditor(tester);
   });
 
   testWidgets('touch keeps the double tap', (tester) async {

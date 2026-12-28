@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -32,8 +34,7 @@ class TextBoxController extends ChangeNotifier {
   /// Where a pull on the corner handle of a box started: its height then.
   double? resizeFrom;
 
-  /// When a box was made, and when one was grown from a side (the tap that ends either must not let go of the box again).
-  DateTime madeAt = DateTime.fromMillisecondsSinceEpoch(0);
+  /// When a box was grown from a side (the tap that ends it must not let go of the box again; for one that is made see [boxMade]).
   DateTime? grewAt;
 
   /// What was said about the clipboard last (not said again within half a minute).
@@ -52,8 +53,25 @@ class TextBoxController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Timer? _made;
+
+  /// A box was made: the tap or click that made it ends a moment later, and must not let go of the new box again.
+  ///
+  /// (A timer, not the time of day: the end of a tap is told by a timer too, and a device that stands still for a second holds up both,
+  /// so that the tap still ends first. By the time of day the moment was over, and the new box, still empty, went away.)
+  void boxMade() {
+    _made?.cancel();
+    _made = Timer(const Duration(milliseconds: 600), () {});
+  }
+
   /// Whether a box was made a moment ago.
-  bool get justMade => DateTime.now().difference(madeAt) < const Duration(milliseconds: 600);
+  bool get justMade => _made?.isActive ?? false;
+
+  @override
+  void dispose() {
+    _made?.cancel();
+    super.dispose();
+  }
 
   /// Whether a box was grown from a side a moment ago.
   bool get justGrew => grewAt != null && DateTime.now().difference(grewAt!) < const Duration(seconds: 1);
