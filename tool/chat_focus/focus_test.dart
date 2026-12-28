@@ -384,7 +384,7 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   @override
   Future<List<Map<String, Object?>>> pages() async => [{'page': 1, 'kind': 'notebook'}];
   @override
-  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: '\n\n$text')]);
+  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: body.text.isEmpty ? text : '\n\n$text')]);
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
   @override

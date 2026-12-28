@@ -225,7 +225,7 @@ String _replacementOf(Map<String, Object?> args) {
   return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _unmarked(to);
 }
 
-const _inkStays = ' The handwritten lines (✎) in it were left where they are: handwriting cannot be changed from here. Tell the user so in a few words.';
+const _inkStays = ' Only the typed lines: the handwritten ones (✎) were not moved, changed or deleted, they stand where they stood. Tell the user in a few words that the handwriting stayed.';
 
 Future<T> _told<T>(Future<T> Function() change) async {
   try {

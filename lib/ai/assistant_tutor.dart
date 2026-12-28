@@ -228,8 +228,14 @@ extension AssistantTutor on AssistantChat {
     }
   }
 
-  /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was.
-  String _withStudent(String passages) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill()].join('\n\n');
+  /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
+  /// in which language to answer (said last, since a model tends to take that of the note it has just read).
+  String _withStudent(String passages) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), _answerIn].join('\n\n');
+
+  String get _answerIn {
+    final language = requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
+    return language == null ? AiTexts.answerSame.fill() : AiTexts.answerIn.fill({'language': language});
+  }
 
   /// For a model that is given no tools: the tutor and how to ask, after the standing instructions.
   AiPrompt _tutorPrompt(AiPrompt prompt) => !_tutoring

@@ -348,11 +348,22 @@ TextRange? findInText(String text, String quote) {
   if (quote.trim().isEmpty) return null;
   final exact = text.indexOf(quote);
   if (exact >= 0) return TextRange(start: exact, end: exact + quote.length);
+  // (a quote of whole lines often has a line break around it that the text has not: at its end, say)
+  final bare = quote.replaceAll(_outerBreaks, '');
+  final plain = bare == quote ? -1 : text.indexOf(bare);
+  if (plain >= 0) return TextRange(start: plain, end: plain + bare.length);
   final (hay, places) = _reads(text);
   final (needle, _) = _reads(quote);
   final at = needle.isEmpty ? -1 : hay.indexOf(needle);
-  return at < 0 ? null : TextRange(start: places[at], end: places[at + needle.length - 1] + 1);
+  if (at < 0) return null;
+  // (who quotes a line with its mark, "## Keys" or "- milk", means the mark too: without it, it would be left over)
+  final start = places[at], top = _lineStart(text, start);
+  final marked = lineMarkLength(bare.split('\n').first) > 0 && start == top + lineMarkLength(text.substring(top, _lineEnd(text, start)));
+  return TextRange(start: marked ? top : start, end: places[at + needle.length - 1] + 1);
 }
+
+/// The empty lines before a text, and the line breaks after it.
+final _outerBreaks = RegExp(r'^(?:[ \t]*\n)+|(?:\n[ \t]*)+$');
 
 /// Quotation marks and dashes as a keyboard has them: who quotes a text often writes them another way than it does.
 const _plain = {'\u2018': "'", '\u2019': "'", '\u201a': "'", '\u201c': '"', '\u201d': '"', '\u201e': '"', '\u00ab': '"', '\u00bb': '"', '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-', '\u2014': '-', '\u2212': '-'};
@@ -459,10 +470,19 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
   for (final c in texts) {
     final found = findInText(c.text, find);
     if (found == null) continue;
-    // (whole lines that are deleted leave no empty line behind)
-    if (replacement.isEmpty && find == find.trim() && _lineStart(c.text, found.start) == found.start && _lineEnd(c.text, found.end) == found.end) {
-      _cut(c, found.start, found.end, lines: true);
-      return 1;
+    // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
+    if (replacement.isEmpty) {
+      var start = found.start, end = found.end;
+      while (start < end && c.text[start] == '\n') {
+        start++;
+      }
+      while (end > start && c.text[end - 1] == '\n') {
+        end--;
+      }
+      if (start < end && _lineStart(c.text, start) == start && _lineEnd(c.text, end) == end) {
+        _cut(c, start, end, lines: true);
+        return 1;
+      }
     }
     c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, replacement), selection: TextSelection.collapsed(offset: found.start + replacement.length));
     return 1;
@@ -730,6 +750,8 @@ int _lineEnd(String t, int at) {
 /// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
 /// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.
 void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
+  // (it gets a line of its own here: line breaks written around it would tear a list apart)
+  if (text.trim().isNotEmpty) text = text.replaceAll(_outerBreaks, '');
   if (atStart) {
     final c = texts.first;
     c.replaceRanges([(start: 0, end: 0, text: c.text.isEmpty ? text : '$text\n')]);
@@ -737,7 +759,9 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
   }
   final gap = _gapFor(texts, text, after: after, before: before);
   // (a new section has an empty line around it where the sections of the note have one)
-  final space = _headingLevel(text.trimLeft().split('\n').first) > 0 && RegExp(r'\n\n#{1,6} ').hasMatch(gap.c.text) ? '\n\n' : '\n';
+  final t = gap.c.text;
+  final heading = _headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingLevel(t.substring(gap.at, _lineEnd(t, gap.at))) > 0;
+  final space = heading && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
   gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$space$text' : '$text$space')]);
 }
 

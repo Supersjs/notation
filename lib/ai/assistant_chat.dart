@@ -22,6 +22,7 @@ import 'scoped_api.dart';
 import 'search_subject.dart';
 import 'retrieval_gate.dart';
 import 'search_passages.dart';
+import 'request_language.dart';
 import 'selection_reading.dart';
 import 'flashcards.dart';
 import '../transcript/spoken.dart' show spokenMark;

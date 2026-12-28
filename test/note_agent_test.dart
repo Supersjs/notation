@@ -276,9 +276,9 @@ void main() {
       final move = agentTools.firstWhere((t) => t.name == 'note.moveText'), replace = agentTools.firstWhere((t) => t.name == 'note.replaceText');
       final inked = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
       const section = {'## Locks\nAll or nothing.\n✎ ask in the exercise'};
-      expect(await move.run(inked, {'text': section.single, 'before': '## Joins'}), allOf(startsWith('Done'), contains('handwritten lines')));
+      expect(await move.run(inked, {'text': section.single, 'before': '## Joins'}), allOf(startsWith('Done'), contains('the handwriting stayed')));
       expect(inked.body.text, '## Locks\nAll or nothing.\n\n## Joins\nTables.');
-      expect(await replace.run(inked, {'find': section.single, 'replacement': '## Locks\nA lock waits.\n✎ ask in the exercise'}), allOf(startsWith('Done: replaced'), contains('handwritten lines')));
+      expect(await replace.run(inked, {'find': section.single, 'replacement': '## Locks\nA lock waits.\n✎ ask in the exercise'}), allOf(startsWith('Done: replaced'), contains('the handwriting stayed')));
       expect(inked.body.text, '## Locks\nA lock waits.\n\n## Joins\nTables.');
       expect(await replace.run(inked, {'find': '## Locks\nA lock waits.\n✎ ask in the exercise', 'replacement': ''}), startsWith('Done: deleted'));
       expect(inked.body.text.trim(), '## Joins\nTables.');
