@@ -360,6 +360,9 @@ void main() {
       await bothOn();
       await ca.setEnabled(false);
       await ca.idle;
+      // (the calls of the folder are counted for both devices: the tablet may still have a run of its own to come)
+      await cb.setEnabled(false);
+      await cb.idle;
       final f = folder(CloudSyncService.defaultFolder);
       final calls = f.calls;
       final last = ca.lastRun;
