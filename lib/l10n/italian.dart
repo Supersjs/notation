@@ -7136,4 +7136,5 @@ const italianTexts = <String, String>{
   'Under “{heading}”': 'Sotto «{heading}»',
   'Not sorted yet': 'Non ancora ordinate',
   'p. {page}': 'p. {page}',
+  'What the colours mean': 'Cosa significano i colori',
 };

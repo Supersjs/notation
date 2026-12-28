@@ -47,6 +47,33 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
     _quoteScopeName = folders.where((f) => f.id == scope).firstOrNull?.name;
   }
 
+  /// What a colour of the highlighter's menu is called: what it means in this course, else its own [name].
+  String _highlightName(String name, Color color) => _colourNames[quoteColor(color.toARGB32())] ?? tr(name);
+
+  Future<void> _readColourNames() async {
+    await _ready.future;
+    // (only in an app with courses is there anything to read)
+    if (!mounted || !_quotesOn || (AppScope.maybeOf(context)?.courses?.courses.isEmpty ?? true)) return;
+    await _readQuoteScope();
+    final scope = _quoteScope;
+    if (scope == null) return;
+    final names = await _quoteReader.store.namesOf(scope);
+    if (mounted) setState(() => _colourNames = names);
+  }
+
+  /// Asks what the colours mean in the course; [used] are the quotes there are, for colours the highlighter does not have.
+  Future<void> _nameColours(List<Quote> used) async {
+    final scope = _quoteScope;
+    if (scope == null) return;
+    final names = await _quoteReader.store.namesOf(scope);
+    if (!mounted) return;
+    final colours = {for (final (_, c) in highlightColors) quoteColor(c.toARGB32()), for (final q in used) q.color};
+    final changed = await showColourNames(context, colours.toList(), names);
+    if (changed == null) return;
+    await _quoteReader.store.saveNames(scope, changed);
+    if (mounted) setState(() => _colourNames = changed);
+  }
+
   Widget _quotesPanel({required VoidCallback close}) {
     // (a narrow screen's sheet is shut before the note is shown)
     final sheet = !_roomForSidePanel;
@@ -57,6 +84,7 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
       document: _noteCitationText,
       courseName: _quoteScopeName,
       onClose: close,
+      onNameColours: _quoteScope == null ? null : _nameColours,
       onGo: (q) {
         if (sheet) close();
         _goToQuote(q);

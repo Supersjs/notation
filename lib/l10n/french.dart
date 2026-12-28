@@ -7136,4 +7136,5 @@ const frenchTexts = <String, String>{
   'Under “{heading}”': 'Sous « {heading} »',
   'Not sorted yet': 'Pas encore classées',
   'p. {page}': 'p. {page}',
+  'What the colours mean': 'Ce que signifient les couleurs',
 };

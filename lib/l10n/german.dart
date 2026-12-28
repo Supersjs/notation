@@ -7162,4 +7162,5 @@ const germanTexts = <String, String>{
   'Under “{heading}”': 'Unter „{heading}“',
   'Not sorted yet': 'Noch nicht zugeordnet',
   'p. {page}': 'S. {page}',
+  'What the colours mean': 'Was die Farben bedeuten',
 };

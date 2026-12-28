@@ -46,6 +46,59 @@ String quoteSourceLabel(CitationSource s) {
   return label.isEmpty ? s.title : label;
 }
 
+/// Asks for the meaning of each of [colours]; null when it was shut without keeping.
+Future<Map<int, String>?> showColourNames(BuildContext context, List<int> colours, Map<int, String> names) =>
+    showDialog<Map<int, String>>(context: context, builder: (context) => _ColourNames(colours, names));
+
+class _ColourNames extends StatefulWidget {
+  final List<int> colours;
+  final Map<int, String> names;
+  const _ColourNames(this.colours, this.names);
+
+  @override
+  State<_ColourNames> createState() => _ColourNamesState();
+}
+
+class _ColourNamesState extends State<_ColourNames> {
+  late final _fields = {for (final c in widget.colours) c: TextEditingController(text: widget.names[c] ?? '')};
+
+  @override
+  void dispose() {
+    for (final f in _fields.values) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        title: Text(tr('What the colours mean')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final c in widget.colours)
+            Row(children: [
+              _Swatch(c),
+              const SizedBox(width: Paper.gapM),
+              Expanded(
+                child: TextField(
+                  key: ValueKey('colour-name-$c'),
+                  controller: _fields[c],
+                  decoration: InputDecoration(isDense: true, hintText: quoteColorName(c, const {})),
+                ),
+              ),
+            ]),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(
+            key: const ValueKey('colour-names-keep'),
+            onPressed: () => Navigator.pop(context, {for (final e in _fields.entries) if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim()}),
+            child: Text(tr('Keep')),
+          ),
+        ],
+      );
+}
+
 enum _Order { heading, source, colour }
 
 class QuotesPanel extends StatefulWidget {

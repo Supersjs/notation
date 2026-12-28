@@ -2209,6 +2209,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.addListener(_echoesOnView);
     _initMargin();
     _listenForCitations();
+    unawaited(_readColourNames());
     _pageScroll.addListener(_followWrittenPages);
     _pageScroll.addListener(_scheduleSavePage);
     Brushes.changes.addListener(_onBrushesChanged);
@@ -2289,6 +2290,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The folder whose quotes can be shown beside the note's own, and its name (see `_readQuoteScope`).
   String? _quoteScope, _quoteScopeName;
+
+  /// What the highlight colours mean in the note's course (see `_readColourNames`).
+  Map<int, String> _colourNames = const {};
   bool get _audioOpen => _panels.audioOpen;
 
   /// The stamp library is open beside the note; [_stampsTick] counts up when a stamp was added.

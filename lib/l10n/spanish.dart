@@ -7136,4 +7136,5 @@ const spanishTexts = <String, String>{
   'Under “{heading}”': 'En «{heading}»',
   'Not sorted yet': 'Sin clasificar',
   'p. {page}': 'p. {page}',
+  'What the colours mean': 'Qué significan los colores',
 };
