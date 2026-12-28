@@ -132,6 +132,9 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
             at[n] == null ? h : PdfHighlight(id: h.id, rect: at[n]!, color: h.color, commentBox: h.commentBox, author: h.author),
         ];
       }
+      // (a problem sheet or past paper made of these slides: how long it was, before the pages move)
+      final sheets = ProblemSheetRepository(LearningRepository(widget.repository.database));
+      final sheet = await sheets.of(widget.noteId);
       if (!mounted) return;
       if (table == null) {
         await _replaceOnePdf(plan, old, copy, newDoc, relit);
@@ -141,6 +144,7 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
       // (the new file, or what was made of it, is the note's now)
       used = true;
       if (table != null) newDoc = null;
+      if (sheet != null && slideOf.keys.any((k) => k < sheet.pages)) await sheets.setPages(widget.noteId, sheetPagesAfter(plan, sheet.pages));
       if (mounted) _tellReplaced();
     } catch (e) {
       _pdfEditMessage(e);

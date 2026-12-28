@@ -14,6 +14,7 @@ import '../core/page_moves.dart';
 import '../data/learning_repository.dart';
 import '../data/page_move_repository.dart';
 import '../pdf/question_split.dart';
+import '../pdf/slide_replace.dart';
 import 'mastery.dart' show Place;
 import 'mastery_repository.dart';
 
@@ -139,6 +140,16 @@ double? evidenceScore(SheetProblem p, ProblemResult result) {
   }
 }
 
+/// How many pages the sheet itself has after [plan] replaced the slides of a note whose sheet had [pages]: up to the last page
+/// that is a slide of the new file or was one of the sheet's.
+int sheetPagesAfter(SlideReplacePlan plan, int pages) {
+  var last = -1;
+  for (final (i, item) in plan.items.indexed) {
+    if (item.slide != null || item.page! < pages) last = i;
+  }
+  return last + 1;
+}
+
 /// The id of the evidence of one outcome of a problem: the same outcome again is the same row, so checking twice does not pile up,
 /// also not from two devices, and also not after the problem's place was changed.
 /// (Hashed: the other devices take no id of more than 100 characters.)
@@ -213,8 +224,12 @@ class ProblemSheetRepository {
     });
     final d = head.data;
     final count = d['pages'] is int ? d['pages'] as int : 0;
-    final last = count > 0 ? own.current(count - 1, LearningRepository.pagesSince(d, head.updatedAt)) : null;
-    return ProblemSheet(noteId: noteId, on: d['on'] == true, partId: d['part'] is String ? d['part'] as String : null, past: d['past'] == 1, pages: last == null ? count : last + 1, problems: problems);
+    // (where the last of its pages that is still there went)
+    int? last;
+    for (var i = count - 1; i >= 0 && last == null; i--) {
+      last = own.current(i, LearningRepository.pagesSince(d, head.updatedAt));
+    }
+    return ProblemSheet(noteId: noteId, on: d['on'] == true, partId: d['part'] is String ? d['part'] as String : null, past: d['past'] == 1, pages: last == null ? 0 : last + 1, problems: problems);
   }
 
   static double? _number(Object? v) => v is num ? v.toDouble() : null;
@@ -285,6 +300,9 @@ class ProblemSheetRepository {
 
   /// Says that [noteId] is no problem sheet: it is not offered again, and nothing of it is shown. [mark] takes this back.
   Future<void> dismiss(String noteId) => _head(noteId, {'on': false});
+
+  /// Keeps that the sheet itself is now the first [pages] pages (a corrected file took its place, and may be longer).
+  Future<void> setPages(String noteId, int pages) async => _head(noteId, {'pages': pages, 'pt': await _now(noteId)});
 
   Future<void> linkPart(String noteId, String? partId) => _head(noteId, {'part': partId});
 

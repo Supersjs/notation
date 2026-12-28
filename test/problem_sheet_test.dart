@@ -8,6 +8,7 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/page_move_repository.dart';
 import 'package:notes/devicesync/learning_sync.dart';
 import 'package:notes/pdf/question_split.dart';
+import 'package:notes/pdf/slide_replace.dart';
 import 'package:notes/review/mastery_repository.dart';
 import 'package:notes/review/problem_sheet.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -123,6 +124,31 @@ void main() {
     expect((await repo.of('sheet')), isNull);
     await repo.mark('sheet', _split, 2);
     expect((await repo.of('sheet')), isNull);
+  });
+
+  test('a corrected sheet that is longer keeps borders, own page and length right, also when it is taken back', () async {
+    final db = await device();
+    final repo = ProblemSheetRepository(LearningRepository(db));
+    await repo.mark('sheet', _split, 2);
+    await repo.setOwnPage('sheet', (await repo.of('sheet'))!.problems.first, 2);
+    // the sheet's two pages and one of the person's, replaced by three slides
+    final plan = planReplacement(count: 3, slideOf: {0: 0, 1: 1}, choice: [0, 1], stuff: {2}, slides: 3);
+    expect([for (final i in plan.items) (i.slide, i.page)], [(0, null), (1, null), (2, null), (null, 2)]);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    final moves = PageMoveStore(db);
+    final move = PageMoveStore.newId();
+    await moves.record('sheet', 3, plan.page, id: move);
+    await repo.setPages('sheet', sheetPagesAfter(plan, 2));
+    var sheet = (await repo.of('sheet'))!;
+    expect(sheet.pages, 3);
+    expect(sheet.problems.first.ownPage, 3);
+    expect([for (final p in sheet.problems) p.cut.page], [0, 0, 1]);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await moves.reverse('sheet', move);
+    sheet = (await repo.of('sheet'))!;
+    expect(sheet.pages, 2);
+    expect(sheet.problems.first.ownPage, 2);
+    expect([for (final p in sheet.problems) p.cut.page], [0, 0, 1]);
   });
 
   test('only notes that are there and open are named', () async {
