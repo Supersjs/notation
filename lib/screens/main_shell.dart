@@ -57,7 +57,7 @@ import 'command_palette.dart';
 import 'search_view.dart';
 import 'job_desk.dart';
 import 'job_notice.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'board_new.dart';
 import 'workspace_tabs.dart';
 import '../widgets/note_properties_strip.dart';
@@ -1409,7 +1409,6 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void didHaveMemoryPressure() {
     // (the models that are not in use are let go too; the handwriting and formula readers also hear it themselves)
-    // ignore: invalid_use_of_visible_for_testing_member
     InkLayerPainter.forgetPixels();
     softRaster.clear();
     _knowledge.clearCache();
@@ -1814,7 +1813,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             Expanded(
               child: Text.verbatim(
                 message,
-                style: TextStyle(fontSize: 13, color: scheme.onTertiaryContainer),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onTertiaryContainer),
               ),
             ),
             TextButton(
@@ -2229,13 +2228,24 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
             });
           }
 
+          String splitPct(int i, double step) {
+            final l0 = weights[i - 1], r0 = weights[i];
+            final least = total / visible.length * 0.4;
+            final move = total * step;
+            final l = l0 + move, r = r0 - move;
+            final shown = (l < least || r < least) ? l0 : l;
+            return '${(shown / (l0 + r0) * 100).round()}%';
+          }
+
           final row = Flex(direction: stacked ? Axis.vertical : Axis.horizontal, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < visible.length; i++) ...[
               if (i > 0)
                 Semantics(
                   slider: true,
                   label: tr(stacked ? 'Resize top and bottom panes' : 'Resize side-by-side panes'),
-                  value: '${(weights[i - 1] / (weights[i - 1] + weights[i]) * 100).round()}%',
+                  value: splitPct(i, 0),
+                  increasedValue: splitPct(i, 0.05),
+                  decreasedValue: splitPct(i, -0.05),
                   onIncrease: () => drag(i, share * 0.05),
                   onDecrease: () => drag(i, -share * 0.05),
                   child: MouseRegion(

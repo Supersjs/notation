@@ -564,7 +564,6 @@ class InkLayerPainter extends CustomPainter {
   static int pixelsBudget = 64 << 20;
 
   /// Lets go of the pixels of every page.
-  @visibleForTesting
   static void forgetPixels() {
     for (final p in [..._pixelsKept]) {
       p.forget();

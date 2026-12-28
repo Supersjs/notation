@@ -745,6 +745,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
           blocksKey: _documentEditor,
           onContent: _insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
+          undoController: _documentUndo,
+          onUndoTriggered: _absorbMeta,
         ),
       ),
     );

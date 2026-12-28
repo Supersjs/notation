@@ -372,6 +372,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               : null,
           onContent: _insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
+          undoController: _documentUndo,
+          onUndoTriggered: _absorbMeta,
           onSheets: (sheets) => setState(() {
             _writtenSheets = sheets;
             if (!_pageless) _documentContentHeight = sheets * (basePageHeight - _marginTop - _marginBottom);

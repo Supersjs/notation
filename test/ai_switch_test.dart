@@ -15,6 +15,7 @@ import 'package:notes/ink/math_service.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:notes/screens/main_shell.dart';
 import 'package:notes/screens/settings_screen.dart';
+import 'package:notes/screens/workspace_tabs.dart';
 import 'package:notes/style/app_theme.dart';
 import 'package:notes/style/style_service.dart';
 import 'package:notes/sync/caldav_service.dart';
@@ -202,7 +203,8 @@ void main() {
     expect(panel, findsOneWidget);
     final rail = tester.getSize(find.byType(NotationSidebar)).width;
     expect(tester.getSize(panel).width, closeTo(1600 - rail - 1, 2), reason: 'all of the screen but the menu');
-    expect(tester.getSize(panel).height, closeTo(1000 - 43, 1), reason: 'under the tab strip');
+    final strip = tester.getSize(find.byType(WorkspaceTabStrip)).height;
+    expect(tester.getSize(panel).height, closeTo(1000 - strip - 3, 1), reason: 'under the tab strip');
     expect(find.byKey(const ValueKey('assistant-close')), findsNothing);
 
     aiSwitch.setEnabled(false);

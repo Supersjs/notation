@@ -74,6 +74,12 @@ class DocumentSheet extends StatefulWidget {
   /// Told after the lines of the written document were laid out (see [BlockEditor.onLaidOut]).
   final VoidCallback? onLaidOut;
 
+  /// Optional externally owned undo controller forwarded to [BlockEditor].
+  final UndoHistoryController? undoController;
+
+  /// Optional callback invoked after [BlockEditor]'s undo history applies an undo/redo snapshot directly.
+  final VoidCallback? onUndoTriggered;
+
   static const double fontSize = 16;
 
   const DocumentSheet({
@@ -100,6 +106,8 @@ class DocumentSheet extends StatefulWidget {
     this.blocksKey,
     this.onContent,
     this.onLaidOut,
+    this.undoController,
+    this.onUndoTriggered,
   });
 
   @override
@@ -373,6 +381,8 @@ class _DocumentSheetState extends State<DocumentSheet> {
                 onPaste: _paste,
                 onContent: widget.onContent,
                 onLaidOut: widget.onLaidOut,
+                undoController: widget.undoController,
+                onUndoTriggered: widget.onUndoTriggered,
                 menuBuilder: widget.menuBuilder,
                 selectionControls: widget.selectionControls,
                 onShape: _shapeChanged,

@@ -335,7 +335,7 @@ class _LookupPanelState extends State<LookupPanel> {
     if (widget.page == null) {
       return Material(
         color: scheme.secondaryContainer,
-        elevation: 3,
+        shape: Border(top: BorderSide(color: scheme.outlineVariant)),
         child: Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
           child: Row(children: [
@@ -346,7 +346,7 @@ class _LookupPanelState extends State<LookupPanel> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(_withSource ? Symbols.check_box : Symbols.check_box_outline_blank, size: 16, color: scheme.onSecondaryContainer),
                   const SizedBox(width: 4),
-                  Text('with a link to the page', style: TextStyle(fontSize: 12, color: scheme.onSecondaryContainer)),
+                  Text('with a link to the page', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSecondaryContainer)),
                 ]),
               ),
             ),

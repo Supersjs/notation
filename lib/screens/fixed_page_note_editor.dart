@@ -28,6 +28,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
 import '../widgets/bounded_image.dart';
+import '../collab/link_stats.dart' show LinkBand;
+import 'link_signal.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
@@ -376,7 +378,7 @@ import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
 import 'place_finder.dart';
 import 'note_file_actions.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'board_card.dart';
 import 'board_controller.dart';
 import '../models/note_card.dart';
@@ -966,6 +968,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// What an export in progress says (shown in the bar at the bottom), and that bar.
   final ValueNotifier<({String text, int? done, int? of})?> _exportProgress = ValueNotifier(null);
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _exportBar;
+  int _exportBarsAlive = 0;
+  bool _exportDisposed = false;
+  bool _exportProgressDisposed = false;
+
+  void _disposeExportProgressIfIdle() {
+    if (_exportDisposed && _exportBarsAlive == 0 && !_exportProgressDisposed) {
+      _exportProgressDisposed = true;
+      _exportProgress.dispose();
+    }
+  }
 
   @override
   Future<void> get ready => _ready.future;
@@ -1393,8 +1405,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       if (!mounted) return;
       _lookForSheets();
       final context = _documentMeasureKey.currentContext;
-      final box = context?.findRenderObject();
-      if (context == null || box is! RenderBox || !box.hasSize) return;
+      if (context == null || !context.mounted) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
       final h = box.size.height;
       if (box.size.width != _docLinesWidth) _docLines.clear();
       _docLinesWidth = box.size.width;
@@ -1491,6 +1504,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Pages of the blank notebook shown while no PDF is imported.
   final LiveMarkdownController _documentController = LiveMarkdownController();
+  final UndoHistoryController _documentUndo = UndoHistoryController();
 
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
   ValueNotifier<bool> get _documentThere => _docLayout.documentThere;
@@ -3152,7 +3166,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _echoTimer?.cancel();
     _bookmarks.dispose();
     _boardCards.dispose();
-    _exportProgress.dispose();
+    _exportDisposed = true;
+    final exportBar = _exportBar;
+    _exportBar = null;
+    exportBar?.close();
+    _disposeExportProgressIfIdle();
     _tutorPage.dispose();
     Brushes.changes.removeListener(_onBrushesChanged);
     widget.extensions?.removeListener(_onBrushesChanged);
@@ -3261,6 +3279,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
       _documentController.dispose();
+      _documentUndo.dispose();
       _readPieces.dispose();
       if (!canDelete) return;
       for (final path in superseded) {
@@ -3296,15 +3315,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   Widget _titleBox(bool phone, double width, Widget field) => phone ? Expanded(child: field) : SizedBox(width: width, child: field);
 
-  /// [field] with what is being saved over its end, on a phone too narrow to give the icon a place of its own: nothing is shown once
-  /// the note is saved.
-  Widget _withSaveState(Widget field) => Stack(alignment: AlignmentDirectional.centerEnd, children: [
-        field,
-        ValueListenableBuilder<NoteSaveState>(
-          valueListenable: _saveState,
-          builder: (context, state, _) => state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true),
-        ),
-      ]);
+  /// Save-state icon placed inside the title field's suffix slot on phones too narrow to give the icon a place of its own: nothing is
+  /// shown once the note is saved.
+  Widget _narrowSaveState() => ValueListenableBuilder<NoteSaveState>(
+        valueListenable: _saveState,
+        builder: (context, state, _) =>
+            state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true, onRetry: _saveNow),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -3395,7 +3412,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         centerTitle: phone ? false : null,
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
-         _titleBox(phone, titleWidth, (narrow ? _withSaveState : (Widget field) => field)(TextField(
+         _titleBox(phone, titleWidth, TextField(
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();
@@ -3413,11 +3430,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               isDense: true,
               // (a finger needs the 48 dp of the bar to land in)
               contentPadding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 10.5 : 0),
+              suffixIcon: narrow ? _narrowSaveState() : null,
+              suffixIconConstraints: narrow ? const BoxConstraints(minWidth: 0, minHeight: 0) : null,
             ),
-          ))),
+          )),
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
-         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true, onRetry: _saveNow)),
          if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),
