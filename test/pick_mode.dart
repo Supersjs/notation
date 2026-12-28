@@ -14,7 +14,12 @@ Future<void> pickMode(WidgetTester tester, String label, {Future<void> Function(
     await tester.tap(menu);
     await wait();
     final mode = const {'Select': 'selectText', 'Draw': 'draw', 'Document': 'document'}[label]!;
-    await tester.tap(find.byKey(ValueKey('mode-item-$mode')));
+    final item = find.byKey(ValueKey('mode-item-$mode'));
+    // (a slow device is still opening the menu after the wait: a tap before the item is in its place goes beside it)
+    for (var i = 0; i < 50 && item.hitTestable().evaluate().isEmpty; i++) {
+      await wait();
+    }
+    await tester.tap(item);
   }
   if (settle != null) await settle();
 }
