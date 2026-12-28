@@ -23,6 +23,7 @@ import 'mastery_widgets.dart';
 import '../review/study_edits.dart';
 import 'guided_session.dart' show RoutinePicker;
 import 'practise.dart';
+import 'exam_sheet_screen.dart';
 import 'study_plan_screen.dart';
 import 'study_progress_widgets.dart';
 import 'study_session_editor.dart';
@@ -174,9 +175,9 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
     await navigator.push<bool>(MaterialPageRoute(builder: (_) => StudyProposalPage(planner: planner, proposal: proposal, unsaved: true, clock: clock)));
   }
 
-  Future<void> _editSession(StudyPlanEntry e, [BookedSession? was]) async {
+  Future<void> _editSession(StudyPlanEntry e, [BookedSession? was, List<SessionItem> initial = const []]) async {
     final taken = {for (final s in e.sessions) if (!identical(s, was)) s.key};
-    await _change(e, await editStudySessionByHand(context, e, was: was, taken: taken, clock: clock));
+    await _change(e, await editStudySessionByHand(context, e, was: was, taken: taken, clock: clock, initial: initial));
   }
 
   @override
@@ -261,7 +262,15 @@ class _StudyPlanDetailState extends State<StudyPlanDetail> {
         if (_tab == _Tab.sessions) ...[
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(key: const ValueKey('plan-add-session'), onPressed: () => _editSession(e), icon: const Icon(Symbols.add), label: Text('Add a session')),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(key: const ValueKey('plan-add-session'), onPressed: () => _editSession(e), icon: const Icon(Symbols.add), label: Text('Add a session')),
+              // (a session of its own kind of work: making the sheet is no part, and counts for no readiness)
+              TextButton(
+                  key: const ValueKey('plan-add-sheet-session'),
+                  onPressed: () => _editSession(e, null, [SessionItem(WorkKind.note, minutes: e.sessionLength, note: tr('Make the exam sheet'))]),
+                  child: Text('Plan a time to make the exam sheet')),
+              TextButton(key: const ValueKey('plan-exam-sheet'), onPressed: () => unawaited(openExamSheetForPlan(context, e, index: () => _mastery?.index ?? MasteryIndex.empty)), child: Text('Exam sheet')),
+            ]),
           ),
           if (sessions.isEmpty) Text('There are no sessions yet. Approve the plan to get them.'),
           WeekSessions(state: _weeks, now: now, entries: [for (final s in sessions) _sessionEntry(context, e, s, now)]),

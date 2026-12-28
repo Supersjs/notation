@@ -43,8 +43,8 @@ bool canChangeSession(BookedSession s, DateTime now) => s.session.start.isAfter(
 
 /// Asks for the day, the time, the length and the items of a session, a new one or [was] changed, and returns the change (null: left as
 /// it was). [taken] are the times other sessions of the plan start at ([sessionKey]), which this one cannot start at.
-Future<UnitEdit?> editStudySessionByHand(BuildContext context, StudyPlanEntry plan, {BookedSession? was, Set<String> taken = const {}, DateTime Function()? clock}) =>
-    Navigator.push<UnitEdit>(context, MaterialPageRoute(builder: (_) => StudySessionEditor(plan: plan, was: was, taken: taken, clock: clock)));
+Future<UnitEdit?> editStudySessionByHand(BuildContext context, StudyPlanEntry plan, {BookedSession? was, Set<String> taken = const {}, DateTime Function()? clock, List<SessionItem> initial = const []}) =>
+    Navigator.push<UnitEdit>(context, MaterialPageRoute(builder: (_) => StudySessionEditor(plan: plan, was: was, taken: taken, clock: clock, initial: initial)));
 
 /// A session written or changed by hand.
 class StudySessionEditor extends StatefulWidget {
@@ -53,7 +53,10 @@ class StudySessionEditor extends StatefulWidget {
   final Set<String> taken;
   final DateTime Function()? clock;
 
-  const StudySessionEditor({super.key, required this.plan, this.was, this.taken = const {}, this.clock});
+  /// What a new session holds to begin with.
+  final List<SessionItem> initial;
+
+  const StudySessionEditor({super.key, required this.plan, this.was, this.taken = const {}, this.clock, this.initial = const []});
 
   @override
   State<StudySessionEditor> createState() => _StudySessionEditorState();
@@ -62,7 +65,7 @@ class StudySessionEditor extends StatefulWidget {
 class _StudySessionEditorState extends State<StudySessionEditor> {
   late DateTime _day;
   late TimeOfDay _time;
-  late final List<SessionItem> _items = [...?widget.was?.session.items];
+  late final List<SessionItem> _items = [...widget.was?.session.items ?? widget.initial];
   late final _length = TextEditingController(text: '${widget.was?.session.minutes ?? widget.plan.sessionLength}');
 
   /// The length was typed: it does not follow the items any more.
