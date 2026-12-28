@@ -88,9 +88,12 @@ class GraphCluster {
   final String label;
   final int size;
 
-  /// Whether the name was written by a model (else it is the topic's most telling words).
+  /// Whether the name was written by a model (else it comes from the titles of what is in the topic).
   final bool named;
-  const GraphCluster(this.id, this.label, this.size, {this.named = false});
+
+  /// The theme the topic is part of (a group of topics), or -1 when it has none (a topic the person made, or an older graph).
+  final int theme;
+  const GraphCluster(this.id, this.label, this.size, {this.named = false, this.theme = -1});
 }
 
 /// A built graph with its layout: what the view draws, and what is kept between runs.
@@ -126,8 +129,9 @@ class KnowledgeGraph {
         'edges': [
           for (final e in edges) [e.a, e.b, _r(e.weight), e.kind.index],
         ],
+        // (older versions read [id, label, size] and a 1 when named: a theme goes after that place, which is then a 0 when not named)
         'clusters': [
-          for (final c in clusters) [c.id, c.label, c.size, if (c.named) 1],
+          for (final c in clusters) [c.id, c.label, c.size, if (c.theme >= 0) ...[c.named ? 1 : 0, c.theme] else if (c.named) 1],
         ],
       });
   }
@@ -163,7 +167,7 @@ class KnowledgeGraph {
             GraphEdge(e[0] as int, e[1] as int, (e[2] as num).toDouble(), e[3] == GraphEdgeKind.user.index ? throw const FormatException('not a kept graph') : GraphEdgeKind.values[e[3] as int]),
         ],
         clusters: [
-          for (final c in (m['clusters'] as List).cast<List>()) GraphCluster(c[0] as int, c[1] as String, c[2] as int, named: c.length > 3 && c[3] == 1),
+          for (final c in (m['clusters'] as List).cast<List>()) GraphCluster(c[0] as int, c[1] as String, c[2] as int, named: c.length > 3 && c[3] == 1, theme: c.length > 4 ? c[4] as int : -1),
         ],
       );
     } catch (_) {

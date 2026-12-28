@@ -422,7 +422,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     final key = ordered[c];
     final made = key.startsWith('r') ? raw.clusters[int.parse(key.substring(1))] : null;
     final name = _string(topicChanges[key]?['name']);
-    clusters.add(GraphCluster(c, name ?? made?.label ?? '', used[key]?.length ?? 0, named: name != null || (made?.named ?? false)));
+    clusters.add(GraphCluster(c, name ?? made?.label ?? '', used[key]?.length ?? 0, named: name != null || (made?.named ?? false), theme: made?.theme ?? -1));
   }
   for (final k in kept) {
     k.node.cluster = k.topic == null ? -1 : number[k.topic] ?? -1;

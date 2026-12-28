@@ -22,7 +22,7 @@ String? graphWithout(String payload, Set<String> notes) {
     final size = nodes.where((n) => n.cluster == i).length;
     if (size == 0) continue;
     topics[i] = clusters.length;
-    clusters.add(GraphCluster(clusters.length, c.label, size, named: c.named));
+    clusters.add(GraphCluster(clusters.length, c.label, size, named: c.named, theme: c.theme));
   }
   for (final n in nodes) {
     n.cluster = topics[n.cluster] ?? -1;

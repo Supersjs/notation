@@ -612,7 +612,7 @@ class GraphService extends ChangeNotifier {
       mode: graph.mode,
       builtAt: graph.builtAt,
       embedder: graph.embedder,
-      clusters: [for (final c in graph.clusters) names.containsKey(c.id) ? GraphCluster(c.id, names[c.id]!, c.size, named: true) : c],
+      clusters: [for (final c in graph.clusters) names.containsKey(c.id) ? GraphCluster(c.id, names[c.id]!, c.size, named: true, theme: c.theme) : c],
       edges: graph.edges,
       nodes: [
         for (final n in graph.nodes)

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'communities.dart';
 import 'graph_model.dart';
 
 /// Whether this is the browser build (the same check as `kIsWeb`, without pulling Flutter into this file).
@@ -154,7 +155,8 @@ KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, S
     adjacency[a].add((b, e.value));
     adjacency[b].add((a, e.value));
   }
-  final label = _propagate(n, adjacency);
+  final pairs = [for (final e in weights.entries) (e.key ~/ n, e.key % n, e.value)];
+  final label = leiden(n, pairs);
   _foldSmall(label, adjacency, settings.minTopicSize);
 
   // contiguous ids, biggest first; nodes alone have none (-1)
@@ -171,8 +173,9 @@ KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, S
   for (var i = 0; i < n; i++) {
     nodes[i].cluster = clusterOf[label[i]] ?? -1;
   }
-  final names = _nameTopics(inputs, nodes, order.length);
-  final clusters = [for (var c = 0; c < order.length; c++) GraphCluster(c, names[c], order[c].value.length)];
+  final names = _nameTopics(inputs, nodes, [for (final o in order) o.value], pairs);
+  final themes = themesOf([for (var i = 0; i < n; i++) nodes[i].cluster], order.length, pairs);
+  final clusters = [for (var c = 0; c < order.length; c++) GraphCluster(c, names[c], order[c].value.length, theme: themes[c])];
 
   // ---- sizes: the more a node is joined, the bigger
   final degree = List<int>.filled(n, 0);
@@ -278,36 +281,6 @@ void _nearest(List<GraphInput> inputs, double minSimilarity, void Function(int f
   }
 }
 
-/// Label propagation: every node takes the label that most of its neighbours (by the weight of the edges) have, until nothing
-/// changes. A fixed order and ties going to the smaller label make the result the same every time.
-List<int> _propagate(int n, List<List<(int, double)>> adjacency) {
-  final label = List<int>.generate(n, (i) => i);
-  for (var round = 0; round < 25; round++) {
-    var changed = 0;
-    for (var i = 0; i < n; i++) {
-      if (adjacency[i].isEmpty) continue;
-      final votes = <int, double>{};
-      for (final (j, w) in adjacency[i]) {
-        votes[label[j]] = (votes[label[j]] ?? 0) + w;
-      }
-      var best = label[i];
-      var bestWeight = votes[best] ?? 0;
-      for (final v in votes.entries) {
-        if (v.value > bestWeight + 1e-9 || ((v.value - bestWeight).abs() <= 1e-9 && v.key < best)) {
-          best = v.key;
-          bestWeight = v.value;
-        }
-      }
-      if (best != label[i]) {
-        label[i] = best;
-        changed++;
-      }
-    }
-    if (changed == 0) break;
-  }
-  return label;
-}
-
 /// Topics with fewer than [minSize] nodes join the topic their edges lead to most.
 void _foldSmall(List<int> label, List<List<(int, double)>> adjacency, int minSize) {
   if (minSize <= 1) return;
@@ -329,8 +302,68 @@ void _foldSmall(List<int> label, List<List<(int, double)>> adjacency, int minSiz
   }
 }
 
-/// The three most telling words of each topic: frequent in it, rare in the others.
-List<String> _nameTopics(List<GraphInput> inputs, List<GraphNode> nodes, int count) {
+/// A name for each topic without a model, [members] being the nodes of each, biggest topic first. A topic whose facts mostly share a
+/// parent concept (their titles read "Concept: mechanism") is named by it; another by the title of its most central member. No two
+/// topics get the same name: the later (smaller) one goes on to its next choice, down to its telling words and its number.
+List<String> _nameTopics(List<GraphInput> inputs, List<GraphNode> nodes, List<List<int>> members, List<(int, int, double)> edges) {
+  // how strongly each node is joined to the others of its own topic
+  final central = List<double>.filled(inputs.length, 0);
+  for (final (a, b, w) in edges) {
+    if (nodes[a].cluster < 0 || nodes[a].cluster != nodes[b].cluster) continue;
+    central[a] += w;
+    central[b] += w;
+  }
+  List<String>? words;
+  final taken = <String>{};
+  final names = <String>[];
+  for (var c = 0; c < members.length; c++) {
+    final byCentrality = [...members[c]]..sort((a, b) {
+        final s = central[b].compareTo(central[a]);
+        return s != 0 ? s : a.compareTo(b);
+      });
+    final parent = _sharedParent(inputs, members[c]);
+    String? name;
+    for (final candidate in [?parent, for (final i in byCentrality) inputs[i].label.trim()]) {
+      if (candidate.isEmpty || taken.contains(candidate.toLowerCase())) continue;
+      name = candidate;
+      break;
+    }
+    if (name == null) {
+      final telling = (words ??= _tellingWords(inputs, nodes, members.length))[c];
+      name = telling.isEmpty || taken.contains(telling.toLowerCase()) ? '#${c + 1}' : telling;
+    }
+    taken.add(name.toLowerCase());
+    names.add(name);
+  }
+  return names;
+}
+
+/// The parent concept that at least half of the [members] (and at least two) have, as it is most often written; else null. Only
+/// facts have one: a note's title with a colon in it is just a title.
+String? _sharedParent(List<GraphInput> inputs, List<int> members) {
+  final spellings = <String, Map<String, int>>{};
+  for (final i in members) {
+    if (inputs[i].kind != GraphNodeKind.fact) continue;
+    final colon = inputs[i].label.indexOf(':');
+    if (colon < 0) continue;
+    final parent = inputs[i].label.substring(0, colon).trim();
+    if (parent.isEmpty) continue;
+    final written = spellings.putIfAbsent(parent.toLowerCase(), () => {});
+    written[parent] = (written[parent] ?? 0) + 1;
+  }
+  String? best;
+  var most = 1;
+  for (final written in spellings.values) {
+    final count = written.values.fold(0, (a, b) => a + b);
+    if (count <= most || count * 2 < members.length) continue;
+    most = count;
+    best = written.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }
+  return best;
+}
+
+/// The three most telling words of each topic (frequent in it, rare in the others), or nothing where there are none.
+List<String> _tellingWords(List<GraphInput> inputs, List<GraphNode> nodes, int count) {
   final tf = List<Map<String, double>>.generate(count, (_) => {});
   for (var i = 0; i < inputs.length; i++) {
     final c = nodes[i].cluster;
@@ -358,8 +391,7 @@ List<String> _nameTopics(List<GraphInput> inputs, List<GraphNode> nodes, int cou
             final s = b.$2.compareTo(a.$2);
             return s != 0 ? s : a.$1.compareTo(b.$1);
           });
-        final top = scored.take(3).map((e) => e.$1).toList();
-        return top.isEmpty ? '#${c + 1}' : top.join(', ');
+        return scored.take(3).map((e) => e.$1).join(', ');
       })(),
   ];
 }
