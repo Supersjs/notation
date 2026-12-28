@@ -70,8 +70,8 @@ class OpenNotesCopy {
     final settings = await _settingsOf(copy);
     final graphs = {for (final r in await copy.query('saved_graphs', columns: ['uid', 'payload', 'updated_at', 'hlc'])) r['uid'] as String: r};
     for (final id in ids) {
-      // (what the coach kept goes without a trace here: as a removal it would take it away where the backup is restored)
-      await copy.delete('learning_items', where: 'grp = ?', whereArgs: [LearningRepository.coachGroup(id)]);
+      // (what the coach kept, and the state of a problem sheet, goes without a trace here: as a removal it would take it away where the backup is restored)
+      await copy.delete('learning_items', where: 'grp IN (?, ?)', whereArgs: [LearningRepository.coachGroup(id), LearningRepository.sheetGroup(id)]);
       // (all of it, not only what the block is known to hold, which is what a purge takes)
       await locks.study.takeOut(id, await locks.study.collect(id, lost: (_) => warn(tr('A picture of a flashcard is missing and was left out'))));
       await locks.purgeContent(id);

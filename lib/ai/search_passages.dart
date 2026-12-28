@@ -1,4 +1,5 @@
 import '../data/note_repository.dart';
+import '../core/data_plot_blocks.dart';
 import '../l10n/language.dart';
 import '../markdown/markdown_parser.dart' show withoutParagraphFormats;
 import '../outline/outline.dart' show headingsOf;
@@ -32,7 +33,7 @@ List<DocChunk> passagesOfPages(String title, Map<int, PageText> pages, {String p
     final label = tr('Page {n}', {'n': page + 1});
     out
       ..addAll(chunkText(label, page, p.pdf))
-      ..addAll(chunkText(label, page, withoutParagraphFormats(p.document)))
+      ..addAll(chunkText(label, page, withoutParagraphFormats(withoutDataPlots(p.document))))
       ..addAll(chunkText(label, page, [for (final b in p.boxes) if (b.trim().isNotEmpty) b.trim()].join('\n\n')))
       ..addAll(_lines(label, page, [for (final l in p.ink) if (l.trim().isNotEmpty) '$handwritingMark${l.trim()}']));
   }

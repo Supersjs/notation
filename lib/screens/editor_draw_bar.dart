@@ -236,6 +236,7 @@ extension _EditorDrawBar on _FixedPageNoteEditorState {
           ),
         ),
       if (_coachOpen && wide) ..._sidePanel('coach-side', _coachPanel()),
+      if (_quotesOpen && wide) ..._sidePanel('quotes-side', _quotesPanel(close: () => _panels.close(SidePanel.quotes))),
       if (_historyOpen && widget.history != null && wide) ..._sidePanel('history', _historyPanel(onClose: () => _panels.close(SidePanel.history))),
       if (_layersOpen && wide) ..._sidePanel('layers', _layersPanel(onClose: () => _panels.close(SidePanel.layers))),
       if (_outlineOpen && wide) ..._sidePanel('outline', _outlinePanel(onClose: () => _panels.close(SidePanel.outline))),

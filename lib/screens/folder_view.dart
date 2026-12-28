@@ -56,6 +56,7 @@ import '../style/motion.dart';
 import '../style/platform_dialog.dart';
 import '../style/touch_size.dart';
 import '../data/card_repository.dart';
+import '../review/case_briefs.dart';
 import '../review/course.dart';
 import '../review/study_planner.dart';
 import 'course_plan_actions.dart';
@@ -958,6 +959,18 @@ class _FolderViewState extends State<FolderView> {
   }
 
   /// Makes the folder a course (and asks its details), or shows the details of the course it is.
+  /// A note with the rule and holding of the case briefs in [f], under their topics.
+  Future<void> _briefOutline(FolderEntry f) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final id = await buildBriefOutline(_repo, f.id);
+    if (!mounted) return;
+    if (id == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('There is no case brief in this folder.')));
+    } else {
+      widget.onOpenNote(id);
+    }
+  }
+
   Future<void> _course(FolderEntry f) async {
     final courses = widget.courses!;
     final course = courses.of(f.id) ?? Course(folderId: f.id);
@@ -1354,6 +1367,8 @@ class _FolderViewState extends State<FolderView> {
                 PopupMenuItem(value: () => showShareFolder(context, widget.collab!.nativeShares!, folderId: f.id, name: f.name), child: const Text('Share with people...')),
               if (CitationScope.maybeOf(context) case final citations? when citations.enabled())
                 PopupMenuItem(value: () => _chooseCitationStyle(citations, f), child: const Text('Citation style...')),
+              if (CitationScope.maybeOf(context)?.enabled() ?? false)
+                PopupMenuItem(value: () => _briefOutline(f), child: const Text('Build outline from briefs')),
               if (widget.courses != null)
                 PopupMenuItem(value: () => _course(f), child: Text(widget.courses!.of(f.id) == null ? 'Make this a course' : 'Course details...')),
               if (widget.courses?.of(f.id) != null) PopupMenuItem(value: () => widget.courses!.remove(f.id), child: const Text('No longer a course')),
@@ -1459,6 +1474,7 @@ class _FolderViewState extends State<FolderView> {
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             item(Symbols.create_new_folder, tr('New subfolder'), () => _newFolder(parentId: f.id)),
+            if (CitationScope.maybeOf(context)?.enabled() ?? false) item(Symbols.account_tree, tr('Build outline from briefs'), () => _briefOutline(f)),
             if (widget.courses != null) item(Symbols.school, tr(widget.courses!.of(f.id) == null ? 'Make this a course' : 'Course details...'), () => _course(f)),
             item(Symbols.table, tr('New view of this folder'), () => _newViewOf(f)),
             item(Symbols.edit, tr('Rename'), () => _renameFolder(f)),

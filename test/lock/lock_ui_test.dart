@@ -125,7 +125,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await until(() => find.text('Lock now').evaluate().isNotEmpty); // (the menu asks the database how the note is locked first)
+    await until(() => find.text('Lock now').evaluate().isNotEmpty); // (the note knows that it is locked from the moment it is shown)
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Lock now'), findsOneWidget);
     await tester.tap(find.text('Lock now'));
@@ -135,6 +135,7 @@ void main() {
     expect(find.byType(FixedPageNoteEditor), findsNothing);
     expect(locks.isOpen(secret), isFalse);
     final after = (await tester.runAsync(() => repo.loadNote(secret)))!;
+    expect(LockMode.of(after.lockMode), LockMode.encrypted); // (a note says itself how it is locked)
     expect(after.documentText, '');
     expect(after.title, '');
     expect(find.text('Locked note'), findsOneWidget);

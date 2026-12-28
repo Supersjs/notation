@@ -14,6 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'pdf_words.dart';
 import 'support/native_libs.dart';
 import 'support/temp_dir.dart';
+import 'close_editor.dart';
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -286,5 +287,7 @@ void main() {
     expect(objects().single.rect.height, closeTo(flat.rect.width, 2));
     expect(objects().single.rect.center.dx, closeTo(flat.rect.center.dx, 2));
     expect(objects().single.rect.center.dy, closeTo(flat.rect.center.dy, 2));
+    // (the turn is still being saved)
+    await closeEditor(tester);
   });
 }

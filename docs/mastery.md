@@ -26,6 +26,14 @@ rollup counts each piece of evidence once, however many of its places it matches
 * **`mastery_log`** (database schema 73): one row for each marked quiz answer (`recordQuizAnswer`, from the quiz runner: any saved quiz,
   for the questions that name a note) and each marked practice-exam question (`mock_exam_screen`): note, page (or none), time, score 0 to 1, kind (`quiz` or
   `mock`) and where from. Rows are only ever added, and go with their note. The id is random, so that two devices never make the same one.
+  An oral exam writes one row for each answered question (kind `quiz`, `ref: 'oral'`, follow-ups included): 1 right at the
+  first try, 0.5 half right, with a follow-up or after an example answer, 0 wrong or an example shown and not answered; a skipped or unmarked
+  question writes none.
+* **Problem sheets** (`lib/review/problem_sheet.dart`): a checked or marked problem writes a `quiz` row on each place it is about (else on its page of
+  the sheet) - the row is kept at the problem's page of the sheet and names the problem, and counts where the problem is about at the time it is
+  read, so it follows a place found or changed later, on any device: right without help 1, after a hint or a mistake 0.5, wrong or the solution asked for 0. Setting *Done* writes nothing. Here the id is
+  made from the problem, the place and the score, so checking the same problem again does not add up. A question of a past paper marked in a
+  practice exam counts for its places in the notes.
 
 **Pages that move.** Rows keep the page they were written with (evidence is never changed). Each change of the pages of a note is added to
 `page_moves` (database schema 90, synced as a union like the log, `PageMoveSync`), and the repositories give every card, log row, cited place
@@ -78,6 +86,8 @@ screen). `MasteryService` builds the index from the cards and the log, and build
 A session (of a plan, or "Study now" for any note or course) is gone through in the steps of a **routine**: overview of the parts and their summaries, a few warm-up questions, the pages, the flashcards that are due, a quiz, the maths mistakes, and steps of the person's own. Three routines come with the app (Guided, Quick review, Exam drill); they can be changed, reset and copied, and the person makes their own. One is the default, a plan can use another, and the routine can be switched while studying. The plan decides which parts and how long; the routine decides how they are worked through. They are kept in `learning_items` (group `routines`), so they sync.
 
 * The **slides** step shows the pages of the session's parts as one deck, one slide at a time (`lib/screens/slide_pager.dart`): swipe, arrow keys, page up and down, space or the arrows on screen; a strip of thumbnails (left out where the screen is low), a grid of all slides and a "7 / 40" counter; two fingers zoom. A part of a written document is one slide with its text. Above the slide are the title of its part with *Walk me through* and *Open in the editor* (which opens at that slide). Where the coach is available, a *Read myself / With coach* switch (kept on the device, not synced) stands above the slides: with the coach, a button for each part starts the walk in the editor, with all slides below (a tap on one reads it). A walk gone through to its end and left with *Back to the session* marks the step as done once every part of it was walked, and the session goes on to the next step; leaving earlier changes nothing. The coach of a plan's session skips title and reference slides as the plan says. Forward from the last slide goes on like *Next*, and coming back (to the step, from the list, or from the editor) shows the slide that was left, as long as the app runs.
+* The **oral exam** step (not in the built-in routines) asks about the pages of the session's parts. An older version leaves the step out of a
+  routine, and an older version that saves that routine drops it.
 * The **warm-up** asks about today's new content and leaves no evidence and no cards (it is a guess before reading). Questions about earlier material count like any quiz answer. The closing quiz counts as usual.
 * Warm-up and quiz questions are saved quizzes, written in the background when the session opens (with a model; without one they are made from the flashcards of the parts), so they can be edited and are made once.
 * Locked notes are not offered in "Study now", and their text is never put into a saved quiz.

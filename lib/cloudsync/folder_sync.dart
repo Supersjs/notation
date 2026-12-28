@@ -299,14 +299,17 @@ class FolderSync {
   /// directory of the device that published it. A name from a manifest that is not under [syncDir] is not followed (anyone who reaches
   /// a plain folder can write a manifest).
   ///
+  /// In every layout a name that is absolute or has an empty or `.`/`..` part is refused: in a folder shared with others it would lead
+  /// out of the share, to any file of the account this device is signed in to. Every name that comes from a manifest goes through here.
+  ///
   /// A note of a plain shared folder may also be named from the root (`Biology/Cell structure.notation`: the readable tree, see
   /// [ReadablePaths]; [note] says the ref is one of a note). That is refused when it is absolute, has an empty or `.`/`..` part, does not
   /// end in a note file ending, or would land in the directory of a device or of the recordings.
   String _refPath(_Theirs t, String ref, {bool note = false}) {
-    if (!t.rooted) return '${t.dir}/$ref';
+    final own = _ownPath(t, ref);
+    if (!t.rooted) return own;
     final refused = StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
     final parts = ref.split('/');
-    if (ref.isEmpty || ref.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) throw refused;
     if (parts.first == syncDir) {
       // (only the directories of shared files, never one of a device's own: its manifest and big files are not notes)
       if (parts.length < 3 || !const {'n', 'g', 'k', 'm', 'l', 'a', 'f'}.contains(parts[1])) throw refused;
@@ -316,6 +319,15 @@ class FolderSync {
     if (parts.first == _recordingDirFor(false) || RegExp(r'^x[0-9a-f]{20}$').hasMatch(parts.first)) throw refused;
     if (parts.length > 1 && [dirOf(deviceId, encrypted: false), for (final d in _others) dirOf(d.id, encrypted: false)].contains(parts.first)) throw refused;
     return ref;
+  }
+
+  /// The place of a file that is always in the directory of the device that published it (big files, card pictures), whatever the layout.
+  String _ownPath(_Theirs t, String ref) {
+    final parts = ref.split('/');
+    if (ref.isEmpty || ref.contains('\\') || parts.any((s) => s.isEmpty || s == '.' || s == '..')) {
+      throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
+    }
+    return '${t.dir}/$ref';
   }
 
   static Future<String> _hashOf(Uint8List bytes) => bytes.length > 64 * 1024 ? _hashApart(bytes) : Future.value(sha256.convert(bytes).toString());
@@ -577,9 +589,9 @@ class FolderSync {
       final ref = e.value;
       var bytes = mine[ref.hash];
       if (bytes == null) {
-        final raw = await folder.read('${theirs.dir}/${ref.file}');
+        final raw = await folder.read(_ownPath(theirs, ref.file));
         if (raw == null) return null;
-        bytes = await _unwrap(raw, '${theirs.dir}/${ref.file}', sealed: theirs.sealed);
+        bytes = await _unwrap(raw, _ownPath(theirs, ref.file), sealed: theirs.sealed);
         final got = bytes;
         if (got.length != ref.length || await _hashApart(got) != ref.hash) {
           throw StateError(tr('A file in the folder is not sealed with the key of this profile; it was not taken.'));
@@ -848,9 +860,9 @@ class FolderSync {
           final shown = CardSync.picturesOf([for (final c in deck) if (c is Map) c.cast<String, Object?>()]);
           for (final id in shown.isEmpty ? const <String>{} : shown.intersection(await library.cards.missingPictures())) {
             final pic = theirs.cardPictures[id];
-            final bytes = pic == null ? null : await folder.read('$dir/${pic.file}');
+            final bytes = pic == null ? null : await folder.read(_ownPath(theirs, pic.file));
             if (pic == null || bytes == null) continue;
-            await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
+            await library.cards.applyPicture(id, await _unwrap(bytes, _ownPath(theirs, pic.file), sealed: theirs.sealed), pic.width, pic.height);
           }
           if (theirs.rooted && theirs.manifest.cards?[source] != null) _adopted['k:$source'] = {'v': theirs.manifest.cards![source], 'f': file, 'h': await _hashOf(raw)};
           taken++;
@@ -976,8 +988,8 @@ class FolderSync {
       final pic = theirs.cardPictures[id];
       if (pic == null) continue;
       try {
-        final bytes = await folder.read('$dir/${pic.file}');
-        if (bytes != null) await library.cards.applyPicture(id, await _unwrap(bytes, '$dir/${pic.file}', sealed: theirs.sealed), pic.width, pic.height);
+        final bytes = await folder.read(_ownPath(theirs, pic.file));
+        if (bytes != null) await library.cards.applyPicture(id, await _unwrap(bytes, _ownPath(theirs, pic.file), sealed: theirs.sealed), pic.width, pic.height);
       } catch (err, st) {
         if (err is CloudAccountMissing) rethrow;
         _trace('taking in the picture of an answer', err, st);
@@ -1646,7 +1658,7 @@ class FolderSync {
       'device': deviceId,
       'name': deviceName,
       if (library.carriesLocks) 'locks': SealedLock.versionArgon2,
-      if (encrypted && book != null) 'devices': [for (final d in book!.all) d.toJson()],
+      if (encrypted && book != null) 'devices': [for (final d in book!.published) d.toJson()],
       'm': (encrypted && failed.isEmpty && failedGraphs.isEmpty && failedDecks.isEmpty && failedMastery.isEmpty && failedMoves.isEmpty && failedLearn.isEmpty && failedAudio.isEmpty ? manifest : SyncManifest(manifest.folders, [for (final n in manifest.notes) if (!failed.contains(n.id)) n], outSettings, manifest.tombs,
                       lockedNotes: [for (final n in manifest.lockedNotes) if (!failed.contains(n.id)) n],
                       graphs: [

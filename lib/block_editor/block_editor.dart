@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/language.dart' show tr;
+import '../algebra/data_plot.dart';
 import '../markdown/live_markdown.dart';
 import '../markdown/markdown_parser.dart';
 import '../markdown/markdown_table.dart';
@@ -355,6 +356,9 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
         b.type == MdBlockType.caption ||
         b.type == MdBlockType.heading ||
         b.type == MdBlockType.setting ||
+        isDataPlot(b) ||
+        // (a figure is drawn from a table: what is typed in one may show in another line)
+        (b.type == MdBlockType.table && _numbers.plotted.isNotEmpty) ||
         b.markup.any((m) => m.kind == MdMarkupKind.anchor || m.kind == MdMarkupKind.footnote || m.kind == MdMarkupKind.cite);
     for (var i = change.first; i < change.oldEnd && i < old.length; i++) {
       if (concerns(old[i])) return true;
@@ -370,7 +374,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
     if (!mounted) return;
     final now = _Numbers.of(_lines.blocks);
     final styles = !listEquals(now.styleLines, _numbers.styleLines);
-    final numbers = !mapEquals(now.footnotes, _numbers.footnotes) || !mapEquals(now.references, _numbers.references) || !listEquals(now.captions, _numbers.captions) || !listEquals(now.contents, _numbers.contents) || !listEquals(now.cited, _numbers.cited);
+    final numbers = !mapEquals(now.footnotes, _numbers.footnotes) || !mapEquals(now.references, _numbers.references) || !listEquals(now.captions, _numbers.captions) || !listEquals(now.contents, _numbers.contents) || !listEquals(now.cited, _numbers.cited) || !listEquals(now.plotted, _numbers.plotted);
     _numbers = now;
     if (styles) _stylesVersion++;
     if (numbers) _numbersVersion++;
@@ -403,6 +407,7 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
       b.type == MdBlockType.caption ||
       b.type == MdBlockType.footnote ||
       b.type == MdBlockType.bibliography ||
+      isDataPlot(b) ||
       b.markup.any((m) => m.kind == MdMarkupKind.footnote || m.kind == MdMarkupKind.ref || m.kind == MdMarkupKind.cite);
 
   // what of the marks of the text is near the screen: looked for once for a change, not once for each line
@@ -1297,10 +1302,19 @@ class _Numbers {
   /// What is cited, in order.
   final List<String> cited;
 
-  const _Numbers({this.footnotes = const {}, this.styles = const {}, this.references = const {}, this.captions = const [], this.contents = const [], this.styleLines = const [], this.cited = const []});
+  /// What the tables say, when a data plot draws from one.
+  final List<String> plotted;
+
+  const _Numbers({this.footnotes = const {}, this.styles = const {}, this.references = const {}, this.captions = const [], this.contents = const [], this.styleLines = const [], this.cited = const [], this.plotted = const []});
 
   factory _Numbers.of(List<MdBlock> blocks) => _Numbers(
         footnotes: footnoteNumbers(blocks),
+        plotted: !blocks.any(isDataPlot)
+            ? const []
+            : [
+                for (final b in blocks)
+                  if (b.type == MdBlockType.table) [for (final row in b.rows) [for (final cell in row) cell.map((r) => r.text).join()].join('|')].join('\n'),
+              ],
         styles: documentStyles(blocks),
         references: crossReferences(blocks, figure: tr('Figure'), table: tr('Table')),
         captions: captionNumbers(blocks).values.toList(),
@@ -1384,6 +1398,9 @@ class _BlockItemState extends State<_BlockItem> {
     onToggleTask: (box) => _editor._c.toggleTask(box + _start),
     onHeading: _editor.goTo,
     onTableWidths: (table, widths) => _editor._c.setTableWidths(table + _start, widths),
+    onPlot: (context, at) {
+      if (_editor._editable) _editor._c.editPlot(context, at + _start);
+    },
     onComment: (context, m) => _editor._c.editComment(context, m.shifted(_start)),
   );
 

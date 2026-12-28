@@ -11,8 +11,11 @@ import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../review/mastery_repository.dart';
 import '../review/quiz.dart';
+import '../speech/mic_recorder.dart';
+import '../speech/speech_to_text.dart';
 import 'graph_study.dart' show recordQuizAnswer;
 import 'quiz_editor.dart';
+import 'speak_answer.dart';
 import 'written_answer.dart';
 
 /// Marks a written answer with a model: the score, whether it is right and what was missing; null: the model said no score.
@@ -52,8 +55,12 @@ class QuizRunnerScreen extends StatefulWidget {
   /// together from several quizzes).
   final Set<String> noCards;
 
+  /// For tests: what writes speech down, and the microphone.
+  final SpeechToText? speech;
+  final MicRecorder Function()? mic;
+
   const QuizRunnerScreen(
-      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished, this.reader, this.noCards = const {}});
+      {super.key, required this.quizzes, required this.quizId, this.cards, this.mastery, this.noteTitles = const {}, this.marker, this.clock, this.unsaved, this.startAtOnce = false, this.onFinished, this.reader, this.noCards = const {}, this.speech, this.mic});
 
   @override
   State<QuizRunnerScreen> createState() => _QuizRunnerScreenState();
@@ -632,6 +639,7 @@ class _QuizRunnerScreenState extends State<QuizRunnerScreen> {
           maxLines: 8,
           decoration: InputDecoration(hintText: tr('Your answer'), border: const OutlineInputBorder()),
         ),
+      if (!writing && !_revealed) Align(alignment: AlignmentDirectional.centerStart, child: SpeakButton(field: _fields.first, enabled: !_busy, speech: widget.speech, mic: widget.mic)),
       const SizedBox(height: 8),
       if (!_revealed && _atEnd)
         _next(q)

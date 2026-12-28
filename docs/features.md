@@ -303,6 +303,14 @@ Said nothing about, on purpose: an equation to solve (`2x + 3 = 11`), formulas (
 a matrix of a single number, sums with a limit that is not a whole number, and anything that cannot be read. A misread character makes a wrong mark,
 so the sheet says what was read. The formula reader is TexTeller (see the model settings); the check works on the tablet.
 
+## Lab data: from a table to the report
+
+**Measured values in tables.** A cell reads `4.2 ± 0.1` (also `+-`, `+/-`, a decimal comma, a unit, `± 2 %`). Formulas carry the error on by the derivatives, for errors that do not depend on each other (`lib/algebra/uncertain.dart`); a value used twice counts once (`x - x` is `0 ± 0`). Results are shown with the error to two digits (one when the second is a zero) and the value to the same place, and calculated unrounded. A result has no unit.
+
+**Fits** (`lib/algebra/fit.dart`, no model): a straight line, polynomials to degree 5, exponential and power law, by least squares, with the uncertainty of each parameter, R², reduced chi squared and residuals. When every point has an error the points are weighted by it and the errors are taken as absolute; without, the uncertainties come from the scatter. Exponential and power law are fitted to the values themselves, starting from the straight line through the logarithms. The fit uses the errors up, not those across. When there is no fit the figure says why. The tests check against NIST StRD (Norris, Pontius, DanWood, Misra1a).
+
+**The figure.** With the caret in a table, the table menu has *Plot this table* (areas that have *Plots*): series in columns or rows, across and up, error bars (from the `±` in the cells or from a column of errors), points or a line, linear or logarithmic axes, the fit, residuals, labels and a caption. It goes under the table as a fenced block `dataplot` (one `key: value` a line, `lib/algebra/data_plot.dart`) with a numbered `Figure:` caption that can be referred to. An older version of the app shows the block as code and keeps it. The figure is drawn from the nearest table above (else below) that has both heads, so it follows the table; cells that are not numbers are left out and counted under the figure. The button on the figure opens its settings (a sheet on a phone), where the result of the fit can also be written into the text. It is drawn in the PDF, web page and LaTeX exports as vectors, in Word as a picture. Search, the assistant, cards and study plans leave the block's lines out. A report is no evidence of what is known, so it logs nothing for mastery. No model is used.
+
 ## Spell checking
 
 The tool *Spell checking* (Writing group; on in the basics) puts a wavy red line under misspelled words in text boxes (while
@@ -567,6 +575,37 @@ works backwards from the exam: new cards over the first 70% of the time, going o
 in the last three days, a short look at them on the day of the exam. Each day is a task on the calendar ("Study Biology: 10 new, 24 to go over (about 12 min)").
 The plan is made again every day and whenever cards were answered, so it follows what was got right; it says when the minutes do not fit the cards.
 (`lib/review/study_plan.dart`, `study_planner.dart`, `lib/screens/study_plan_screen.dart`.)
+
+## Problem sheets
+
+A PDF of up to 12 pages with numbered problems is recognised as a problem sheet and offered as one (or choose *Use as a problem sheet* in the pages
+menu; it can be undone). A strip above the note lists the problems with their state (open, working on it, stuck, done), which only you set. From it a
+problem gets a page of its own with the question pinned on top, and *Help me with this* gives a hint, then the first step, then the solution (in a
+course that does it first, the solution comes only when asked for and the problem then counts as not known). Where problems begin can be changed by
+hand. Each problem is looked for in the course's notes (it works without an AI model): the place found is shown and can be changed or removed, and
+what you get right or wrong counts there, also for results from before the place was known. *Hand in...* names the open problems, makes a PDF of the pages you choose and can mark the graded part of the course as handed in. Problems that
+are stuck, failed or left can be added as parts of a study plan (*Edit parts*) or to a practice exam.
+
+## Past papers by question
+
+*Past papers* in a course reads each paper question by question, looks for where each is in the course's notes (you can correct it) and lists the
+topics with how many papers they came up in and how much of them you remember, the ones that come up often and are weak first. A practice exam can be
+made from a topic or from all questions.
+
+## Mistakes in one place
+
+The *Mistakes* filter of the Learning hub lists forgotten flashcards, kept maths mistakes, quiz questions answered wrong the last time and practice
+exam questions that lost points.
+
+## Exam sheet
+
+*Exam sheet* beside an exam in a course (or in its study plan) makes the sheet you may bring: paper, one or two sides, margins, smallest text, typed
+or by hand. What your exam allows is for you to check. The formulas and definitions of the course's notes are listed with what you know least first,
+each with its page. Typed, you choose lines (in a course that drafts first, a proposal fills the sheet, without any AI model), order them, and a
+gauge shows how full each side is and what no longer fits, which is marked and never cut off. By hand, you write on an empty page of the true size
+beside the list and tick off what you wrote; writing too small to read on paper is warned about. *Save as PDF* makes pages of exactly the paper's
+size, to be printed at 100 %. A study plan can hold a time to make the sheet. The sheet is no evidence of what you know. It syncs and is in backups;
+lines from a note that is locked are taken off it; it is not part of a live session.
 
 ## Changing what the AI is told
 
@@ -1403,6 +1442,9 @@ at once, and in the folders a selected note that is dragged onto a folder takes 
   faster one) is downloaded on request in the Settings. The encoder is kept in full precision: the 8-bit one makes the small model
   write nonsense. `lib/speech/`; checked against the reference implementation (`test/whisper_audio_test.dart`) and run with the real model
   (`integration_test/whisper_onnx_test.dart`).
+* **Answering aloud**: the tutor's written questions and the written questions of a quiz have a microphone (*Answer aloud*). What was said
+  is written down on the device and put into the answer field, where you correct it before it is marked. Typing always works. A recording
+  of a note that is running is not disturbed: stop it first. `lib/screens/speak_answer.dart`.
 * **Reading a note aloud** uses the voices of the system (`flutter_tts`; on Linux `spd-say` or `espeak-ng`).
 
 ## Reminders and notifications
@@ -1537,6 +1579,16 @@ becomes `$a$`, pictures show as `[image]` (no media is imported, except the pict
 compressed with Zstandard) is not read: the error says to export again with "Support older Anki versions" ticked. Checked against a package made by the real Anki
 library (basic, cloze and reversed notes, a review card with its schedule).
 
+## Quotes from your reading
+
+What you highlighted in PDFs can be used as quotes (part of *Citations*). The marker button in the note's top bar opens **Quotes** beside the note (a sheet on a phone): the highlights of this note and, with *All of ...*, of every note of its course, with the words under them, the comment and the page as it is printed in the PDF. Lines of the highlighter or marker pen over PDF text count too. A passage over several lines or two pages is one quote, and a word cut at a line's end is put together again. On a scan the text reader is used if it is installed; else the row says so and you can type the words. Filter by colour, source or *Not used yet*, search, and order by source, colour or your headings. *Go to it* shows the place. *Insert* (or dragging the quote onto the page) puts it into the written document as a block quote with `[@key, p. N]` and a small link back to the place; the source is asked for once for each PDF. A quote counts as used while its words stand in the text. The link, the source, typed words and headings belong to the highlight itself, so they stay right after pages are moved or the slides are replaced. Words you typed and the headings are kept in the encrypted copy of a locked note while it is closed. *Name the colours* gives the colours a meaning for the course (yellow claim, green evidence, red disagree ...); the names show in the panel and in the highlighter's colour menu, and go to your other devices.
+
+With the quotes open while you write, *By heading* is an essay desk: your headings are the outline (tap one to go there), quotes are dragged or put under them, and used ones are marked. With a model installed, *Look over my argument* names claims that have no support and passages you have not used, and asks questions; it does not write your essay. In a course set to *Drafts first* it may also propose an outline, marked as a proposal and put in only when you accept it. A quoted passage in its answer that is not word for word in your draft or sources is left out. Everything else works without a model.
+
+For law and similar subjects there is a **Case brief** template (facts, issue, rule, holding, reasoning, with *Topic* and *Court* properties). *Build outline from briefs* in a folder's menu makes a note with the rule and holding of each brief under its topic; they are embedded, so the outline follows the briefs. In a study plan a brief is one part, named after the case.
+
+*Make a card* on a quote opens the card maker with the quote as the answer; the card cites the page and counts in your study plan like any other card. Writing an essay counts for nothing by itself. A locked note's quotes are not shown while it is closed.
+
 ## Courses, practice exams and study plans
 
 The *Learning hub* in the sidebar (`lib/screens/learning_hub.dart`, `lib/screens/hub/`) is sorted by kind of thing, in tabs: **Today** (the
@@ -1546,8 +1598,8 @@ them to it; courses are made and managed from there too (*Manage courses*: terms
 gone is only removed by hand). The tabs other than *Today* have a search, and a *New* button where there is something to make.
 
 * **Courses**: a folder can be marked as a course. It keeps the term, credits, who teaches it and where, a grading scale (percent, GPA, Swiss, German or UK), a grade to aim at, and its graded parts (exam, assignment, quiz, lab, other, each with a weight and a grade or points).
-  Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are.
-  `lib/review/course.dart`, `lib/review/grades.dart`, `lib/screens/course_header.dart`.
+  Above the notes of the folder a header shows the next lecture, what is due next, the cards that are due and how the grade stands, with what is needed on the parts not yet graded to end at the grade aimed at. The notes stay where they are. In the details you can also choose per course how the assistant helps (*You do it first*, the default, or *Drafts first*); it is kept for the study workflows to come (problem sheets, essays, exam sheets), and nothing in the app acts on it yet.
+  `lib/review/course.dart`, `lib/review/grades.dart`, `lib/review/ai_role.dart`, `lib/screens/course_header.dart`.
 * **Quizzes**: write your own, with multiple choice (one or several right), true or false, fill in the blank and written questions
   (Markdown with `$formulas$`), each with an explanation and, if you like, the note and page it is about. With a model (and the graph tool
   on), *Generate a quiz* writes multiple choice and written questions from a note, a deck or a topic of a map; you can edit them like your
@@ -1564,6 +1616,14 @@ gone is only removed by hand). The tabs other than *Today* have a search, and a 
   renamed, retaken (a new exam; the old result stays), its questions changed (a handed-in exam is left as it was and a new one started) and deleted,
   which also takes away the cards that existed only for it.
   `lib/review/mock_exam.dart`, `lib/review/mock_paper.dart`, `lib/screens/mock_exam_screen.dart`.
+* **Oral exam** (hub, *Quizzes* tab, or as a step of a study routine): you choose notes and minutes; questions about the places you know
+  least come first. Answer aloud or in writing. With an AI model it asks about the pages, marks your answer against the words of your notes
+  (said, half right, missing, with a link to the page) and asks at most two follow-up questions; where the text would leave the device you
+  are asked first. Without a model the questions come from headings, definitions and flashcards, and you compare with the page's own
+  text and mark yourself. *End* stops at any time and keeps what was done. At the end you can make cards of what was missed. The sound is
+  held in memory only and dropped once written down, unless you keep it as a recording of the note. Locked notes are not asked about; a note locked while the exam runs has its questions passed over, and none of its words stay on the screen.
+  Where a course says *draft first*, you may look at an example answer first; the answer then counts as helped.
+  `lib/review/oral_exam.dart`, `lib/screens/oral_exam_screen.dart`.
 * **Practise by hand**: written answers and gaps of a quiz, the answers of a practice exam and flashcards in the review can be written on a
   pad instead of typed (*Type it* / *Write it*; typing is the default, and for flashcards the choice is remembered for each deck on this
   device). The pad is a strip with the pen as on a page (predicted ink, pressure, a resting palm does not write, the eraser end and side

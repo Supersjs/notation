@@ -134,7 +134,7 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
       final text = written.text;
       final pages = _documentPages;
       final pictures = kind == 'md' || kind == 'txt' ? const <String, Uint8List>{} : await _documentPictures();
-      final blockPictures = kind == 'pdf' || kind == 'html' ? await renderBlockPictures(text, width: pages.textWidth) : const <String, BlockPicture>{};
+      final blockPictures = kind == 'md' || kind == 'txt' ? const <String, BlockPicture>{} : await renderBlockPictures(text, width: pages.textWidth, png: kind == 'docx');
       if (!mounted) return;
       final Uint8List bytes;
       var extension = kind;
@@ -143,14 +143,14 @@ extension _EditorDocumentFiles on _FixedPageNoteEditorState {
           final math = await renderMathImages(context, mathIn([text]), fontSize: DocumentSheet.fontSize);
           bytes = await documentPdf(written, pages, fontSize: DocumentSheet.fontSize, math: math, citations: cites, pictures: pictures, blockPictures: blockPictures);
         case 'docx':
-          bytes = documentDocx(text, written.attributes, pages, citations: cites, pictures: pictures);
+          bytes = documentDocx(text, written.attributes, pages, citations: cites, pictures: pictures, blockPictures: blockPictures);
         case 'html':
           bytes = utf8.encode(documentHtml(text, written.attributes, title: pages.title, citations: cites, pictures: pictures, blockPictures: blockPictures));
         case 'md':
           bytes = utf8.encode(documentMarkdown(text));
         case 'tex':
           // (a ZIP of the file and its pictures when there are any)
-          final packed = documentLatex(text, written.attributes, title: pages.title, citations: cites, pictures: pictures)
+          final packed = documentLatex(text, written.attributes, title: pages.title, citations: cites, pictures: pictures, blockPictures: blockPictures)
               .pack(_safeFileName(_titleController.text));
           bytes = packed.bytes;
           extension = packed.extension;

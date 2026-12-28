@@ -135,6 +135,146 @@ void main() {
     });
   });
 
+  group('a device that was added with one that was taken out', () {
+    const day = 24 * 3600 * 1000;
+    late int now;
+    late DeviceIdentity planted;
+
+    /// The three know each other; the phone (which is lost) had let the laptop and the tablet in.
+    setUp(() async {
+      now = DateTime.now().millisecondsSinceEpoch;
+      planted = await DeviceIdentity.create(random: Random(51));
+      for (final d in [a, b, c]) {
+        await d.book.add(entry(c.identity, 'Phone', addedAt: now - 10 * day));
+        await d.book.add(await entry(a.identity, 'Laptop', addedAt: now - 9 * day).approvedWith(c.identity));
+        await d.book.add(await entry(b.identity, 'Tablet', addedAt: now - 8 * day).approvedWith(c.identity));
+      }
+    });
+
+    /// What `DeviceSyncService.removeDevice` does with the list.
+    Future<void> takeOut(Device on, Device gone) async {
+      await on.book.remove(gone.identity.id, DateTime.now().millisecondsSinceEpoch);
+      await on.book.vouchFor(gone.identity.id, on.identity);
+    }
+
+    /// The tablet hears of a device from the phone, before it knows that the phone was taken out.
+    Future<void> plant() async {
+      final list = [for (final d in c.book.published) d, await entry(planted, 'Planted', addedAt: now).approvedWith(c.identity)];
+      await b.book.merge(list, from: c.identity.id, self: b.identity.id);
+      expect(b.book.find(planted.id), isNotNull, reason: 'the phone is still on the list of the tablet');
+    }
+
+    Future<void> ok(Device x, Device y) async {
+      final (rx, ry) = await meet(x, y);
+      expect(rx.ok && ry.ok, isTrue, reason: '${rx.problem} ${ry.problem}');
+    }
+
+    test('is held once the removal is heard: not active, not told to others, and it stays so after a restart', () async {
+      await plant();
+      await takeOut(a, c);
+      await ok(a, b);
+      expect(b.book.find(c.identity.id), isNull);
+      expect(b.book.find(planted.id), isNull);
+      expect(b.book.active.map((d) => d.name).toSet(), {'Laptop', 'Tablet'});
+      expect(b.book.held.map((d) => d.name), ['Planted']);
+      expect(b.book.published.any((d) => d.id == planted.id), isFalse);
+      expect(a.book.all.any((d) => d.id == planted.id), isFalse);
+
+      final again = DeviceBook((k) async => b.store[k], (k, v) async => b.store[k] = v);
+      await again.load();
+      expect(again.find(planted.id), isNull);
+      expect(again.held.single.id, planted.id);
+    });
+
+    test('is held too when it was the one that told of the removal, and whatever it let in itself', () async {
+      await plant();
+      final second = await DeviceIdentity.create(random: Random(52));
+      await takeOut(a, c);
+      final gone = a.book.all.firstWhere((d) => d.id == c.identity.id);
+      // it says so itself, and brings another one along
+      await b.book.merge([gone, b.book.find(a.identity.id)!, b.book.find(b.identity.id)!, b.book.find(planted.id)!, await entry(second, 'Second', addedAt: now).approvedWith(planted)], from: planted.id, self: b.identity.id);
+      expect(b.book.find(second.id), isNotNull);
+      await ok(a, b);
+      expect(b.book.held.map((d) => d.name).toSet(), {'Planted', 'Second'});
+    });
+
+    test('is held also when it and another one approved each other', () async {
+      await plant();
+      final second = await DeviceIdentity.create(random: Random(53));
+      await b.book.merge([await entry(second, 'Second', addedAt: now).approvedWith(planted)], from: planted.id, self: b.identity.id);
+      await b.book.merge([await entry(planted, 'Planted', addedAt: now + 1).approvedWith(second), b.book.find(second.id)!], from: second.id, self: b.identity.id);
+      expect(b.book.find(planted.id)!.approvedBy, second.id);
+      await takeOut(a, c);
+      await ok(a, b);
+      expect(b.book.held.map((d) => d.name).toSet(), {'Planted', 'Second'});
+    });
+
+    test('is not held when the device that did the removal has it on its list: it signs for it, also for one that hears of both at once', () async {
+      final desktop = await DeviceIdentity.create(random: Random(54));
+      final line = await entry(desktop, 'Desktop', addedAt: now - day).approvedWith(c.identity);
+      await a.book.add(line);
+      await takeOut(a, c);
+      expect(a.book.find(desktop.id)!.approvedBy, a.identity.id);
+      await ok(a, b); // (the tablet had never heard of the desktop)
+      expect(b.book.find(desktop.id)?.name, 'Desktop');
+      expect(b.book.held, isEmpty);
+      expect(a.book.active.map((d) => d.name).toSet(), {'Laptop', 'Tablet', 'Desktop'});
+    });
+
+    test('is not held on the word of an older version that does not sign for it, as it lists it', () async {
+      final desktop = await DeviceIdentity.create(random: Random(55));
+      final line = await entry(desktop, 'Desktop', addedAt: now - day).approvedWith(c.identity);
+      await a.book.add(line);
+      await b.book.add(line);
+      await a.book.remove(c.identity.id, DateTime.now().millisecondsSinceEpoch); // (no `vouchFor`)
+      await ok(a, b);
+      expect(b.book.find(desktop.id)?.name, 'Desktop');
+      expect(b.book.held, isEmpty);
+    });
+
+    test('is not held by a device that has not heard of the removal', () async {
+      await plant();
+      await b.book.remove(c.identity.id, DateTime.now().millisecondsSinceEpoch);
+      await b.book.merge(a.book.published, from: a.identity.id, self: b.identity.id);
+      expect(b.book.held, isEmpty);
+    });
+
+    test('comes in with the yes of a person, which the others follow; taking it out is told to them', () async {
+      await plant();
+      await takeOut(a, c);
+      await ok(a, b);
+      expect(await b.book.approve(planted.id, b.identity), isTrue);
+      expect(b.book.held, isEmpty);
+      await ok(a, b);
+      expect(a.book.find(planted.id)?.name, 'Planted');
+      expect(b.book.find(planted.id)?.name, 'Planted', reason: 'it is not held again');
+      await ok(a, b);
+      expect(b.book.held, isEmpty);
+
+      await b.book.remove(planted.id, DateTime.now().millisecondsSinceEpoch + 5);
+      await ok(a, b);
+      expect(a.book.find(planted.id), isNull);
+    });
+
+    test('that is held gets nothing in a meeting', () async {
+      await plant();
+      await takeOut(a, c);
+      await ok(a, b);
+      await b.note('Private', 'secret notes');
+      final (c1, c2) = await pipe();
+      final x = await Device.create('Planted', root);
+      addTearDown(x.db.close);
+      await x.book.add(entry(b.identity, 'Tablet', addedAt: 1));
+      await x.book.add(entry(planted, 'Planted', addedAt: 1));
+      final r = await Future.wait([
+        b.session(c1, secret, room).run(),
+        SyncSession(channel: c2, secret: secret, roomName: room, identity: planted, deviceName: 'Planted', book: x.book, profile: x.profile, library: x.library).run(),
+      ]);
+      expect(r[0].end, SyncEnd.refused);
+      expect(await x.repo.listNotes(), isEmpty);
+    });
+  });
+
   group('the new secret', () {
     test('goes over the proven line instead of a sync; the other device takes it and says so', () async {
       await know(a, b);

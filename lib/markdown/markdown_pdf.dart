@@ -40,7 +40,7 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
         textAlign: align,
         text: pw_widgets.TextSpan(style: style, children: [
           for (final run in runs)
-            if (run.comment)
+            if (run.comment || run.isQuoteLink)
               pw_widgets.TextSpan(text: '')
             else if (run.ref != null)
               pw_widgets.TextSpan(text: refs[run.ref] ?? run.ref, style: pw_widgets.TextStyle(fontWeight: run.bold ? pw_widgets.FontWeight.bold : null))
@@ -165,12 +165,12 @@ List<pw_widgets.Widget> markdownBlocksToPdf(RichInlineTextController controller,
       );
     }
     if (b.type == MdBlockType.table) return table(b, style);
-    final drawn = b.type == MdBlockType.code ? blockPictures[blockPictureKey(b.lang, b.code)] : null;
+    final drawn = b.type == MdBlockType.code ? blockPictures[pictureKeyOf(b)] : null;
     if (drawn != null) {
       final scale = drawn.width > maxPictureWidth ? maxPictureWidth / drawn.width : 1.0;
       return pw_widgets.Padding(
         padding: pw_widgets.EdgeInsets.symmetric(vertical: fontSize * 0.3),
-        child: pw_widgets.SvgImage(svg: drawn.svg, width: drawn.width * scale, height: drawn.height * scale),
+        child: pw_widgets.SvgImage(svg: drawn.svg, width: drawn.width * scale, height: drawn.height * scale, customFontLookup: (_, _, _) => pdfTextStyle(null).font),
       );
     }
     if (b.type == MdBlockType.code) {

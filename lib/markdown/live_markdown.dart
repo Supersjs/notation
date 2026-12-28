@@ -15,7 +15,10 @@ import '../editor/rich_text_controller.dart';
 import '../l10n/text.dart';
 import '../l10n/language.dart';
 import '../models/rich_text.dart';
+import '../algebra/data_plot.dart';
 import 'code_highlight.dart';
+import 'data_plot_dialog.dart';
+import 'data_plot_view.dart';
 import 'extension_block.dart';
 import 'document_dialogs.dart';
 import 'document_images.dart';
@@ -52,7 +55,10 @@ class LiveMarkdownActions {
   /// dragged.
   final void Function(int table, List<double> widths)? onTableWidths;
 
-  const LiveMarkdownActions({this.onLink, this.onCitation, this.onToggleTask, this.onComment, this.onHeading, this.onTableWidths});
+  /// Called with where the block of a data plot starts when its settings are asked for.
+  final void Function(BuildContext context, int plot)? onPlot;
+
+  const LiveMarkdownActions({this.onLink, this.onCitation, this.onToggleTask, this.onComment, this.onHeading, this.onTableWidths, this.onPlot});
 }
 
 /// The style the written document is set in (the start for every piece of it).
@@ -492,8 +498,9 @@ class _LiveBuilder {
     final firstEnd = text.indexOf('\n', b.start);
     final lastStart = text.lastIndexOf('\n', b.end - 1) + 1;
     if (firstEnd < 0 || lastStart <= firstEnd) return;
-    // a language an extension draws is shown as its drawing, until the caret comes into the block (then it is the code, to change)
-    if (!touched && ExtensionBlocks.handles(b.lang)) {
+    // a data plot is shown as its figure, a language an extension draws as its drawing, until the caret comes into the block (then it is
+    // the code, to change)
+    if (!touched && (isDataPlot(b) || ExtensionBlocks.handles(b.lang))) {
       final lines = '\n'.allMatches(text.substring(b.start, b.end)).length;
       fold(
         b.start,
@@ -503,7 +510,7 @@ class _LiveBuilder {
           child: SizedBox(
             key: ValueKey('live-extension-block-${b.start}'),
             width: _fullWidth,
-            child: ExtensionBlockView(language: b.lang, code: b.code, width: _fullWidth, fontSize: fontSize, textColor: textColor),
+            child: isDataPlot(b) ? _plot(b) : ExtensionBlockView(language: b.lang, code: b.code, width: _fullWidth, fontSize: fontSize, textColor: textColor),
           ),
         ),
         alignment: PlaceholderAlignment.top,
@@ -934,6 +941,29 @@ class _LiveBuilder {
     );
   }
 
+  Widget _plot(MdBlock b) {
+    final open = actions.onPlot;
+    return DataPlotView(
+      code: b.code,
+      text: facts.text,
+      blocks: facts.blocks,
+      // (a line drawn alone counts its places from its own start: the block is found among all of them by its code, which is its own)
+      at: facts.blocks.where((o) => identical(o.code, b.code)).firstOrNull?.start ?? b.start,
+      width: _fullWidth,
+      fontSize: fontSize,
+      textColor: textColor,
+      edit: open == null
+          ? null
+          : Builder(
+              builder: (context) => _PointerTap(
+                key: const ValueKey('data-plot-settings'),
+                onTap: () => open(context, b.start),
+                child: Tooltip(message: tr('Set up the figure'), child: Padding(padding: const EdgeInsets.all(10), child: Icon(Symbols.tune, size: 20, color: textColor.withValues(alpha: 0.7)))),
+              ),
+            ),
+    );
+  }
+
   Widget _commentMark(MdMarkup m, String said) {
     final tap = actions.onComment;
     return Tooltip(
@@ -1250,8 +1280,11 @@ class LiveMarkdownController extends RichInlineTextController {
         style ?? const TextStyle(),
         width: layoutWidth,
         reveal: _revealing && !_readingView ? selection : null,
-        actions: LiveMarkdownActions(onLink: onLink, onCitation: onCitation, onToggleTask: toggleTask, onComment: editComment),
+        actions: LiveMarkdownActions(onLink: onLink, onCitation: onCitation, onToggleTask: toggleTask, onComment: editComment, onPlot: editPlot),
       );
+
+  /// Opens the settings of the data plot whose block starts at [at].
+  Future<void> editPlot(BuildContext context, int at) => editDataPlot(context, this, at);
 
   /// Makes the columns of the table that starts at [table] as wide as [widths] say (ems): one change of the text.
   void setTableWidths(int table, List<double> widths) {

@@ -5,6 +5,7 @@ import 'package:archive/archive.dart' show Archive, ArchiveFile, ZipEncoder;
 import 'package:pdf/pdf.dart' as pw;
 import 'package:pdf/widgets.dart' as pw_widgets;
 
+import '../algebra/data_plot.dart';
 import '../citations/citation_document.dart';
 import '../editor/rich_text_controller.dart';
 import '../l10n/language.dart';
@@ -100,6 +101,7 @@ Future<Uint8List> documentPdf(
 
 /// What a run reads as without its formatting.
 String _plainRun(MdRun r, Map<String, int> notes, CitationDocument? cites, [Map<String, String> refs = const {}]) {
+  if (r.isQuoteLink) return '';
   if (r.ref != null) return refs[r.ref] ?? r.ref!;
   if (r.footnote != null) return '[${notes[r.footnote] ?? r.footnote}]';
   if (r.image != null) return '[${tr('Picture')}${r.text.isEmpty ? '' : ': ${r.text}'}]';
@@ -140,7 +142,8 @@ String documentPlainText(String text, {CitationDocument? citations}) {
       case MdBlockType.math:
         out.add(b.runs.single.text);
       case MdBlockType.code:
-        out.add(b.code);
+        // (the settings of a data plot are not words of the document)
+        if (!isDataPlot(b)) out.add(b.code);
       case MdBlockType.table:
         for (final row in b.rows) {
           out.add(row.map(line).join('\t'));
@@ -198,6 +201,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
   String runs(List<MdRun> list) {
     final b = StringBuffer();
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.ref != null) {
         b.write('<a href="#${_attr(r.ref!)}">${_esc(refs[r.ref] ?? r.ref!)}</a>');
       } else if (r.comment) {
@@ -292,7 +296,7 @@ String documentHtml(String text, List<TextSpanAttribute> attributes,
       case MdBlockType.math:
         body.writeln('<p class="math">\\[${_esc(b.runs.single.text)}\\]</p>');
       case MdBlockType.code:
-        final drawn = blockPictures[blockPictureKey(b.lang, b.code)];
+        final drawn = blockPictures[pictureKeyOf(b)];
         if (drawn != null) {
           body.writeln('<div class="block">${drawn.svg}</div>');
           break;
@@ -413,8 +417,14 @@ String _wordHex(int argb) => (argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')
 /// footnotes as Word's own, the header and footer with page numbers, pictures, and a table of contents Word fills in when the file
 /// is opened.
 Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, DocumentPages pages,
-    {CitationDocument? citations, Map<String, Uint8List> pictures = const {}}) {
+    {CitationDocument? citations, Map<String, Uint8List> pictures = const {}, Map<String, BlockPicture> blockPictures = const {}}) {
   final blocks = parseMarkdown(text);
+  // (a data plot is a picture like the others)
+  pictures = {
+    ...pictures,
+    for (final b in blocks)
+      if (isDataPlot(b)) pictureKeyOf(b): ?blockPictures[pictureKeyOf(b)]?.png,
+  };
   final notes = footnoteNumbers(blocks);
   final settings = documentSettings(blocks);
   final refs = crossReferences(blocks, figure: tr('Figure'), table: tr('Table'));
@@ -525,6 +535,7 @@ Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, Document
     final out = <String>[];
     int? commentFrom; // where the text the next comment is on starts
     for (final r in list) {
+      if (r.isQuoteLink) continue;
       if (r.comment) {
         final id = comments.length;
         comments.add(r.text);
@@ -593,6 +604,11 @@ Uint8List documentDocx(String text, List<TextSpanAttribute> attributes, Document
             '${[for (final line in lines) runXml(t(line), italic: true)].join('<w:r><w:br/></w:r>')}'
             '</w:p>');
       case MdBlockType.code:
+        if (isDataPlot(b) && pictures.containsKey(pictureKeyOf(b))) {
+          final drawn = blockPictures[pictureKeyOf(b)]!;
+          body.write('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${picture(MdRun(tr('Figure'), 0, image: pictureKeyOf(b), imageWidth: drawn.width < pages.textWidth ? drawn.width : pages.textWidth))}</w:p>');
+          break;
+        }
         for (final line in b.code.split('\n')) {
           body.write('<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>${runXml(t(line))}</w:p>');
         }

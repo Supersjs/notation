@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../util/user_message.dart';
 import 'package:flutter/material.dart' hide Text;
 
@@ -80,7 +82,10 @@ class BlockPainter extends CustomPainter {
   final BlockDrawing drawing;
   final double scale;
   final Color defaultColor;
-  BlockPainter(this.drawing, this.scale, this.defaultColor);
+
+  /// The colour of the lines marked `accent` (the fit of a data plot).
+  final Color? accent;
+  BlockPainter(this.drawing, this.scale, this.defaultColor, {this.accent});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -92,10 +97,11 @@ class BlockPainter extends CustomPainter {
       for (final p in points.skip(1)) {
         path.lineTo(p.dx, p.dy);
       }
-      final fill = colorFromHex(s['fill']);
+      final own = s['faint'] == true ? defaultColor.withValues(alpha: 0.14) : (s['accent'] == true ? accent : null) ?? defaultColor;
+      final fill = s['solid'] == true ? own : colorFromHex(s['fill']);
       if (fill != null) canvas.drawPath(path, Paint()..color = fill..style = PaintingStyle.fill);
       final paint = Paint()
-        ..color = colorFromHex(s['color']) ?? defaultColor
+        ..color = colorFromHex(s['color']) ?? own
         ..style = PaintingStyle.stroke
         ..strokeWidth = ((s['width'] as num?)?.toDouble() ?? 1.5) * scale
         ..strokeCap = StrokeCap.round
@@ -117,11 +123,23 @@ class BlockPainter extends CustomPainter {
         text: TextSpan(text: t['text'] as String, style: TextStyle(fontSize: ((t['size'] as num?)?.toDouble() ?? 14) * scale, color: colorFromHex(t['color']) ?? defaultColor)),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: size.width);
-      painter.paint(canvas, Offset((t['x'] as num).toDouble() * scale, (t['y'] as num).toDouble() * scale));
+      final at = Offset((t['x'] as num).toDouble() * scale, (t['y'] as num).toDouble() * scale);
+      final back = switch (t['anchor']) { 'middle' => painter.width / 2, 'end' => painter.width, _ => 0.0 };
+      if (t['up'] == true) {
+        // (read from below: its top at x, set along y)
+        canvas
+          ..save()
+          ..translate(at.dx, at.dy)
+          ..rotate(-math.pi / 2);
+        painter.paint(canvas, Offset(-back, 0));
+        canvas.restore();
+      } else {
+        painter.paint(canvas, at.translate(-back, 0));
+      }
       painter.dispose();
     }
   }
 
   @override
-  bool shouldRepaint(BlockPainter old) => old.drawing != drawing || old.scale != scale || old.defaultColor != defaultColor;
+  bool shouldRepaint(BlockPainter old) => old.drawing != drawing || old.scale != scale || old.defaultColor != defaultColor || old.accent != accent;
 }

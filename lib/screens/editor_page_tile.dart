@@ -347,7 +347,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
     final stacking = _stackingOf(index);
     return Stack(
       children: [
-        DocumentSheet(
+        _quoteTarget(DocumentSheet(
           controller: _documentController,
           width: _paperWidth,
           minHeight: basePageHeight,
@@ -376,7 +376,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
             _writtenSheets = sheets;
             if (!_pageless) _documentContentHeight = sheets * (basePageHeight - _marginTop - _marginBottom);
           }),
-        ),
+        )),
         Positioned.fill(
           // (nothing of the drawing is for a screen reader to act on: the taps over shown text are, see below)
           child: ExcludeSemantics(child: IgnorePointer(

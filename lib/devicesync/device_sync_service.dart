@@ -267,6 +267,10 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
             ..lastSync = lastSync[d.id],
       ];
 
+  /// The devices that wait for a yes here, as a device that was taken out had let them in (see [DeviceBook.held]); [approveDevice] or
+  /// [removeDevice] answers.
+  List<PairedDevice> get heldDevices => book.held;
+
   /// Whether this device is in the room on the signalling server now.
   bool get connected => rooms.room?.connected ?? false;
 
@@ -474,13 +478,14 @@ class DeviceSyncService extends ChangeNotifier implements SyncHub {
   @override
   Future<void> removeDevice(String id, {bool rotate = true}) async {
     await book.remove(id, DateTime.now().millisecondsSinceEpoch);
+    await book.vouchFor(id, await ids.ensure());
     peerStates.remove(id);
     await _library.forgetMarks(id);
     if (rotate && secret != null && id != ids.identity?.id) await rotation.rotate(id);
     notifyListeners();
   }
 
-  /// A device of the profile says yes to the device [id] that signed in with the recovery key: it is not pending any more, and the other
+  /// A device of the profile says yes to the device [id] that signed in with the recovery key or is held: it is not pending any more, and the other
   /// devices take the approval at their next meeting.
   Future<void> approveDevice(String id) async {
     final me = await ids.ensure();

@@ -24,7 +24,7 @@ bool isPracticePart(Assessment p) => p.id.startsWith('mock-');
 List<Deadline> deadlinesOf(Iterable<Course> courses) => [
       for (final c in courses)
         for (final p in c.parts)
-          if (p.due != null && p.gradeOn(c.scale) == null && !isPracticePart(p)) Deadline(c, p),
+          if (p.due != null && p.gradeOn(c.scale) == null && !c.handedIn.contains(p.id) && !isPracticePart(p)) Deadline(c, p),
     ]..sort((a, b) {
         final byDay = a.due.compareTo(b.due);
         return byDay != 0 ? byDay : a.part.name.compareTo(b.part.name);

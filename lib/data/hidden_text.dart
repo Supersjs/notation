@@ -286,6 +286,8 @@ class HiddenText {
     if (cards.isNotEmpty) out['cards'] = cards;
     final learn = {for (final grp in {...of(old['learn']).keys, ...of(now['learn']).keys}) grp: byId(of(old['learn'])[grp], of(now['learn'])[grp])};
     if (learn.isNotEmpty) out['learn'] = learn;
+    final quotes = {...of(old['quotes']), ...of(now['quotes'])};
+    if (quotes.isNotEmpty) out['quotes'] = quotes;
     final pictures = {...of(old['pictures']), ...of(now['pictures'])};
     if (pictures.isNotEmpty) out['pictures'] = pictures;
     for (final part in const ['exams', 'plans']) {

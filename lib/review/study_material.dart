@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import '../core/data_plot_blocks.dart';
 import '../coach/slide_classifier.dart';
 import '../l10n/language.dart';
+import 'brief_headings.dart';
 
 /// How hard a part of the material is, as the person says it when the plan is made: it sets how long the part is given at first. What
 /// the sessions show later (done or missed) is what the plan goes by after that.
@@ -436,6 +438,7 @@ List<({int line, int level, String title})> _headsOf(List<String> lines) {
 /// next heading that cuts), the words before the first heading (any other name), or one of the even parts ("name (2/3)") of a long text
 /// without headings. The whole text when nothing fits.
 String textOfSection(String text, String title) {
+  text = withoutDataPlots(text);
   final lines = text.split('\n');
   final heads = _headsOf(lines);
   final part = RegExp(r'^(.*) \((\d+)/(\d+)\)$').firstMatch(title);
@@ -462,13 +465,18 @@ String textOfSection(String text, String title) {
 /// headings is one section ([lead]), or several of about half an hour each when it is long. Empty when there is nothing to study.
 List<StudyUnit> unitsFromText(String noteId, String text, {String? lead, int idFrom = 0}) {
   lead ??= tr('Introduction');
-  final lines = text.split('\n');
+  final lines = withoutDataPlots(text).split('\n');
   final heads = _headsOf(lines);
   int minutesOf(int words) => math.max(2, (words / studyWordsPerMinute).round());
   var n = idFrom;
   final out = <StudyUnit>[];
-  if (heads.isEmpty) {
+  // (a case brief is studied as one case: parts called "Facts" or "Rule" would not say of which)
+  if (briefHeadings(text) != null) {
     final words = _words(text);
+    return words < 20 ? const [] : [StudyUnit(id: '$noteId#$n', noteId: noteId, title: lead, minutes: minutesOf(words))];
+  }
+  if (heads.isEmpty) {
+    final words = _words(withoutDataPlots(text));
     if (words < 20) return const [];
     // a long text without headings: even parts of about half an hour
     final parts = math.max(1, (words / (studyWordsPerMinute * 30)).round());

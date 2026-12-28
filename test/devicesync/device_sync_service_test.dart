@@ -302,6 +302,37 @@ void main() {
     }
   });
 
+  test('a device that the removed one had added on a device that did not know of the removal is not owed the new secret', () async {
+    final c = await Device.create('Phone', root, profileId: 'cccccccccccccccc');
+    final sc = serviceFor(c);
+    await sc.load();
+    try {
+      await pair();
+      await pairVia(sa, sc);
+      // the tablet knows the phone; whoever has the phone adds a device of theirs with it
+      await sb.book.merge(sa.book.published, from: sa.deviceId!, self: sb.deviceId!);
+      final planted = await DeviceIdentity.create();
+      await sb.book.merge([await PairedDevice(id: planted.id, name: 'Planted', publicKey: planted.publicKey, addedAt: DateTime.now().millisecondsSinceEpoch).approvedWith(sc.identity!)]);
+      expect(sb.book.find(planted.id), isNotNull);
+
+      await sa.removeDevice(sc.deviceId!);
+      await sa.setAuto(true);
+      await sb.setAuto(true);
+      await until(() => listEquals(sb.profileSecret!.bytes, sa.profileSecret!.bytes), ms: 25000, reason: 'the tablet was not given the new secret');
+      expect(sb.heldDevices.single.id, planted.id);
+      expect(sb.peers.map((p) => p.id), [sa.deviceId!]);
+      expect(sb.devicesWithoutNewSecret, 0, reason: 'nobody else is to be given it');
+
+      await sb.approveDevice(planted.id);
+      expect(sb.heldDevices, isEmpty);
+      expect(sb.peers.map((p) => p.id).toSet(), {sa.deviceId!, planted.id});
+    } finally {
+      sc.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await c.db.close();
+    }
+  });
+
   test('a device that is taken out and shows up only after all the others have the new secret is still told to forget the profile', () async {
     final c = await Device.create('Phone', root, profileId: 'cccccccccccccccc');
     final sc = serviceFor(c);
