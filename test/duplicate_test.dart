@@ -15,6 +15,7 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'support/temp_dir.dart';
+import 'pick_mode.dart';
 
 Future<Uint8List> _png() async {
   final recorder = ui.PictureRecorder();
@@ -70,7 +71,7 @@ void main() {
         DrawingStroke(id: 'orig', color: const Color(0xFFD32F2F), width: 6, author: 'Anna', points: [for (var i = 0; i < 20; i++) Offset(300.0 + i * 4, 300.0 + (i.isEven ? 0 : 10))]),
       ];
     });
-    await tester.tap(find.text('Draw'));
+    await pickMode(tester, 'Draw');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'));
     await tester.pumpAndSettle();
@@ -130,7 +131,7 @@ void main() {
         DrawingStroke(id: 'edge', color: Colors.black, width: 3, points: [for (var i = 0; i < 20; i++) Offset(740.0 + i * 2, 300.0 + (i.isEven ? 0 : 10))]),
       ];
     });
-    await tester.tap(find.text('Draw'));
+    await pickMode(tester, 'Draw');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Lasso: draw around drawings, text boxes and pictures to select them'));
     await tester.pumpAndSettle();

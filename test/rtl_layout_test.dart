@@ -24,6 +24,7 @@ import 'package:notes/sync/caldav_service.dart';
 import 'package:notes/sync/device_calendar_service.dart';
 import 'package:notes/widgets/notation_sidebar.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'pick_mode.dart';
 
 /// Right-to-left smoke test: the screens are shown with a pseudo language that runs right to left (Arabic's direction with the
 /// English words of the app), at a phone and at a desktop size. The chrome mirrors; what is a position on paper does not.
@@ -114,9 +115,7 @@ void main() {
           await tester.pumpWidget(rtl(FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
           await settle(tester);
           // (on a phone the Draw button is past the edge of the strip in either direction: it is brought into view)
-          await tester.ensureVisible(find.text('Draw'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Draw'));
+          await pickMode(tester, 'Draw');
           await tester.pumpAndSettle();
           await tester.pumpWidget(const SizedBox());
 
@@ -208,7 +207,7 @@ void main() {
     }
   });
 
-  testWidgets('on a phone the top strip shows the same buttons as in left to right, mirrored (it starts at the right edge)', (tester) async {
+  testWidgets('on a phone the bottom strip shows the same buttons as in left to right, mirrored (it starts at the right edge)', (tester) async {
     size(tester, const Size(390, 844));
     final repo = await library(tester);
     final id = (await tester.runAsync(repo.listNotes))!.first.id;
@@ -217,13 +216,11 @@ void main() {
       await tester.pumpWidget(wrap(FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, features: features, shortcuts: ShortcutService.inMemory(mac: false))));
       await settle(tester);
       final out = <String, double>{};
-      for (final b in find.descendant(of: find.byKey(const ValueKey('top-strip')), matching: find.byType(IconButton)).evaluate()) {
+      for (final b in find.descendant(of: find.byKey(const ValueKey('bottom-strip')), matching: find.byType(IconButton)).evaluate()) {
         final key = b.widget.key;
         if ('$key'.contains('strip-')) continue; // (the scroll arrows are at opposite edges)
         out['${key ?? out.length}'] = tester.getCenter(find.byWidget(b.widget)).dx;
       }
-      final draw = find.text('Draw');
-      if (draw.evaluate().isNotEmpty) out['Draw'] = tester.getCenter(draw).dx;
       await tester.pumpWidget(const SizedBox());
       return out;
     }

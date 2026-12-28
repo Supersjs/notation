@@ -23,6 +23,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'close_editor.dart';
 import 'support/fake_model.dart';
+import 'pick_mode.dart';
 
 /// A model with enough room for every helper.
 class _Big extends FakeModel {
@@ -412,8 +413,7 @@ void main() {
       });
       await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo, ai: AiService(providers: [_Big('It is a line.')]))));
       await settleEditor(tester);
-      await tester.ensureVisible(find.text('Document'));
-      await tester.tap(find.text('Document'));
+      await pickMode(tester, 'Document');
       await tester.pumpAndSettle();
       return tester.state<BlockEditorState>(find.byType(BlockEditor).first);
     }

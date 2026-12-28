@@ -205,6 +205,8 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       ),
       ],
       'mode': [
+      // (a phone has the mode in its menu in the title row, see [_modeMenuButton])
+      if (!_phoneBars) ...[
       SegmentedButton<CanvasInteractionMode>(
           showSelectedIcon: false,
         segments: [
@@ -239,6 +241,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
         onSelectionChanged: (newSelection) => _selectMode(newSelection.first),
       ),
       const SizedBox(width: 12),
+      ],
 
       if (_mode == CanvasInteractionMode.document && !_isBlank && !_onWrittenPages) ...[
         IconButton(
