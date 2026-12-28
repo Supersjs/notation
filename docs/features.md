@@ -1543,7 +1543,9 @@ What you highlighted in PDFs can be used as quotes (part of *Citations*). The ma
 
 With the quotes open while you write, *By heading* is an essay desk: your headings are the outline (tap one to go there), quotes are dragged or put under them, and used ones are marked. With a model installed, *Look over my argument* names claims that have no support and passages you have not used, and asks questions; it does not write your essay. In a course set to *Drafts first* it may also propose an outline, marked as a proposal and put in only when you accept it. A quoted passage in its answer that is not word for word in your draft or sources is left out. Everything else works without a model.
 
-For law and similar subjects there is a **Case brief** template (facts, issue, rule, holding, reasoning, with *Topic* and *Court* properties). *Build outline from briefs* in a folder's menu makes a note with the rule and holding of each brief under its topic; they are embedded, so the outline follows the briefs. In a study plan a brief is one part, named after the case. A locked note's quotes are not shown while it is closed.
+For law and similar subjects there is a **Case brief** template (facts, issue, rule, holding, reasoning, with *Topic* and *Court* properties). *Build outline from briefs* in a folder's menu makes a note with the rule and holding of each brief under its topic; they are embedded, so the outline follows the briefs. In a study plan a brief is one part, named after the case.
+
+*Make a card* on a quote opens the card maker with the quote as the answer; the card cites the page and counts in your study plan like any other card. Writing an essay counts for nothing by itself. A locked note's quotes are not shown while it is closed.
 
 ## Courses, practice exams and study plans
 

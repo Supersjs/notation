@@ -12,7 +12,9 @@ import 'package:notation_content/data/note_data.dart';
 import 'package:notation_content/data/note_pdfs.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../ai/flashcards.dart';
 import '../data/note_repository.dart';
+import '../l10n/language.dart';
 import '../models/canvas_models.dart';
 import '../models/page_format.dart';
 import '../models/pdf_models.dart';
@@ -43,6 +45,12 @@ Future<Map<int, PdfPageWords>> readPdfQuoteWords(String path, Set<int> pages) as
     return const {};
   }
 }
+
+/// What the card maker starts with for a card about [q]: the quote as the answer, for the person to write the question.
+Flashcard quoteCardDraft(Quote q, String source) => Flashcard('', '\u201C${q.text}\u201D\n\n$source, ${tr('p. {page}', {'page': q.pageLabel})}', page: q.page);
+
+/// The card as [written] in the card maker, citing the page of [q] (so that it counts for that place).
+Flashcard quoteCard(Flashcard written, Quote q) => Flashcard(written.front, written.back, page: q.page, kind: written.kind, media: written.media);
 
 /// The page of a note that the place [anchor] (see [Quote.anchor]) is on, by the files of the note; null: its file is not there.
 int? pageOfAnchor(String anchor, NotePdfs? table) {

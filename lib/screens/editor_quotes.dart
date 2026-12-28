@@ -91,6 +91,7 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
       },
       onType: (q, text) => _quoteReader.store.saveTypedText(q.anchor, text),
       onInsert: _insertQuote,
+      onMakeCard: widget.cards == null || !_on(Feature.flashcards) ? null : _cardFromQuote,
       onPutUnder: (q, heading) => _quoteReader.store.putUnder(widget.noteId, q.anchor, heading),
       onGoHeading: (title) {
         final at = offsetOfFragment(_documentController.text, title);
@@ -261,6 +262,17 @@ extension _EditorQuotes on _FixedPageNoteEditorState {
           },
           builder: (context, _, _) => sheet,
         );
+
+  /// A card about [q], written in the card maker and kept with the note the quote is from.
+  Future<void> _cardFromQuote(Quote q) async {
+    final cards = widget.cards;
+    if (cards == null) return;
+    final written = await writeQuestion(context, cards, draft: quoteCardDraft(q, q.fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '')));
+    if (written == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final added = await cards.addAll(q.noteId, [for (final c in written) quoteCard(c, q)]);
+    messenger.showSnackBar(SnackBar(content: Text.verbatim(added == 0 ? tr('These cards are kept for review already.') : trCount(added, '{n} card kept for review', '{n} cards kept for review'))));
+  }
 
   /// Shows where [q] was marked.
   void _goToQuote(Quote q) {
