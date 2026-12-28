@@ -329,11 +329,15 @@ class ConceptExtractor {
     final text = chunks.map((c) => c.text).join('\n');
     final hash = NoteSorter.hashOf(text);
     final state = await concepts.state(id);
-    if (state != null && state.textHash == hash && state.model == embedder.modelId && state.extractor == version) return concepts.mentionCount(id);
-    final provider = ai?.provider;
-    if (provider == null || provider.state != ProviderState.ready) throw StateError(noConceptWriterMessage);
+    if (state != null && state.textHash == hash && state.extractor == version) {
+      if (state.model == embedder.modelId) return concepts.mentionCount(id);
+      // (another sentence model: the vectors are made again from what is kept, without asking the AI model)
+      return _keep(id, hash, await concepts.mentionsOf(id), await concepts.relationsOf(id), cancel);
+    }
     var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[]);
     if (text.trim().length >= NoteSorter.minText) {
+      final provider = ai?.provider;
+      if (provider == null || provider.state != ProviderState.ready) throw StateError(noConceptWriterMessage);
       final big = provider is ContextSized && (provider as ContextSized).contextChars > 20000;
 
       /// Null: nothing usable came.
@@ -366,11 +370,15 @@ class ConceptExtractor {
           if (answers[k] != null) (pieces: windows[k], answer: answers[k]!),
       ]);
     }
+    return _keep(id, hash, found.mentions, found.relations, cancel);
+  }
+
+  Future<int> _keep(String id, int hash, List<ConceptMention> found, List<ConceptRelationRow> relations, AiCancel? cancel) async {
     final mentions = [
-      for (final m in found.mentions) m.withVector(await embedder.embed(m.definition.isNotEmpty ? m.definition : '${m.name}. ${m.quote}')),
+      for (final m in found) m.withVector(await embedder.embed(m.definition.isNotEmpty ? m.definition : '${m.name}. ${m.quote}')),
     ];
     if (cancel?.cancelled ?? false) return 0;
-    await concepts.replaceNote(id, hash, embedder.modelId, version, mentions, found.relations);
+    await concepts.replaceNote(id, hash, embedder.modelId, version, mentions, relations);
     return mentions.length;
   }
 

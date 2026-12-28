@@ -13,17 +13,26 @@ const graphJsonFormat = 'notation-graph';
 ///
 /// ```
 /// { "format": "notation-graph", "version": 1,
-///   "name": "...", "kind": "facts" | "notes", "madeAt": "2026-11-08T10:00:00.000", "embedder": "lexical" | "<model>",
+///   "name": "...", "kind": "concepts" | "facts" | "notes", "madeAt": "2026-11-08T10:00:00.000", "embedder": "lexical" | "<model>",
 ///   "topics": [ { "id": 0, "label": "...", "size": 12 } ],
-///   "nodes":  [ { "id": "f12", "type": "fact" | "note" | "topic", "label": "...", "detail": "...", "tag": "Definition",
+///   "nodes":  [ { "id": "f12", "type": "concept" | "fact" | "note" | "topic", "label": "...", "detail": "...", "tag": "Definition",
 ///                 "topic": 0 | null, "note": { "id": "...", "title": "...", "page": 3 }, "x": 10.5, "y": -4, "size": 1.2 } ],
-///   "edges":  [ { "source": "f12", "target": "f13", "type": "similar" | "link" | "member" | "source" | "cites" | "contradicts" | "user", "weight": 0.71 } ] }
+///   "edges":  [ { "source": "f12", "target": "f13", "type": "similar" | "link" | "member" | "source" | "cites" | "contradicts" | "user" | "relation", "weight": 0.71 } ] }
 /// ```
+///
+/// A concept also has `"aliases": ["BST"]` and `"places": [ { "note", "title", "page", "quote" } ]`; an edge of type `relation` has
+/// `"relations": [ { "relation": "isA" | ..., "from": id, "to": id, "evidence": [ places ] } ]`.
 ///
 /// An edge names its two nodes by `id`. `page` counts from 1; `detail`, `tag` and `note` are left out when a node has none, `topic` is
 /// null for a node in no topic. [x] and [y] are the places the layout gave the nodes (the picture of the app), [size] how much the node
 /// weighs. [noteTitles] (note id to title) fills in the title of the note a node is from.
 String graphToJson(KnowledgeGraph graph, {required String name, Map<String, String> noteTitles = const {}}) {
+  Map<String, Object?> place(String noteId, int? page, String quote) => {
+        'note': noteId,
+        if (noteTitles[noteId] != null) 'title': noteTitles[noteId],
+        if (page != null) 'page': page + 1,
+        if (quote.isNotEmpty) 'quote': quote,
+      };
   Map<String, Object?> node(GraphNode n) => {
         'id': n.id,
         'type': n.kind.name,
@@ -37,6 +46,8 @@ String graphToJson(KnowledgeGraph graph, {required String name, Map<String, Stri
             if (noteTitles[n.noteId] != null) 'title': noteTitles[n.noteId],
             if (n.page != null) 'page': n.page! + 1,
           },
+        if (n.aliases.isNotEmpty) 'aliases': n.aliases,
+        if (n.places.isNotEmpty) 'places': [for (final p in n.places) place(p.noteId, p.page, p.quote)],
         'x': _round(n.x),
         'y': _round(n.y),
         'size': _round(n.size),
@@ -44,7 +55,18 @@ String graphToJson(KnowledgeGraph graph, {required String name, Map<String, Stri
   final edges = <Map<String, Object?>>[];
   for (final e in graph.edges) {
     if (e.a < 0 || e.b < 0 || e.a >= graph.nodes.length || e.b >= graph.nodes.length) continue;
-    edges.add({'source': graph.nodes[e.a].id, 'target': graph.nodes[e.b].id, 'type': e.kind.name, 'weight': _round(e.weight)});
+    final a = graph.nodes[e.a].id, b = graph.nodes[e.b].id;
+    edges.add({
+      'source': a,
+      'target': b,
+      'type': e.kind.name,
+      'weight': _round(e.weight),
+      if (e.relations.isNotEmpty)
+        'relations': [
+          for (final r in e.relations)
+            {'relation': r.kind.name, 'from': r.reversed ? b : a, 'to': r.reversed ? a : b, 'evidence': [for (final s in r.evidence) place(s.noteId, s.page, s.quote)]},
+        ],
+    });
   }
   return const JsonEncoder.withIndent('  ').convert({
     'format': graphJsonFormat,
@@ -132,6 +154,7 @@ String graphToSvg(KnowledgeGraph graph, {required String name}) {
         GraphEdgeKind.user => 'stroke="#386a20" stroke-opacity="0.85" stroke-width="2.2"',
         GraphEdgeKind.cites => 'stroke="#7d5260" stroke-opacity="0.8" stroke-width="2.2"',
         GraphEdgeKind.contradicts => 'stroke="#b3261e" stroke-width="3" stroke-dasharray="6 4"',
+        GraphEdgeKind.relation => 'stroke="#1c1b1f" stroke-opacity="0.55" stroke-width="1.8"',
         GraphEdgeKind.similar => 'stroke="#1c1b1f" stroke-opacity="${(0.10 + 0.30 * e.weight).clamp(0.0, 1.0).toStringAsFixed(2)}" stroke-width="${(1 + e.weight).toStringAsFixed(2)}"',
         _ => 'stroke="#1c1b1f" stroke-opacity="0.10" stroke-width="1"',
       };
@@ -151,7 +174,7 @@ String graphToSvg(KnowledgeGraph graph, {required String name}) {
     final tip = _xml(n.detail.isEmpty ? n.label : '${n.label}\n${n.detail}');
     final shape = switch (n.kind) {
       GraphNodeKind.topic => '<circle cx="${_num(x)}" cy="${_num(y)}" r="${_num(r)}" fill="$color" stroke="#ffffff" stroke-width="2">',
-      GraphNodeKind.note when graph.mode == 'facts' =>
+      GraphNodeKind.note when graph.kind != GraphMode.notes =>
         '<rect x="${_num(x - r * 0.8)}" y="${_num(y - r * 0.8)}" width="${_num(r * 1.6)}" height="${_num(r * 1.6)}" fill="$color">',
       _ => '<circle cx="${_num(x)}" cy="${_num(y)}" r="${_num(r)}" fill="$color">',
     };

@@ -58,6 +58,7 @@ void main() {
       GraphEdgeKind.user: JoinKind.userLink,
       GraphEdgeKind.member: JoinKind.inTopic,
       GraphEdgeKind.source: JoinKind.fromNote,
+      GraphEdgeKind.relation: JoinKind.stated,
     };
     expect(expected.keys.toSet(), GraphEdgeKind.values.toSet().difference({GraphEdgeKind.similar}));
     for (final e in expected.entries) {

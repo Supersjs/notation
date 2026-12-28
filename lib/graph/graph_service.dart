@@ -1,5 +1,6 @@
 import '../util/user_message.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../util/apart.dart';
 
@@ -9,6 +10,7 @@ import '../ai/ai_prompt.dart';
 import '../ai/ai_service.dart';
 import '../ai/text_provider.dart';
 import '../automations/note_sorter.dart';
+import '../data/concept_repository.dart';
 import '../data/note_data.dart';
 import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
 import '../data/learning_repository.dart';
@@ -16,6 +18,10 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
 import '../search/pdf_indexer.dart';
+import 'concept_extractor.dart';
+import 'concept_graph.dart';
+import 'concept_merge.dart';
+import 'concept_model.dart';
 import 'contradictions.dart';
 import 'fact_extractor.dart';
 import 'graph_builder.dart';
@@ -50,7 +56,7 @@ class GraphService extends ChangeNotifier {
       : enabled = enabled ?? (() => true),
         embedderReady = embedderReady ?? (() => false),
         joinByCitations = joinByCitations ?? (() => false),
-        edits = GraphEditStore(learning ?? LearningRepository(_notes.database)) {
+        edits = GraphEditStore(learning ?? LearningRepository(_notes.database), ConceptRepository(_notes.database)) {
     _editChanges = edits.learning.changes.listen(_edited);
   }
 
@@ -147,7 +153,12 @@ class GraphService extends ChangeNotifier {
   double defaultSimilarity(String mode) {
     final real = embedder != null && embedderReady();
     // (facts are embedded by their sentences, which give lower cosines than keywords did: 0.45 was not measured yet)
-    return real ? (mode == 'notes' ? 0.5 : 0.45) : (mode == 'notes' ? 0.3 : 0.35);
+    // (concepts have their stated relations: a likeness has to be high to be worth a line)
+    return switch (GraphMode.of(mode)) {
+      GraphMode.notes => real ? 0.5 : 0.3,
+      GraphMode.facts => real ? 0.45 : 0.35,
+      GraphMode.concepts => real ? 0.6 : 0.45,
+    };
   }
 
   void resetTuning() {
@@ -290,7 +301,8 @@ class GraphService extends ChangeNotifier {
                   .map((f) => f.name)
                   .firstOrNull ??
               tr('All notes');
-    final base = '${mode == 'notes' ? tr('Notes') : tr('Facts')}: $scope';
+    final what = switch (GraphMode.of(mode)) { GraphMode.notes => tr('Notes'), GraphMode.facts => tr('Facts'), GraphMode.concepts => tr('Concepts') };
+    final base = '$what: $scope';
     final taken = {for (final g in _saved) g.name};
     if (!taken.contains(base)) return base;
     for (var n = 2; ; n++) {
@@ -308,7 +320,7 @@ class GraphService extends ChangeNotifier {
   int? _lastMadeId;
   int? _replacing;
 
-  /// The mode ('notes' or 'facts') being made, or null.
+  /// The mode ('notes', 'facts' or 'concepts') being made, or null.
   String? get runningMode => _runningMode;
   String get what => _what;
   double? get done => _done;
@@ -358,11 +370,20 @@ class GraphService extends ChangeNotifier {
       });
       _lastReplaced = graph == null ? null : replace;
       if (graph == null &&!cancel.cancelled) {
-        _problem = mode == 'facts' && _unread > 0
+        _problem = _unread > 0 && mode == 'facts'
             ? tr('The AI model did not write any facts that could be used. A bigger model, or another one, may do better.')
-            : tr('There is nothing to make a graph of yet: the notes have no text.');
+            : _unread > 0 && mode == 'concepts'
+                ? tr('The AI model did not find any concepts that could be used. A bigger model, or another one, may do better.')
+                : tr('There is nothing to make a graph of yet: the notes have no text.');
       }
-      if (graph != null && _unread > 0) _notice = [?_notice, trCount(_unread, 'One part of the notes gave no usable facts.', '{n} parts of the notes gave no usable facts.')].join(' ');
+      if (graph != null && _unread > 0) {
+        _notice = [
+          ?_notice,
+          mode == 'concepts'
+              ? trCount(_unread, 'One part of the notes gave no usable concepts.', '{n} parts of the notes gave no usable concepts.')
+              : trCount(_unread, 'One part of the notes gave no usable facts.', '{n} parts of the notes gave no usable facts.'),
+        ].join(' ');
+      }
     } catch (e) {
       _problem = userMessage(e);
     } finally {
@@ -410,7 +431,7 @@ class GraphService extends ChangeNotifier {
   /// The names the model gives the topics of [graph], by topic number. A topic that has nearly the same members as one of [before] that a
   /// model named keeps that name (so that a graph made again does not rename everything, and costs no request); the others are asked
   /// for. A request that fails leaves those topics with their words and says so in [notice].
-  Future<Map<int, String>> _modelNames(KnowledgeGraph graph, KnowledgeGraph? before, AiCancel? cancel, void Function(String what, double? done)? progress) async {
+  Future<Map<int, String>> _modelNames(KnowledgeGraph graph, KnowledgeGraph? before, Set<String> nameless, AiCancel? cancel, void Function(String what, double? done)? progress) async {
     final members = <int, Set<String>>{};
     for (final n in graph.nodes) {
       if (n.kind != GraphNodeKind.topic && n.cluster >= 0) (members[n.cluster] ??= {}).add(n.id);
@@ -444,7 +465,7 @@ class GraphService extends ChangeNotifier {
     // the middle of a topic tells most: its best joined nodes first
     final byTopic = <int, List<GraphNode>>{};
     for (final n in graph.nodes) {
-      if (n.kind != GraphNodeKind.topic && n.cluster >= 0 && n.label.isNotEmpty) (byTopic[n.cluster] ??= []).add(n);
+      if (n.kind != GraphNodeKind.topic && n.cluster >= 0 && n.label.isNotEmpty && !nameless.contains(n.id)) (byTopic[n.cluster] ??= []).add(n);
     }
     for (final list in byTopic.values) {
       list.sort((a, b) => b.size.compareTo(a.size));
@@ -498,7 +519,61 @@ class GraphService extends ChangeNotifier {
     }, cancel: cancel);
   }
 
-  /// Makes the graph of [mode] ('notes' or 'facts') now and keeps it as a new one, or in the place of the kept graph [replace]
+  /// The most requests of one run that ask whether two names are one concept; the closest pairs are asked first.
+  static const _sameRequestsPerRun = 10;
+
+  /// Finds the concepts of [notes] that changed, asks about the names that may be one concept, and gives what the graph is built of.
+  /// Null: cancelled. (A method of its own, as [_extractFacts] is.)
+  Future<({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers})?> _concepts(TextEmbedder emb, List<NoteSummary> notes, Map<String, String> titles,
+      ConceptThresholds thresholds, void Function(String what, double? done)? progress, AiCancel? cancel) async {
+    final extractor = ConceptExtractor(_notes, emb, ai: ai);
+    final pool = AiPool.of(ai?.provider);
+    var finished = 0;
+    await runParallel(notes, pool.width, (n, _) async {
+      final text = extractor.canWrite ? tr('Finding the concepts in "{title}" ({model})...', {'title': titles[n.id], 'model': writerName}) : tr('Reading the notes...');
+      progress?.call(text, finished / notes.length);
+      await extractor.extract(n.id, cancel: cancel, pool: pool);
+      finished++;
+      progress?.call(text, finished / notes.length);
+    }, cancel: cancel);
+    if (cancel?.cancelled ?? false) return null;
+    _unread = extractor.unreadWindows;
+    progress?.call(tr('Joining the concepts...'), null);
+    final wanted = {for (final n in notes) n.id};
+    final store = extractor.concepts;
+    final mentions = [for (final m in await store.allMentions()) if (wanted.contains(m.noteId)) m];
+    final relations = [for (final r in await store.allRelations()) if (wanted.contains(r.noteId)) r];
+    var answers = await store.answers();
+    final provider = ai?.provider;
+    if (provider != null && canWrite && mentions.isNotEmpty) {
+      final questions = await _mergeApart(mentions, answers, thresholds);
+      final asked = questions.questions.take(_sameRequestsPerRun * conceptQuestionsPerRequest).toList();
+      final batches = [for (var at = 0; at < asked.length; at += conceptQuestionsPerRequest) asked.skip(at).take(conceptQuestionsPerRequest).toList()];
+      var done = 0;
+      var failed = false;
+      final got = await runParallel(batches, parallelOf(provider), (batch, _) async {
+        if (failed) return const <ConceptAnswer>[];
+        progress?.call(tr('Comparing similar concepts...'), done / batches.length);
+        try {
+          final reply = await AiService.completeWhole(provider, conceptQuestionsPrompt(batch), maxTokens: 12 * batch.length + 100, cancel: cancel);
+          done++;
+          return parseConceptAnswers(reply, batch);
+        } catch (e) {
+          if (!failed) {
+            failed = true;
+            _notice = [?_notice, tr('Similar names could not be compared by the model ({error}); they stay apart.', {'error': userMessage(e)})].join(' ');
+          }
+          return const <ConceptAnswer>[];
+        }
+      }, cancel: cancel);
+      if (cancel?.cancelled ?? false) return null;
+      await store.keepAnswers([for (final list in got) ...?list]);
+      answers = await store.answers();
+    }
+    return (mentions: mentions, relations: relations, answers: answers);
+  }
+
+  /// Makes the graph of [mode] ('notes', 'facts' or 'concepts') now and keeps it as a new one, or in the place of the kept graph [replace]
   /// (which keeps its name). The facts are written by the chosen AI provider (and
   /// there are none without one: [StateError]). [progress] is told what is going on and how far (0..1, null when not known). Cancelling
   /// [cancel] stops at the next step and keeps the old graph.
@@ -512,7 +587,17 @@ class GraphService extends ChangeNotifier {
     if (!enabled()) throw StateError(tr('The AI features are turned off.'));
     final real = embedder != null && embedderReady();
     final TextEmbedder emb = real ? embedder! : const LexicalEmbedder();
-    final settings = GraphSettings(minSimilarity: similarity ?? defaultSimilarity(mode), neighbours: neighbours, minTopicSize: minTopicSize, noteHubs: noteHubs && mode == 'facts', topicHubs: mode == 'facts');
+    final kind = GraphMode.of(mode);
+    final concepts = kind == GraphMode.concepts;
+    final settings = GraphSettings(
+        minSimilarity: similarity ?? defaultSimilarity(mode),
+        neighbours: concepts ? math.min(2, neighbours) : neighbours,
+        minTopicSize: minTopicSize,
+        noteHubs: noteHubs && kind.noteHubs,
+        topicHubs: kind.topicHubs,
+        similarCap: concepts ? 2 : null,
+        similarWeight: concepts ? 0.5 : 1);
+    final thresholds = real ? const ConceptThresholds() : ConceptThresholds.lexical;
     Set<String>? inFolder;
     if (folderId != null) {
       final folders = await _notes.listFolders();
@@ -532,7 +617,12 @@ class GraphService extends ChangeNotifier {
     await PdfIndexer(_notes).run(stop: () => cancel?.cancelled ?? false); // so that the text of PDFs counts too
     final inputs = <GraphInput>[];
     final inFacts = <StoredFact>[];
-    if (mode == 'notes') {
+    var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[], answers: <ConceptAnswer>[]);
+    if (concepts) {
+      final read = await _concepts(emb, notes, titles, thresholds, progress, cancel);
+      if (read == null) return null;
+      found = read;
+    } else if (mode == 'notes') {
       final sorter = NoteSorter(_notes, emb, ready: () => true);
       for (var i = 0; i < notes.length; i++) {
         if (cancel?.cancelled ?? false) return null;
@@ -543,6 +633,7 @@ class GraphService extends ChangeNotifier {
           id: n.id,
           kind: GraphNodeKind.note,
           label: titles[n.id]!,
+          nameless: n.title.isEmpty,
           detail: text.length > 220 ? '${text.substring(0, 220)}…' : text,
           noteId: n.id,
           vector: await sorter.vectorOf(n.id),
@@ -574,7 +665,7 @@ class GraphService extends ChangeNotifier {
         ));
       }
     }
-    if (inputs.isEmpty) return null;
+    if (inputs.isEmpty && found.mentions.isEmpty) return null;
     if (cancel?.cancelled ?? false) return null;
 
     progress?.call(tr('Placing everything...'), null);
@@ -596,15 +687,12 @@ class GraphService extends ChangeNotifier {
       final shown = before == null ? null : await loadEdited(replace);
       if (shown != null) pins = {for (final n in shown.graph.nodes) if (n.pinned && n.kind != GraphNodeKind.topic) n.id: (n.x, n.y)};
     }
-    final encoded = await runApart(() {
-      // (two facts of different notes that give different numbers for the same thing; every pair is compared, so not on the UI isolate)
-      final clashes = [for (final c in findContradictions(inFacts)) ('f${c.a.id}', 'f${c.b.id}')];
-      final g = buildGraph(mode, inputs, links: links, shared: shared, clashes: clashes, settings: settings, embedder: modelId);
-      layoutGraph(g, iterations: inputs.length > 2500 ? 70 : 150, start: start, pinned: pins);
-      return g.encode();
-    });
+    final encoded = await _placeApart(mode, inputs, inFacts, found, thresholds,
+        links: links, shared: shared, settings: settings, modelId: modelId, start: start, pins: pins);
+    if (encoded == null) return null;
     final graph = KnowledgeGraph.decode(encoded)!;
-    final names = nameTopics && canWrite ? await _modelNames(graph, before, cancel, progress) : const <int, String>{};
+    final nameless = {for (final i in inputs) if (i.nameless) i.id};
+    final names = nameTopics && canWrite ? await _modelNames(graph, before, nameless, cancel, progress) : const <int, String>{};
     if (cancel?.cancelled ?? false) return null;
     String topicName(GraphNode n) => names[n.cluster] ?? n.label;
     // a note hub carries the title of its note, a topic hub the name of its topic
@@ -638,3 +726,29 @@ class GraphService extends ChangeNotifier {
     return named;
   }
 }
+
+// (What goes to another isolate is in functions of its own, outside the class: a closure made inside a method shares its scope with
+// all the others there, and would take the service along.)
+
+Future<MergedConcepts> _mergeApart(List<ConceptMention> mentions, List<ConceptAnswer> answers, ConceptThresholds thresholds) =>
+    runApart(() => mergeConcepts(mentions, answers: answers, thresholds: thresholds));
+
+/// The graph built and laid out, as it is kept; null when nothing is left to put in it.
+Future<String?> _placeApart(String mode, List<GraphInput> inputs, List<StoredFact> facts, ({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers}) found, ConceptThresholds thresholds,
+        {required List<(String, String)> links, required List<(String, String, int)> shared, required GraphSettings settings, required String modelId, Map<String, (double, double)>? start, Map<String, (double, double)>? pins}) =>
+    runApart(() {
+      var nodes = inputs;
+      var relations = const <GraphLink>[];
+      if (GraphMode.of(mode) == GraphMode.concepts) {
+        final merged = mergeConcepts(found.mentions, answers: found.answers, thresholds: thresholds);
+        final data = conceptGraphData(merged.concepts, found.relations);
+        nodes = data.inputs;
+        relations = data.relations;
+      }
+      if (nodes.isEmpty) return null;
+      // (two facts of different notes that give different numbers for the same thing; every pair is compared, so not on the UI isolate)
+      final clashes = [for (final c in findContradictions(facts)) ('f${c.a.id}', 'f${c.b.id}')];
+      final g = buildGraph(mode, nodes, relations: relations, links: links, shared: shared, clashes: clashes, settings: settings, embedder: modelId);
+      layoutGraph(g, iterations: nodes.length > 2500 ? 70 : 150, start: start, pinned: pins);
+      return g.encode();
+    });

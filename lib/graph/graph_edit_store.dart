@@ -1,4 +1,6 @@
+import '../data/concept_repository.dart';
 import '../data/learning_repository.dart';
+import 'concept_model.dart';
 import 'graph_edits.dart';
 import 'graph_model.dart';
 
@@ -9,9 +11,12 @@ class GraphChange {
   /// Each row as it was before (null: there was none).
   final Map<String, LearningItem?> before;
 
-  const GraphChange(this.uid, this.before);
+  /// The kept answers about concept names that were written, with what was there before (null: nothing).
+  final List<(ConceptAnswer, bool?)> answers;
 
-  bool get isEmpty => before.isEmpty;
+  const GraphChange(this.uid, this.before, [this.answers = const []]);
+
+  bool get isEmpty => before.isEmpty && answers.isEmpty;
 }
 
 /// Writes the edits of graphs (see graph_edits.dart). Every call takes the graph as it was made ([GraphDoc]), names nodes by their id
@@ -20,7 +25,10 @@ class GraphChange {
 class GraphEditStore {
   final LearningRepository learning;
 
-  GraphEditStore(this.learning);
+  /// Where a merge of two concepts by hand is told, so that they are one in every graph of concepts made later.
+  final ConceptRepository? concepts;
+
+  GraphEditStore(this.learning, [this.concepts]);
 
   Future<List<LearningItem>> rows(String uid) => learning.list(LearningRepository.graphGroup(uid));
 
@@ -66,6 +74,8 @@ class GraphEditStore {
         if (fromId == intoId) throw ArgumentError.value(intoId, 'intoId', 'is the node itself');
         s.requireNode(intoId);
         await s.patch(fromId, {'into': s.anchorOf(intoId)});
+        final same = s.sameConcept(fromId, intoId);
+        if (same != null) await s.answer(same, true);
       });
 
   Future<GraphChange> link(GraphDoc doc, String a, String b) => _edit(doc, (s) async {
@@ -166,7 +176,10 @@ class GraphEditStore {
         if (r.kind == 'gedge') {
           await s.drop(rowId);
         } else {
+          // (two concepts that are taken apart again are not kept as one)
+          final same = s.keptAsSame(r.data['a'], r.data['into']);
           await s.writeOrDrop(r.id, r.kind, {...r.data}..removeWhere((k, _) => k == 'del' || k == 'into'));
+          if (same != null) await s.answer(same, null);
         }
       });
 
@@ -180,6 +193,9 @@ class GraphEditStore {
           } else {
             await s.write(e.key, was.kind, was.data);
           }
+        }
+        for (final (answer, was) in change.answers) {
+          await s.answer(answer, was);
         }
       });
 
@@ -249,11 +265,11 @@ class GraphEditStore {
   /// Runs one editing call after the one before, first bringing the anchors of the other edits up to date.
   Future<GraphChange> _edit(GraphDoc doc, Future<void> Function(_Edit s) body, {bool refresh = true}) {
     final run = _last.then((_) async {
-      final s = _Edit(learning, doc);
+      final s = _Edit(learning, doc, concepts);
       await s.reload();
       if (refresh) await s.refreshAnchors();
       await body(s);
-      return GraphChange(doc.uid, s.before);
+      return GraphChange(doc.uid, s.before, s.answers);
     });
     _last = run.then((_) {}, onError: (_) {});
     return run;
@@ -267,8 +283,35 @@ class _Edit {
   final before = <String, LearningItem?>{};
   List<LearningItem> allRows = const [];
   late GraphEditResult result;
+  final ConceptRepository? concepts;
+  final answers = <(ConceptAnswer, bool?)>[];
 
-  _Edit(this.learning, this.doc);
+  _Edit(this.learning, this.doc, this.concepts);
+
+  /// The answer that says the concepts of two made nodes are one; null when they are not both concepts.
+  ConceptAnswer? sameConcept(String a, String b) {
+    final x = madeNode(a), y = madeNode(b);
+    if (x == null || y == null || x.id == y.id || x.kind != GraphNodeKind.concept || y.kind != GraphNodeKind.concept) return null;
+    return ConceptAnswer(conceptNorm(x.label), x.scope, conceptNorm(y.label), y.scope, true);
+  }
+
+  /// The answer a merge of the two anchored concepts left, going by the names they had then (they may be one node by now).
+  ConceptAnswer? keptAsSame(Object? a, Object? into) {
+    if (a is! Map || into is! Map || a['t'] != 'concept' || into['t'] != 'concept') return null;
+    final x = a['title'], y = into['title'];
+    if (x is! String || y is! String) return null;
+    String scope(Object? anchor) => madeNode(result.nodeOfAnchor[anchorKey(anchor)] ?? '')?.scope ?? '';
+    return ConceptAnswer(conceptNorm(x), scope(a), conceptNorm(y), scope(into), true);
+  }
+
+  Future<void> answer(ConceptAnswer a, bool? same) async {
+    final store = concepts;
+    if (store == null) return;
+    final was = await store.answerFor(a);
+    if (was == same) return;
+    await store.setAnswer(a, same);
+    answers.add((a, was));
+  }
 
   String get group => LearningRepository.graphGroup(doc.uid);
   KnowledgeGraph get raw => doc.raw;
@@ -320,7 +363,9 @@ class _Edit {
       return;
     }
     await reload();
-    final there = [for (final r in allRows) if (r.kind == 'gpatch' && result.nodeOfAnchor[anchorKey(r.data['a'])] == nodeId) r]..sort((a, b) => b.hlc.compareTo(a.hlc));
+    // (a row whose anchor only shares the node comes after the node's own)
+    int borrowed(LearningItem r) => result.sharedAnchors.contains(anchorKey(r.data['a'])) ? 1 : 0;
+    final there = [for (final r in allRows) if (r.kind == 'gpatch' && result.nodeOfAnchor[anchorKey(r.data['a'])] == nodeId) r]..sort((a, b) => borrowed(a) != borrowed(b) ? borrowed(a) - borrowed(b) : b.hlc.compareTo(a.hlc));
     // (a key to change is taken from the other rows of the node, so that an older one does not show through)
     for (final r in there.skip(1)) {
       final left = {...r.data}..removeWhere((k, _) => set.containsKey(k));
@@ -447,7 +492,8 @@ class _Edit {
         return topicRefKey(now) == topicRefKey(v) ? v : now;
       }
       final n = made[result.nodeOfAnchor[anchorKey(v)]];
-      if (n == null) return v;
+      // (an anchor that shares a node keeps saying what it said, or a merge would turn into a merge with itself)
+      if (n == null || result.sharedAnchors.contains(anchorKey(v))) return v;
       final now = anchorOfNode(n);
       // (the words of a node are what finds it again, the id is a hint: both are kept fresh)
       return anchorKey(now) == anchorKey(v) && now['id'] == v['id'] ? v : now;

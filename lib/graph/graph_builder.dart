@@ -23,6 +23,13 @@ class GraphInput {
   /// Words that tell what it is about (they name its topic).
   final List<String> keywords;
 
+  /// Whether the label is only a stand-in ("Untitled"), which must not name a topic.
+  final bool nameless;
+
+  /// See [GraphNode.places] and [GraphNode.scope].
+  final List<GraphPlace> places;
+  final String scope;
+
   const GraphInput({
     required this.id,
     required this.kind,
@@ -33,8 +40,14 @@ class GraphInput {
     this.tag,
     this.vector,
     this.keywords = const [],
+    this.nameless = false,
+    this.places = const [],
+    this.scope = '',
   });
 }
+
+/// A relation the notes state from one input to another (by their ids); [GraphRelation.reversed] is not used here.
+typedef GraphLink = ({String from, String to, GraphRelation relation});
 
 /// How the structure is made.
 class GraphSettings {
@@ -53,7 +66,12 @@ class GraphSettings {
   /// Whether a note gets a node, joined to the facts taken from it.
   final bool noteHubs;
 
-  const GraphSettings({this.neighbours = 4, this.minSimilarity = 0.45, this.minTopicSize = 2, this.topicHubs = true, this.noteHubs = false});
+  /// The most similar lines a node has, counting those the other end asked for (null: no such limit), and what their weight is
+  /// times: in a graph of stated relations a likeness says less.
+  final int? similarCap;
+  final double similarWeight;
+
+  const GraphSettings({this.neighbours = 4, this.minSimilarity = 0.45, this.minTopicSize = 2, this.topicHubs = true, this.noteHubs = false, this.similarCap, this.similarWeight = 1});
 }
 
 /// The words that tell topics apart: lower case, three letters or more, without the little words of English, German and French.
@@ -74,9 +92,11 @@ List<String> telltaleWords(String text) => [
 /// A pure function: the same input gives the same graph.
 ///
 /// [shared] joins notes that cite the same sources: the two ids and how many sources they have in common.
-KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, String)> links = const [], List<(String, String, int)> shared = const [], List<(String, String)> clashes = const [], GraphSettings settings = const GraphSettings(), String embedder = '', DateTime? now}) {
+///
+/// [relations] are the stated ones: a pair has one line that holds all of them, and no similar line besides.
+KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<GraphLink> relations = const [], List<(String, String)> links = const [], List<(String, String, int)> shared = const [], List<(String, String)> clashes = const [], GraphSettings settings = const GraphSettings(), String embedder = '', DateTime? now}) {
   final nodes = <GraphNode>[
-    for (final i in inputs) GraphNode(id: i.id, kind: i.kind, label: i.label, detail: i.detail, noteId: i.noteId, page: i.page, tag: i.tag),
+    for (final i in inputs) GraphNode(id: i.id, kind: i.kind, label: i.label, detail: i.detail, noteId: i.noteId, page: i.page, tag: i.tag, places: i.places, scope: i.scope),
   ];
   final n = nodes.length;
   final index = {for (var i = 0; i < n; i++) nodes[i].id: i};
@@ -100,11 +120,27 @@ KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, S
     }
   }
 
+  // ---- relations the notes state
+  final stated = <int, List<GraphRelation>>{};
+  for (final r in relations) {
+    final a = index[r.from], b = index[r.to];
+    if (a == null || b == null || a == b) continue;
+    final key = math.min<int>(a, b) * n + math.max<int>(a, b);
+    (stated[key] ??= []).add(a < b ? r.relation : r.relation.turned());
+  }
+  final held = {for (final e in stated.entries) e.key: joinRelations(e.value)};
+  for (final e in held.entries) {
+    final times = e.value.fold(0, (sum, r) => sum + r.evidence.length);
+    weights[e.key] = math.min(1.0, 0.7 + 0.1 * math.max(0, times - 1));
+    kinds[e.key] = GraphEdgeKind.relation;
+  }
+
   // ---- similar: each node to its nearest few
   final k = settings.neighbours;
   final bestId = List<List<int>>.generate(n, (_) => <int>[]);
   final bestSim = List<List<double>>.generate(n, (_) => <double>[]);
   void offer(int from, int to, double s) {
+    if (held.isNotEmpty && held.containsKey(math.min<int>(from, to) * n + math.max<int>(from, to))) return;
     final ids = bestId[from], sims = bestSim[from];
     var at = ids.length;
     while (at > 0 && sims[at - 1] < s) {
@@ -120,11 +156,28 @@ KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, S
   }
 
   _nearest(inputs, settings.minSimilarity, offer);
+  final likely = <(double, int, int)>[];
   for (var a = 0; a < n; a++) {
     for (var j = 0; j < bestId[a].length; j++) {
       final b = bestId[a][j];
       final mutual = bestId[b].contains(a);
-      join(a, b, bestSim[a][j] * (mutual ? 1.0 : 0.85), GraphEdgeKind.similar);
+      final w = bestSim[a][j] * (mutual ? 1.0 : 0.85) * settings.similarWeight;
+      if (settings.similarCap == null) {
+        join(a, b, w, GraphEdgeKind.similar);
+      } else if (a < b || !mutual) {
+        likely.add((w, math.min(a, b), math.max(a, b)));
+      }
+    }
+  }
+  if (settings.similarCap case final cap?) {
+    // the closest first, while both ends have room
+    likely.sort((x, y) => x.$1 != y.$1 ? y.$1.compareTo(x.$1) : x.$2 != y.$2 ? x.$2.compareTo(y.$2) : x.$3.compareTo(y.$3));
+    final used = List<int>.filled(n, 0);
+    for (final (w, a, b) in likely) {
+      if (used[a] >= cap || used[b] >= cap) continue;
+      used[a]++;
+      used[b]++;
+      join(a, b, w, GraphEdgeKind.similar);
     }
   }
   // ---- links the person made
@@ -184,11 +237,17 @@ KnowledgeGraph buildGraph(String mode, List<GraphInput> inputs, {List<(String, S
     degree[key % n]++;
   }
   for (var i = 0; i < n; i++) {
-    nodes[i].size = 1 + math.min(4, math.sqrt(degree[i].toDouble())) * 0.45;
+    if (nodes[i].kind == GraphNodeKind.concept) {
+      // how joined a concept is, and in how many notes it is
+      final notes = {for (final p in nodes[i].places) p.noteId}.length;
+      nodes[i].size = 1 + math.min(4, math.sqrt(degree[i].toDouble())) * 0.3 + math.min(3, math.sqrt(math.max(0, notes - 1))) * 0.5;
+    } else {
+      nodes[i].size = 1 + math.min(4, math.sqrt(degree[i].toDouble())) * 0.45;
+    }
   }
 
   final edges = <GraphEdge>[
-    for (final e in weights.entries) GraphEdge(e.key ~/ n, e.key % n, e.value, kinds[e.key]!),
+    for (final e in weights.entries) GraphEdge(e.key ~/ n, e.key % n, e.value, kinds[e.key]!, held[e.key] ?? const []),
   ]..sort((x, y) {
       final c = x.a.compareTo(y.a);
       return c != 0 ? c : x.b.compareTo(y.b);
@@ -323,7 +382,7 @@ List<String> _nameTopics(List<GraphInput> inputs, List<GraphNode> nodes, List<Li
       });
     final parent = _sharedParent(inputs, members[c]);
     String? name;
-    for (final candidate in [?parent, for (final i in byCentrality) inputs[i].label.trim()]) {
+    for (final candidate in [?parent, for (final i in byCentrality) if (!inputs[i].nameless) inputs[i].label.trim()]) {
       if (candidate.isEmpty || taken.contains(candidate.toLowerCase())) continue;
       name = candidate;
       break;

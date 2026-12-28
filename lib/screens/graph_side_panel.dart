@@ -155,6 +155,7 @@ extension _GraphSidePanel on _GraphViewState {
         JoinKind.userLink => tr('Link you added'),
         JoinKind.inTopic => tr('In this topic'),
         JoinKind.fromNote => tr('Taken from this note'),
+        JoinKind.stated => tr('Stated in the notes'),
       };
 
   Widget _side(BuildContext context, KnowledgeGraph g) {

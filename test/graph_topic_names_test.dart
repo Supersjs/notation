@@ -16,11 +16,11 @@ class _Writer extends FactWriter {
 
   _Writer() {
     answer = (document) {
-      if (document.contains('(words:')) {
+      if (document.contains('(so far:')) {
         namingCalls++;
         if (failNaming) throw StateError('the service said 429');
         return [
-          for (final m in RegExp(r'^(\d+) \(words:', multiLine: true).allMatches(document)) '${m[1]} | ${name!(int.parse(m[1]!))}',
+          for (final m in RegExp(r'^(\d+) \(so far:', multiLine: true).allMatches(document)) '${m[1]} | ${name!(int.parse(m[1]!))}',
         ].join('\n');
       }
       return [

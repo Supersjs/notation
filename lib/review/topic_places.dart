@@ -24,8 +24,8 @@ KeptGraph? bestGraphFor(Iterable<KeptGraph> graphs, StudyUnit u, {int? preferred
 }
 
 bool _beats(KeptGraph a, KeptGraph b, int? preferred) {
-  final aFacts = a.graph.mode == 'facts', bFacts = b.graph.mode == 'facts';
-  if (aFacts != bFacts) return aFacts;
+  int rank(KeptGraph g) => switch (g.graph.kind) { GraphMode.facts => 2, GraphMode.concepts => 1, GraphMode.notes => 0 };
+  if (rank(a) != rank(b)) return rank(a) > rank(b);
   if ((a.id == preferred) != (b.id == preferred)) return a.id == preferred;
   return a.id > b.id;
 }
@@ -34,13 +34,10 @@ bool _beats(KeptGraph a, KeptGraph b, int? preferred) {
 typedef CitedSpot = ({String noteId, int? page, List<GraphNode> nodes});
 
 /// The places topic [cluster] of [g] cites, each once, ordered by the title of the note ([titles]) and the page. They are its facts' places,
-/// or in a graph of notes its notes. What was added by hand has no note and is not listed.
+/// the places of its concepts' definitions and relations, or in a graph of notes its notes. What was added by hand has no note and is not
+/// listed.
 List<CitedSpot> citedSpotsOf(KnowledgeGraph g, int cluster, Map<String, String> titles) {
-  final kind = g.mode == 'facts' ? GraphNodeKind.fact : GraphNodeKind.note;
-  final found = <Place, List<GraphNode>>{};
-  for (final n in g.nodes) {
-    if (n.cluster == cluster && n.kind == kind && n.noteId != null) (found[Place(n.noteId!, kind == GraphNodeKind.fact ? n.page : null)] ??= []).add(n);
-  }
+  final found = {for (final e in g.topicPlaces(cluster).entries) Place(e.key.$1, e.key.$2): e.value};
   String title(Place p) => (titles[p.noteId] ?? '').toLowerCase();
   final places = found.keys.toList()
     ..sort((a, b) {
@@ -52,13 +49,13 @@ List<CitedSpot> citedSpotsOf(KnowledgeGraph g, int cluster, Map<String, String> 
   return [for (final p in places) (noteId: p.noteId, page: p.page, nodes: found[p]!)];
 }
 
-/// The first page after [page] that facts of note [noteId] are filed under, or null. A fact is filed under the first page of the stretch
+/// The first page after [page] that facts (or definitions and relations) of note [noteId] are filed under, or null. A fact is filed under the first page of the stretch
 /// of the note that was read for it, so it was taken from [page] up to this one.
 int? nextFactPage(KnowledgeGraph g, String noteId, int page) {
   int? next;
-  for (final n in g.nodes) {
-    final p = n.page;
-    if (n.kind == GraphNodeKind.fact && n.noteId == noteId && p != null && p > page && (next == null || p < next)) next = p;
+  for (final s in g.statements()) {
+    final p = s.page;
+    if (s.noteId == noteId && p != null && p > page && (next == null || p < next)) next = p;
   }
   return next;
 }
@@ -71,7 +68,7 @@ class TopicPlaces {
   final List<GraphCluster> clusters;
 
   TopicPlaces(KnowledgeGraph g)
-      : _facts = g.mode == 'facts',
+      : _facts = g.kind.hasPages,
         clusters = g.clusters,
         _places = {for (final c in g.clusters) c.id: MasteryIndex.placesOfTopic(g, c.id)};
 

@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
+import 'package:notes/data/concept_repository.dart';
 import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/devicesync/learning_sync.dart';
+import 'package:notes/graph/concept_model.dart';
 import 'package:notes/graph/graph_edit_store.dart';
 import 'package:notes/graph/graph_edits.dart';
 import 'package:notes/graph/graph_export.dart';
@@ -294,6 +296,65 @@ void main() {
     expect(await one.digests(), await two.digests());
     expect(graphToJson((await store.load(doc)).graph, name: 'g'), graphToJson((await there.load(doc)).graph, name: 'g'));
     expect((await there.load(doc)).graph.nodes.map((n) => n.label), containsAll(['Powerhouse', 'Golgi']));
+  });
+
+  group('concepts', () {
+    GraphNode concept(String id, String label, {List<String> names = const [], int cluster = -1}) => GraphNode(
+          id: id,
+          kind: GraphNodeKind.concept,
+          label: label,
+          detail: 'What $label is.',
+          noteId: 'bio',
+          cluster: cluster,
+          places: [for (final name in [label, ...names]) GraphPlace(noteId: 'bio', quote: name, name: name)],
+        );
+    const says = GraphRelation(ConceptRelation.requires, evidence: [GraphEvidence(noteId: 'bio', quote: 'needs it')]);
+    KnowledgeGraph made(List<GraphNode> nodes, [List<GraphEdge> edges = const []]) =>
+        KnowledgeGraph(mode: 'concepts', builtAt: DateTime(2026), nodes: nodes, edges: edges, clusters: const []);
+    final first = made(
+      [concept('c:a', 'Heap'), concept('c:b', 'Priority queue', names: ['PQ']), concept('c:c', 'Array')],
+      const [GraphEdge(0, 2, 0.7, GraphEdgeKind.relation, [says]), GraphEdge(1, 2, 0.7, GraphEdgeKind.relation, [GraphRelation(ConceptRelation.isA)])],
+    );
+    final GraphDoc doc = (uid: 'con', raw: first);
+    late GraphEditStore store;
+    late ConceptRepository concepts;
+    setUp(() {
+      concepts = ConceptRepository(db);
+      store = GraphEditStore(LearningRepository(db), concepts);
+    });
+
+    test('edits find a concept made again by its key, and else by any of its names', () async {
+      await store.editNode(doc, 'c:a', title: 'My heap');
+      await store.editNode(doc, 'c:b', detail: 'Mine.');
+      final again = made([concept('c:a', 'Heap'), concept('c:new', 'PQ', names: ['priority queue'])]);
+      final r = await store.load((uid: 'con', raw: again));
+      expect(r.unmatched, isEmpty);
+      expect(_node(r.graph, 'My heap').id, 'c:a');
+      expect(_node(r.graph, 'PQ').detail, 'Mine.');
+    });
+
+    test('a merge unites names and places, keeps what the lines state, is told to the concept layer, and is taken back', () async {
+      // (an answer is kept only for names that a note mentions)
+      final note = await NoteRepository(db).createNote(title: 'Bio');
+      await concepts.replaceNote(note, 1, 'lexical', 'c1', [for (final name in ['Heap', 'Priority queue']) ConceptMention(noteId: note, name: name, kind: ConceptKind.concept, definition: '', quote: name)], const []);
+      final change = await store.merge(doc, 'c:b', 'c:a');
+      final g = (await store.load(doc)).graph;
+      final heap = _node(g, 'Heap');
+      expect(heap.aliases, containsAll(['PQ', 'Priority queue']));
+      expect(heap.places, hasLength(3));
+      final line = g.edges.single;
+      expect(line.kind, GraphEdgeKind.relation);
+      expect(line.relations.map((r) => r.kind).toSet(), {ConceptRelation.requires, ConceptRelation.isA});
+      expect((await concepts.answers()).map((a) => (a.nameA, a.nameB, a.same)), [('heap', 'priority queue', true)]);
+
+      // made again, the two being one concept now: the merge is not told as one that no longer fits
+      final one = made([concept('c:a', 'Heap', names: ['Priority queue'])]);
+      expect((await store.load((uid: 'con', raw: one))).unmatched, isEmpty);
+
+      await store.undo(doc, change);
+      expect(await concepts.answers(), isEmpty);
+      expect((await store.load(doc)).graph.nodes, hasLength(3));
+    });
   });
 
   group('the service', () {

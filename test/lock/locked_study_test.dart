@@ -387,6 +387,30 @@ void main() {
     expect((await edits.list('g:$uid')).single.data['detail'], 'SECRETEDIT');
   });
 
+  test('a concept that a locked note shares keeps only what the other note says', () async {
+    final note = await repo.createNote(title: 'Diary');
+    final knowledge = KnowledgeRepository(cards.database);
+    final graph = KnowledgeGraph(
+      mode: 'concepts',
+      builtAt: DateTime(2026),
+      nodes: [
+        GraphNode(id: 'c:a', kind: GraphNodeKind.concept, label: 'Heap', detail: 'SECRETDEF', noteId: note, places: [
+          GraphPlace(noteId: note, name: 'Heap (SECRETNAME)', quote: 'SECRETQUOTE', definition: 'SECRETDEF'),
+          const GraphPlace(noteId: 'other', name: 'Heap', quote: 'a heap'),
+        ]),
+      ],
+      edges: const [],
+      clusters: const [],
+    ).encode();
+    final id = await knowledge.saveGraph(name: 'G', mode: 'concepts', folderId: null, payload: graph);
+    await knowledge.saveGraph(name: 'G', mode: 'concepts', folderId: null, payload: graph, replace: id);
+    await locks.lockWithPasscode(note, '1234');
+    await locks.seal(note);
+    expect(jsonEncode([for (final t in ['saved_graphs', 'graph_versions']) await cards.database.query(t)]), isNot(contains('SECRET')));
+    final kept = KnowledgeGraph.decode((await knowledge.loadGraph(id))!)!;
+    expect((kept.nodes.single.label, kept.nodes.single.detail, kept.nodes.single.noteId), ('Heap', '', 'other'));
+  });
+
   test('a study plan renames the parts of a locked note for good, in to-dos and events too, and keeps their summaries with the note', () async {
     final note = await repo.createNote(title: 'Diary');
     final tasks = TaskRepository(cards.database);

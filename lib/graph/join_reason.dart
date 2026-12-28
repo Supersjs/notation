@@ -26,6 +26,9 @@ enum JoinKind {
 
   /// A note and a fact taken from it.
   fromNote,
+
+  /// Relations the notes state between two concepts (see [JoinReason.relations]).
+  stated,
 }
 
 /// Why two nodes are joined, as data: the view puts it into the person's language.
@@ -35,7 +38,10 @@ class JoinReason {
   /// The telling words both nodes say, the most telling first (only for [JoinKind.sharedWords]).
   final List<String> words;
 
-  const JoinReason(this.kind, [this.words = const []]);
+  /// What the notes state (only for [JoinKind.stated]); [GraphRelation.reversed] is as on the edge.
+  final List<GraphRelation> relations;
+
+  const JoinReason(this.kind, [this.words = const [], this.relations = const []]);
 }
 
 /// The reasons for the lines of one graph. How many nodes say each word is counted once, when this is made, so it is kept for the graph.
@@ -70,6 +76,7 @@ class JoinReasons {
         GraphEdgeKind.user => const JoinReason(JoinKind.userLink),
         GraphEdgeKind.member => const JoinReason(JoinKind.inTopic),
         GraphEdgeKind.source => const JoinReason(JoinKind.fromNote),
+        GraphEdgeKind.relation => JoinReason(JoinKind.stated, const [], edge.relations),
       };
 
   /// The words both say. The fewer nodes say a word the more it tells, and one that more than half of them say (beyond these two) tells

@@ -58,7 +58,12 @@ GraphDiff diffGraphs(KnowledgeGraph before, KnowledgeGraph after) {
       if (e.kind == GraphEdgeKind.member || e.kind == GraphEdgeKind.source) continue;
       final a = g.nodes[e.a].id, b = g.nodes[e.b].id;
       if (!among.contains(a) || !among.contains(b)) continue;
-      out.add(a.compareTo(b) < 0 ? '$a\u0000$b\u0000${e.kind.index}' : '$b\u0000$a\u0000${e.kind.index}');
+      final pair = a.compareTo(b) < 0 ? '$a\u0000$b' : '$b\u0000$a';
+      if (e.relations.isEmpty) out.add('$pair\u0000${e.kind.index}');
+      // (each relation is a line of its own here: a new one between two that were joined already is something new)
+      for (final r in e.relations) {
+        out.add('$pair\u0000${r.kind.name}\u0000${r.reversed ? b : a}');
+      }
     }
     return out;
   }

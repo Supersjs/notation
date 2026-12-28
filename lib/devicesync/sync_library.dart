@@ -27,7 +27,7 @@ import '../util/whole_number.dart';
 import '../data/locked_study.dart';
 import '../core/quote_keys.dart';
 import '../data/settings_repository.dart';
-import '../graph/graph_model.dart' show KnowledgeGraph;
+import '../graph/graph_model.dart' show GraphMode, KnowledgeGraph;
 import '../l10n/language.dart';
 import '../ai/fsrs.dart';
 import '../data/card_repository.dart';
@@ -363,7 +363,10 @@ class SyncManifest {
         if (lockedNotes.isNotEmpty) 'locked': [for (final n in lockedNotes) n.toJson()],
         'settings': [for (final s in settings) s.toJson()],
         'tombs': [for (final t in tombs) t.toJson()],
-    if (graphs.isNotEmpty) 'graphs': [for (final g in graphs) g.toJson()],
+    // (graphs of concepts are listed apart: a version before them does not know the key, so it never asks for one it cannot take in,
+    // while a removal reaches every device as a tombstone)
+    if (graphs.any((g) => g.mode != 'concepts')) 'graphs': [for (final g in graphs) if (g.mode != 'concepts') g.toJson()],
+    if (graphs.any((g) => g.mode == 'concepts')) 'cgraphs': [for (final g in graphs) if (g.mode == 'concepts') g.toJson()],
         'cards': ?cards,
         'cardPics': ?cardPictures,
         'mastery': ?mastery,
@@ -383,6 +386,8 @@ class SyncManifest {
         lockedNotes: [for (final n in (j['locked'] is List ? j['locked'] as List : const [])) if (n is Map) SyncNote.fromJson(n).asLocked()],
     graphs: [
       for (final g in (j['graphs'] as List? ?? const []))
+        SyncGraph.fromJson(g as Map),
+      for (final g in (j['cgraphs'] as List? ?? const []))
         SyncGraph.fromJson(g as Map),
     ],
         cards: j['cards'] is Map ? {for (final e in (j['cards'] as Map).entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : null,
@@ -1220,7 +1225,7 @@ class SyncLibrary {
     final graph = KnowledgeGraph.decode(payload);
     if (graph == null ||
         graph.mode != g.mode ||
-        (g.mode != 'notes' && g.mode != 'facts')) {
+        !GraphMode.values.any((m) => m.name == g.mode)) {
       return;
     }
     await notes.knowledge.applySyncedGraph(g.toSaved(), payload);

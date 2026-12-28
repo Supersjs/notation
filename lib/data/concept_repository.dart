@@ -48,24 +48,36 @@ class ConceptRepository {
 
   static Float32List? _vector(Object? blob) => blob == null ? null : Uint8List.fromList(blob as Uint8List).buffer.asFloat32List();
 
+  static ConceptMention _mention(Map<String, Object?> r) => ConceptMention(
+        noteId: r['note_id'] as String,
+        page: r['page'] as int?,
+        name: r['name'] as String,
+        kind: ConceptKind.of(r['kind'] as String),
+        definition: r['definition'] as String,
+        quote: r['quote'] as String,
+        vector: _vector(r['vector']),
+      );
+
+  static ConceptRelationRow _relation(Map<String, Object?> r) => ConceptRelationRow(
+        noteId: r['note_id'] as String,
+        page: r['page'] as int?,
+        from: r['from_name'] as String,
+        kind: ConceptRelation.of(r['kind'] as String),
+        to: r['to_name'] as String,
+        quote: r['quote'] as String,
+      );
+
+  Future<List<ConceptMention>> mentionsOf(String id) async => [for (final r in await _db.query('concept_mentions', where: 'note_id = ?', whereArgs: [id], orderBy: 'id')) _mention(r)];
+
+  Future<List<ConceptRelationRow>> relationsOf(String id) async => [for (final r in await _db.query('concept_relations', where: 'note_id = ?', whereArgs: [id], orderBy: 'id')) _relation(r)];
+
   /// The mentions of the notes that are not in the trash and not locked.
   Future<List<ConceptMention>> allMentions() async {
     final rows = await _db.rawQuery('''
       SELECT c.* FROM concept_mentions c JOIN notes n ON n.id = c.note_id
        WHERE n.deleted_at IS NULL AND n.lock_mode = 0 ORDER BY c.note_id, c.id
     ''');
-    return [
-      for (final r in rows)
-        ConceptMention(
-          noteId: r['note_id'] as String,
-          page: r['page'] as int?,
-          name: r['name'] as String,
-          kind: ConceptKind.of(r['kind'] as String),
-          definition: r['definition'] as String,
-          quote: r['quote'] as String,
-          vector: _vector(r['vector']),
-        ),
-    ];
+    return [for (final r in rows) _mention(r)];
   }
 
   /// The relations of the notes that are not in the trash and not locked.
@@ -74,17 +86,7 @@ class ConceptRepository {
       SELECT c.* FROM concept_relations c JOIN notes n ON n.id = c.note_id
        WHERE n.deleted_at IS NULL AND n.lock_mode = 0 ORDER BY c.note_id, c.id
     ''');
-    return [
-      for (final r in rows)
-        ConceptRelationRow(
-          noteId: r['note_id'] as String,
-          page: r['page'] as int?,
-          from: r['from_name'] as String,
-          kind: ConceptRelation.of(r['kind'] as String),
-          to: r['to_name'] as String,
-          quote: r['quote'] as String,
-        ),
-    ];
+    return [for (final r in rows) _relation(r)];
   }
 
   Future<List<ConceptAnswer>> answers() async => [
@@ -100,6 +102,23 @@ class ConceptRepository {
         }
         await forgetUnusedNames(txn);
       });
+
+  static const _whereAnswer = 'name_a = ? AND scope_a = ? AND name_b = ? AND scope_b = ?';
+
+  /// What is kept about the two names of [a]; null: nothing.
+  Future<bool?> answerFor(ConceptAnswer a) async {
+    final rows = await _db.query('concept_same', where: _whereAnswer, whereArgs: [a.nameA, a.scopeA, a.nameB, a.scopeB]);
+    return rows.isEmpty ? null : rows.single['same'] == 1;
+  }
+
+  /// Keeps [same] about the two names of [a], or forgets what was kept (null).
+  Future<void> setAnswer(ConceptAnswer a, bool? same) async {
+    if (same == null) {
+      await _db.delete('concept_same', where: _whereAnswer, whereArgs: [a.nameA, a.scopeA, a.nameB, a.scopeB]);
+    } else {
+      await keepAnswers([ConceptAnswer(a.nameA, a.scopeA, a.nameB, a.scopeB, same)]);
+    }
+  }
 
   /// Takes out every kept answer that names something no unlocked note mentions: the names in it came from notes, and those of a
   /// locked one must not stay behind. To be called in the transaction that takes a note's mentions out.
