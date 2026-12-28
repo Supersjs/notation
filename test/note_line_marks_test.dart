@@ -45,4 +45,24 @@ void main() {
     insertNoteText([d], 'between', before: 'two');
     expect(d.text, 'one\nbetween\ntwo');
   });
+
+  test('a line moved before a heading, and a section moved to the start, stand where they belong', () {
+    final c = _text(note);
+    moveNoteText([c], 'A stored query.', before: '## Views');
+    expect(c.text, '# Week 4\n\n## Joins\nTwo tables.\n\nA stored query.\n\n## Views');
+    const intro = '# Week 4\nNotes of the lecture.\n\n## Joins\nTwo tables.\n\n## Views\nA stored query.';
+    const first = '# Week 4\nNotes of the lecture.\n\n## Views\nA stored query.\n\n## Joins\nTwo tables.';
+    final d = _text(intro);
+    moveNoteText([d], '## Views', atStart: true);
+    expect(d.text, first);
+    final e = _text(intro);
+    moveNoteText([e], '## Views', after: '# Week 4');
+    expect(e.text, first);
+    final f = _text(intro);
+    insertNoteText([f], '## Keys\nThey name rows.', after: 'Week 4');
+    expect(f.text, startsWith('# Week 4\nNotes of the lecture.\n\n## Keys\nThey name rows.\n\n## Joins'));
+    // (a line goes right below the title, and one without a heading to the very start)
+    insertNoteText([f], ' Read by Friday.', after: '# Week 4');
+    expect(f.text, startsWith('# Week 4\nRead by Friday.\nNotes'));
+  });
 }

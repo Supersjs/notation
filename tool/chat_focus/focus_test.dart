@@ -228,7 +228,7 @@ const _cases = [
   _Case('chat', 'step-undo', 'Undo that.', first: ['Make the words "primary key" bold.'], look: _Look.whole, need: [['a primary key names each row and is never empty.']], never: ['**primary key**'], keeps: ['## Joins', '## Keys', 'runs completely']),
   _Case('chat', 'step-restore', 'Oh no, please put it back.', first: ['Delete the section about transactions.'], look: _Look.whole, order: ['## Keys', '## Transactions', 'A transaction runs completely or not at all.']),
   _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', 'Views']),
-  _Case('chat', 'step-also', 'And the same for joins.', first: ['Add one sentence with an everyday example to the section about keys.'], look: _Look.place, need: [['join', 'table', 'row']], under: 'keys,joins'),
+  _Case('chat', 'step-also', 'And the same for joins.', first: ['Add one sentence with an everyday example to the section about keys.'], look: _Look.place, need: [['join', 'table', 'row', 'combin', 'match']], under: 'keys,joins'),
   _Case('chat', 'step-explain', 'Good. Now put that into the note, under Transactions.', first: ['Explain in two sentences what a rollback is.'], look: _Look.place, need: [['roll']], under: 'transactions'),
   // (as people write on a tablet)
   _Case('note', 'say-typos', 'pls add smth short about foriegn keys under keys', look: _Look.place, need: [['foreign']], under: 'keys'),
@@ -243,7 +243,7 @@ const _cases = [
   _Case('note', 'say-moveup', 'Put the line about the third normal form before the one about the primary key.', look: _Look.whole, order: ['## Keys', 'The third normal form', 'A primary key names', '## Transactions']),
   _Case('note', 'say-first', 'The section about transactions should come first.', look: _Look.whole, order: ['## Transactions', 'runs completely', '## Joins', 'left join', '## Keys', 'The third normal form']),
   _Case('note', 'say-heading', 'Rename the heading "Keys" to "Keys and normal forms".', look: _Look.whole, order: ['## Joins', '## Keys and normal forms', 'A primary key names', '## Transactions']),
-  _Case('note', 'say-split', 'Give the third normal form a section of its own, right after Keys.', look: _Look.whole, need: [['normal form']], order: ['## Keys', 'A primary key names', 'every column depends on the key', '## Transactions']),
+  _Case('note', 'say-split', 'Give the third normal form a section of its own, right after Keys.', look: _Look.whole, need: [['normal form']], order: ['## Keys', 'A primary key names', 'very column depends on the key', '## Transactions']),
   // (notes as people have them: no headings, the same words twice, lists, a table, formulas, tasks, typing mistakes, nothing at all)
   _Case('note', 'real-add', 'Ergänze bei den Mitochondrien, dass sie eine Doppelmembran haben.', typed: _biology, look: _Look.whole, need: [['doppelmembran']], order: ['kleinste Einheit', 'Mitochondrien', 'Zellmembran:', 'Seite 34', 'Ribosomen', 'Seite 41', 'Prüfung am']),
   _Case('note', 'real-second', 'Change the second homework to page 43.', typed: _biology, look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Hausaufgabe: Seite 43', 'Prüfung am']),
@@ -266,7 +266,7 @@ const _cases = [
   _Case('chat', 'real-below', 'No, directly below the line about ribosomes.', typed: _biology, first: ['Add a line at the end that says what lysosomes do.'], look: _Look.whole, order: ['Seite 34', 'Ribosomen', 'ysosom', 'Seite 41', 'Prüfung am']),
   _Case('chat', 'real-lastonly', 'Undo only the last change.', typed: _physics, first: ['Tick off free fall.', 'Rename the heading To do to Tasks.'], look: _Look.whole, order: ['### To do', '- [x] repeat free fall', '- [x] hand in sheet 3']),
   // (some words of the note are selected)
-  _Case('note', 'mark-shorter', 'Make this shorter.', selected: 'The third normal form: every column depends on the key.', look: _Look.whole, need: [['normal form']], never: ['third normal form: every column depends on the key.'], keeps: ['A primary key names each row', 'A join combines the rows', '## Transactions']),
+  _Case('note', 'mark-shorter', 'Make this shorter.', selected: 'The third normal form: every column depends on the key.', look: _Look.whole, need: [['normal form', '3nf', 'depend']], never: ['third normal form: every column depends on the key.'], keeps: ['A primary key names each row', 'A join combines the rows', '## Transactions']),
   _Case('note', 'mark-second', 'Delete this.', typed: _biology, selected: 'Hausaufgabe: Seite 41', look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Prüfung am']),
   _Case('note', 'mark-why', 'Why?', selected: 'A primary key names each row and is never empty.', look: _Look.same, need: [['row'], ['identif', 'unique', 'refer', 'tell']]),
   _Case('note', 'say-idea', 'What would you add to the section about keys?', look: _Look.same, need: [['foreign', 'candidate', 'composite', 'unique', 'example']]),

@@ -339,7 +339,7 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = _unmarked(_text(args, 'text', lone: true));
+      final text = asOwnLines(_unmarked(_text(args, 'text', lone: true)));
       final after = args['after'], before = args['before'], at = args['at'];
       if (args['twice'] != true) await _notThere(api, text);
       if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {

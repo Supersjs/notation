@@ -710,6 +710,9 @@ int _endOfPlace(String t, int end, String text) {
   final bool Function(String) goesOn;
   if (level > 0 && own > 0 && own <= level) {
     goesOn = (l) => _headingLevel(l) == 0 || _headingLevel(l) > level;
+  } else if (level > 0 && own > level) {
+    // (a section below the title goes after the lines that belong to the title itself, or it would take them for its own)
+    goesOn = (l) => _headingLevel(l) == 0;
   } else if (table(line) && !table(text)) {
     goesOn = table;
   } else {
@@ -747,11 +750,16 @@ int _lineEnd(String t, int at) {
   return nl < 0 ? t.length : nl;
 }
 
+bool _headingAt(String t, int at) => _headingLevel(t.substring(at, _lineEnd(t, at))) > 0;
+
+/// [text] as it is put on lines of its own: without the line breaks a model writes around it, and without a lone space before it.
+String asOwnLines(String text) => text.trim().isEmpty ? text : text.replaceAll(_outerBreaks, '').replaceFirst(RegExp(r'^ (?=[^\s\-*+>\d])'), '');
+
 /// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
 /// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.
 void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
   // (it gets a line of its own here: line breaks written around it would tear a list apart)
-  if (text.trim().isNotEmpty) text = text.replaceAll(_outerBreaks, '');
+  text = asOwnLines(text);
   if (atStart) {
     final c = texts.first;
     c.replaceRanges([(start: 0, end: 0, text: c.text.isEmpty ? text : '$text\n')]);
@@ -760,8 +768,7 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
   final gap = _gapFor(texts, text, after: after, before: before);
   // (a new section has an empty line around it where the sections of the note have one)
   final t = gap.c.text;
-  final heading = _headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingLevel(t.substring(gap.at, _lineEnd(t, gap.at))) > 0;
-  final space = heading && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
+  final space = (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
   gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$space$text' : '$text$space')]);
 }
 
@@ -845,8 +852,11 @@ bool moveNoteText(List<RichInlineTextController> texts, String what, {String? af
     final bool below;
     if (atStart || atEnd) {
       c = source;
-      at = atStart ? 0 : c.text.trimRight().length;
-      below = !atStart;
+      // (the first section stands below the title of the note, not above it)
+      final first = _lineEnd(c.text, 0), title = _headingLevel(c.text.substring(0, first));
+      final under = atStart && title > 0 && _headingLevel(moved.split('\n').first) > title;
+      at = under ? _endOfPlace(c.text, first, moved) : (atStart ? 0 : c.text.trimRight().length);
+      below = !atStart || under;
     } else {
       try {
         final gap = _gapFor(texts, moved, after: after, before: before);
@@ -859,7 +869,7 @@ bool moveNoteText(List<RichInlineTextController> texts, String what, {String? af
       }
     }
     // (a section has an empty line between it and what it stands next to)
-    final gap = c.text.isEmpty ? '' : (_headingLevel(moved.split('\n').first) > 0 ? '\n\n' : '\n');
+    final gap = c.text.isEmpty ? '' : (_headingLevel(moved.split('\n').first) > 0 || !below && _headingAt(c.text, at) ? '\n\n' : '\n');
     final added = below ? '$gap$moved' : '$moved$gap';
     c.replaceRanges([(start: at, end: at, text: added)]);
     final start = at + (below ? gap.length : 0);
