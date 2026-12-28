@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../graph/concept_model.dart';
@@ -78,11 +80,41 @@ GraphNode? _without(GraphNode n, Set<String> notes) {
   return GraphNode(id: n.id, kind: n.kind, label: label, detail: main.definition, noteId: main.noteId, page: main.page, tag: n.tag, cluster: n.cluster, x: n.x, y: n.y, size: n.size, places: places, scope: n.scope);
 }
 
+/// The settings that say what each kept graph was made of, one a graph (see `GraphSources`): note -> its stamp and the hash of its text.
+const graphSourcesPrefix = 'graph_from:';
+
+/// Takes the hash of the text of [notes] out of what the graphs were made of. A locked note is out of its graphs already, so its entry
+/// goes; with [gone] (a note deleted for good) it stays listed with no hash, so that the graph still counts it as gone.
+Future<void> forgetGraphSources(DatabaseExecutor db, Set<String> notes, {bool gone = false}) async {
+  final rows = await db.query('settings', columns: ['key', 'value'], where: 'substr(key, 1, ?) = ?', whereArgs: [graphSourcesPrefix.length, graphSourcesPrefix]);
+  for (final r in rows) {
+    Map<String, Object?> record;
+    Map<String, Object?> listed;
+    try {
+      record = (jsonDecode(r['value'] as String) as Map).cast<String, Object?>();
+      listed = (record['notes'] as Map).cast<String, Object?>();
+    } catch (_) {
+      continue;
+    }
+    if (!notes.any(listed.containsKey)) continue;
+    for (final id in notes) {
+      if (!listed.containsKey(id)) continue;
+      if (gone) {
+        listed[id] = ['', 0];
+      } else {
+        listed.remove(id);
+      }
+    }
+    await db.update('settings', {'value': jsonEncode(record)}, where: 'key = ?', whereArgs: [r['key']]);
+  }
+}
+
 /// Takes what the saved graphs and their earlier versions hold of the notes [notes] out of them. A graph that changed counts as made
 /// again, so that the other devices take it.
 Future<void> scrubGraphs(Database db, Set<String> notes) async {
   final tables = {for (final r in await db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) r['name'] as String};
   final changed = <String>[];
+  if (tables.contains('settings')) await forgetGraphSources(db, notes);
   if (tables.contains('saved_graphs')) {
     for (final r in await db.query('saved_graphs')) {
       final next = graphWithout(r['payload'] as String, notes);

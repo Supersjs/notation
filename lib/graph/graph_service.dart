@@ -12,7 +12,7 @@ import '../ai/text_provider.dart';
 import '../automations/note_sorter.dart';
 import '../data/concept_repository.dart';
 import '../data/note_data.dart';
-import '../data/knowledge_repository.dart' show GraphVersion, SavedGraph;
+import '../data/knowledge_repository.dart' show GraphVersion, NoteStamp, SavedGraph;
 import '../data/learning_repository.dart';
 import '../data/note_repository.dart';
 import '../l10n/language.dart';
@@ -25,12 +25,14 @@ import 'concept_model.dart';
 import 'contradictions.dart';
 import 'fact_extractor.dart';
 import 'graph_builder.dart';
+import 'graph_changes.dart';
 import 'graph_edit_store.dart';
 import 'graph_edits.dart';
 import 'graph_layout.dart';
 import 'graph_model.dart';
 import 'topic_namer.dart';
 import '../ai/citations.dart' show inkSaying;
+import '../ai/note_knowledge.dart' show chunksOfNote;
 import '../search/search_query.dart' show InkText;
 
 /// Makes the graphs (see docs/graph-architecture.md) and keeps them. Nothing here runs on its own: [generate] is called by the
@@ -82,6 +84,9 @@ class GraphService extends ChangeNotifier {
     }
     if (any) notifyListeners();
   }
+
+  /// How many graphs are being made now (the background reading gives way to them).
+  final making = ValueNotifier<int>(0);
 
   @override
   void dispose() {
@@ -279,7 +284,11 @@ class GraphService extends ChangeNotifier {
   Future<void> remove(int id) async {
     final uid = await _notes.knowledge.graphUid(id);
     await _notes.knowledge.deleteGraph(id);
-    if (uid != null) await edits.removeAll(uid);
+    if (uid != null) {
+      await edits.removeAll(uid);
+      await _made.forget(uid);
+    }
+    _changes.remove(id);
     _saved = [
       for (final g in _saved)
         if (g.id != id) g,
@@ -308,6 +317,127 @@ class GraphService extends ChangeNotifier {
     for (var n = 2; ; n++) {
       if (!taken.contains('$base ($n)')) return '$base ($n)';
     }
+  }
+
+  // ---- what changed since a graph was made (see graph_changes.dart)
+
+  late final _made = GraphSources(_notes.database);
+  final _changes = <int, (String, GraphChanges)>{};
+  final _looking = <int, Future<GraphChanges?>>{};
+
+  /// How the notes of the kept graph [id] differ from what it was made of, and about how many requests to the AI model bringing it up to
+  /// date takes (null: there is no such graph). Asked when a graph is shown, not at every change of anything: an answer is kept until
+  /// the notes change.
+  Future<GraphChanges?> changesOf(int id) => _looking[id] ??= _changesOf(id).whenComplete(() => _looking.remove(id));
+
+  /// The notes of [folder] and the folders in it (null: all), by their stamps, locked ones included.
+  Future<Map<String, NoteStamp>> stampsIn(String? folder) async {
+    final all = await _notes.knowledge.noteStamps();
+    if (folder == null) return all;
+    final inFolder = await _foldersIn(folder);
+    return {for (final e in all.entries) if (e.value.folderId != null && inFolder.contains(e.value.folderId)) e.key: e.value};
+  }
+
+  Future<Set<String>> _foldersIn(String folder) async {
+    final folders = await _notes.listFolders();
+    final inFolder = {folder};
+    for (var grew = true; grew;) {
+      grew = false;
+      for (final f in folders) {
+        if (f.parentId != null && inFolder.contains(f.parentId) && inFolder.add(f.id)) grew = true;
+      }
+    }
+    return inFolder;
+  }
+
+  Future<int> _hashNow(String noteId) async => NoteSorter.hashOf((await chunksOfNote(_notes, noteId)).map((c) => c.text).join('\n'));
+
+  Future<GraphChanges?> _changesOf(int id) async {
+    await refresh();
+    final saved = _saved.where((g) => g.id == id).firstOrNull;
+    if (saved == null) return null;
+    final made = await _made.read(saved.uid, saved.builtAt);
+    // (without a record, the picture tells whether it was made by hand or from notes that are not known here)
+    if (made == null) return (await loadRaw(id))?.embedder == manualEmbedder ? const GraphChanges(byHand: true) : const GraphChanges(unknown: true);
+    final stamps = await stampsIn(saved.folderId);
+    final open = {for (final e in stamps.entries) if (!e.value.locked) e.key: e.value};
+    final kind = GraphMode.of(saved.mode);
+    final signature = [saved.builtAt.millisecondsSinceEpoch, ai?.provider?.id, nameTopics, await _notes.knowledge.readStamp(), for (final e in open.entries) '${e.key}=${e.value.text}'].join(',');
+    final kept = _changes[id];
+    if (kept != null && kept.$1 == signature) return kept.$2;
+
+    var rewrite = false;
+    final added = <String>[], changed = <String>[];
+    var removed = 0;
+    for (final e in open.entries) {
+      final was = made[e.key];
+      if (was == null) {
+        added.add(e.key);
+      } else if (was.stamp != e.value.text) {
+        if (await _hashNow(e.key) == was.hash) {
+          made[e.key] = (stamp: e.value.text, hash: was.hash); // (edited, but it says the same)
+          rewrite = true;
+        } else {
+          changed.add(e.key);
+        }
+      }
+    }
+    for (final noteId in made.keys.toList()) {
+      if (open.containsKey(noteId)) continue;
+      // (a locked note is out of the graph already, and nothing of it stays here)
+      if (stamps[noteId]?.locked ?? false) {
+        made.remove(noteId);
+        rewrite = true;
+      } else {
+        removed++;
+      }
+    }
+    if (rewrite) await _made.write(saved.uid, saved.builtAt, made);
+
+    var requests = 0;
+    if (kind != GraphMode.notes) {
+      final emb = hasSentenceModel ? embedder! : const LexicalEmbedder();
+      final facts = kind == GraphMode.facts ? FactExtractor(_notes, emb, ai: ai) : null;
+      final concepts = kind == GraphMode.concepts ? ConceptExtractor(_notes, emb, ai: ai) : null;
+      for (final noteId in [...added, ...changed]) {
+        requests += await (facts != null ? facts.pendingRequests(noteId) : concepts!.pendingRequests(noteId)) ?? 0;
+      }
+      // (and one that asks which of the new names are one concept)
+      if (kind == GraphMode.concepts && requests > 0) requests++;
+    }
+    // (topics that stay about the same keep their names: about one request names those that do not)
+    if (nameTopics && canWrite && added.length + changed.length + removed > 0) requests++;
+
+    final changes = GraphChanges(added: added.length, changed: changed.length, removed: removed, requests: requests);
+    _changes[id] = (signature, changes);
+    return changes;
+  }
+
+  /// Makes the kept graph [id] again in its place from the notes of its own folder: only the notes that changed are read, and layout,
+  /// pins, edits and topic names stay. Reports as [start] does.
+  Future<void> update(int id) async {
+    await refresh();
+    final saved = _saved.where((g) => g.id == id).firstOrNull;
+    final raw = saved == null ? null : await loadRaw(id);
+    if (saved == null || raw == null) return;
+    await start(saved.mode, replace: id, keepScope: true, noteHubs: raw.nodes.any((n) => n.kind == GraphNodeKind.note && saved.mode == GraphMode.facts.name));
+  }
+
+  /// Keeps what the graph [uid] was just made of. [before] are the stamps from before the notes were read, [hashes] what was read of
+  /// them; a note whose reading failed keeps what was read of it last, and counts as changed.
+  Future<void> _keepSources(String uid, DateTime builtAt, Map<String, NoteStamp> before, Map<String, int> hashes, Future<int?> Function(String noteId) lastHash) async {
+    final made = <String, ({String stamp, int hash})>{};
+    for (final e in before.entries) {
+      if (e.value.locked) continue;
+      final hash = hashes[e.key];
+      if (hash != null) {
+        made[e.key] = (stamp: e.value.text, hash: hash);
+      } else {
+        final last = await lastHash(e.key);
+        if (last != null) made[e.key] = (stamp: '', hash: last);
+      }
+    }
+    await _made.write(uid, builtAt, made);
   }
 
   // The run in progress lives here, not in the view, so that it goes on when the person looks at another tab.
@@ -345,7 +475,7 @@ class GraphService extends ChangeNotifier {
   void stop() => _cancel?.cancel();
 
   /// Starts [generate] in the background and reports through the listeners; one run at a time.
-  Future<void> start(String mode, {bool noteHubs = false, int? replace}) async {
+  Future<void> start(String mode, {bool noteHubs = false, int? replace, bool keepScope = false}) async {
     if (_runningMode != null) return;
     if (!enabled()) {
       _problem = tr('The AI features are turned off.');
@@ -363,7 +493,7 @@ class GraphService extends ChangeNotifier {
     notifyListeners();
     try {
       final graph = await generate(mode, noteHubs: noteHubs,
-        replace: replace, cancel: cancel, progress: (what, done) {
+        replace: replace, keepScope: keepScope, cancel: cancel, progress: (what, done) {
         _what = what;
         _done = done;
         notifyListeners();
@@ -524,9 +654,8 @@ class GraphService extends ChangeNotifier {
 
   /// Finds the concepts of [notes] that changed, asks about the names that may be one concept, and gives what the graph is built of.
   /// Null: cancelled. (A method of its own, as [_extractFacts] is.)
-  Future<({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers})?> _concepts(TextEmbedder emb, List<NoteSummary> notes, Map<String, String> titles,
+  Future<({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers})?> _concepts(ConceptExtractor extractor, List<NoteSummary> notes, Map<String, String> titles,
       ConceptThresholds thresholds, void Function(String what, double? done)? progress, AiCancel? cancel) async {
-    final extractor = ConceptExtractor(_notes, emb, ai: ai);
     final pool = AiPool.of(ai?.provider);
     var finished = 0;
     await runParallel(notes, pool.width, (n, _) async {
@@ -573,6 +702,8 @@ class GraphService extends ChangeNotifier {
     return (mentions: mentions, relations: relations, answers: answers);
   }
 
+  /// With [keepScope] the graph [replace] is made of its own folder again, not of [folderId].
+  ///
   /// Makes the graph of [mode] ('notes', 'facts' or 'concepts') now and keeps it as a new one, or in the place of the kept graph [replace]
   /// (which keeps its name). The facts are written by the chosen AI provider (and
   /// there are none without one: [StateError]). [progress] is told what is going on and how far (0..1, null when not known). Cancelling
@@ -581,10 +712,20 @@ class GraphService extends ChangeNotifier {
     String mode, {
     bool noteHubs = false,
     int? replace,
+    bool keepScope = false,
     void Function(String what, double? done)? progress,
     AiCancel? cancel,
   }) async {
     if (!enabled()) throw StateError(tr('The AI features are turned off.'));
+    making.value++;
+    try {
+      return await _generate(mode, noteHubs: noteHubs, replace: replace, keepScope: keepScope, progress: progress, cancel: cancel);
+    } finally {
+      making.value--;
+    }
+  }
+
+  Future<KnowledgeGraph?> _generate(String mode, {required bool noteHubs, required int? replace, required bool keepScope, void Function(String what, double? done)? progress, AiCancel? cancel}) async {
     final real = embedder != null && embedderReady();
     final TextEmbedder emb = real ? embedder! : const LexicalEmbedder();
     final kind = GraphMode.of(mode);
@@ -598,30 +739,32 @@ class GraphService extends ChangeNotifier {
         similarCap: concepts ? 2 : null,
         similarWeight: concepts ? 0.5 : 1);
     final thresholds = real ? const ConceptThresholds() : ConceptThresholds.lexical;
-    Set<String>? inFolder;
-    if (folderId != null) {
-      final folders = await _notes.listFolders();
-      inFolder = {folderId!};
-      for (var grew = true; grew;) {
-        grew = false;
-        for (final f in folders) {
-          if (f.parentId != null && inFolder.contains(f.parentId) && inFolder.add(f.id)) grew = true;
-        }
-      }
+    var scope = folderId;
+    if (keepScope && replace != null) {
+      await refresh();
+      scope = _saved.where((g) => g.id == replace).firstOrNull?.folderId;
     }
+    final inFolder = scope == null ? null : await _foldersIn(scope);
     final notes = [for (final n in await _notes.listNotes()) if (!n.locked && (inFolder == null || (n.folderId != null && inFolder.contains(n.folderId)))) n];
     if (notes.isEmpty) return null;
     final titles = {for (final n in notes) n.id: n.title.isEmpty ? tr('Untitled') : n.title};
 
     progress?.call(tr('Reading the PDFs...'), null);
     await PdfIndexer(_notes).run(stop: () => cancel?.cancelled ?? false); // so that the text of PDFs counts too
+    // (taken before the notes are read: what is edited meanwhile counts as changed afterwards)
+    final stamps = await stampsIn(scope);
+    final hashes = <String, int>{};
+    Future<int?> Function(String noteId) lastHash = (_) async => null;
     final inputs = <GraphInput>[];
     final inFacts = <StoredFact>[];
     var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[], answers: <ConceptAnswer>[]);
     if (concepts) {
-      final read = await _concepts(emb, notes, titles, thresholds, progress, cancel);
+      final extractor = ConceptExtractor(_notes, emb, ai: ai);
+      final read = await _concepts(extractor, notes, titles, thresholds, progress, cancel);
       if (read == null) return null;
       found = read;
+      hashes.addAll(extractor.readHashes);
+      lastHash = (id) async => (await extractor.concepts.state(id))?.textHash;
     } else if (mode == 'notes') {
       final sorter = NoteSorter(_notes, emb, ready: () => true);
       for (var i = 0; i < notes.length; i++) {
@@ -629,6 +772,7 @@ class GraphService extends ChangeNotifier {
         progress?.call(tr('Reading the notes...'), i / notes.length);
         final n = notes[i];
         final text = await _notes.text.noteText(n.id, limit: 1500);
+        hashes[n.id] = await _hashNow(n.id);
         inputs.add(GraphInput(
           id: n.id,
           kind: GraphNodeKind.note,
@@ -647,6 +791,8 @@ class GraphService extends ChangeNotifier {
       await _extractFacts(extractor, notes, titles, progress, cancel);
       if (cancel?.cancelled ?? false) return null;
       _unread = extractor.unreadWindows;
+      hashes.addAll(extractor.readHashes);
+      lastHash = (id) async => (await _notes.knowledge.factState(id))?.textHash;
       progress?.call(tr('Joining the facts...'), null);
       final wanted = {for (final n in notes) n.id};
       for (final f in await _notes.knowledge.allFacts()) {
@@ -715,12 +861,14 @@ class GraphService extends ChangeNotifier {
     final id = await _notes.knowledge.saveGraph(
       name: replace != null && _saved.any((g) => g.id == replace)
           ? ''
-          : await _nameFor(mode, folderId),
+          : await _nameFor(mode, scope),
       mode: mode,
-      folderId: folderId,
+      folderId: scope,
       payload: named.encode(),
       replace: replace,);
     await refresh(force: true);
+    final kept = _saved.where((g) => g.id == id).firstOrNull;
+    if (kept != null) await _keepSources(kept.uid, kept.builtAt, stamps, hashes, lastHash);
     _lastMade = await load(id) ?? named;
     _lastMadeId = selectedId = id;
     return named;

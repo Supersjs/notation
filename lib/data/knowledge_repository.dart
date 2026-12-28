@@ -128,6 +128,37 @@ class KnowledgeRepository {
 
   // ---- facts and the graph (see GraphService)
 
+  /// Changes when a note is read, or read again, for facts and concepts (by anyone: a graph being made, the background reading).
+  Future<String> readStamp() async {
+    final out = <Object?>[];
+    for (final table in const ['fact_state', 'concept_state']) {
+      final row = (await _db.rawQuery('SELECT COUNT(*) AS n, TOTAL(text_hash % 1000003) AS s FROM $table')).single;
+      out.add('${row['n']}:${row['s']}');
+    }
+    return out.join('|');
+  }
+
+  /// Whether note [id] is there to be read: not in the trash and not locked.
+  Future<bool> readable(String id) async => (await _db.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0 AND deleted_at IS NULL', whereArgs: [id])).isNotEmpty;
+
+  /// What tells, without reading it, whether a note may say something else than it did: when it was edited, and how much text the
+  /// readers of PDFs and handwriting have left of it (they write without editing the note). Of every note that is not in the trash.
+  Future<Map<String, NoteStamp>> noteStamps() async {
+    String size(String table, String column, [String where = '']) =>
+        "(SELECT COUNT(*) || ':' || COALESCE(SUM(LENGTH($column)), 0) FROM $table WHERE note_id = n.id$where)";
+    final rows = await _db.rawQuery('SELECT n.id, n.updated_at, n.folder_id, n.lock_mode, ${size('pdf_text', 'text')} AS pdf, ${size('ink_text', 'text')} AS ink, '
+        "${size('ink_reads', 'latex', " AND ids = '' AND latex IS NOT NULL")} AS formulas FROM notes n WHERE n.deleted_at IS NULL");
+    return {
+      for (final r in rows)
+        r['id'] as String: (
+          editedAt: r['updated_at'] as int,
+          folderId: r['folder_id'] as String?,
+          locked: r['lock_mode'] != 0,
+          text: '${r['updated_at']}|${r['pdf']}|${r['ink']}|${r['formulas']}',
+        ),
+    };
+  }
+
   Future<({int textHash, String model, String extractor})?> factState(String id) async {
     final rows = await _db.query('fact_state', where: 'note_id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
@@ -511,6 +542,9 @@ class GraphVersion {
   const GraphVersion({required this.id, required this.graphUid, required this.mode, required this.builtAt, required this.nodes});
 }
 
+/// See [KnowledgeRepository.noteStamps].
+typedef NoteStamp = ({int editedAt, String? folderId, bool locked, String text});
+
 /// A graph that was kept: what it is called, what it was made of and when (its picture is loaded by [KnowledgeRepository.loadGraph]).
 class SavedGraph {
   /// This device's number for it (the tab), and the name it goes by on every device of the profile ([uid]).
@@ -518,7 +552,7 @@ class SavedGraph {
   final String uid;
   final String name;
 
-  /// 'notes' or 'facts'.
+  /// 'notes', 'facts' or 'concepts'.
   final String mode;
 
   /// The folder (with its subfolders) it was made of; null: all notes.

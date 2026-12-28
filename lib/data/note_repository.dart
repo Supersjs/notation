@@ -23,6 +23,7 @@ import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
 import 'card_repository.dart';
 import 'concept_repository.dart';
+import 'locked_graphs.dart' show forgetGraphSources;
 import 'content_store.dart';
 import 'folder_circles.dart';
 import 'knowledge_repository.dart';
@@ -775,6 +776,7 @@ class NoteRepository {
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
       // (the concepts read from it went with it; the answers about which names are one concept hold names too)
       if (await _hasTable(txn, 'concept_same')) await ConceptRepository.forgetUnusedNames(txn);
+      await forgetGraphSources(txn, {id}, gone: true);
       if (await _hasTable(txn, 'cited_places')) {
         await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
       }

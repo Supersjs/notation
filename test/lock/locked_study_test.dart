@@ -387,6 +387,17 @@ void main() {
     expect((await edits.list('g:$uid')).single.data['detail'], 'SECRETEDIT');
   });
 
+  test('what a graph was made of keeps no hash of a note that is locked, or deleted for good', () async {
+    final locked = await repo.createNote(title: 'Diary');
+    final gone = await repo.createNote(title: 'Old');
+    final open = await repo.createNote(title: 'Open');
+    await settings.set('graph_from:u', jsonEncode({'at': 1, 'notes': {locked: ['s', 111], gone: ['s', 222], open: ['s', 333]}}));
+    await locks.lockWithPasscode(locked, '1234');
+    await locks.seal(locked);
+    await repo.deleteNote(gone);
+    expect((jsonDecode((await settings.get('graph_from:u'))!) as Map)['notes'], {gone: ['', 0], open: ['s', 333]});
+  });
+
   test('a concept that a locked note shares keeps only what the other note says', () async {
     final note = await repo.createNote(title: 'Diary');
     final knowledge = KnowledgeRepository(cards.database);

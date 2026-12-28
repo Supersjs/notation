@@ -32,9 +32,10 @@ import '../l10n/language.dart';
 
 
 
+import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
 import 'package:flutter/material.dart' hide Text;
 import 'dart:ui' show AppExitResponse;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, HardwareKeyboard, KeyEvent;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../l10n/text.dart';
 import '../web/temporary_session.dart';
@@ -74,6 +75,8 @@ import 'sources_made.dart';
 import '../ai/note_ai.dart';
 import '../ai/note_agent.dart';
 import '../ai/note_knowledge.dart';
+import '../graph/graph_reader.dart';
+import '../search/background_ink_reader.dart' show UserActivity;
 import '../ai/note_lookup.dart';
 import '../extensions/extension_manifest.dart' show ExtensionPermission;
 import '../automations/note_sorter.dart';
@@ -146,6 +149,17 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   late final ReadAloud _reader = ReadAloud.forPlatform();
 
   late final GraphService _graphs = GraphService(_app.repository, ai: _app.ai, enabled: () => _aiOn, embedder: _app.embeddings, embedderReady: () => _aiOn && (_app.embeddings?.installed ?? false), joinByCitations: () => _app.citations?.enabled() ?? false, isSource: (key) => _app.citations?.has(key) ?? false);
+
+  /// Reads changed notes for the graph of concepts while the app is left alone (when the person turned it on).
+  late final GraphReading _graphReading = GraphReading(_graphs, activity: _activity, watch: [_app.aiSwitch]);
+  final _activity = UserActivity();
+
+  void _touched(PointerEvent _) => _activity.touch();
+
+  bool _typed(KeyEvent _) {
+    _activity.touch();
+    return false;
+  }
 
   /// The assistant that answers from all notes (the words alone find the passages while there is no sentence model).
   late final NoteKnowledge _knowledge = () {
@@ -1428,6 +1442,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    _graphReading.inFront = _inFront;
     if (kIsWeb) TabVisibility.hidden = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     // an open locked note's encrypted copy is written now: the app may be stopped while out of sight
     if (state == AppLifecycleState.resumed) {
@@ -1499,6 +1514,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     }
     _paneFocusScopes.clear();
     _knowledge.stopIndexing();
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_touched);
+    HardwareKeyboard.instance.removeHandler(_typed);
+    _graphReading.dispose();
     _notesChat?.dispose();
     _notesDraft.dispose();
     _graphFocus.dispose();
@@ -1571,6 +1589,9 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _app.repository.cutFolderCircles().catchError((Object _) => 0); // folders that a sync before put into each other
     _app.repository.autoEmptyTrash().catchError((Object _) => 0); // what lay in the trash for long enough
     _knowledge.startIndexing(active: () => mounted && _aiOn); // (the passages of all notes are made while the app is idle, so that the first question does not wait for them)
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
+    HardwareKeyboard.instance.addHandler(_typed);
+    _graphReading.start();
     _app.repository.listNotes().then((all) => _previews.tidy({for (final n in all) n.id})).catchError((Object _) {}); // pictures of notes that are gone
     _app.aiSwitch?.addListener(_aiSwitched);
     _app.features?.addListener(_featuresChanged);

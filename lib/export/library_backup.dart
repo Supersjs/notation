@@ -151,6 +151,10 @@ bool isSecretSetting(String key) {
       k.startsWith('sync_') ||
       k.startsWith('lock_guess') ||
       k == 'profile_id' ||
+      // (the yes to reading notes in the background was given on this device, for where they go from here; and what graphs were made
+      // of is this device's too)
+      k.startsWith('graph_background_') ||
+      k.startsWith('graph_from:') ||
       k == 'shared_with_me' ||
       k == 'google_drive_client_id' ||
       k == 'googledrive_client_id' ||

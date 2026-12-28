@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../util/request_meter.dart';
 import '../data/settings_repository.dart';
 import '../sync/caldav_service.dart' show SecretStore;
 import 'ai_prompt.dart';
@@ -601,6 +602,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       ];
 
   Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
+    // (whoever counts the requests is told before each one, and may stop it by throwing. Here, before anything of the service or its key
+    // is read: nothing may be waited for between reading them and sending, or the key of one service could go to the address of another)
+    await aiRequestSending();
     // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
     final gemini = config.chatUrl.host == 'generativelanguage.googleapis.com';
     final withThinkingRoom = gemini || _thinking.contains(_modelStamp);

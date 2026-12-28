@@ -297,7 +297,27 @@ class ConceptExtractor {
   final AiService? ai;
   final TextEmbedder embedder;
 
-  ConceptExtractor(this._notes, this.embedder, {this.ai}) : concepts = ConceptRepository(_notes.database);
+  /// Who is asked instead of the provider of [ai] (the background reading counts its requests, see `GraphReading`).
+  final TextModelProvider? asked;
+
+  ConceptExtractor(this._notes, this.embedder, {this.ai, this.asked}) : concepts = ConceptRepository(_notes.database);
+
+  TextModelProvider? get _provider => asked ?? ai?.provider;
+
+  /// The notes this extractor found read as they are, or read: note -> the hash of the text.
+  final readHashes = <String, int>{};
+
+  /// How many requests reading note [id] would take (0: something to write down without asking); null: it is read as it is.
+  Future<int?> pendingRequests(String id) async {
+    final chunks = await chunksOfNote(_notes, id);
+    final text = chunks.map((c) => c.text).join('\n');
+    final state = await concepts.state(id);
+    if (state != null && state.textHash == NoteSorter.hashOf(text) && state.extractor == version) return null;
+    if (text.trim().length < NoteSorter.minText) return 0;
+    return _windows(chunks).where(_worth).length;
+  }
+
+  static bool _worth(List<ConceptPiece> window) => window.fold<int>(0, (n, p) => n + p.text.length) >= 40;
 
   /// What `concept_state.extractor` says of what was read with this prompt and this gate.
   static const version = 'c1';
@@ -312,7 +332,7 @@ class ConceptExtractor {
 
   /// The length of a window of a note given to the model at once (characters), after what the provider can read.
   int get windowLength {
-    final p = ai?.provider;
+    final p = _provider;
     final context = p is ContextSized ? (p as ContextSized).contextChars : 3500;
     return (context ~/ 2).clamp(1600, 4800);
   }
@@ -330,13 +350,16 @@ class ConceptExtractor {
     final hash = NoteSorter.hashOf(text);
     final state = await concepts.state(id);
     if (state != null && state.textHash == hash && state.extractor == version) {
-      if (state.model == embedder.modelId) return concepts.mentionCount(id);
+      if (state.model == embedder.modelId) {
+        readHashes[id] = hash;
+        return concepts.mentionCount(id);
+      }
       // (another sentence model: the vectors are made again from what is kept, without asking the AI model)
       return _keep(id, hash, await concepts.mentionsOf(id), await concepts.relationsOf(id), cancel);
     }
     var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[]);
     if (text.trim().length >= NoteSorter.minText) {
-      final provider = ai?.provider;
+      final provider = _provider;
       if (provider == null || provider.state != ProviderState.ready) throw StateError(noConceptWriterMessage);
       final big = provider is ContextSized && (provider as ContextSized).contextChars > 20000;
 
@@ -359,7 +382,7 @@ class ConceptExtractor {
         return null;
       }
 
-      final windows = [for (final w in _windows(chunks)) if (w.fold<int>(0, (n, p) => n + p.text.length) >= 40) w];
+      final windows = _windows(chunks).where(_worth).toList();
       final width = pool?.width ?? (provider is ParallelRequests ? parallelOf(provider) : (big ? 3 : 1));
       final answers = await runParallel(windows, width, (w, _) => read(w), cancel: cancel);
       if (cancel?.cancelled ?? false) return 0;
@@ -379,6 +402,7 @@ class ConceptExtractor {
     ];
     if (cancel?.cancelled ?? false) return 0;
     await concepts.replaceNote(id, hash, embedder.modelId, version, mentions, relations);
+    readHashes[id] = hash;
     return mentions.length;
   }
 

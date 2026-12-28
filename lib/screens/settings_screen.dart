@@ -1,5 +1,6 @@
 
 import '../ai/ai_texts.dart';
+import 'background_reading_settings.dart';
 import '../web_search/web_search_settings.dart';
 import 'web_settings.dart';
 import 'dart:async';
@@ -386,6 +387,7 @@ class SettingsScreen extends StatelessWidget {
                     'background out. It runs on this device (U²-Net, Apache-2.0 licence); nothing is sent away.',
               ),
             if (ai != null) _AiSettings(ai: ai!),
+            if (!kIsWeb && ai != null && repository != null) BackgroundReadingSettings(settings: repository!.settings, ai: ai!),
             if (ai != null && web != null) WebSearchSection(settings: web!),
             if (llm != null)
               AdvancedSection(changed: llm!.installed, children: [_ModelSettings(

@@ -129,6 +129,19 @@ class FactExtractor {
   /// How many windows the model gave nothing usable for in the runs of this extractor (after the retries).
   int unreadWindows = 0;
 
+  /// The notes this extractor found read as they are, or read: note -> the hash of the text.
+  final readHashes = <String, int>{};
+
+  /// How many requests reading note [id] would take (0: something to write down without asking); null: it is read as it is.
+  Future<int?> pendingRequests(String id) async {
+    final chunks = await chunksOfNote(_notes, id);
+    final text = chunks.map((c) => c.text).join('\n');
+    final state = await _notes.knowledge.factState(id);
+    if (state != null && state.textHash == NoteSorter.hashOf(text) && state.extractor == version) return null;
+    if (text.trim().length < NoteSorter.minText) return 0;
+    return _windows(chunks).where((w) => w.text.trim().length >= 40).length;
+  }
+
   /// Makes the facts of note [id] now unless they are up to date. Returns how many there are (0 when cancelled). Throws when the AI
   /// is needed and there is no model for it.
   Future<int> extract(String id, {AiCancel? cancel, AiPool? pool}) async {
@@ -138,6 +151,7 @@ class FactExtractor {
     final state = await _notes.knowledge.factState(id);
     if (state != null && state.textHash == hash && state.extractor == version) {
       final kept = await _notes.knowledge.factsOf(id);
+      readHashes[id] = hash;
       if (state.model == readBy) return kept.length;
       // (only the vectors are out of date: what the AI wrote is kept, and so are the rows, whose ids the kept graphs name their nodes by)
       final vectors = <int, Float32List>{};
@@ -198,6 +212,7 @@ class FactExtractor {
             vector: await embedder.embed(textToEmbed(f.title, f.sentence))),
     ];
     await _notes.knowledge.replaceFacts(id, hash, readBy, version, withVectors);
+    readHashes[id] = hash;
     return withVectors.length;
   }
 
