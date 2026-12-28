@@ -204,6 +204,10 @@ class NoteData {
 
   /// Banner of the note's folder, shown while the note has none (not saved).
   String? folderThemeImage;
+
+  /// How the note was locked when it was read: 0 not, 1 with a passcode, 2 encrypted (not saved: a lock is set and taken off by
+  /// `NoteLockService` alone).
+  final int lockMode;
   bool landscape;
   double marginLeft;
   double marginRight;
@@ -250,6 +254,7 @@ class NoteData {
     this.pageFormat = PageFormat.a4,
     this.themeImage,
     this.folderThemeImage,
+    this.lockMode = 0,
     this.landscape = false,
     this.marginLeft = 56,
     this.marginRight = 56,

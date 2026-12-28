@@ -2566,6 +2566,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         return;
       }
       setState(() {
+        // (read with the note itself: a locked note is never taken for an open one, not even for a moment)
+        _lockMode = widget.locks == null ? LockMode.none : LockMode.of(note.lockMode);
         _titleController.text = note.title;
         _background = note.background;
         _layers = note.layers;
@@ -2629,9 +2631,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _dbStamp = stamp;
         _metaBase = _captureMeta();
         _readCitationStyle();
-        widget.locks?.modeOf(widget.noteId).then((m) {
-          if (mounted && m != _lockMode) setState(() => _lockMode = m);
-        });
         _loadSoundMarks();
         widget.repository.isFavorite(widget.noteId).then((v) {
           if (mounted && v != _favorite) setState(() => _favorite = v);
