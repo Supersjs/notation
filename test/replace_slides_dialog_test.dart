@@ -37,9 +37,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      // (on a phone with large text the line is below the title and what is said under it: it is scrolled to)
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-summary')), 100, scrollable: list);
+      // (the fourth slide, a step of an animation with nothing of the person's on it, only goes: it is not one to check)
       expect(find.text('1 slide matches · 1 new · 1 to check · 1 kept · 1 old slide without your writing goes'), findsOneWidget);
       // (what is to be checked comes first)
-      final list = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(find.byKey(const ValueKey('replace-change-1')), 100, scrollable: list);
       expect(find.text('To check'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('replace-change-1')));

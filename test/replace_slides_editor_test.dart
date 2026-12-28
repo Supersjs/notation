@@ -73,12 +73,14 @@ void main() {
       late MasteryRepository mastery;
       late BookmarkRepository marks;
       late Rect marked;
+      late Database db;
       await tester.runAsync(() async {
         dir = await Directory.systemTemp.createTemp('rs_');
         final old = await _pdf(dir, 'lecture', [_trees, _graphs, _heaps, _queues]);
         corrected = await _pdf(dir, 'lecture-corrected', [_intro, _trees, _graphs, _heapsNow]);
         final other = await _pdf(dir, 'sheet', [['Exercise sheet', 'solve all of it at home']]);
-        final db = await AppDatabase.open(path: inMemoryDatabasePath);
+        // (a database of this test's own: the one in memory is the same for all who open it)
+        db = await AppDatabase.open(path: '${dir.path}/notes.db');
         repo = NoteRepository(db);
         cards = CardRepository(db);
         mastery = MasteryRepository(db);
@@ -159,6 +161,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('redo-any')));
       await settle();
       expect(await saved(), after);
+
+      await tester.pumpWidget(const SizedBox());
+      await settle(5);
+      await tester.runAsync(db.close);
     });
   }
 }

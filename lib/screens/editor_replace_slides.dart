@@ -35,7 +35,7 @@ extension _EditorReplaceSlides on _FixedPageNoteEditorState {
 
     setState(() => _pdfEditBusy = true);
     _endPdfInlineEdit(apply: true);
-    _showPageMessage(tr('Reading the new slides…'));
+    _showPageMessage(tr('Reading the new slides...'));
     Directory? temp;
     PdfDocument? oldDoc, newDoc;
     NotePdf? fresh;

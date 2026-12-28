@@ -98,7 +98,8 @@ class _ReplaceSlidesDialogState extends State<ReplaceSlidesDialog> {
   String get _summary {
     final matched = widget.rows.where((r) => _choice[r.slide] != null && !_check(r)).length;
     final check = widget.rows.where(_check).length;
-    final kept = widget.rows.where((r) => _choice[r.slide] == null && r.mine).length;
+    // (each slide is counted once: one that is kept and also to be checked is in "to check")
+    final kept = widget.rows.where((r) => _choice[r.slide] == null && r.mine && !_check(r)).length;
     final gone = widget.rows.where((r) => _choice[r.slide] == null && !r.mine).length;
     return [
       trCount(matched, '1 slide matches', '{n} slides match'),

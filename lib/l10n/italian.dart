@@ -7062,7 +7062,7 @@ const italianTexts = <String, String>{
   'The PDF is being changed': 'Il PDF è in fase di modifica',
   'Replace the slides...': 'Sostituisci le diapositive…',
   'Replace {name}...': 'Sostituisci {name}…',
-  'Reading the new slides…': 'Lettura delle nuove diapositive…',
+  'Reading the new slides...': 'Lettura delle nuove diapositive...',
   'That is the same file as the one in the note.': 'È lo stesso file della nota.',
   'The new slides have another shape: check where your writing lands.': 'Le nuove diapositive hanno un altro formato: controlla dove finisce la tua scrittura.',
   'Changes made inside the old PDF’s own text are not in the new file.': 'Le modifiche fatte al testo del vecchio PDF non sono nel nuovo file.',

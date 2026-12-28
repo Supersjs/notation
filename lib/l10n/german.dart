@@ -7088,7 +7088,7 @@ const germanTexts = <String, String>{
   'The PDF is being changed': 'Das PDF wird gerade geändert',
   'Replace the slides...': 'Folien ersetzen …',
   'Replace {name}...': '{name} ersetzen …',
-  'Reading the new slides…': 'Die neuen Folien werden gelesen …',
+  'Reading the new slides...': 'Die neuen Folien werden gelesen...',
   'That is the same file as the one in the note.': 'Das ist dieselbe Datei wie in der Notiz.',
   'The new slides have another shape: check where your writing lands.': 'Die neuen Folien haben ein anderes Format: prüf, wo deine Schrift landet.',
   'Changes made inside the old PDF’s own text are not in the new file.': 'Änderungen am Text des alten PDFs selbst sind in der neuen Datei nicht enthalten.',
