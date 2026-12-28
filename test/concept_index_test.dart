@@ -8,11 +8,17 @@ import 'package:notes/ai/scoped_api.dart';
 import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/data/concept_repository.dart';
+import 'package:notes/data/learning_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/task_repository.dart';
 import 'package:notes/graph/concept_answer.dart';
+import 'package:notes/graph/concept_graph.dart';
 import 'package:notes/graph/concept_index.dart';
+import 'package:notes/graph/concept_merge.dart';
 import 'package:notes/graph/concept_model.dart';
+import 'package:notes/graph/graph_builder.dart';
+import 'package:notes/graph/graph_edit_store.dart';
+import 'package:notes/graph/graph_edits.dart';
 import 'package:notes/mcp/mcp_notes.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/review/review_agent_api.dart';
@@ -130,6 +136,68 @@ void main() {
     expect(await look('ATP'), contains('HIDDEN'));
     await repo.trashNote(b);
     await expectHidden();
+  });
+
+  /// A graph of the concepts as they are kept, made as `GraphService` makes one.
+  Future<GraphDoc> made() async {
+    final concepts = ConceptRepository(db);
+    final merged = mergeConcepts(await concepts.allMentions(), answers: await concepts.answers(), thresholds: ConceptThresholds.lexical);
+    final data = conceptGraphData(merged.concepts, await concepts.allRelations(), wrong: await concepts.wrong());
+    return (uid: 'g', raw: buildGraph('concepts', data.inputs, relations: data.relations));
+  }
+
+  test('a line taken out of a graph is told no more, until it is brought back', () async {
+    final a = await note('Alpha', 'Heapsort sorts an array by building a heap first.');
+    await keep(a, [('Heapsort', 'A way to sort.'), ('Heap', ''), ('Binary tree', 'A tree with two children at most.')], [
+      ('Heapsort', ConceptRelation.requires, 'Heap', 'building a heap first'),
+      ('Heap', ConceptRelation.isA, 'Binary tree', 'a heap is a tree'),
+      ('Binary tree', ConceptRelation.partOf, 'Heap', 'the tree inside'),
+    ]);
+    final concepts = ConceptRepository(db);
+    final store = GraphEditStore(LearningRepository(db), concepts);
+    String id(GraphDoc d, String label) => d.raw.nodes.firstWhere((n) => n.label == label).id;
+    Future<void> told(bool yes) async {
+      final text = await look('Heap');
+      for (final line in ['Heap is a Binary tree', 'Binary tree is part of Heap']) {
+        expect(text, yes ? contains(line) : isNot(contains(line)), reason: text);
+      }
+      expect(text, contains('Heapsort requires Heap'));
+    }
+
+    final doc = await made();
+    Future<GraphChange> unlink(GraphDoc d) => store.unlink(d, id(d, 'Heap'), id(d, 'Binary tree'));
+    await told(true);
+    final change = await unlink(doc);
+    expect((await concepts.wrong()).map((w) => (w.from, w.kind, w.to)).toSet(), {('heap', ConceptRelation.isA, 'binary tree'), ('binary tree', ConceptRelation.partOf, 'heap')});
+    await told(false);
+    await store.undo(doc, change);
+    expect(await concepts.wrong(), isEmpty);
+    await told(true);
+
+    // made anew, the graph is without it, and what was hidden can still be brought back there
+    await unlink(doc);
+    final again = await made();
+    expect(again.raw.nodes.map((n) => n.label), containsAll(['Heap', 'Binary tree']));
+    expect(again.raw.edges.expand((e) => e.relations).map((r) => r.kind), [ConceptRelation.requires]);
+    final hidden = (await store.load(again)).hidden.single;
+    final back = await store.restore(again, hidden.rowId);
+    expect(await concepts.wrong(), isEmpty);
+    await told(true);
+    await store.undo(again, back);
+    await told(false);
+
+    // drawing the line again brings back what it stated
+    await store.link(again, id(again, 'Heap'), id(again, 'Binary tree'));
+    expect(await concepts.wrong(), isEmpty);
+    await told(true);
+
+    // taken out in one graph already: taking back the same in another leaves it out
+    await unlink(doc);
+    final other = (uid: 'h', raw: doc.raw);
+    final there = await unlink(other);
+    expect(there.wrong, isEmpty);
+    await store.undo(other, there);
+    await told(false);
   });
 
   test('nothing is made without concept data', () async {

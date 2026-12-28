@@ -75,6 +75,13 @@ class ConceptRelationRow {
   const ConceptRelationRow({required this.noteId, this.page, required this.from, required this.kind, required this.to, this.quote = ''});
 }
 
+/// The relations that say the same read either way round.
+const symmetricRelations = {ConceptRelation.contrastsWith, ConceptRelation.relatedTo};
+
+/// A relation the person took out: "from [kind] to", by names and scopes as a [ConceptAnswer] has them, so that it stays out of
+/// whatever is made of the notes later.
+typedef ConceptWrong = ({String from, String fromScope, ConceptRelation kind, String to, String toScope});
+
 /// A kept yes or no to "are these two the same concept?". A name is a [conceptNorm] name; the scope tells apart concepts that share
 /// one (a kernel of an operating system and one of linear algebra) and is empty when the name means one thing only.
 class ConceptAnswer {

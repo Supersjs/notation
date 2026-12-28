@@ -57,6 +57,29 @@ void main() {
   setUpAll(AppDatabase.initFfi);
 
   group('the graph of concepts', () {
+    test('leaves a relation the person took out, under any of the names, and keeps the concepts', () {
+      final concepts = mergeConcepts(_mentions, thresholds: ConceptThresholds.lexical).concepts;
+      ConceptWrong wrong(String from, ConceptRelation kind, String to) => (from: from, fromScope: '', kind: kind, to: to, toScope: '');
+      final all = conceptGraphData(concepts, _rows);
+      final cut = conceptGraphData(concepts, _rows, wrong: [
+        wrong('binary search tree', ConceptRelation.requires, 'node'),
+        // (a contrast reads either way round, what something requires does not)
+        wrong('heap', ConceptRelation.contrastsWith, 'binary search trees'),
+        wrong('heap', ConceptRelation.usedFor, 'array'),
+      ]);
+      String said(GraphLink l) => '${l.relation.kind.name} ${l.relation.evidence.single.quote}';
+      expect(all.relations.map(said).toSet().difference(cut.relations.map(said).toSet()), {
+        'requires BST requires Node (secret)',
+        'requires BST requires Node (open)',
+        'contrastsWith BST contrastsWith Heap (open)',
+        'usedFor Heaps usedFor Array (open)',
+      });
+      // (Array is there for its relation alone, and stays)
+      expect(cut.inputs.map((i) => i.id), all.inputs.map((i) => i.id));
+      // the wrong way round, or another type, takes nothing
+      expect(conceptGraphData(concepts, _rows, wrong: [wrong('array', ConceptRelation.usedFor, 'heap'), wrong('heap', ConceptRelation.causes, 'array')]).relations, hasLength(all.relations.length));
+    });
+
     test('has a node for each concept worth one, the same after every build', () {
       final g = _graph();
       final concepts = g.nodes.where((n) => n.kind == GraphNodeKind.concept).toList();
@@ -116,7 +139,7 @@ void main() {
 
   test('generated from notes: concepts are found, joined and kept, and made again without a model', () async {
     final db = await AppDatabase.open(path: inMemoryDatabasePath);
-    for (final t in ['saved_graphs', 'graph_versions', 'concept_mentions', 'concept_relations', 'concept_state', 'concept_same', 'sync_tombstones']) {
+    for (final t in ['saved_graphs', 'graph_versions', 'concept_mentions', 'concept_relations', 'concept_state', 'concept_same', 'concept_wrong', 'sync_tombstones']) {
       await db.delete(t);
     }
     final repo = NoteRepository(db);

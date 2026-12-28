@@ -5,7 +5,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../graph/concept_model.dart';
 import '../util/whole_number.dart';
 
-/// What `ConceptExtractor` found in the notes, and the kept answers to which names are one concept. Derived from the notes as facts
+/// What `ConceptExtractor` found in the notes, the kept answers to which names are one concept, and the relations the person took
+/// out. Derived from the notes as facts
 /// are: not synced, not shared, not in backups, and gone with the note or its locking.
 class ConceptRepository {
   final Database _db;
@@ -120,10 +121,35 @@ class ConceptRepository {
     }
   }
 
-  /// Takes out every kept answer that names something no unlocked note mentions: the names in it came from notes, and those of a
-  /// locked one must not stay behind. To be called in the transaction that takes a note's mentions out.
+  /// The relations the person took out.
+  Future<List<ConceptWrong>> wrong() async => [
+        for (final r in await _db.query('concept_wrong', orderBy: 'from_name, from_scope, to_name, to_scope, kind'))
+          (from: r['from_name'] as String, fromScope: r['from_scope'] as String, kind: ConceptRelation.of(r['kind'] as String), to: r['to_name'] as String, toScope: r['to_scope'] as String),
+      ];
+
+  static const _whereWrong = 'from_name = ? AND from_scope = ? AND kind = ? AND to_name = ? AND to_scope = ?';
+
+  static List<Object> _wrongArgs(ConceptWrong w) => [w.from, w.fromScope, w.kind.name, w.to, w.toScope];
+
+  Future<bool> isWrong(ConceptWrong w) async => (await _db.query('concept_wrong', where: _whereWrong, whereArgs: _wrongArgs(w))).isNotEmpty;
+
+  /// Keeps that [w] was taken out, or forgets it. One about a name that no unlocked note uses is not kept.
+  Future<void> setWrong(ConceptWrong w, bool wrong) async {
+    if (!wrong) {
+      await _db.delete('concept_wrong', where: _whereWrong, whereArgs: _wrongArgs(w));
+      return;
+    }
+    await _db.transaction((txn) async {
+      await txn.insert('concept_wrong', {'from_name': w.from, 'from_scope': w.fromScope, 'kind': w.kind.name, 'to_name': w.to, 'to_scope': w.toScope}, conflictAlgorithm: ConflictAlgorithm.replace);
+      await forgetUnusedNames(txn);
+    });
+  }
+
+  /// Takes out every kept answer and taken-out relation that names something no unlocked note mentions: the names in it came from
+  /// notes, and those of a locked one must not stay behind. To be called in the transaction that takes a note's mentions out.
   static Future<void> forgetUnusedNames(DatabaseExecutor db) async {
     const used = 'SELECT m.norm FROM concept_mentions m JOIN notes n ON n.id = m.note_id WHERE n.lock_mode = 0';
     await db.execute('DELETE FROM concept_same WHERE name_a NOT IN ($used) OR name_b NOT IN ($used)');
+    await db.execute('DELETE FROM concept_wrong WHERE from_name NOT IN ($used) OR to_name NOT IN ($used)');
   }
 }

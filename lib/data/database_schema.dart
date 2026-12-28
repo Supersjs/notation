@@ -483,8 +483,8 @@ const String _createFactState = '''
 ''';
 
 /// What `ConceptExtractor` found in the notes (version 92): the places a concept is mentioned (`norm` is the name as it is compared),
-/// the relations a note states, what a note was read from, and the kept yes or no to whether two names are one concept (`scope_*` tells
-/// homonyms apart; no foreign key, so that locking takes out the names no unlocked note uses any more, see `ConceptRepository`).
+/// the relations a note states, what a note was read from, the kept yes or no to whether two names are one concept (`scope_*` tells
+/// homonyms apart) and the relations the person took out (`concept_wrong`; no foreign key in the last two, so that locking takes out the names no unlocked note uses any more, see `ConceptRepository`).
 const List<String> _conceptTables = [
   '''
   CREATE TABLE IF NOT EXISTS concept_mentions (
@@ -529,6 +529,16 @@ const List<String> _conceptTables = [
     scope_b TEXT NOT NULL DEFAULT '',
     same    INTEGER NOT NULL,
     PRIMARY KEY (name_a, scope_a, name_b, scope_b)
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_wrong (
+    from_name  TEXT NOT NULL,                        -- as concept_same has names
+    from_scope TEXT NOT NULL DEFAULT '',
+    kind       TEXT NOT NULL,
+    to_name    TEXT NOT NULL,
+    to_scope   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (from_name, from_scope, kind, to_name, to_scope)
   )
   ''',
 ];

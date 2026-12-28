@@ -654,7 +654,7 @@ class GraphService extends ChangeNotifier {
 
   /// Finds the concepts of [notes] that changed, asks about the names that may be one concept, and gives what the graph is built of.
   /// Null: cancelled. (A method of its own, as [_extractFacts] is.)
-  Future<({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers})?> _concepts(ConceptExtractor extractor, List<NoteSummary> notes, Map<String, String> titles,
+  Future<({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, List<ConceptWrong> wrong})?> _concepts(ConceptExtractor extractor, List<NoteSummary> notes, Map<String, String> titles,
       ConceptThresholds thresholds, void Function(String what, double? done)? progress, AiCancel? cancel) async {
     final pool = AiPool.of(ai?.provider);
     var finished = 0;
@@ -699,7 +699,7 @@ class GraphService extends ChangeNotifier {
       await store.keepAnswers([for (final list in got) ...?list]);
       answers = await store.answers();
     }
-    return (mentions: mentions, relations: relations, answers: answers);
+    return (mentions: mentions, relations: relations, answers: answers, wrong: await store.wrong());
   }
 
   /// With [keepScope] the graph [replace] is made of its own folder again, not of [folderId].
@@ -757,7 +757,7 @@ class GraphService extends ChangeNotifier {
     Future<int?> Function(String noteId) lastHash = (_) async => null;
     final inputs = <GraphInput>[];
     final inFacts = <StoredFact>[];
-    var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[], answers: <ConceptAnswer>[]);
+    var found = (mentions: <ConceptMention>[], relations: <ConceptRelationRow>[], answers: <ConceptAnswer>[], wrong: <ConceptWrong>[]);
     if (concepts) {
       final extractor = ConceptExtractor(_notes, emb, ai: ai);
       final read = await _concepts(extractor, notes, titles, thresholds, progress, cancel);
@@ -882,14 +882,14 @@ Future<MergedConcepts> _mergeApart(List<ConceptMention> mentions, List<ConceptAn
     runApart(() => mergeConcepts(mentions, answers: answers, thresholds: thresholds));
 
 /// The graph built and laid out, as it is kept; null when nothing is left to put in it.
-Future<String?> _placeApart(String mode, List<GraphInput> inputs, List<StoredFact> facts, ({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers}) found, ConceptThresholds thresholds,
+Future<String?> _placeApart(String mode, List<GraphInput> inputs, List<StoredFact> facts, ({List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, List<ConceptWrong> wrong}) found, ConceptThresholds thresholds,
         {required List<(String, String)> links, required List<(String, String, int)> shared, required GraphSettings settings, required String modelId, Map<String, (double, double)>? start, Map<String, (double, double)>? pins}) =>
     runApart(() {
       var nodes = inputs;
       var relations = const <GraphLink>[];
       if (GraphMode.of(mode) == GraphMode.concepts) {
         final merged = mergeConcepts(found.mentions, answers: found.answers, thresholds: thresholds);
-        final data = conceptGraphData(merged.concepts, found.relations);
+        final data = conceptGraphData(merged.concepts, found.relations, wrong: found.wrong);
         nodes = data.inputs;
         relations = data.relations;
       }

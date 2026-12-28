@@ -88,6 +88,10 @@ class ConceptIndex {
     for (final a in await ConceptRepository(_db).answers()) {
       out.write('${a.nameA}~${a.scopeA}~${a.nameB}~${a.scopeB}~${a.same};');
     }
+    out.write('|');
+    for (final w in await ConceptRepository(_db).wrong()) {
+      out.write('${w.from}~${w.fromScope}~${w.kind.name}~${w.to}~${w.toScope};');
+    }
     return '$out';
   }
 
@@ -98,18 +102,18 @@ class ConceptIndex {
     final relations = [for (final r in await store.allRelations()) if (seen(r.noteId)) r];
     if (mentions.isEmpty) return null;
     final real = wholeNumber((await _db.rawQuery("SELECT COUNT(*) AS n FROM concept_state WHERE model != 'lexical'")).single['n']) > 0;
-    final data = await _buildApart(mentions, relations, await store.answers(), real);
+    final data = await _buildApart(mentions, relations, await store.answers(), real, await store.wrong());
     // (a note locked while this was being made: what was read is not to be kept, and the next question makes it anew)
     return await _stamp() == stamp ? data : null;
   }
 }
 
 // (outside the class, so that the closure takes nothing else along to the other isolate)
-Future<ConceptData> _buildApart(List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, bool real) => runApart(() => buildConceptData(mentions, relations, answers, real: real));
+Future<ConceptData> _buildApart(List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, bool real, List<ConceptWrong> wrong) => runApart(() => buildConceptData(mentions, relations, answers, real: real, wrong: wrong));
 
 /// The concepts of [mentions] with the [relations] stated between them, without the vectors: they are only needed to merge. [real]: the
 /// vectors are of a sentence model, not of words only.
-ConceptData buildConceptData(List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, {bool real = true}) {
+ConceptData buildConceptData(List<ConceptMention> mentions, List<ConceptRelationRow> relations, List<ConceptAnswer> answers, {bool real = true, List<ConceptWrong> wrong = const []}) {
   final like = real ? const ConceptThresholds() : ConceptThresholds.lexical;
   // (nothing is asked from here: no pair has to be found by its vectors)
   final merged = mergeConcepts(mentions, answers: answers, thresholds: ConceptThresholds(homonymFloor: like.homonymFloor, likelyFloor: 2, containedFloor: 2));
@@ -134,7 +138,7 @@ ConceptData buildConceptData(List<ConceptMention> mentions, List<ConceptRelation
   ];
   // the two ends of a relation are found as the graph finds them
   final edges = <(int, ConceptRelation, int), List<ConceptSpot>>{};
-  for (final link in conceptGraphData(merged.concepts, relations).relations) {
+  for (final link in conceptGraphData(merged.concepts, relations, wrong: wrong).relations) {
     final a = at[link.from], b = at[link.to];
     if (a == null || b == null) continue;
     final said = edges[(a, link.relation.kind, b)] ??= [];

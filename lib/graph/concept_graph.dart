@@ -26,8 +26,9 @@ Float32List? _unit(Float32List? v) {
 
 /// The inputs and relations of a graph of [concepts], with the [rows] of the notes they were merged from. A relation end means the
 /// concept its note mentions under that name (so that of two homonyms the right one is taken). A concept that is mentioned once, has no
-/// definition and no relation is left out.
-({List<GraphInput> inputs, List<GraphLink> relations}) conceptGraphData(List<Concept> concepts, List<ConceptRelationRow> rows) {
+/// definition and no relation is left out. A relation in [wrong] is not given, under whichever of their names the two concepts were
+/// taken out; its concepts stay.
+({List<GraphInput> inputs, List<GraphLink> relations}) conceptGraphData(List<Concept> concepts, List<ConceptRelationRow> rows, {Iterable<ConceptWrong> wrong = const []}) {
   // (note, name) -> what is mentioned so there, and name -> the concepts that go by it anywhere
   final there = <String, Map<String, List<(Concept, int?)>>>{};
   final anywhere = <String, Set<Concept>>{};
@@ -57,12 +58,17 @@ Float32List? _unit(Float32List? v) {
     return all != null && all.length == 1 ? all.single : null;
   }
 
+  final out = wrong.toSet();
+  bool takenOut(Concept a, ConceptRelation kind, Concept b) => a.norms.any((x) => b.norms.any((y) => out.contains((from: x, fromScope: a.scope, kind: kind, to: y, toScope: b.scope))));
+
   final links = <GraphLink>[];
   final related = <String>{};
   for (final row in rows) {
     final a = meant(row, row.from), b = meant(row, row.to);
     if (a == null || b == null || a.key == b.key) continue;
     related.addAll([a.key, b.key]);
+    // (after the line above: what was related stays in the graph, so that taking a line out takes no node with it)
+    if (out.isNotEmpty && (takenOut(a, row.kind, b) || (symmetricRelations.contains(row.kind) && takenOut(b, row.kind, a)))) continue;
     links.add((
       from: conceptNodeId(a.key),
       to: conceptNodeId(b.key),

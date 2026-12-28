@@ -11,7 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/temp_dir.dart';
 
-const _tables = ['concept_mentions', 'concept_relations', 'concept_state', 'concept_same'];
+const _tables = ['concept_mentions', 'concept_relations', 'concept_state', 'concept_same', 'concept_wrong'];
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -72,6 +72,24 @@ void main() {
     expect(await concepts.state(secret), isNull);
     expect(await db.query('concept_relations', where: 'note_id = ?', whereArgs: [secret]), isEmpty);
     expect((await concepts.answers()).map((a) => (a.nameA, a.nameB)), [('heap', 'tree')]);
+  });
+
+  test('a relation taken out is kept while notes mention both names, and goes with the lock or the deletion', () async {
+    final secret = await noteWith(['Heap', 'Secret plan']);
+    final open = await noteWith(['Heap', 'Tree']);
+    ConceptWrong wrong(String to) => (from: 'heap', fromScope: '', kind: ConceptRelation.partOf, to: to, toScope: '');
+    for (final to in ['tree', 'secret plan', 'nowhere']) {
+      await concepts.setWrong(wrong(to), true);
+    }
+    expect(await concepts.wrong(), [wrong('secret plan'), wrong('tree')]);
+    await notes.locks.purgeContent(secret);
+    expect(await concepts.wrong(), [wrong('tree')]);
+    expect(await concepts.isWrong(wrong('tree')), isTrue);
+    await concepts.setWrong(wrong('tree'), false);
+    expect(await concepts.wrong(), isEmpty);
+    await concepts.setWrong(wrong('tree'), true);
+    await notes.deleteNote(open);
+    expect(await concepts.wrong(), isEmpty);
   });
 
   test('deleting a note for good takes the answers with names only it used with it', () async {

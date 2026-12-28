@@ -333,6 +333,21 @@ void main() {
       expect(_node(r.graph, 'PQ').detail, 'Mine.');
     });
 
+    test('a line taken out after a merge is recorded under every name of both ends, and restoring takes that back', () async {
+      final note = await NoteRepository(db).createNote(title: 'Bio');
+      await concepts.replaceNote(note, 1, 'lexical', 'c1', [for (final name in ['Heap', 'Priority queue', 'PQ', 'Array']) ConceptMention(noteId: note, name: name, quote: name)], const []);
+      await store.merge(doc, 'c:b', 'c:a');
+      await store.unlink(doc, 'c:a', 'c:c');
+      expect((await concepts.wrong()).map((w) => (w.from, w.kind, w.to)).toSet(), {
+        ('heap', ConceptRelation.requires, 'array'),
+        ('priority queue', ConceptRelation.isA, 'array'),
+        ('pq', ConceptRelation.isA, 'array'),
+      });
+      final off = (await store.load(doc)).hidden.firstWhere((h) => h.what == GraphEditWhat.unlinked);
+      await store.restore(doc, off.rowId);
+      expect(await concepts.wrong(), isEmpty);
+    });
+
     test('a merge unites names and places, keeps what the lines state, is told to the concept layer, and is taken back', () async {
       // (an answer is kept only for names that a note mentions)
       final note = await NoteRepository(db).createNote(title: 'Bio');
