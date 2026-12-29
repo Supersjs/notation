@@ -175,6 +175,12 @@ const _stats = '# Statistics\n\n## Mean and median\nThe mean is the sum divided 
 const _historia = '# La Guerra Civil\n\n- 1936: empieza la guerra\n- 1939: termina la guerra\n- 1937: bombardeo de Guernica\n\n## Bandos\nLos republicanos y los sublevados.\n\n## Preguntas\n¿Quién pintó el Guernica?';
 const _reading = 'Reading log\n\nChapter 1: Ishmael goes to sea.\nChapter 2: He looks for an inn.\nChapter 4: He wakes beside Queequeg.\n\nQuotes\n"Call me Ishmael."\n\nTo look up: harpoon, Nantucket';
 
+/// Notes of the sixth kind: a plan for a trip in German, chemistry with equations, an outline with levels, and music theory.
+const _reise = '# Studienreise Rom\n\n## Montag\n- 9 Uhr: Kolosseum\n- 14 Uhr: Forum Romanum\n\n## Dienstag\n- 10 Uhr: Vatikanische Museen\n\n## Packliste\n- [x] Pass\n- [ ] Sonnencreme\n- [ ] Skizzenbuch\n\nBudget: 400 Franken';
+const _chem = '# Acids and bases\n\nAn acid gives protons away, a base takes them.\n\n## Reactions\n1. HCl + NaOH → NaCl + H2O\n2. H2SO4 + NaOH → Na2SO4 + H2O\n\n## pH\n- pH 7: neutral\n- pH below 7: basic\n- pH above 7: acidic';
+const _outline = '# Seminar paper\n- Introduction\n  - Question\n  - Method\n- Main part\n  - Sources\n  - Analysis\n- Conclusion\n\nLength: 12 pages\nDue: 14 February';
+const _music = 'Intervals\n\nA fifth has 7 semitones.\nA fourth has 5 semitones.\nA major third has 3 semitones.\n\nPractice: 20 minutes a day';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -336,6 +342,20 @@ const _cases = [
   _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
   _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
   // (the second lot of fresh ones, 29 December)
+  _Case('note', 'trip-move', 'Das Forum Romanum machen wir doch erst am Dienstag, um 15 Uhr.', typed: _reise, look: _Look.whole, order: ['## Montag', '- 9 Uhr: Kolosseum', '## Dienstag', 'Vatikanische Museen', 'Forum Romanum', '## Packliste'], need: [['15 uhr']], never: ['14 uhr']),
+  _Case('note', 'trip-pack', 'Setz noch Adapter und Trinkflasche auf die Packliste.', typed: _reise, look: _Look.whole, order: ['## Packliste', '- [x] Pass', '- [ ] Skizzenbuch', 'Budget: 400 Franken'], need: [['- [ ] adapter'], ['- [ ] trinkflasche']]),
+  _Case('note', 'trip-ask', 'Was machen wir am Montag um neun?', typed: _reise, look: _Look.same, need: [['kolosseum']]),
+  _Case('chat', 'trip-day', 'Und noch einen für Mittwoch, da reisen wir um 11 Uhr ab.', typed: _reise, first: ['Benenne den Abschnitt Montag in "Montag, 4. Mai" um.'], look: _Look.whole, order: ['## Montag, 4. Mai', '## Dienstag', 'Vatikanische Museen', 'Mittwoch', '## Packliste'], need: [['11 uhr']]),
+  _Case('note', 'chem-ph', 'Something in the pH section is the wrong way round. Correct it.', typed: _chem, look: _Look.whole, need: [['ph below 7: acidic', 'ph above 7: basic']], never: ['ph below 7: basic', 'ph above 7: acidic'], keeps: ['1. HCl + NaOH → NaCl + H2O', 'pH 7: neutral']),
+  _Case('note', 'chem-balance', 'Balance the second equation.', typed: _chem, look: _Look.whole, need: [['2 naoh', '2naoh'], ['2 h2o', '2h2o']], keeps: ['1. HCl + NaOH → NaCl + H2O', '## pH']),
+  _Case('note', 'chem-why', 'Why does the second one not work as it is written?', typed: _chem, look: _Look.same, need: [['balanc', 'sodium', ' na ', 'na⁺', 'atoms']]),
+  _Case('chat', 'chem-put', 'Great, add that example under pH.', typed: _chem, before: [('Give me an everyday example of something with a low pH.', 'Lemon juice is an everyday example: its pH is about 2, so it is quite acidic.')], look: _Look.whole, order: ['## Reactions', '## pH', 'emon juice'], keeps: ['2. H2SO4 + NaOH → Na2SO4 + H2O']),
+  _Case('note', 'out-sub', 'Add "Theory" as the first point under Main part.', typed: _outline, look: _Look.whole, order: ['- Main part', '  - Theory', '  - Sources', '  - Analysis', '- Conclusion']),
+  _Case('note', 'out-move', 'Method belongs to the main part, at the end.', typed: _outline, look: _Look.whole, order: ['- Introduction', '  - Question', '- Main part', '  - Sources', '  - Analysis', '  - Method', '- Conclusion']),
+  _Case('chat', 'out-date', 'And it only has to be 10 pages.', typed: _outline, first: ['The paper is due a week later.'], look: _Look.whole, need: [['length: 10 pages'], ['21 february']], keeps: ['- Main part\n  - Sources'], never: ['12 pages', '14 february']),
+  _Case('note', 'mus-check', 'Check my numbers and correct the note if one is wrong.', typed: _music, look: _Look.whole, need: [['major third has 4 semitones']], keeps: ['A fifth has 7 semitones.', 'A fourth has 5 semitones.', 'Practice: 20 minutes a day']),
+  _Case('note', 'mus-order', 'Smallest interval first, please.', typed: _music, look: _Look.whole, order: ['Intervals', 'major third', 'A fourth', 'A fifth', 'Practice:']),
+  _Case('chat', 'mus-keep', 'No, keep the sentences as they were. Only add the table below them.', typed: _music, first: ['Turn the three intervals into a table.'], look: _Look.whole, order: ['A fifth has 7 semitones.', 'A major third has', '|---', 'Practice:']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
   _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
   _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),
