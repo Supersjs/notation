@@ -61,9 +61,17 @@ bool asksForSpelling(String request) => RegExp(r'\b(?:spellings?|typos?|grammar|
 /// Whether [request] wants what was just written in another form: shorter, longer, simpler.
 bool asksForOtherForm(String request) => _words(_plain(request)).length <= 16 && RegExp(r'\b(?:shorter|longer|simpler|clearer|shorten|simplify|less detail|more detail|kurzer|kuerzer|langer|laenger|einfacher|ausfuhrlicher|ausfuehrlicher|plus (?:court|long|simple|clair)\w*|mas (?:cort|larg|breve|sencill|simple|clar)\w*|piu (?:cort|brev|lung|semplic|chiar)\w*)\b').hasMatch(_plain(request));
 
+/// Whether [request] names a place between two others ("a section about momentum between force and energy").
+bool namesBetween(String request) => RegExp(r'\b(?:between (?:\w+ ){1,6}?and|zwischen (?:\w+ ){1,6}?und|entre (?:\w+ ){1,6}?(?:et|y)|tra (?:\w+ ){1,6}?e) \w').hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] wants something worked out, for which what the note says is used.
+bool asksToCalculate(String request) => RegExp(r'\b(?:calculate|compute|work out|solve|rechne|berechne\w*|ausrechnen|lose|loese|calcule\w*|resous|calcula\w*|resuelve|calcola\w*|risolvi)\b').hasMatch(_plain(request));
+
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
         r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written)\b[^.\n]{0,160}\b(?:note|section|list|table)\b|"
+        // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
+        r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
         caseSensitive: false)
     .hasMatch(answer.trim());
@@ -141,8 +149,8 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
 }
 
 /// A message that says of something of the note what is the matter with it, before the first comma.
-final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
-    r'(?:is|are|was|were|has|s|ist|sind|war|hat|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],|^(?:(?:mir|uns|es) (?:fehlt|fehlen)|il manque|manca|falta|faltan|mancano)\b[^,]*,|^(?:in (?:der|dem)|im|bei|unter)\b[^,]*\b(?:fehlt|fehlen|ist|sind|steht)\b[^,]*,');
+final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|one|two|an|a|ein|eine|zwei|un|une|deux|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
+    r'(?:is|are|was|were|has|s|ist|sind|war|hat|steht|stehen|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],|^(?:(?:mir|uns|es) (?:fehlt|fehlen)|il manque|manca|falta|faltan|mancano)\b[^,]*,|^(?:in (?:der|dem)|im|bei|unter)\b[^,]*\b(?:fehlt|fehlen|ist|sind|steht)\b[^,]*,');
 
 /// A message that starts with a place, up to the comma after it.
 final _placeFirst = RegExp(r'^\s*(?:(?:and|then|please|now|also|und|bitte|et|puis|y|luego|e|poi) )?'
@@ -203,6 +211,7 @@ final _phrases = [
   // ("the section about transactions should come first")
   '^(?:the|this|that|my) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:should|must|has to|needs to|ought to|belongs) (?:come |go |be |stand |sit |move )?(?:first|last|before|after|above|below|under|at the (?:very )?(?:top|end|start|bottom|beginning))\\b',
   '^(?:der|die|das|dieser|diese|dieses) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:soll|sollte|muss|gehort|gehoert) (?:\\w+ ){0,3}?(?:zuerst|zuletzt|nach oben|nach unten|an den anfang|ans ende|vor|nach|uber|ueber|unter)\\b',
+  r'^take (?:one|two|both|either|it|that|this|them|the) (?:\w+ ){0,4}?away$',
   // ("and now in the note, please")
   r'^(?:(?:and|but|now|then|also|please|put|write) )*(?:in|into|to) (?:the|my|this) (?:note|notes|document)(?: (?:please|now|too|as well|then|instead))*$',
   r'^(?:(?:und|aber|jetzt|nun|dann|auch|bitte) )*(?:in|zu) (?:die|der|meine|meiner|diese|dieser) notiz(?: (?:bitte|jetzt|auch|dann))*$',

@@ -136,6 +136,8 @@ String _text(Map<String, Object?> args, String key, {int max = 100000, bool lone
 /// [text] with real line breaks where a model wrote them as the two characters `\n`: only in a text without any, and only when one of them
 /// is before the mark of a line (`\n- milk`), as they can be meant in code and begin the names of formulas (`\neq`).
 String _realBreaks(String text) {
+  // (two of them in a row are an empty line, also in a text that has real ones: no formula begins like that)
+  if (!text.contains('```')) text = text.replaceAll(RegExp(r'(?<!["\x27])(?:\\n){2,}(?!["\x27])'), '\n\n');
   if (text.contains('\n') || !RegExp(r'\\n(?:\\n|#{1,6} |[-*+|] ?|```|\d+[.)] )').hasMatch(text)) return text;
   return text.replaceAll(RegExp(r'\\n(?!["\x27]|(?:abla|e|eq|eg|u|ot|otin|mid|leq|geq|ewline|onumber|less|gtr|subseteq|earrow|warrow|parallel|cong|sim)\b)'), '\n');
 }

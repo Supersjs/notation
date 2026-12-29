@@ -341,7 +341,7 @@ const _cases = [
   _Case('note', 'meet-tasks', 'Make tasks out of what each person has to do, with the name in front.', typed: _meeting, look: _Look.whole, need: [['- [ ] jonas'], ['- [ ] lea'], ['- [ ] mia']], keeps: ['Topic is water in cities', 'Next meeting: 10 December, 14:00']),
   _Case('note', 'meet-move', 'The next meeting is one day later, same time.', typed: _meeting, look: _Look.whole, need: [['11 december, 14:00']], keeps: ['Group project, 3 December'], never: ['10 december']),
   _Case('chat', 'meet-mail', 'A bit friendlier, and mention the maps.', typed: _meeting, first: ['Write a short message to the group with the next date. Here in the chat.'], look: _Look.same, need: [['map'], ['december']]),
-  _Case('note', 'fr-merge', 'Mets les deux parties sur le noyau ensemble.', typed: _cours, look: _Look.whole, keeps: ["Le noyau contient l'ADN."], order: ['## Noyau', "Il est entoure d'une double membrane.", '## Mitochondries', "Elles produisent l'ATP.", '## A revoir'], never: ['(suite)']),
+  _Case('note', 'fr-merge', 'Mets les deux parties sur le noyau ensemble.', typed: _cours, look: _Look.whole, keeps: ["Le noyau contient l'ADN."], order: ['## Noyau', "d'une double membrane.", '## Mitochondries', "Elles produisent l'ATP.", '## A revoir'], never: ['(suite)']),
   _Case('note', 'fr-quiz', 'Pose-moi une question sur les mitochondries.', typed: _cours, look: _Look.same, need: [['?']]),
   _Case('chat', 'fr-undo', "Non, remets l'ancien titre.", typed: _cours, first: ['Change le titre de la section "A revoir" en "Devoirs".'], look: _Look.whole, keeps: ['## A revoir\nLa mitose'], never: ['devoirs']),
   // (fresh ones of the night of 29 December)

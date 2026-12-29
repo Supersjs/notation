@@ -297,6 +297,9 @@ void main() {
       expect(broken.body.text, endsWith('A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'));
       await tool.run(broken, {'text': r'$a \neq b$ and $\nabla f$, print("a\n")'});
       expect(broken.body.text, endsWith(r'$a \neq b$ and $\nabla f$, print("a\n")'));
+      await tool.run(broken, {'text': r'''## New
+One thing.\n\nAnother, with $\nu$.'''});
+      expect(broken.body.text, endsWith('One thing.\n\nAnother, with \$\\nu\$.'));
       // (the name over the text, as the model reads it, is its top)
       final top = _Editor('One.\nTwo.');
       await tool.run(top, {'text': 'Zero.', 'after': '[Document]'});

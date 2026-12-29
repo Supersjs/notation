@@ -3384,6 +3384,8 @@ const italianTexts = <String, String>{
   'When a note is to be put in order': 'Quando una nota va messa in ordine',
   'When a change was not wanted': 'Quando una modifica non era voluta',
   'When what was written is to be shorter, longer or simpler': 'Quando ciò che è stato scritto deve essere più breve, più lungo o più semplice',
+  'When something goes between two others': 'Quando qualcosa va tra altri due',
+  'When something is to be calculated': 'Quando c’è qualcosa da calcolare',
   'When mistakes are to be corrected': 'Quando ci sono errori da correggere',
   'When something else was meant than what was changed': 'Quando si intendeva altro rispetto a ciò che è stato cambiato',
   'When handwriting is to be changed': 'Quando va cambiato il testo scritto a mano',
