@@ -376,8 +376,8 @@ final _phrases = [
   // (what is written about the note, with a place in it to write it to)
   r'^(?:summari[sz]e|explain|define|translate|answer|list) .*\b(?:below|under|underneath|above|next to|beside) (?:it|that|this|them|the \w+)$',
   // ("Beantworte die Frage, direkt darunter"; "responde en la nota a la pregunta". "Answer the question in the note" may be a question that is in the note)
-  r'^(?:answer|solve|translate|explain|summari[sz]e|define) .*\b(?:right|directly|just|straight) (?:below|under|underneath|beneath)$|^answer in (?:the|my|this) note\b',
-  r'^(?:beantworte|lose|loese) .*\b(?:darunter|drunter|dahinter|daneben)$|^(?:erklare|erklaere|ubersetze|uebersetze|fasse|definiere) .*\b(?:direkt|gleich|unmittelbar) (?:darunter|drunter|dahinter|daneben)$|^(?:beantworte|antworte) in (?:der|meiner|dieser) notiz\b',
+  r'^(?:answer|solve|translate|explain|summari[sz]e|define) .*\b(?:right|directly|just|straight) (?:below|under|underneath|beneath)(?: it)?(?: in (?:the|my|this) note)?$|^answer in (?:the|my|this) note\b',
+  r'^(?:beantworte|lose|loese) .*\b(?:darunter|drunter|dahinter|daneben)(?: in (?:der|die|meiner|meine) notiz)?$|^(?:erklare|erklaere|ubersetze|uebersetze|fasse|definiere) .*\b(?:direkt|gleich|unmittelbar) (?:darunter|drunter|dahinter|daneben)$|^(?:beantworte|antworte) in (?:der|meiner|dieser) notiz\b',
   r'^(?:reponds|repondez|resous|traduis|explique|resume) .*\b(?:juste|directement) (?:en |au )?dessous$|^(?:reponds|repondez) dans (?:la|ma|cette) note\b',
   r'^(?:responde|contesta|resuelve|traduce|explica|resume) .*\b(?:justo|directamente) (?:debajo|abajo)$|^(?:responde|contesta) en (?:la|mi|esta) nota\b',
   r'^(?:rispondi|risolvi|traduci|spiega|riassumi) .*\b(?:subito|direttamente|proprio) sotto$|^rispondi (?:nella|in questa) (?:mia )?nota\b',

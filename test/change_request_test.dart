@@ -130,7 +130,7 @@ void main() {
     expect(rescales('Add a note for people who are late.'), isFalse);
     const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
     expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
-    for (final m in ['Rends le dernier argument plus convaincant.', 'Mach den Schluss überzeugender.', 'Haz el final más corto.']) {
+    for (final m in ['Rends le dernier argument plus convaincant.', 'Mach den Schluss überzeugender.', 'Haz el final más corto.', 'Beantworte die offene Frage kurz, direkt darunter in der Notiz.', 'Answer the open question right below it in my note.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
     expect(openResult('Work out n for the lab.', 'Measured: v = 2\nn = '), 'n =');
