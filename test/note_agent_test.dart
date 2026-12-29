@@ -307,6 +307,24 @@ void main() {
       expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));
     });
 
+    test('new lines in a new order, a number that goes on a list, and a line that is there twice after a replacement', () async {
+      AgentTool named(String name) => agentTools.firstWhere((t) => t.name == name);
+      const books = 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n\nfinished: 2';
+      final a = _Editor(books);
+      expect(await named('note.arrange').run(a, {'text': 'Books\n1. Dracula\n2. Frankenstein\n3. The Trial\n4. Emma\n\nfinished: 2'}), contains('was added: "1. Dracula"'));
+      expect(a.body.text, 'Books\n1. Dracula\n2. Frankenstein\n3. The Trial\n4. Emma\n\nfinished: 2');
+      // (a line that was left out, or written twice, is still told)
+      await expectLater(named('note.arrange').run(a, {'text': 'Books\n1. Dune\n2. Frankenstein\n4. Emma\nfinished: 2'}), throwsA(isA<ToldError>()));
+      await expectLater(named('note.arrange').run(a, {'text': '${a.body.text}\n5. Emma'}), throwsA(isA<ToldError>()));
+      final b = _Editor(books);
+      await named('note.insertText').run(b, {'text': '4. Dracula', 'at': 'end'});
+      expect(b.body.text, 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n4. Dracula\n\nfinished: 2');
+      await named('note.insertText').run(b, {'text': '1. Dune', 'before': '1. Frankenstein', 'at': 'start'});
+      expect(b.body.text, startsWith('Books\n1. Dune\n2. Frankenstein\n'));
+      final c = _Editor(books);
+      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
+    });
+
     test('the note is put in order in one call, and the model is told which lines it lost', () async {
       final tool = agentTools.firstWhere((t) => t.name == 'note.arrange');
       final note = _Editor('Biology\n- Cells\nHomework: page 34\n- Ribosomes: proteins');

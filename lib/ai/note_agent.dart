@@ -357,6 +357,40 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   return (text: _plainHeadings(text), ink: ink);
 }
 
+/// When the order [text] has all the lines of the note and up to three new ones ([e]): the order without those, and where each of them
+/// goes. Null when that is not what is wrong with it.
+({String text, List<({String line, String? after, String? before})> added})? _newIn(String text, ArrangeError e) {
+  if (e.missing.isNotEmpty || e.added.isEmpty || e.added.length > 3 || text.contains('```')) return null;
+  final lines = [for (final l in text.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  // (a line of the note written twice is no new line)
+  String words(String l) => _bareTitle(l).replaceFirst(RegExp(r'^(?:\d+[.)]|[-*+](?: \[[ xX]\])?) '), '');
+  if (e.added.any((a) => lines.where((l) => words(l) == words(a)).length > 1) || lines.every(e.added.contains)) return null;
+  final first = lines.firstWhere((l) => !e.added.contains(l)), start = lines.indexOf(first);
+  return (
+    text: [for (final l in text.split('\n')) if (!e.added.contains(l.trim())) l].join('\n'),
+    added: [
+      for (final (i, l) in lines.indexed)
+        if (e.added.contains(l)) i < start ? (line: l, after: null, before: first) : (line: l, after: lines[i - 1], before: null),
+    ],
+  );
+}
+
+/// The text of the open note as the model reads it; empty where text cannot be placed (then nothing depends on it).
+Future<String> _noteText(ExtensionApi api) async => api is PlacingApi ? '${(await api.note())['text']}' : '';
+
+/// The line of [note] that the numbered lines of [text] go on from ("5. Dracula" from "4. Emma"), when that is not where the note ends.
+String? _numberBefore(String note, String text) {
+  final number = RegExp(r'^(\d{1,3})[.)] ');
+  final to = number.firstMatch(text), n = to == null ? 0 : int.parse(to[1]!);
+  if (n < 2 || text.split('\n').any((l) => !number.hasMatch(l))) return null;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l];
+  final ends = [
+    for (final (i, l) in lines.indexed)
+      if (number.firstMatch(l)?[1] == '${n - 1}' && i + 1 < lines.length && !number.hasMatch(lines[i + 1].trimLeft()) && lines[i + 1] == lines[i + 1].trimLeft()) l,
+  ];
+  return ends.length == 1 ? ends.single : null;
+}
+
 /// Whether the place [quote] is the name over the written text as the model reads it ("[Document]"), which is no line of the note: its top is meant.
 bool _isTop(String? quote) => quote != null && RegExp(r'^\[document\]$', caseSensitive: false).hasMatch(quote.trim());
 
@@ -431,17 +465,22 @@ final agentTools = <AgentTool>[
         await _notThere(api, text);
         await _notATitle(api, text, [after, before]);
       }
-      if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {
+      final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
+      // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
+      final goesOn = named || at == 'start' ? null : _numberBefore(await _noteText(api), text);
+      if (named || at == 'start' || goesOn != null) {
         try {
-          await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
+          // (a line that is named says more than "start")
+          await api.insertTextAt(text, after: goesOn ?? (after is String && after.isNotEmpty ? after : null), before: before is String && before.isNotEmpty ? before : null, atStart: !named && at == 'start');
         } on TextNotFound catch (e) {
           if (e.quote.trimLeft().startsWith(handwritingMark.trim())) {
             await api.insertText(text);
             return 'Done: the text is in the note now, at the end of the typed text (nothing can go next to handwriting). Do not add it again. Tell the user that it was added, and that it is there.';
           }
-          if (e.lines.isNotEmpty) throw _whatIsThere(e, ' Or leave "after" and "before" out: the text then goes at the end.');
+          if (e.lines.isNotEmpty && goesOn == null) throw _whatIsThere(e, ' Or leave "after" and "before" out: the text then goes at the end.');
           // (handwriting or a PDF only: there is no line to go next to, so the text goes where text goes)
           await api.insertText(text);
+          if (goesOn != null) return 'Done: the text was added at the end of the note.';
           return 'Done: the text is in the note now, but not at the place you named: that is not typed text (it is handwriting or a PDF), and nothing can go next to it. Do not add it again. Tell the user that it was added, and that it is not at that place.';
         }
       } else {
@@ -470,7 +509,19 @@ final agentTools = <AgentTool>[
         'Only headings can be new, and no line may be missing: the app checks that, and keeps the formatting. Use it instead of many calls of note.moveText and note.insertText.',
     parameters: _schema({'text': _string('All the lines in their new order, each copied from the note, with new headings between them.')}, required: ['text']),
     permission: ExtensionPermission.noteWrite,
-    preview: (copies, args) => _changed(copies, () => arrangeNoteText(copies, _orderOf(args).text)),
+    preview: (copies, args) => _changed(copies, () {
+      final text = _orderOf(args).text;
+      try {
+        arrangeNoteText(copies, text);
+      } on ArrangeError catch (e) {
+        final split = _newIn(text, e);
+        if (split == null) rethrow;
+        arrangeNoteText(copies, split.text);
+        for (final a in split.added) {
+          insertNoteText(copies, a.line, after: a.after, before: a.before);
+        }
+      }
+    }),
     describe: (args) {
       _text(args, 'text', lone: true);
       return AgentAction(tr('Put the lines of the note in a new order'));
@@ -483,6 +534,14 @@ final agentTools = <AgentTool>[
         final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
         return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$rest${ink ? _inkStays : ''}';
       } on ArrangeError catch (e) {
+        // (a line or two that are new, and all the others are there: the order is made, and the new ones are put in)
+        if (_newIn(text, e) case final split?) {
+          await (api as PlacingApi).arrangeText(split.text);
+          for (final a in split.added) {
+            await _told(() => api.insertTextAt(a.line, after: a.after, before: a.before));
+          }
+          return 'Done: the lines stand in the new order, none is lost, and what was not in the note was added: ${split.added.map((a) => '"${_shortened(a.line)}"').join(', ')}. Were the lines only to be put in order? Then delete what was added.${ink ? _inkStays : ''}';
+        }
         String list(List<String> lines) => '${lines.take(20).map((l) => '- $l').join('\n')}${lines.length > 20 ? '\n- ... (${lines.length - 20} more)' : ''}';
         throw ToldError(e.message, [
           'Nothing was changed.',
@@ -543,7 +602,9 @@ final agentTools = <AgentTool>[
     run: (api, args) async {
       final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${find.ink ? _inkStays : ''}';
+      // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
+      final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}';
     },
   ),
   AgentTool(
@@ -567,7 +628,7 @@ final agentTools = <AgentTool>[
         throw ToldError(tr('This heading has lines under it: "{text}"', {'text': _shortened(text)}), 'Nothing was deleted yet: this heading has ${under.length} ${under.length == 1 ? 'line' : 'lines'} under it (${under.length > 1 ? 'the last one' : 'it'} is "${_shortened(under.last)}"). '
             'To delete the whole section, call note.deleteText again with the same text and "section": true. To delete the heading alone, with "section": false.');
       }
-      final all = args['all'] == true, whole = args['section'] == true ? section : null, written = whole != null && _hasInk('${(await api.note())['text']}', whole.split('\n').first);
+      final all = args['all'] == true, whole = args['section'] == true ? section : null, written = whole != null && _hasInk(await _noteText(api), whole.split('\n').first);
       final lines = text.trim().split('\n');
       final n = await _told(() async {
         try {

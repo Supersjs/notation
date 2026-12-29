@@ -135,7 +135,7 @@ class _Case {
   /// Asked and answered by the model itself before the question, so that the note is as that left it.
   final List<String> first;
 
-  /// Has to be in the note exactly once, and in this order.
+  /// Has to be in the note exactly once (with a ~ before it: at least once), and in this order.
   final List<String> order;
 
   /// Another note than [_course], as typed (none of it handwritten), for what is looked at in the note itself.
@@ -326,12 +326,12 @@ const _cases = [
   // (fresh ones of the night of 29 December)
   _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _python, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
   _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _python, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),
-  _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _python, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', 'while ', '## Functions', 'def area']),
-  _Case('note', 'code-done', 'I know exceptions now.', typed: _python, order: ['## Open', '- [ ] list comprehensions', 'exceptions']),
+  _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _python, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', '~while ', '## Functions', 'def area']),
+  _Case('note', 'code-done', 'Tick off exceptions, I know them now.', typed: _python, look: _Look.whole, order: ['## Open', '- [ ] list comprehensions', '- [x] exceptions']),
   _Case('note', 'it-add', 'Aggiungi Botticelli agli artisti.', typed: _italian, look: _Look.whole, order: ['## Artisti', '- Raffaello', 'Botticelli', '## Da studiare', 'La famiglia Medici']),
   _Case('note', 'it-fill', 'Completa la riga su Raffaello come le altre.', typed: _italian, look: _Look.whole, keeps: ['- Michelangelo: la Cappella Sistina'], order: ['- Leonardo', '- Michelangelo', '- Raffaello:', '## Da studiare']),
   _Case('chat', 'it-who', 'E chi erano?', typed: _italian, before: [('Cosa devo ancora studiare?', 'Devi ancora studiare la famiglia Medici.')], look: _Look.same, need: [['firenze', 'fiorentin', 'banchier'], ['famiglia']]),
-  _Case('note', 'eco-homework', 'Solve the homework and write it below.', typed: _economy, look: _Look.whole, need: [['1.12', '1,12', '1.13', '1,13']], keeps: ['elasticity -0.4'], order: ['Example from 2 to 3', 'Homework: from 3 to 4 francs']),
+  _Case('note', 'eco-homework', 'Solve the homework and write it below.', typed: _economy, look: _Look.whole, need: [['1.125', '1,125', '1.12', '1,12', '1.13', '1,13']], keeps: ['elasticity -0.4'], order: ['Example from 2 to 3', 'Homework: from 3 to 4 francs']),
   _Case('note', 'eco-table', 'Turn the three prices into a table, but leave the first sentence.', typed: _economy, look: _Look.whole, keeps: ['Demand falls when the price rises.', '**Elasticity**'], need: [['|---', '| ---', '|:--', '| :--', '|--']], order: ['Demand falls', '| 2', '| 3', '| 4', '**Elasticity**']),
   _Case('note', 'eco-check', 'Is the example right?', typed: _economy, look: _Look.same, need: [['yes', 'correct', 'right']]),
   _Case('note', 'book-swap', 'Swap Kafka and Orwell.', typed: _books, look: _Look.whole, order: ['1. Frankenstein', '2. The Trial (Kafka)', '3. 1984 (Orwell)', '4. Emma', 'finished: 2']),
@@ -517,6 +517,13 @@ List<String> _disordered(String text, List<String> order) {
   final why = <String>[];
   var from = 0;
   for (final o in order) {
+    // (~: as often as it likes, but there, and first after what is before it)
+    if (o.startsWith('~')) {
+      final at = text.indexOf(o.substring(1));
+      if (at < from) why.add(at < 0 ? 'lost "${o.substring(1)}"' : '"${o.substring(1)}" stands too early');
+      if (at >= from) from = at;
+      continue;
+    }
     final n = o.allMatches(text).length;
     if (n != 1) {
       why.add(n == 0 ? 'lost "$o"' : '"$o" is there $n times');

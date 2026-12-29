@@ -1143,6 +1143,9 @@ Map<int, int> _placedLines(List<String> old, List<String> wanted) {
 
   look((l) => true, (l) => l.trim());
   look((l) => _headingLevel(l) == 0, plain);
+  // (a list in a new order is often sent with new numbers already)
+  final number = RegExp(r'^\s*\d{1,3}[.)] ');
+  look((l) => number.hasMatch(l), (l) => number.hasMatch(l) ? plain(l.replaceFirst(number, '')) : '');
   look((l) => _headingLevel(l) > 0, plain);
   return placed;
 }
