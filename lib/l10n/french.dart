@@ -3398,6 +3398,8 @@ const frenchTexts = <String, String>{
   'When the change at the right place is still to come': 'Quand la modification au bon endroit reste à faire',
   'Assistant: the same call again and again': 'Assistant : le même appel encore et encore',
   'When something is to stay that a change took away': 'Quand on veut garder ce qu’une modification a enlevé',
+  'When the user answers a question of the assistant': 'Quand on répond à une question de l’assistant',
+  '{question} is the question the latest answer ended with': '{question} est la question sur laquelle la dernière réponse s’est terminée',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',

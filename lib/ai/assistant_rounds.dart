@@ -758,6 +758,10 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && call.args['section'] == false && deletesSection(turn.request) && RegExp(r'^\s*#{1,6} [^\n]+$').hasMatch('${call.args['text']}'.trimRight())) {
       call = AgentCall(call.name, {...call.args, 'section': true}, id: call.id);
     }
+    // (a new point for a list goes at its end, also when the heading above it is named: the tool finds the end. Dates may run the other way)
+    if (tool.name == 'note.insertText' && call.args['at'] == null && '${call.args['after'] ?? ''}'.trimLeft().startsWith('#') && RegExp(r'^\s*[-*+] [^\d]*$').hasMatch('${call.args['text']}') && !wantsFirst(turn.request)) {
+      call = AgentCall(call.name, {...call.args, 'at': 'end'}, id: call.id);
+    }
     // (a change that was meant for another place is taken back first: the same line is not to stand at both)
     if (tool.name == 'note.replaceText' && call.args['twice'] == true && meansOther(turn.request)) call = AgentCall(call.name, {...call.args}..remove('twice'), id: call.id);
     // (what is written somewhere says where it is from by itself: the numbers of the web are those of this answer only)

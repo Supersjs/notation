@@ -287,9 +287,16 @@ String? _sectionIn(String told, String text) {
   return at < 0 ? null : lines.take(at).where((l) => RegExp(r'^#{2,6} ').hasMatch(l)).lastOrNull;
 }
 
+/// A row of a table (or another line) without the bars around it and with single spaces, to compare it.
+String _asRow(String line) => line.trim().replaceAll(RegExp(r'^\||\|$'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
 /// Fails when a line of [text] is in the note already: a text is moved, not added once more.
 Future<void> _notThere(ExtensionApi api, String text) async {
   if (api is! PlacingApi) return;
+  // (the same row once more, with or without the bars around it)
+  if (!text.trim().contains('\n') && RegExp(r'[^\s|:-][^|]*\|').hasMatch(text) && (await _noteText(api)).split('\n').any((l) => l.trim().startsWith('|') && _asRow(l) == _asRow(text))) {
+    throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the table has this row already: "${text.trim()}". If you added it just now, it is done. Only if the row is to stand there twice, call this again with "twice": true.');
+  }
   for (final line in text.split('\n').map((l) => l.trim()).where((l) => l.length >= 25).take(30)) {
     final start = line.length > 90 ? line.substring(0, 90) : line;
     if (!(await (api as PlacingApi).placeOfText(line)).split('\n').any((l) => l.trim().startsWith(start))) continue;
@@ -389,6 +396,11 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
   for (final (tool, sent) in before) {
     if (tool == 'note.undo') own.clear();
     if (tool == 'note.insertText' && sent['text'] is String) own.add((sent['text'] as String).trim());
+  }
+  // (it was there twice, and one of the two is gone)
+  final row = _asRow(text);
+  if (own.where((t) => _asRow(t) == row).length - before.where((b) => b.$1 == 'note.deleteText' && b.$2['text'] is String && _asRow(b.$2['text'] as String) == row).length > 1) {
+    return '\nIt is still in the note once, as it should be: do not add it again.';
   }
   return own.contains(text.trim()) ? '\nThat was the text you added in this request yourself: it is not in the note any more. Was it at the wrong place? Then add it at the right one now with note.insertText. Do not say that it was added while it is not there.' : '';
 }
@@ -737,6 +749,24 @@ String? _numberBefore(String note, String text) {
   return ends.length == 1 ? ends.single : null;
 }
 
+/// The heading [after] with the list that stands right under it, when [text] is a point for that list: what comes after it is the end of
+/// the list. Null when it is no such point, or no list is there.
+String? _endOfList(String note, String after, String text) {
+  final point = RegExp(r'^\s*[-*+] '), lines = note.split('\n');
+  if (!after.trim().startsWith('#') || text.split('\n').any((l) => l.trim().isNotEmpty && !point.hasMatch(l))) return null;
+  final at = [for (final (i, l) in lines.indexed) if (l.trim() == after.trim()) i];
+  if (at.length != 1) return null;
+  var first = at.single + 1;
+  while (first < lines.length && lines[first].trim().isEmpty) {
+    first++;
+  }
+  var end = first;
+  while (end < lines.length && point.hasMatch(lines[end])) {
+    end++;
+  }
+  return end == first ? null : lines.sublist(at.single, end).join('\n');
+}
+
 /// The first line of the only numbered list of [note], when [text] is one line that is to be the first of it ("1. Dracula", at the start)
 /// and other lines stand above that list.
 String? _headOfList(String note, String text) {
@@ -836,7 +866,9 @@ final agentTools = <AgentTool>[
       final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
       _noPicture(text, await _noteText(api));
       final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
-      final after = top ? null : args['after'], before = top ? null : args['before'], at = top ? 'start' : args['at'];
+      final before = top ? null : args['before'], at = top ? 'start' : args['at'];
+      // (a point for the list under a heading that was named: at the end of that list, unless it is to be the first)
+      final after = top ? null : (args['at'] == 'end' && args['after'] is String ? _endOfList(await _noteText(api), args['after'] as String, text) : null) ?? args['after'];
       if (args['twice'] != true) {
         await _notThere(api, text);
         await _notATitle(api, text, [after, before]);

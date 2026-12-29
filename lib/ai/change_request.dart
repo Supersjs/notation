@@ -63,6 +63,9 @@ bool keepsOld(String request) => RegExp(r'^(?:(?:oh|sorry|wait|stop|halt|warte|a
         r'(?:the|my|die|den|das|der|meine?n?|les?|la|mes|mon|ma|los|las|el|mis?|il|lo|gli|i) (?!(?:new|neuen?|neues?|nouve\w+|nuev\w+|nuov\w+|rest|reste|resto)\b)\w')
     .hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [request] names the top of something as the place ("as the first point", "ganz oben").
+bool wantsFirst(String request) => RegExp(r'\b(?:first|top|start|beginning|above|before|priority|erste[nrs]?|zuerst|oben|anfang|beginn|vor|premier|premiere|debut|haut|avant|primer|primero|primera|principio|arriba|antes|primo|prima|inizio|alto|sopra)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [request] wants what stands there turned into a table or a list ("Turn the first two sentences into a table").
 bool turnsInto(String request) => RegExp(r'\b(?:(?:turn|convert|change|transform|make|put) (?:\w+ ){1,8}?(?:into|in) (?:an? )?(?:\w+ )?(?:table|list)|make (?:an? )?(?:\w+ )?(?:table|list) (?:out of|from)|'
         r'mach\w* aus (?:\w+ ){1,8}?(?:tabelle|liste)|(?:wandle|wandel|verwandle|forme?) (?:\w+ ){1,8}?in (?:eine )?(?:\w+ )?(?:tabelle|liste)|'

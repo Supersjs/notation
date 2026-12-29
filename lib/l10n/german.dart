@@ -3568,6 +3568,8 @@ const germanTexts = <String, String>{
   'When the change at the right place is still to come': 'Wenn die Änderung am richtigen Ort noch fehlt',
   'Assistant: the same call again and again': 'Assistent: immer wieder derselbe Aufruf',
   'When something is to stay that a change took away': 'Wenn etwas bleiben soll, was eine Änderung weggenommen hat',
+  'When the user answers a question of the assistant': 'Wenn auf eine Frage des Assistenten geantwortet wird',
+  '{question} is the question the latest answer ended with': '{question} ist die Frage, mit der die letzte Antwort endete',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

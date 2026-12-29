@@ -429,7 +429,7 @@ const _cases = [
   _Case('note', 'rev-add', 'Ergänze 1791 die Verfassung.', typed: _rev9, look: _Look.whole, order: ['1789: Sturm', '1791', '1793: Hinrichtung', '1799: Napoleon', '## Folgen'], need: [['verfassung']]),
   _Case('note', 'rev-cause', 'Mir fehlt bei den Ursachen noch die Aufklärung.', typed: _rev9, look: _Look.whole, order: ['## Ursachen', '- Staatsschulden', '- Missernten', 'Aufklärung', '## Verlauf']),
   _Case('note', 'rev-quiz', 'Frag mich etwas zum Verlauf, ohne die Antwort zu verraten.', typed: _rev9, look: _Look.same, need: [['?']]),
-  _Case('chat', 'rev-level', 'Doch lieber wieder als Liste mit Punkten.', typed: _rev9, first: ['Schreib die Ursachen als einen Satz.'], look: _Look.whole, order: ['## Ursachen', '- ', '## Verlauf'], need: [['staatsschulden'], ['missernten']]),
+  _Case('chat', 'rev-level', 'Doch lieber wieder als Liste mit Punkten.', typed: _rev9, first: ['Schreib die Ursachen als einen Satz.'], look: _Look.whole, order: ['## Ursachen', '- Staatsschulden', '- Missernten', '## Verlauf']),
   _Case('note', 'verb-row', 'Añade el verbo beber a la tabla.', typed: _lang9, look: _Look.whole, order: ['| hablar |', '| comer |', '| vivir |', '| beber | bebo | bebes |', '## Notas']),
   _Case('note', 'verb-col', 'Falta la columna de él.', typed: _lang9, look: _Look.whole, need: [['habla |'], ['come |'], ['vive |']], keeps: ['Los verbos en -ar son los más comunes.']),
   _Case('chat', 'rev-answer', 'The storming of the Bastille.', typed: _rev9, before: [('Quiz me on 1789.', 'Gladly. Which event of 1789 is in your note?')], look: _Look.same, need: [['right', 'correct', 'yes', 'exactly', 'well done']]),

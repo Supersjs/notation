@@ -3398,6 +3398,8 @@ const spanishTexts = <String, String>{
   'When the change at the right place is still to come': 'Cuando falta el cambio en el lugar correcto',
   'Assistant: the same call again and again': 'Asistente: la misma llamada una y otra vez',
   'When something is to stay that a change took away': 'Cuando debe quedarse algo que un cambio ha quitado',
+  'When the user answers a question of the assistant': 'Cuando se responde a una pregunta del asistente',
+  '{question} is the question the latest answer ended with': '{question} es la pregunta con la que terminó la última respuesta',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

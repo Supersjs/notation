@@ -231,7 +231,7 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_ofChatOnly) AiTexts.otherFormHere.fill(), if (note.isEmpty && mayEdit && !_tutoring && !_justAsked && tellsFact(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.toldFact.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, ?_aboutMyQuestion, if (_ofChatOnly) AiTexts.otherFormHere.fill(), if (note.isEmpty && mayEdit && !_tutoring && !_justAsked && tellsFact(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.toldFact.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
 
   /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
   /// may take an older one. Null when there is none, or none that may be shown.
@@ -276,9 +276,23 @@ extension AssistantTutor on AssistantChat {
   }
 
   /// Whether the answer before ended with a question: what the person says now answers it, and is no news for the note.
-  bool get _justAsked {
+  bool get _justAsked => _lastQuestion != null;
+
+  /// The question that the answer before ended with, null when it ended with none.
+  String? get _lastQuestion {
     final answers = [for (final m in messages) if (!m.fromUser) m];
-    return answers.length > 1 && RegExp(r'\?\W*$').hasMatch(answers[answers.length - 2].text.trimRight());
+    if (answers.length < 2 || answers[answers.length - 2].failed || answers[answers.length - 2].hidden != null) return null;
+    final text = answers[answers.length - 2].text.trimRight();
+    if (!RegExp(r'\?\W*$').hasMatch(text)) return null;
+    final question = text.split(RegExp(r'\n|(?<=[.!?:]) +(?=\S)')).lastWhere((s) => s.contains('?'), orElse: () => text).trim();
+    return question.length > 300 ? question.substring(question.length - 300) : question;
+  }
+
+  /// What is said to a message that answers the assistant's own question, and asks or orders nothing itself.
+  String? get _aboutMyQuestion {
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (!_followsChat || _tutoring || said.contains('?') || asksForChange(said)) return null;
+    return switch (_lastQuestion) { final question? => AiTexts.answersYou.fill({'question': question}), null => null };
   }
 
   /// Whether another form is wanted ("a bit friendlier") of an answer that stands in the conversation only.
