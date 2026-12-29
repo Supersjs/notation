@@ -83,7 +83,11 @@ void main() {
     PathProviderPlatform.instance = _Paths(dir.path);
     FilePickerPlatform.instance = FakeFilePicker(pick: paths);
     await tester.pumpWidget(MaterialApp(home: FixedPageNoteEditor(key: ValueKey(id), noteId: id, repository: repo)));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    // (until the note is loaded there is a spinner, which never settles: a slow machine needs longer than any fixed wait)
+    for (var i = 0; i < 200 && find.byKey(const ValueKey('add-collage')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('add-collage')));
     for (var i = 0; i < 80; i++) {
