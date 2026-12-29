@@ -209,6 +209,12 @@ const _psy10 = '# Gedächtnis\n\n## Kurzzeitgedächtnis\nHält etwa 7 Einheiten.
 const _astro10 = '# Planets\n| Planet | Moons | Type |\n|---|---|---|\n| Mars | 2 | rocky |\n| Jupiter | 95 | gas |\n| Venus | 0 | rocky |\n\nPluto is a dwarf planet.\n\n## Questions\n1. Why is Venus hotter than Mercury?\n2. Which planet has rings?';
 const _debate10 = '# Debate: phones at school\n\n## For\n- quick to look things up\n- parents can call\n\n## Against\n- distraction\n- parents can call\n- cheating\n\n## My part\nI open the debate. Two minutes.';
 
+const _art11 = '# Impressionnisme\n\nNaît à Paris vers 1870.\n\n## Peintres\n- Monet : Impression, soleil levant\n- Degas : les danseuses\n- Renoir\n\n## Techniques\nTouches rapides, couleurs claires.\n\n## Examen\nJeudi 8 janvier, salle 3';
+const _ling11 = '# Phonetics\n\n## Vowels\nMade without blocking the air.\n\n## Consonants\n- p, b: both lips\n- t, d: tongue behind the teeth\n- k, g: back of the tongue\n\n## Homework\n- [ ] record five words\n- [ ] read pages 20 to 34\n\n## Unclear\nWhat is a glottal stop?';
+const _nutri11 = '# Ernährung\n| Nährstoff | kcal pro g |\n|---|---|\n| Fett | 9 |\n| Eiweiss | 4 |\n| Kohlenhydrate | 4 |\n\nTagesbedarf: etwa 2000 kcal\n\n## Vitamine\nA: Augen\nC: Abwehr\nD: Knochen';
+const _soc11 = 'Interview project\nGoal: 10 interviews by Friday\n\nDone so far\n- Mrs. Novak, baker\n- Mr. Ilic, bus driver\n\nQuestions\n1. How long have you lived here?\n2. What has changed?\n3. What do you miss?\n\nRecorder is in the bag of Tom.';
+const _algo11 = '# Statistik mit R\n\n## Daten laden\n```r\nx <- c(3, 5, 8)\n```\n\n## Mittelwert\n```r\nmean(x)\n```\nErgebnis: 5.33\n\n## Offen\n- Median\n- Boxplot';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -521,6 +527,27 @@ const _cases = [
   _Case('note', 'deb-open', 'Write an opening for my part and put it there.', typed: _debate10, look: _Look.whole, order: ['## Against', '- cheating', '## My part', 'I open the debate. Two minutes.'], keeps: ['- quick to look things up'], need: [['phone'], ['good morning', 'good afternoon', 'ladies', 'welcome', 'today', 'imagine', 'we ', 'phones']]),
   _Case('chat', 'deb-short', 'That is too long for two minutes, isn\'t it?', typed: _debate10, before: [('How many words should my opening have?', 'About 400 words.')], look: _Look.same, need: [['300', '260', '280', '250', '240', '200']]),
   _Case('chat', 'deb-thanks', 'Great, thanks! That is all for today.', typed: _debate10, first: ['Rename "My part" to "Opening".'], look: _Look.whole, keeps: ['## Opening\nI open the debate. Two minutes.', '- cheating'], never: ['my part']),
+  // (eleventh batch: follow-ups that only the conversation explains, and more languages)
+  _Case('note', 'art-line', 'Il manque le tableau de Renoir.', typed: _art11, look: _Look.whole, order: ['- Monet : Impression, soleil levant', '- Degas : les danseuses', '- Renoir', '## Techniques'], need: [['moulin', 'bal ', 'canotiers', 'parapluies', 'balançoire', 'loge']]),
+  _Case('chat', 'art-more', 'Et elle, qu\'est-ce qu\'elle a peint ?', typed: _art11, before: [('Il y avait aussi des femmes parmi eux ?', 'Oui, Berthe Morisot a participé à presque toutes les expositions impressionnistes.')], look: _Look.same, need: [['berceau', 'morisot', 'balcon', 'cache-cache', 'psyché', 'enfant', 'famil', 'portrait']]),
+  _Case('chat', 'art-add', 'Ajoute-la à la liste.', typed: _art11, before: [('Il y avait aussi des femmes parmi eux ?', 'Oui, Berthe Morisot a participé à presque toutes les expositions impressionnistes.')], look: _Look.whole, order: ['## Peintres', '- Renoir', 'Morisot', '## Techniques'], keeps: ['Jeudi 8 janvier, salle 3']),
+  _Case('note', 'art-room', "L'examen a lieu en salle 5, finalement.", typed: _art11, look: _Look.whole, keeps: ['Jeudi 8 janvier, salle 5', 'Touches rapides'], never: ['salle 3']),
+  _Case('note', 'ling-unclear', 'Answer what is unclear to me, in the note.', typed: _ling11, look: _Look.whole, need: [['vocal', 'throat', 'glottis']], order: ['## Unclear', 'What is a glottal stop?'], keeps: ['- p, b: both lips', '- [ ] record five words']),
+  _Case('note', 'ling-half', 'I have read up to page 27.', typed: _ling11, look: _Look.whole, need: [['27', '28']], keeps: ['- [ ] record five words', '- k, g: back of the tongue']),
+  _Case('chat', 'ling-which', 'And which of them are voiced?', typed: _ling11, before: [('Which consonants use the lips?', 'p and b: both are made with both lips.')], look: _Look.same, need: [['b']]),
+  _Case('chat', 'ling-example', 'Another one please, with a word.', typed: _ling11, before: [('Give me an example of a consonant made with the tongue.', 't: the tip of the tongue touches the ridge behind the teeth.')], look: _Look.same, need: [['as in', 'word', 'like', '“', '"', '*', "'"]], never: ['glottal']),
+  _Case('note', 'nut-row', 'Alkohol fehlt noch, 7 kcal.', typed: _nutri11, look: _Look.whole, order: ['| Fett | 9 |', '| Alkohol | 7 |', 'Tagesbedarf'], keeps: ['| Eiweiss | 4 |', 'C: Abwehr']),
+  _Case('note', 'nut-calc', 'Wie viel Gramm Fett wären der ganze Tagesbedarf?', typed: _nutri11, look: _Look.same, need: [['222']]),
+  _Case('note', 'nut-list', 'Mach aus den Vitaminen auch so eine Tabelle.', typed: _nutri11, look: _Look.whole, keeps: ['| Fett | 9 |', 'Tagesbedarf: etwa 2000 kcal'], order: ['## Vitamine', '| A |', '| C |', '| D |'], never: ['a: augen']),
+  _Case('chat', 'nut-back', 'Nein, die Liste war besser.', typed: _nutri11, first: ['Mach aus den Vitaminen auch so eine Tabelle.'], look: _Look.whole, order: ['## Vitamine', 'A: Augen', 'C: Abwehr', 'D: Knochen'], keeps: ['| Fett | 9 |'], never: ['| augen |']),
+  _Case('note', 'soc-done', 'I talked to Mrs. Weber today, she is a nurse.', typed: _soc11, look: _Look.whole, order: ['- Mrs. Novak, baker', '- Mr. Ilic, bus driver', 'Weber', 'Questions', '1. How long']),
+  _Case('note', 'soc-left', 'How many are left?', typed: _soc11, look: _Look.same, need: [['8', 'eight']]),
+  _Case('note', 'soc-question', 'Number two is too vague, make it more precise.', typed: _soc11, look: _Look.whole, order: ['1. How long have you lived here?', '\n2. ', '3. What do you miss?'], never: ['2. what has changed?\n']),
+  _Case('chat', 'soc-forget', 'Forget the last one, I will ask that myself.', typed: _soc11, before: [('Can you suggest two more questions?', '4. Where do you meet your neighbours?\n5. What would you change first?')], first: [], look: _Look.same, need: [['neighbour', 'ok', 'sure', 'got it', 'alright', 'left', 'drop', 'remov', 'leave', 'understood', 'noted']]),
+  _Case('chat', 'soc-one', 'Only add the first one.', typed: _soc11, before: [('Can you suggest two more questions?', '4. Where do you meet your neighbours?\n5. What would you change first?')], look: _Look.whole, order: ['3. What do you miss?', '4. Where do you meet your neighbours?', 'Recorder is in the bag'], never: ['change first']),
+  _Case('note', 'algo-median', 'Ergänze den Median wie den Mittelwert, und nimm ihn bei Offen raus.', typed: _algo11, look: _Look.whole, order: ['## Mittelwert', 'Ergebnis: 5.33', 'median(x)', '## Offen', '- Boxplot'], never: ['- median']),
+  _Case('note', 'algo-check', 'Stimmt das Ergebnis?', typed: _algo11, look: _Look.same, need: [['ja', 'stimmt', 'richtig', 'korrekt']]),
+  _Case('chat', 'algo-lang', 'Und wie geht das in Python?', typed: _algo11, before: [('Wie berechne ich den Median?', 'In R mit median(x); für 3, 5, 8 ist er 5.')], look: _Look.same, need: [['median'], ['statistics', 'numpy', 'np.']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

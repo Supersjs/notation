@@ -233,7 +233,31 @@ String _replacementOf(Map<String, Object?> args) {
   final given = args['replacement'], to = given is String ? _realBreaks(given) : given;
   if (to is! String) throw ExtensionError('"replacement" has to be text.');
   // (the handwriting stays: a copy of it is not put beside it)
-  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _ruled(pipedTables(_plainHeadings(_unmarked(to))), _text(args, 'find'));
+  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : codeInLine(_ruled(pipedTables(_plainHeadings(_unmarked(to))), _text(args, 'find')), _text(args, 'find'));
+}
+
+/// Fails when [find] is nothing but the mark of a line ("- [ ]") that more than one line of [note] begins with: it would be the first one.
+void _onlyAMark(String note, String find) {
+  final mark = find.trim();
+  if (!RegExp(r'^(?:[-*+]|#{1,6}|\d+[.)])?\s*(?:\[[ xX]?\])?$').hasMatch(mark) || mark.isEmpty) return;
+  final lines = [for (final l in note.split('\n')) if (l.trimLeft().startsWith(mark)) l.trim()];
+  if (lines.length < 2) return;
+  throw ToldError(tr('This line is in the note more than once: "{text}"', {'text': mark}), 'Nothing was changed: "$mark" is only the mark of a line, and ${lines.length} lines begin with it. Call note.replaceText again with the whole line as "find", copied from here:\n${lines.take(12).join('\n')}');
+}
+
+/// [to] without the single space that slipped in before a line of code, when neither [find] nor the line above it has one.
+String codeInLine(String to, String find) {
+  if (!to.contains('```') && !find.contains('```')) return to;
+  final lines = to.split('\n'), had = find.split('\n').toSet();
+  var code = false;
+  for (final (i, l) in lines.indexed) {
+    if (l.trimLeft().startsWith('```')) {
+      code = !code;
+    } else if (code && i > 0 && RegExp(r'^ \S').hasMatch(l) && RegExp(r'^\S').hasMatch(lines[i - 1]) && !had.contains(l) && !lines.any((o) => o != l && RegExp(r'^ \S').hasMatch(o))) {
+      lines[i] = l.substring(1);
+    }
+  }
+  return lines.join('\n');
 }
 
 /// The table [to] with the line under its head, when [find] is a table that has one and it was left out: the rows would be no table any more.
@@ -873,15 +897,18 @@ bool isTotal(String text) => !text.trim().contains('\n') && RegExp(r'^\W*(?:(?:t
 String? _endOfList(String note, String after, String text) {
   // (a total goes below all the lines it adds up)
   final point = isTotal(text) ? RegExp(r'^(?!\s*#)\s*\S') : RegExp(r'^\s*[-*+] '), lines = note.split('\n');
-  if (!after.trim().startsWith('#') || text.split('\n').any((l) => l.trim().isNotEmpty && !point.hasMatch(l))) return null;
-  final at = [for (final (i, l) in lines.indexed) if (l.trim() == after.trim()) i];
-  if (at.length != 1) return null;
+  if (text.split('\n').any((l) => l.trim().isNotEmpty && !point.hasMatch(l))) return null;
+  // (the heading may be named without its mark, when no other line says just that)
+  final at = [for (final (i, l) in lines.indexed) if (after.trim().startsWith('#') ? l.trim() == after.trim() : _wordsOf(l) == _wordsOf(after)) i];
+  if (at.length != 1 || !RegExp(r'^#{1,6} ').hasMatch(lines[at.single])) return null;
   var first = at.single + 1;
   while (first < lines.length && lines[first].trim().isEmpty) {
     first++;
   }
   var end = first;
-  while (end < lines.length && point.hasMatch(lines[end])) {
+  // (a sentence stands there and no list: the points go below it, not between the heading and what it says)
+  final goes = first < lines.length && point.hasMatch(lines[first]) ? point : RegExp(r'^(?!\s*(?:#|\||```))\s*\S');
+  while (end < lines.length && goes.hasMatch(lines[end])) {
     end++;
   }
   return end == first ? null : lines.sublist(at.single, end).join('\n');
@@ -1185,6 +1212,7 @@ final agentTools = <AgentTool>[
     run: (api, args) async {
       final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
       _noPicture(to, await _noteText(api));
+      if (args['all'] != true) _onlyAMark(await _noteText(api), find.text);
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
       _notItsNumber(find.text, to);
