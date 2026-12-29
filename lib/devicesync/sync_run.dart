@@ -314,6 +314,16 @@ class SyncRun {
     _changeTimer = Timer(hub.changeDelay, () => syncOnlinePeers(force: true));
   }
 
+  /// [peer] has something new and asks for a sync. While one with it is still running, that one may have read the other library before
+  /// the change: once more afterwards (or the change would wait for the next sync from time to time).
+  void poked(String peer) {
+    if (running.contains(peer)) {
+      _resyncAfter = true;
+    } else {
+      unawaited(meet(peer));
+    }
+  }
+
   /// Syncs with the devices that are online: those with the lower id are asked to connect, the others connect themselves.
   void syncOnlinePeers({bool force = false}) {
     final me = hub.ids.identity?.id;

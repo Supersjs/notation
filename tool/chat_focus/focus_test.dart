@@ -149,6 +149,14 @@ class _Case {
   const _Case(this.kind, this.id, this.question, {this.typed, this.selected = '', this.all = false, this.long = false, this.under = '', this.keeps = const [], this.first = const [], this.order = const [], this.apart = const [], this.before = const [], this.look = _Look.answer, this.need = const [], this.never = const []});
 }
 
+/// Dates out of order, one of them with a remark under it.
+const _keyDates = '# Key dates\n- 1848: revolutions in many countries\n- 1789: French Revolution begins\n- 1918: end of the First World War\n- 1815: Congress of Vienna\n  - remember: Metternich\n- 1914: start of the First World War\n- 1871: German Empire founded';
+
+/// Two subjects written down as they came.
+const _mixed = 'Osmose: Wasser wandert durch die Membran\nKreis: \$A = \\pi r^2\$\nDiffusion: Teilchen verteilen sich\nTrapez: \$A = \\frac{a+c}{2} h\$\n✱ Test am Montag\nTurgor: Druck in der Pflanzenzelle';
+
+const _week = '# Week 12\nChemistry was about buffers.\n\n## To do\n- [ ] maths sheet (Friday)\n- [ ] lab report (Tuesday)\n- [x] read chapter 5 (Wednesday)\n\n## Questions\nWhy does the pH hardly change?';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -319,6 +327,12 @@ const _cases = [
   _Case('note', 'note-summary', 'Summarise my note.', before: _leagues, need: [['join'], ['transaction'], ['key', 'normal form']], never: ['athens', 'sparta']),
   _Case('note', 'note-join', 'According to my note, what does a left join keep?', before: _leagues, need: [['every row', 'all rows', 'all the rows', 'every single row', 'each row', 'all of the rows']], never: ['athens', 'sparta', 'delian']),
   _Case('note', 'note-web', 'Search the web for more about isolation levels in my note.', before: _greek, look: _Look.web, need: [['isolation', 'transaction']], never: _about),
+  // (a note is put in order: every line is there afterwards, none made up, and the look of the rest stays)
+  _Case('note', 'sort-dates', 'Sort this by date please.', typed: _keyDates, look: _Look.whole, order: ['# Key dates', '1789', '1815', 'Metternich', '1848', '1871', '1914', '1918']),
+  _Case('note', 'sort-topics', 'Ordne meine Notizen nach Themen.', typed: _mixed, look: _Look.whole, need: [['# ']], keeps: ['Osmose: Wasser wandert durch die Membran', r'Kreis: $A = \pi r^2$', 'Diffusion: Teilchen verteilen sich', r'Trapez: $A = \frac{a+c}{2} h$', '✱ Test am Montag', 'Turgor: Druck in der Pflanzenzelle'], apart: [('osmose', 'kreis'), ('diffusion', 'trapez'), ('turgor', 'kreis'), ('osmose', 'trapez')]),
+  _Case('note', 'sort-part', 'Put the to-dos in the order of their due dates, leave everything else.', typed: _week, look: _Look.whole, order: ['# Week 12', 'Chemistry was about buffers.', '## To do', 'lab report (Tuesday)', 'read chapter 5 (Wednesday)', 'maths sheet (Friday)', '## Questions', 'Why does the pH hardly change?']),
+  _Case('note', 'sort-again', 'No, newest first.', typed: _keyDates, first: ['Sort this by date please.'], look: _Look.whole, order: ['# Key dates', '1918', '1914', '1871', '1848', '1815', 'Metternich', '1789']),
+  _Case('note', 'sort-only-say', 'In what order would you study these?', typed: _mixed, look: _Look.same, need: [['osmos', 'diffusion', 'trapez', 'kreis', 'circle']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
