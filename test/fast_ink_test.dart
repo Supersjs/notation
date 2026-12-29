@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +29,7 @@ void main() {
     nativeAvailable = true;
     nativeDraws = true;
     FastInk.reset();
+    FastInk.rastered = () async {};
   });
 
   void fakeNative(WidgetTester tester) {
@@ -158,6 +161,35 @@ void main() {
     expect(withNative.single.width, plain.single.width);
     expect(withNative.single.color, plain.single.color);
     expect(withNative.single.brush, plain.single.brush);
+  });
+
+  onAndroid('native is told that a line is over only when Flutter has drawn its frame, and which line it is', (tester) async {
+    fakeNative(tester);
+    await tester.runAsync(FastInk.check);
+    final (repo, id) = await note(tester);
+    await openInDraw(tester, repo, id, StylusSettings.inMemory(fastInk: true, predict: false));
+    calls.clear();
+    final frames = <Completer<void>>[];
+    FastInk.rastered = () {
+      frames.add(Completer<void>());
+      return frames.last.future;
+    };
+
+    // the second line is begun (and written) while the first is not on the screen yet
+    await write(tester, pageOrigin(tester));
+    await write(tester, pageOrigin(tester) + const Offset(0, 60));
+    expect(calls.map((c) => c.method), ['begin', 'begin'], reason: 'neither frame is drawn');
+    final lines = [for (final c in calls) (c.arguments as Map)['line'] as int];
+    expect(lines.toSet().length, 2);
+
+    calls.clear();
+    for (final f in frames) {
+      f.complete();
+      await tester.pump();
+    }
+    expect(calls.map((c) => c.method), ['end', 'end']);
+    expect([for (final c in calls) (c.arguments as Map)['line']], lines);
+    await saved(tester, repo, id); // (lets the save timer run)
   });
 
   onAndroid('a finger, or the highlighter, is the Flutter path', (tester) async {

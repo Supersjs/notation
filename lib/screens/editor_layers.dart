@@ -131,7 +131,8 @@ extension _EditorLayers on _FixedPageNoteEditorState {
       unawaited(FastInk.cancel());
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end()));
+    final line = FastInk.line; // (the next line may have begun when this one is on the screen)
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(FastInk.end(line)));
     WidgetsBinding.instance.scheduleFrame();
   }
 
