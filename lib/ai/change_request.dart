@@ -49,6 +49,14 @@ bool meansOther(String request) => _other.hasMatch(_words(_plain(request)).join(
 final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
     r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
 
+/// Whether [request] asks for a section to be deleted, and not only for its heading.
+bool deletesSection(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return RegExp(r'\b(?:delete|remove|get rid of|drop|erase|losch\w*|loesch\w*|entfern\w*|supprim\w*|enlev\w*|elimin\w*|borra\w*|quita\w*|cancell\w*|togli\w*)\b').hasMatch(said) &&
+      RegExp(r'\b(?:section|chapter|abschnitt\w*|kapitel\w*|partie|chapitre|seccion|capitulo|sezione|capitolo)\b').hasMatch(said) &&
+      !RegExp(r'\b(?:headings?|titles?|only|uberschrift\w*|ueberschrift\w*|titel|nur|titres?|seulement|titulos?|solo|titol[oi]|merge|together|zusammen\w*|ensemble)\b').hasMatch(said);
+}
+
 /// Whether [request] wants back what was there before the last change ("put the old title back").
 bool wantsBack(String request) => RegExp(
         r'\b(?:(?:put|bring|get|want|give me) (?:\w+ ){0,5}?back\b|restore|revert|undo|as it was|like it was|how it was|(?:the|my) (?:old|previous|original) (?:\w+ ){0,2}?(?:back|again)|'

@@ -340,6 +340,25 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form'}), contains('nowhere in the note now'));
       expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form\nEvery column.'}), '');
       expect(deletedForHeading([('note.deleteText', {'text': 'Keys'})], 'note.insertText', {'text': '## Views'}), '');
+      // (what leaves the request undone is told)
+      const sql = {'text': '## Transactions', 'section': false};
+      expect(stillToDo('Delete the section about transactions.', const [], 'note.deleteText', sql), contains('not only its heading'));
+      for (final m in ['Delete the heading of the section about transactions.', 'Merge the two sections, remove the second one', 'Remove the duplicate']) {
+        expect(stillToDo(m, const [], 'note.deleteText', sql), '', reason: m);
+      }
+      const put = ('note.insertText', {'text': 'while x:\n  y', 'after': 'for'});
+      expect(stillToDo('Add a loop', [put], 'note.deleteText', {'text': 'while x:\n  y'}), contains('added in this request yourself'));
+      expect(stillToDo('Add a loop', [put, ('note.undo', const {})], 'note.deleteText', {'text': 'while x:\n  y'}), '');
+      expect(stillToDo('I meant the third paragraph, not the second one.', const [], 'note.undo', const {}), contains('do the same there now'));
+      expect(stillToDo('Undo that', const [], 'note.undo', const {}), '');
+      // (an open line is filled in where it is; an answer below its question is not one)
+      final v = _Editor('la maison = house\nla cuisine = ?\nle jardin = garden\nWhen was it?');
+      await expectLater(named('note.insertText').run(v, {'text': 'la cuisine = kitchen', 'after': 'le jardin'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('"la cuisine = ?" as "find"'))));
+      expect(await named('note.insertText').run(v, {'text': 'When was it? In 1517.', 'after': 'When was it?', 'twice': true}), startsWith('Done'));
+      expect(await named('note.insertText').run(v, {'text': 'la porte = door', 'after': 'la cuisine'}), startsWith('Done'));
+      // (a heading without its mark)
+      final p = _Editor('- cell\n- page 34');
+      expect(await named('note.arrange').run(p, {'text': '- cell\nHomework\n- page 34'}), contains('"Homework" is a line of plain text now'));
       // (a line that an earlier call of the same request deleted)
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');

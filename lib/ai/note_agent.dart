@@ -1,5 +1,6 @@
 import '../graph/concept_answer.dart' show ConceptApi;
 import 'ai_texts.dart';
+import 'change_request.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Color;
@@ -356,6 +357,25 @@ String deletedForHeading(Iterable<(String, Map<String, Object?>)> before, String
   return gone.isEmpty ? '' : '\nYou deleted "${_shortened(gone.last)}" in this request, and it is nowhere in the note now. Was it to stand under this heading? Then add it there now with note.insertText: the user must not lose it.';
 }
 
+/// What to tell a model that worked on [request] when its call of [name] with [args], which worked, leaves the request undone after the
+/// calls [before] it: it took out what it had put in itself, deleted only the heading of a section, or took back a change that was
+/// meant for something else and stopped there. Empty otherwise.
+String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  if (name == 'note.undo') return meansOther(request) && args['all'] != true ? '\nThis only took your change back. The user meant another text or another place: do the same there now, before you answer.' : '';
+  if (name != 'note.deleteText') return '';
+  final text = args['text'] ?? args.values.firstOrNull;
+  if (text is! String) return '';
+  if (args['section'] == false && RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) && deletesSection(request)) {
+    return '\nThe user asked for the section to be deleted, not only its heading. Delete the lines that stood under this heading now, each with note.deleteText.';
+  }
+  final own = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') own.clear();
+    if (tool == 'note.insertText' && sent['text'] is String) own.add((sent['text'] as String).trim());
+  }
+  return own.contains(text.trim()) ? '\nThat was the text you added in this request yourself: it is not in the note any more. Was it at the wrong place? Then add it at the right one now with note.insertText. Do not say that it was added while it is not there.' : '';
+}
+
 /// Whether the call of tool [name] with [args] would delete a text that one of the calls [before] it (those that worked, in this request)
 /// moved: a model that takes a move for a copy "cleans up" the old place, and the only copy would be gone.
 bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
@@ -429,6 +449,18 @@ String? _completes(String note, String text, List<Object?> place) {
     if (words.length < 3 || p.trim().contains('\n') || !said.startsWith(words) || !RegExp(r'^\s*[:=(,\u2013\u2014-]').hasMatch(said.substring(words.length))) continue;
     final line = note.split('\n').where((l) => _wordsOf(l) == words && !RegExp(r'^#{1,6} ').hasMatch(l.trim())).firstOrNull;
     if (line != null) return line.trim();
+  }
+  return null;
+}
+
+/// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
+({String open, String filled})? _fillsIn(String note, String text) {
+  for (final l in note.split('\n')) {
+    final m = RegExp(r'^(.*\S)\s*(?:\?|\.\.\.|\u2026|_{2,})$').firstMatch(_wordsOf(l));
+    // (what is left open stands after a sign: a question that is answered is no such line)
+    if (m == null || !RegExp(r'[=:\u2192\u2013-]$').hasMatch(m[1]!)) continue;
+    final filled = text.split('\n').where((t) => _wordsOf(t).startsWith(m[1]!) && _wordsOf(t) != _wordsOf(l) && _wordsOf(t).length > m[1]!.length).firstOrNull;
+    if (filled != null) return (open: l.trim(), filled: filled.trim());
   }
   return null;
 }
@@ -556,6 +588,11 @@ final agentTools = <AgentTool>[
           throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was added: the line "$line" would be there twice, once as it was and once with more to it. To complete it, call note.replaceText with that line as "find" and the whole new line as "replacement". If it is to stand there twice, call this again with "twice": true.');
         }
       }
+      if (args['twice'] != true) {
+        if (_fillsIn(await _noteText(api), text) case final line?) {
+          throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line.open)}), 'Nothing was added: the line "${line.open}" is open in the note, and would stand there beside the one that fills it in. Fill in the open lines where they are: call note.replaceText with "${line.open}" as "find" and "${line.filled}" as "replacement", and the same for each other one. If it is to stand there twice, call this again with "twice": true.');
+        }
+      }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
       final goesOn = named || at == 'start' ? null : _numberBefore(await _noteText(api), text);
@@ -645,7 +682,10 @@ final agentTools = <AgentTool>[
           for (final a in split.added) {
             await _told(() => api.insertTextAt(a.line, after: a.after, before: a.before));
           }
-          return 'Done: the lines stand in the new order, none is lost, and what was not in the note was added: ${split.added.map((a) => '"${_shortened(a.line)}"').join(', ')}. Were the lines only to be put in order? Then delete what was added.${ink ? _inkStays : ''}';
+          // (a heading written without its mark is a line like the others)
+          final plain = [for (final a in split.added) if (a.line.length < 50 && !RegExp(r'^(?:#{1,6} |[-*+|>] ?|\d+[.)] )|[.!?;,]$').hasMatch(a.line)) a.line];
+          final marks = plain.isEmpty ? '' : ' ${plain.map((l) => '"$l"').join(' and ')} ${plain.length == 1 ? 'is a line' : 'are lines'} of plain text now, not ${plain.length == 1 ? 'a heading' : 'headings'}. Meant as ${plain.length == 1 ? 'a heading' : 'headings'}? Then write "## " before ${plain.length == 1 ? 'it' : 'each'} with note.replaceText.';
+          return 'Done: the lines stand in the new order, none is lost, and what was not in the note was added: ${split.added.map((a) => '"${_shortened(a.line)}"').join(', ')}. Were the lines only to be put in order? Then delete what was added.$marks${ink ? _inkStays : ''}';
         }
         // (two sections put together: the heading that is not needed any more goes)
         if (_headingsLeftOut(await _noteText(api), e) case final headings?) {

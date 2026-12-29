@@ -69,7 +69,10 @@ class _Turn {
   final Set<String>? open;
   final String? Function(String name)? groupOf;
 
-  const _Turn(this.tools, this.answer, this.done, {required this.readOnly, required this.directly, required this.openNote, this.beside = false, this.open, this.groupOf});
+  /// What the person asked for.
+  final String request;
+
+  const _Turn(this.tools, this.answer, this.done, {required this.readOnly, required this.directly, required this.openNote, this.beside = false, this.open, this.groupOf, this.request = ''});
 }
 
 /// A call that can be done.
@@ -577,7 +580,7 @@ extension _Rounds on AssistantChat {
           if (words.isNotEmpty && answer.steps.lastOrNull?.isNote == true) answer.steps = answer.steps.sublist(0, answer.steps.length - 1);
           return false;
         }
-        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, beside: openToo, open: open, groupOf: groupOf);
+        final turn = _Turn(tools, answer, done, readOnly: readOnly, directly: directly, openNote: !allNotes || openToo, beside: openToo, open: open, groupOf: groupOf, request: request);
         final together = _together(agent, turn, calls, at, most);
         if (together != null) {
           results.addAll(await _askTogether(agent, turn, together));
@@ -924,7 +927,8 @@ extension _Rounds on AssistantChat {
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;
       step.state = AgentStepState.done;
-      final lost = deletedForHeading([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)], tool.name, call.args);
+      final before = [for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)];
+      final lost = '${deletedForHeading(before, tool.name, call.args)}${stillToDo(turn.request, before, tool.name, call.args)}';
       return () {
         final told = '${_fit(call.name, result)}$lost';
         if (doc != null) _citable(turn.answer, doc, told);

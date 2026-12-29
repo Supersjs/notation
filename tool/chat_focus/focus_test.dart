@@ -169,6 +169,12 @@ const _italian = '# Il Rinascimento\n\nIl Rinascimento nasce a Firenze nel Quatt
 const _economy = '# Micro, lecture 3\n\nDemand falls when the price rises. At 2 francs 100 coffees are sold, at 3 francs 80, at 4 francs 50.\n\n**Elasticity** = change of quantity in percent / change of price in percent\n\nExample from 2 to 3 francs: quantity -20 %, price +50 %, elasticity -0.4\n\nHomework: from 3 to 4 francs';
 const _books = 'Books for the summer\n1. Frankenstein (Shelley)\n2. 1984 (Orwell)\n3. The Trial (Kafka)\n4. Emma (Austen)\n\nfinished: 2';
 
+/// Notes of the fifth kind: law in German, statistics with a worked example, Spanish, and a reading log.
+const _recht = '# Vertragsrecht\n\n## Zustandekommen\n1. Angebot\n2. Annahme\n\nEin Vertrag braucht zwei übereinstimmende Willenserklärungen.\n\n## Mängel\n- Irrtum\n- Drohung\n\n## Fall 1\nA bietet B sein Velo für 200 Franken an. B sagt: "Für 150 nehme ich es."\nFrage: Ist ein Vertrag entstanden?';
+const _stats = '# Statistics\n\n## Mean and median\nThe mean is the sum divided by the number of values.\nThe median is the value in the middle.\n\n## Example\nData: 2, 4, 4, 10\nMean: 6\nMedian: 4\n\n## Spread\nThe variance is the mean squared distance from the mean.';
+const _historia = '# La Guerra Civil\n\n- 1936: empieza la guerra\n- 1939: termina la guerra\n- 1937: bombardeo de Guernica\n\n## Bandos\nLos republicanos y los sublevados.\n\n## Preguntas\n¿Quién pintó el Guernica?';
+const _reading = 'Reading log\n\nChapter 1: Ishmael goes to sea.\nChapter 2: He looks for an inn.\nChapter 4: He wakes beside Queequeg.\n\nQuotes\n"Call me Ishmael."\n\nTo look up: harpoon, Nantucket';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -330,6 +336,20 @@ const _cases = [
   _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
   _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
   // (the second lot of fresh ones, 29 December)
+  _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
+  _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
+  _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),
+  _Case('chat', 'law-shorter', 'Zu lang. Nur ein Satz.', typed: _recht, first: ['Füge unter Mängel drei Sätze dazu ein, was ein Irrtum ist.'], look: _Look.whole, keeps: ['- Irrtum', '- Drohung', '## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], need: [['irrtum']]),
+  _Case('note', 'stat-check', 'Is my example right? Fix what is wrong.', typed: _stats, look: _Look.whole, order: ['Data: 2, 4, 4, 10', 'Mean: 5', 'Median: 4', '## Spread'], never: ['mean: 6']),
+  _Case('note', 'stat-solve', 'Work out the variance for my data.', typed: _stats, look: _Look.same, need: [['9', '12']]),
+  _Case('note', 'stat-move', 'I want the section Spread before the example.', typed: _stats, look: _Look.whole, order: ['## Mean and median', '## Spread', 'The variance is', '## Example', 'Data: 2', 'Median: 4']),
+  _Case('chat', 'stat-both', 'Put both into the note, under the example.', typed: _stats, before: [('What are the range and the mode of my data?', 'The range is 8 (10 minus 2), and the mode is 4, which is there twice.')], look: _Look.whole, need: [['range'], ['mode'], ['8']], keeps: ['Data: 2, 4, 4, 10'], order: ['## Example', '## Spread']),
+  _Case('note', 'es-sort', 'Ordena las fechas.', typed: _historia, look: _Look.whole, order: ['- 1936: empieza la guerra', '- 1937: bombardeo de Guernica', '- 1939: termina la guerra', '## Bandos', '## Preguntas']),
+  _Case('note', 'es-answer', 'Responde a la pregunta en la nota.', typed: _historia, look: _Look.whole, need: [['picasso']], order: ['## Bandos', '¿Quién pintó el Guernica?']),
+  _Case('chat', 'es-not', 'No, quería decir el título de Bandos.', typed: _historia, first: ['Cambia el título de la sección Preguntas por "Los dos lados".'], look: _Look.whole, order: ['## Los dos lados', 'Los republicanos', '## Preguntas'], never: ['bandos']),
+  _Case('note', 'log-missing', 'Add chapter 3: he meets Queequeg.', typed: _reading, look: _Look.whole, order: ['Chapter 1:', 'Chapter 2:', 'Chapter 3:', 'Chapter 4:', 'Quotes']),
+  _Case('note', 'log-lookup', 'I have looked up Nantucket, take it off.', typed: _reading, look: _Look.whole, order: ['Chapter 4: He wakes beside Queequeg.', '"Call me Ishmael."', 'To look up: harpoon'], never: ['nantucket']),
+  _Case('chat', 'log-also', 'Those two as well.', typed: _reading, first: ['Make "Quotes" a heading.'], before: [('Which lines of my note are like titles?', '"Reading log" and "To look up" are like titles too.')], look: _Look.whole, order: ['# Reading log', 'Chapter 1:', '# Quotes', '"Call me Ishmael."', '# To look up']),
   _Case('note', 'ph-fix', 'Bei der Energie stimmt die Formel nicht. Korrigiere sie.', typed: _physik, look: _Look.whole, need: [['frac{1}{2}', '0.5', '1/2', 'tfrac12', 'frac12', '{2}']], keeps: [r'$F = m \cdot a$', 'Einheit: Joule']),
   _Case('note', 'ph-double', 'Ein Beispiel steht doppelt da, nimm eines weg.', typed: _physik, look: _Look.whole, order: ['- Auto: 1000 kg, 20 m/s'], keeps: ['## Beispiele\n- ', '- Ball: 0.5 kg'], never: ['- \n']),
   _Case('note', 'ph-solve', 'Rechne die kinetische Energie des Balls aus.', typed: _physik, look: _Look.same, need: [['25']]),
