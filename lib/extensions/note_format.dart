@@ -969,6 +969,14 @@ String _asChildren(String text, String t, int at) {
   return [for (final l in lines) l.trim().isEmpty ? l : '${child[1]}$l'].join('\n');
 }
 
+/// [text], the items of a list that are to go right before the item [below], as deep as that one when it is deeper.
+String _asDeepAs(String text, String below) {
+  final item = RegExp(r'^(\s*)(?:[-*+]|\d+[.)]) '), lines = text.split('\n');
+  final deep = item.firstMatch(below)?[1] ?? '', own = item.firstMatch(lines.first)?[1];
+  if (own == null || deep.length <= own.length || !lines.every((l) => l.trim().isEmpty || item.hasMatch(l))) return text;
+  return [for (final l in lines) l.trim().isEmpty ? l : '$deep$l'].join('\n');
+}
+
 /// [text] as rows of the table that the row [next] beside it is of, when it is written as such but for the bars around it ("60 | 4,8").
 String _asRows(String text, {required String next}) {
   int cells(String l) => RegExp(r'(?<!\\)\|').allMatches(l.trim().replaceAll(RegExp(r'^\||(?<!\\)\|$'), '')).length + 1;
@@ -1022,7 +1030,7 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
   final t = gap.c.text;
   text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
   if (!t.substring(gap.after ? _lineStart(t, gap.at) : gap.at).trimLeft().startsWith('|')) text = _withTableRule(text);
-  if (gap.after) text = _asChildren(text, t, gap.at);
+  text = gap.after ? _asChildren(text, t, gap.at) : _asDeepAs(text, t.substring(gap.at, _lineEnd(t, gap.at)));
   // (rows named by what stands below or beside the table: they go on with it, or they would be no table)
   if (text.split('\n').every(_isRow) && !text.contains(RegExp(r'^[\s|:\-]+$', multiLine: true))) {
     final above = t.substring(0, gap.at).trimRight(), row = above.substring(_lineStart(above, above.length));

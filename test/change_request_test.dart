@@ -130,11 +130,17 @@ void main() {
     expect(rescales('Add a note for people who are late.'), isFalse);
     const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
     expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    for (final m in ['Rends le dernier argument plus convaincant.', 'Mach den Schluss überzeugender.', 'Haz el final más corto.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    expect(openResult('Work out n for the lab.', 'Measured: v = 2\nn = '), 'n =');
+    expect(openResult('Work out n for the lab.', 'n = 1.5'), isNull);
+    expect(openResult('Why is n so large?', 'n = '), isNull);
     for (final m in ['Non, celles de lundi et de jeudi.', 'Nein, die vom Montag.', 'No, the ones on Friday.', 'No, los de la segunda lista.']) {
       expect(meansOther(m), isTrue, reason: m);
     }
     expect(meansOther('No, thanks.'), isFalse);
-    for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.']) {
+    for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.', 'I will run 10 instead of 5 on Mondays.', 'Da ist ein Beispiel falsch zugeordnet.', 'There is a mistake in the second line.']) {
       expect(tellsFact(m), isTrue, reason: m);
     }
     for (final m in ['I do not understand the second part.', 'What did I spend?', 'I think that is right.', 'Thank you so much for that', 'Explain my second point again.', 'Add my name at the top.', 'No, I meant the first line.']) {

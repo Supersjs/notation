@@ -257,6 +257,7 @@ extension AssistantTutor on AssistantChat {
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (saysMixedUp(said)) AiTexts.bothWays.fill(),
       if (rescales(said)) AiTexts.rescale.fill(),
+      if (openResult(said, note) case final line?) AiTexts.openResult.fill({'line': line}),
       if (tellsFact(said) && taskReported(said, note) == null) AiTexts.asItsLines.fill(),
       if (taskReported(said, note) case final task?) AiTexts.taskDone.fill({'task': task}),
       if (leavesSection(said)) if (_headingsOf(note) case final headings when headings.length > 1) AiTexts.rightSection.fill({'headings': headings.take(30).map((h) => '"$h"').join(', ')}),
@@ -280,10 +281,11 @@ extension AssistantTutor on AssistantChat {
     return answers.length > 1 && !answers[answers.length - 2].acted && !_lastChangedNote && !said.contains('?') && !asksForChange(said) && asksForOtherForm(said);
   }
 
-  /// Whether the open note has an open task that [said] reports as done.
+  /// Whether the open note has an open task that [said] reports as done, or a line left open for what [said] wants worked out.
   Future<bool> _hasTask(NoteAgent agent, String said) async {
     try {
-      return taskReported(said, '${(await agent.api.note())['text']}') != null;
+      final note = '${(await agent.api.note())['text']}';
+      return taskReported(said, note) != null || openResult(said, note) != null;
     } on ExtensionError {
       return false; // (no note is open)
     }

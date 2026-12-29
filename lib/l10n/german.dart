@@ -3564,6 +3564,7 @@ const germanTexts = <String, String>{
   'When the last answer is wanted in another form': 'Wenn die letzte Antwort in anderer Form gewünscht ist',
   'When the user tells something instead of asking': 'Wenn etwas mitgeteilt statt gefragt wird',
   'When something the user told goes into the note': 'Wenn etwas Mitgeteiltes in die Notiz kommt',
+  'When the note has a line open for the result': 'Wenn die Notiz eine offene Zeile für das Ergebnis hat',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

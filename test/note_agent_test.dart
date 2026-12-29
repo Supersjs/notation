@@ -393,6 +393,13 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.replaceText').run(week, {'find': 'Monday: maths', 'replacement': 'Monday: history'}), contains('"Friday" gets "maths"'));
       expect(await named('note.replaceText').run(week, {'find': 'Friday: history', 'replacement': 'Friday: maths'}), isNot(contains('twice')));
       expect(await named('note.replaceText').run(week, {'find': 'Tuesday: art', 'replacement': 'Tuesday: music'}), isNot(contains('twice')));
+      await named('note.insertText').run(outline, {'text': '- Preface', 'before': 'Theory'});
+      expect(outline.body.text, startsWith('- Main part\n  - Preface\n  - Theory'));
+      // (what is lost in a table, and an item that is in the other list still)
+      final rocks = _Editor('Granite is hard, its colour is grey.\n\n## To read\n- Dune (Herbert)\n\n## Finished\n- Emma');
+      expect(await named('note.replaceText').run(rocks, {'find': 'Granite is hard, its colour is grey.', 'replacement': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('not in the table: hard'));
+      expect(await named('note.insertText').run(rocks, {'text': '- Dune (Herbert), 5 stars', 'after': '- Emma'}), contains('"- Dune (Herbert)" too'));
+      expect(await named('note.insertText').run(rocks, {'text': '- Ulysses', 'after': '- Emma'}), isNot(contains(' too. Did')));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});

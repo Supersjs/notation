@@ -3394,6 +3394,7 @@ const italianTexts = <String, String>{
   'When the last answer is wanted in another form': 'Quando si vuole l’ultima risposta in un’altra forma',
   'When the user tells something instead of asking': 'Quando si racconta qualcosa invece di chiedere',
   'When something the user told goes into the note': 'Quando ciò che si racconta va nella nota',
+  'When the note has a line open for the result': 'Quando la nota ha una riga aperta per il risultato',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

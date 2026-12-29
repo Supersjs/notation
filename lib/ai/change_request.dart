@@ -115,9 +115,11 @@ final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|p
 bool tellsFact(String request) {
   final said = _words(_plain(request));
   if (request.contains('?') || said.length < 4 || said.length > 20 || asksForChange(request) || meansOther(request) || rejectsChange(request)) return false;
-  if (said.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
   final all = said.join(' ');
-  if (RegExp(r'\b(?:understand|know|think|like|love|hate|feel|wonder|want|wish|hope|verstehe|weiss|glaube|denke|mochte|moechte|will|finde|hoffe|comprends|sais|crois|pense|veux|voudrais|aime|entiendo|se|creo|quiero|capisco|so|credo|voglio|vorrei|help|explain|you|du|sie|tu|vous)\b').hasMatch(all)) return false;
+  // ("Da ist ein Beispiel falsch zugeordnet")
+  if (RegExp(r'^(?:da|hier|there|here|one|ein|eine|einer|eines|il y a|un|une|hay|una|c)\b.*\b(?:wrong|wrongly|incorrect|mistakes?|errors?|falsch\w*|fehler|faux|fausse|erreurs?|mal|errores|equivocad\w|sbagliat\w|errore|errori)\b').hasMatch(all)) return true;
+  if (said.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
+  if (RegExp(r'\b(?:understand|know|think|like|love|hate|feel|wonder|want|wish|hope|verstehe|weiss|glaube|denke|mochte|moechte|ich will|will ich|finde|hoffe|comprends|sais|crois|pense|veux|voudrais|aime|entiendo|se|creo|quiero|capisco|so|credo|voglio|vorrei|help|explain|you|du|sie|tu|vous)\b').hasMatch(all)) return false;
   return said.take(4).any(const {'i', 'we', 'my', 'our', 'ich', 'wir', 'mein', 'meine', 'unser', 'unsere', 'je', 'j', 'nous', 'on', 'mon', 'ma', 'mes', 'yo', 'nosotros', 'mi', 'io', 'noi', 'mio', 'mia'}.contains) ||
       RegExp(r'^(?:the |der |die |das |le |la |el |il )?\w+ (?:went|goes|rose|fell|costs?|is now|kostet|stieg|sank|coute|cuesta|costa)\b.*\d').hasMatch(all);
 }
@@ -161,6 +163,21 @@ String? taskReported(String request, String note) {
   }
   return best?.task;
 }
+
+/// The line of [note] that was left open for a result ("n = ") which [request] asks to be worked out ("Work out n for the lab"); null: none.
+String? openResult(String request, String note) {
+  if (!mayFillResult(request)) return null;
+  final said = _words(_plain(request)).toSet();
+  for (final m in RegExp(r'^[ \t]*(?:[-*+] )?([^\n=:]{1,40}?)[ \t]*[=:][ \t]*(?:\?|\.{3}|\u2026|_{2,})?[ \t]*$', multiLine: true).allMatches(note)) {
+    final name = _words(_plain(m[1]!));
+    if (name.isNotEmpty && name.every(said.contains) && (m[0]!.contains('=') || name.length > 1 || name.first.length > 3)) return m[0]!.trim();
+  }
+  return null;
+}
+
+/// Whether [request] asks for something to be worked out, so that a look for an open line is worth it ([openResult]).
+bool mayFillResult(String request) =>
+    request.length < 200 && RegExp(r'^(?:please |bitte |now |jetzt )?(?:work out|calculate|compute|find|determine|berechne|rechne|bestimme|calcule|calculez|determine|calcula|determina|calcola)\b').hasMatch(_words(_plain(request)).join(' '));
 
 /// Whether [request] leaves it to the assistant to find the section ("to the right section", "wo es hingehört").
 bool leavesSection(String request) => RegExp(
@@ -412,6 +429,11 @@ final _phrases = [
   r'^(?:echange|echangez|inverse|inversez|intervertis|intercambia|scambia|inverti) (?:\w+ ){1,4}?(?:et|y|e) \w+',
   r'^alphabetical(?:ly)? (?:\w+ ){0,3}\w+$',
   r'^(?!(?:who|what|which|where|why|how|when|if)\b)(?:the|my|this) (?:\w+ ){0,3}?(?:example|list|table|section|note|summary|paragraph|definition|formula) (?:is|are) (?:still )?missing (?:the|a|an|its) \w+',
+  // ("Rends le dernier argument plus convaincant", "Mach den Schluss überzeugender")
+  r'^(?:rends|rendez) (?:le|la|les|l|mon|ma|mes|ce|cette) (?:\w+ ){1,6}?(?:plus|moins) \w+',
+  r'^(?:mach|mache|macht) (?:den|die|das|meinen|meine|mein|diesen|diese|dieses) (?:\w+ ){1,6}?(?:\w{3,}er|weniger \w+|mehr \w+)$',
+  r'^(?:haz|hazlo|haga) (?:el|la|los|las|mi|mis|este|esta) (?:\w+ ){1,6}?(?:mas|menos) \w+',
+  r'^(?:rendi|renda|fai) (?:il|la|lo|l|i|gli|le|mio|questo|questa) (?:\w+ ){1,6}?(?:piu|meno) \w+',
   // ("Smallest interval first, please")
   r'^(?:the )?(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first(?: please)?$',
   r'^(?:der |die |das )?(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst(?: bitte)?$',
