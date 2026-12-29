@@ -266,6 +266,22 @@ Future<String> _withPlace(ExtensionApi api, String done, String text) async {
   return place.isEmpty ? done : '$done The note reads there now:\n$place';
 }
 
+/// The heading of the section in which [told] (see [_withPlace]) shows [text]; null when that is only the title of the note, or none is seen.
+String? _sectionIn(String told, String text) {
+  final lines = told.split('\n'), own = text.trim().split('\n').first.trim();
+  final at = lines.lastIndexWhere((l) => l.trim() == own);
+  return at < 0 ? null : lines.take(at).where((l) => RegExp(r'^#{2,6} ').hasMatch(l)).lastOrNull;
+}
+
+/// The typed lines [note] has under its line [heading], down to the next heading of the same or a higher level; empty when there are none or very many.
+String _linesUnder(String note, String heading) {
+  final lines = note.split('\n'), at = lines.indexWhere((l) => l.trim() == heading);
+  if (at < 0) return '';
+  final level = heading.indexOf(' ');
+  final under = lines.skip(at + 1).takeWhile((l) => !(RegExp(r'^#{1,6} ').hasMatch(l) && l.indexOf(' ') <= level)).where((l) => !_isInk(l)).join('\n').trim();
+  return under.length > 3000 ? '' : under;
+}
+
 /// Fails when a line of [text] is in the note already: a text is moved, not added once more.
 Future<void> _notThere(ExtensionApi api, String text) async {
   if (api is! PlacingApi) return;
@@ -416,7 +432,12 @@ final agentTools = <AgentTool>[
         await api.insertText(text);
       }
       final told = await _withPlace(api, 'Done: the text was added.', text);
-      if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) return told;
+      if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) {
+        // (put at the end for want of a place: a model that meant one of the sections does not see that by itself)
+        final placed = after is String && after.isNotEmpty || before is String && before.isNotEmpty || at == 'start';
+        final section = placed || RegExp(r'^#{1,6} ', multiLine: true).hasMatch(text) ? null : _sectionIn(told, text);
+        return section == null ? told : '$told\nIt stands at the end of the note, in the section "$section". Was it meant for another section? Then move it there now with note.moveText.';
+      }
       final next = told.split('${text.trim()}\n').last.split('\n').first;
       // (a heading put after another one goes below the lines that one has: a model that wanted it over them does not see that by itself)
       if (next == '(end)' || next.startsWith('#')) {
@@ -521,9 +542,10 @@ final agentTools = <AgentTool>[
     describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_typedOf(_text(args, 'text', lone: true)).text)})),
     run: (api, args) async {
       final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
-      final n = await _told(() => api.replaceText(text, '', all: args['all'] == true));
       final alone = RegExp(r'^\s*#{1,6} [^\n]*\s*$').hasMatch(text);
-      return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant.' : ''}${ink ? _inkStays : ''}';
+      final under = alone ? _linesUnder('${(await api.note())['text']}', text.trim()) : '';
+      final n = await _told(() => api.replaceText(text, '', all: args['all'] == true));
+      return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant${under.isEmpty ? '' : ' (the heading is gone now, so call note.deleteText with these lines only)'}.${under.isEmpty ? '' : '\n$under\n'}' : ''}${ink ? _inkStays : ''}';
     },
   ),
   AgentTool(

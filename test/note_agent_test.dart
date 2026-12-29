@@ -284,6 +284,11 @@ void main() {
       final parent = _Editor('## Biology\n- Cells\n- Ribosomes: proteins');
       expect(await tool.run(parent, {'text': '### Parts of a cell', 'after': '## Biology'}), allOf(contains('no lines under it'), contains('"before" the first of them')));
       expect(parent.body.text, endsWith('proteins\n### Parts of a cell'));
+      // (a line put at the end for want of a place: the model is told which section that is, and no more when it named the place itself)
+      final two = _Editor('# History\n## Causes\n- coal\n\n## Questions\nWhen was that?');
+      expect(await tool.run(two, {'text': '- railways'}), contains('in the section "## Questions". Was it meant for another section?'));
+      expect(await tool.run(two, {'text': '- steam', 'after': '- coal'}), isNot(contains('another section')));
+      expect(await tool.run(_Editor('# History\nCoal.'), {'text': 'Steam.'}), isNot(contains('another section')));
       // (a long section is not told whole)
       final long = _Editor([for (var i = 0; i < 40; i++) 'Line $i.'].join('\n'));
       expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));
@@ -347,7 +352,7 @@ void main() {
       final gone = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
       expect(await delete.run(gone, {'text': '## Locks\nAll or nothing.\n✎ ask in the exercise'}), allOf(startsWith('Done: deleted'), contains('the handwriting stayed')));
       expect(gone.body.text, '## Joins\nTables.');
-      expect(await delete.run(gone, {'text': '## Joins'}), contains('the heading alone'));
+      expect(await delete.run(gone, {'text': '## Joins'}), allOf(contains('the heading alone'), endsWith('\nTables.\n')));
       expect(gone.body.text, 'Tables.');
       expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
       expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
