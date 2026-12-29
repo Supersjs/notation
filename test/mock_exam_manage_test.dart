@@ -176,7 +176,17 @@ void main() {
       }
     }
 
+    // (what a tap set off reads and writes the database: on a slow machine that takes longer than one settle)
+    Future<void> shows(String key) async {
+      for (var i = 0; i < 40 && find.byKey(ValueKey(key)).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
+
     Future<void> tap(String key) async {
+      await shows(key);
       await tester.ensureVisible(find.byKey(ValueKey(key)));
       await tester.pump();
       await tester.tap(find.byKey(ValueKey(key)));
@@ -202,9 +212,9 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('card-editor-back')), 'Santiago');
     await tester.pump();
     await tap('card-editor-save');
-    expect(find.byKey(const ValueKey('exam-pick-1')), findsOneWidget);
+    await shows('exam-pick-1');
     await tap('exam-questions-save');
-    expect(find.byKey(const ValueKey('exam-clock')), findsOneWidget);
+    await shows('exam-clock');
     var exam = (await tester.runAsync(() => d.exams.all()))!.single;
     expect(exam.courseId, isNull);
     expect(exam.cardIds.length, 2);
