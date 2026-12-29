@@ -87,6 +87,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
   void initState() {
     super.initState();
     widget.model.wanted.addListener(_wanted);
+    _lookAgain(); // (the first snapshot is taken before anything has a size, and the notifier below only tells of later changes)
   }
 
   @override
@@ -106,10 +107,14 @@ class _MarginOverlayState extends State<MarginOverlay> {
   /// The area changed size (a bar came or went beside the pages). The snapshot of this frame was taken while building, before the pages
   /// were laid out in their new width, so it is taken again once they are. (Not during layout: where things are cannot be asked then.)
   bool _resized(SizeChangedLayoutNotification _) {
+    _lookAgain();
+    return true;
+  }
+
+  void _lookAgain() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
-    return true;
   }
 
   @override
