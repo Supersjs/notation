@@ -47,6 +47,12 @@ bool meansOther(String request) => _other.hasMatch(_words(_plain(request)).join(
 final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
     r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
 
+/// Whether [request] is short and points back to what was just said ("write that down", "more about it").
+bool pointsBack(String request) {
+  final words = _words(_plain(request));
+  return words.length <= 16 && words.any(const {'that', 'this', 'it', 'these', 'those', 'them', 'more', 'das', 'dies', 'dieses', 'es', 'davon', 'daruber', 'darueber', 'dazu', 'mehr', 'ca', 'cela', 'ceci', 'en', 'plus', 'eso', 'esto', 'lo', 'mas', 'questo', 'quello', 'ne', 'piu'}.contains);
+}
+
 /// Whether [request] speaks of handwriting.
 bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
 
@@ -168,6 +174,9 @@ final _phrases = [
   // ("I want this as a table"; "I need a table of this for tomorrow" is none)
   r'^i (?:d like|would like|want) (?:this|that|it|these|them|everything|all (?:of )?(?:this|that|it)|the (?:note|words|lines|text|list)) as (?:a|an|one) (?:\w+ ){0,2}(?:table|list|paragraph|text|checklist)\b',
   r'^ich (?:will|mochte|moechte|hatte|haette) (?:das|es|alles|dies|die (?:notiz|liste|zeilen|worter|woerter)) (?:hier )?(?:gern |gerne |lieber )?als (?:\w+ )?(?:tabelle|liste|stichpunkte|text|absatz|checkliste)\b',
+  // ("the section about transactions should come first")
+  '^(?:the|this|that|my) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:should|must|has to|needs to|ought to|belongs) (?:come |go |be |stand |sit |move )?(?:first|last|before|after|above|below|under|at the (?:very )?(?:top|end|start|bottom|beginning))\\b',
+  '^(?:der|die|das|dieser|diese|dieses) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:soll|sollte|muss|gehort|gehoert) (?:\\w+ ){0,3}?(?:zuerst|zuletzt|nach oben|nach unten|an den anfang|ans ende|vor|nach|uber|ueber|unter)\\b',
   r'^there should be (?:a|an|another) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph)\b',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part (?:should|must|needs to|has to|ought to) be (?:called|named|renamed|deleted|removed|moved|$_than)\\b|^the title (?:should|must) be ',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part needs? (?:a |an |some |more |better )*(?:heading|title|structure|order|table|example)s?\\b',

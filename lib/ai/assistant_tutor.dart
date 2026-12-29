@@ -231,7 +231,20 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+
+  /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
+  /// may take an older one. Null when there is none, or none that may be shown.
+  String? get _latestAnswer {
+    if (!_followsChat) return null;
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2 || !pointsBack(said)) return null;
+    final last = answers[answers.length - 2];
+    if (last.hidden != null || last.failed) return null;
+    final text = last.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text.length < 20 ? null : AiTexts.latestAnswer.fill({'answer': text.length > 160 ? '${text.substring(0, 160)}...' : text});
+  }
 
   /// What this very request needs to be done right, where models go wrong without it. Only about a note that may be written into ([note]).
   List<String> _aboutRequest(String note) {

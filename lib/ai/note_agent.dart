@@ -356,10 +356,14 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   return (text: _plainHeadings(text), ink: ink);
 }
 
+/// Whether the place [quote] is the name over the written text as the model reads it ("[Document]"), which is no line of the note: its top is meant.
+bool _isTop(String? quote) => quote != null && RegExp(r'^\[document\]$', caseSensitive: false).hasMatch(quote.trim());
+
 /// Where note.moveText is to put the text: exactly one place.
 ({String? after, String? before, bool start, bool end}) _moveTo(Map<String, Object?> args) {
   String? named(String key) => args[key] is String && (args[key] as String).trim().isNotEmpty ? args[key] as String : null;
   final after = named('after'), before = after == null ? named('before') : null;
+  if (_isTop(after ?? before)) return (after: null, before: null, start: true, end: false);
   final at = after == null && before == null ? args['at'] : null;
   if (after == null && before == null && at != 'start' && at != 'end') throw ExtensionError('Say where the text goes: "after", "before", or "at": "start" or "end".');
   return (after: after, before: before, start: at == 'start', end: at == 'end');
@@ -411,7 +415,8 @@ final agentTools = <AgentTool>[
     },
     run: (api, args) async {
       final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
-      final after = args['after'], before = args['before'], at = args['at'];
+      final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
+      final after = top ? null : args['after'], before = top ? null : args['before'], at = top ? 'start' : args['at'];
       if (args['twice'] != true) {
         await _notThere(api, text);
         await _notATitle(api, text, [after, before]);

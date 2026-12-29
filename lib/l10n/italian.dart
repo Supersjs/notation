@@ -3365,6 +3365,8 @@ const italianTexts = <String, String>{
   'The language of the answer, when the message is too short to tell': 'La lingua della risposta, quando il messaggio è troppo breve per riconoscerla',
   '{language} is the language of the note': '{language} è la lingua della nota',
   '{language} is the language of the message': '{language} è la lingua del messaggio',
+  'A conversation that goes on: which answer is the latest': 'Una conversazione che continua: qual è l’ultima risposta',
+  '{answer} is the beginning of the latest answer': '{answer} è l’inizio dell’ultima risposta',
   'After an answer that changed the note': 'Dopo una risposta che ha cambiato la nota',
   'The language of the answer': 'La lingua della risposta',
   'A conversation that goes on: with the question': 'Una conversazione che continua: con la domanda',

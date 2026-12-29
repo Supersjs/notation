@@ -3535,6 +3535,8 @@ const germanTexts = <String, String>{
   'The language of the answer, when the message is too short to tell': 'Die Sprache der Antwort, wenn die Nachricht zu kurz ist, um sie zu erkennen',
   '{language} is the language of the note': '{language} ist die Sprache der Notiz',
   '{language} is the language of the message': '{language} ist die Sprache der Nachricht',
+  'A conversation that goes on: which answer is the latest': 'Ein Gespräch, das weitergeht: welche Antwort die neueste ist',
+  '{answer} is the beginning of the latest answer': '{answer} ist der Anfang der neuesten Antwort',
   'After an answer that changed the note': 'Nach einer Antwort, die die Notiz geändert hat',
   'The language of the answer': 'Die Sprache der Antwort',
   'A conversation that goes on: with the question': 'Ein Gespräch, das weitergeht: bei der Frage',

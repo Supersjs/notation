@@ -289,6 +289,11 @@ void main() {
       expect(await tool.run(two, {'text': '- railways'}), contains('in the section "## Questions". Was it meant for another section?'));
       expect(await tool.run(two, {'text': '- steam', 'after': '- coal'}), isNot(contains('another section')));
       expect(await tool.run(_Editor('# History\nCoal.'), {'text': 'Steam.'}), isNot(contains('another section')));
+      // (the name over the text, as the model reads it, is its top)
+      final top = _Editor('One.\nTwo.');
+      await tool.run(top, {'text': 'Zero.', 'after': '[Document]'});
+      await agentTools.firstWhere((t) => t.name == 'note.moveText').run(top, {'text': 'Two.', 'after': '[Document]'});
+      expect(top.body.text, 'Two.\nZero.\nOne.');
       // (a long section is not told whole)
       final long = _Editor([for (var i = 0; i < 40; i++) 'Line $i.'].join('\n'));
       expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));

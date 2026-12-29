@@ -3365,6 +3365,8 @@ const frenchTexts = <String, String>{
   'The language of the answer, when the message is too short to tell': 'La langue de la réponse, quand le message est trop court pour la reconnaître',
   '{language} is the language of the note': '{language} est la langue de la note',
   '{language} is the language of the message': '{language} est la langue du message',
+  'A conversation that goes on: which answer is the latest': 'Une conversation qui continue : quelle réponse est la dernière',
+  '{answer} is the beginning of the latest answer': '{answer} est le début de la dernière réponse',
   'After an answer that changed the note': 'Après une réponse qui a changé la note',
   'The language of the answer': 'La langue de la réponse',
   'A conversation that goes on: with the question': 'Une conversation qui continue : avec la question',
