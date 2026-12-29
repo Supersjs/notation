@@ -545,7 +545,16 @@ final agentTools = <AgentTool>[
       final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
       final alone = RegExp(r'^\s*#{1,6} [^\n]*\s*$').hasMatch(text);
       final under = alone ? _linesUnder('${(await api.note())['text']}', text.trim()) : '';
-      final n = await _told(() => api.replaceText(text, '', all: args['all'] == true));
+      final all = args['all'] == true, lines = text.trim().split('\n');
+      final n = await _told(() async {
+        try {
+          return await api.replaceText(text, '', all: all);
+        } on TextNotFound {
+          // (a section whose heading was deleted before: the rest of it is what is left to delete)
+          if (lines.length < 2 || !RegExp(r'^#{1,6} ').hasMatch(lines.first)) rethrow;
+          return api.replaceText(lines.skip(1).join('\n').trim(), '', all: all);
+        }
+      });
       return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant${under.isEmpty ? '' : ' (the heading is gone now, so call note.deleteText with these lines only)'}.${under.isEmpty ? '' : '\n$under\n'}' : ''}${ink ? _inkStays : ''}';
     },
   ),
@@ -559,7 +568,10 @@ final agentTools = <AgentTool>[
     describe: (args) => AgentAction(args['all'] == true ? tr('Take back all changes') : tr('Take back the last change')),
     run: (api, args) async {
       if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
-      return (api as UndoApi).undoAssistant(all: args['all'] == true);
+      final told = await (api as UndoApi).undoAssistant(all: args['all'] == true);
+      // (what the model was given of the note is from before: without this it takes what came back for missing)
+      final now = '${(await api.note())['text'] ?? ''}'.trim();
+      return !told.startsWith('Done') || now.isEmpty ? told : now.length > 6000 ? '$told The note is not as you were given it any more: read it with note.get before you change something else.' : '$told The whole note reads now:\n$now';
     },
   ),
   AgentTool(

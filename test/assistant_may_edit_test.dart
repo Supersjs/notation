@@ -182,6 +182,15 @@ void main() {
     expect(api.did, ['title Core']);
   });
 
+  test('a call that is only written into the answer is not taken for done: the model is told once', () async {
+    model.replies.addAll([const AiToolReply('The title is Core now. (note.setTitle {"title": "Core"})'), AiToolReply('', [_c('1', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is Core now.')]);
+    final c = chat();
+    await c.ask('Rename this note to Core');
+    expect(api.did, ['title Core']);
+    expect(c.messages.last.text, 'The title is Core now.');
+    expect(model.replies, isEmpty);
+  });
+
   test('a model that says nothing at all is asked once more, and only then it is an error', () async {
     model.replies.addAll([const AiToolReply(''), const AiToolReply('They make ATP.')]);
     final c = chat();

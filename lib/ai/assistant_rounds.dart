@@ -364,7 +364,7 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false, lessRoom = false, reminded = false, silent = false;
+    var shrunk = false, lessRoom = false, reminded = false, silent = false, wroteCall = false;
     // (an answer that was held back because it may say that something was done)
     var unseen = '';
     var room = math.max(1200, ai.answerTokens);
@@ -488,6 +488,16 @@ extension _Rounds on AssistantChat {
         return false;
       }
       if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
+      // (a call that stands in the answer as text was not made, whatever the answer says)
+      if (native && calls.isEmpty && !wroteCall && !cancel.cutOff && round + 1 < rounds && _writesCall(split.text, usable())) {
+        wroteCall = true;
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.writtenCall.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       // (a change was asked for and none worked: the answer must not say that it was made. Once, the model is told so)
       if (calls.isEmpty && directly && !reminded && !cancel.cutOff && round + 1 < rounds && _noChangeWorked(answer)) {
         reminded = true;
@@ -664,6 +674,10 @@ extension _Rounds on AssistantChat {
     final changes = answer.steps.where((s) => s.tool?.changesNote ?? false);
     return changes.isNotEmpty && changes.every((s) => s.state == AgentStepState.failed);
   }
+
+  /// Whether [text] has the call of one of [tools] in it that would change something ("note.replaceText {...}").
+  static bool _writesCall(String text, List<AgentTool> tools) =>
+      tools.any((t) => !t.onlyReads && RegExp('(?:${RegExp.escape(t.name)}|${RegExp.escape(t.wire)})`?\\s*[({]').hasMatch(text));
 
   /// Whether nothing that changes or makes something was tried in this turn: the note was only read, if anything.
   static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);

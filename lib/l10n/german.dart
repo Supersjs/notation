@@ -3547,6 +3547,7 @@ const germanTexts = <String, String>{
   'Read the note': 'Die Notiz lesen',
   'Add text to the note': 'Text zur Notiz hinzufügen',
   'Delete "{text}"': '„{text}“ löschen',
+  'Assistant: a tool was written into the answer and not called': 'Assistent: Ein Werkzeug stand in der Antwort, statt aufgerufen zu werden',
   'Assistant: a change was asked for and none was made': 'Assistent: Eine Änderung war gewünscht, und keine wurde gemacht',
   'When a note is to be put in order': 'Wenn eine Notiz geordnet werden soll',
   'When something else was meant than what was changed': 'Wenn etwas anderes gemeint war als das Geänderte',

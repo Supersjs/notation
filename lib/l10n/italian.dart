@@ -3377,6 +3377,7 @@ const italianTexts = <String, String>{
   'Read the note': 'Leggi la nota',
   'Add text to the note': 'Aggiungi testo alla nota',
   'Delete "{text}"': 'Elimina «{text}»',
+  'Assistant: a tool was written into the answer and not called': 'Assistente: uno strumento era scritto nella risposta invece di essere chiamato',
   'Assistant: a change was asked for and none was made': 'Assistente: è stata chiesta una modifica e non ne è stata fatta nessuna',
   'When a note is to be put in order': 'Quando una nota va messa in ordine',
   'When something else was meant than what was changed': 'Quando si intendeva altro rispetto a ciò che è stato cambiato',

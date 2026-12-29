@@ -354,6 +354,9 @@ void main() {
       expect(gone.body.text, '## Joins\nTables.');
       expect(await delete.run(gone, {'text': '## Joins'}), allOf(contains('the heading alone'), endsWith('\nTables.\n')));
       expect(gone.body.text, 'Tables.');
+      // (the heading is gone already: the rest of the section is what is meant)
+      expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
+      expect(gone.body.text.trim(), '');
       expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
       expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
       // (a note of handwriting only has no line to go next to)
