@@ -388,6 +388,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       final trip = _Editor('## Dienstag\n- 10 Uhr: Museum\n- 18 Uhr: Essen\n\n## Liste');
       expect(await named('note.insertText').run(trip, {'text': '- 15 Uhr: Forum', 'after': '## Dienstag'}), contains('"after": "- 10 Uhr: Museum"'));
       expect(await named('note.insertText').run(trip, {'text': '- 20 Uhr: Kino', 'after': '- 18 Uhr'}), isNot(contains('order of their times')));
+      // (two values that are swapped)
+      final week = _Editor('Monday: maths\nTuesday: art\nFriday: history');
+      expect(await named('note.replaceText').run(week, {'find': 'Monday: maths', 'replacement': 'Monday: history'}), contains('"Friday" gets "maths"'));
+      expect(await named('note.replaceText').run(week, {'find': 'Friday: history', 'replacement': 'Friday: maths'}), isNot(contains('twice')));
+      expect(await named('note.replaceText').run(week, {'find': 'Tuesday: art', 'replacement': 'Tuesday: music'}), isNot(contains('twice')));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});

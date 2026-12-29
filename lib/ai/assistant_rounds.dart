@@ -726,6 +726,10 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.replaceText' && call.args['twice'] == true && meansOther(turn.request)) call = AgentCall(call.name, {...call.args}..remove('twice'), id: call.id);
     // (what is written somewhere says where it is from by itself: the numbers of the web are those of this answer only)
     if (_webTurn case final web? when !tool.onlyReads) call = web.written(call, links: tool.changesNote);
+    // (something else was meant than what the last answer changed: that is taken back first. Said once, in case nothing is to be taken back)
+    if (turn.openNote && _lastChangedNote && !_lastTookBack && tool.changesNote && tool.name != 'note.undo' && meansOther(turn.request) && tools.any((t) => t.name == 'note.undo') && turn.answer.steps.every((s) => s.state != AgentStepState.done || !(s.tool?.changesNote ?? false)) && done.add('undo first')) {
+      return not(null, '${call.name}: not done yet. What your last answer changed is still in the note, and the user meant something else. Call note.undo first. Then do what they had asked for at the place they mean.');
+    }
     // (asking the person the same thing twice is no use: the model is going round in circles)
     // (the same text for the note is the same call, wherever it is to go: a text that was added is not added once more elsewhere)
     final key = jsonEncode([call.name, tool.name == 'note.insertText' && call.args['text'] is String ? (call.args['text'] as String).trim() : call.args]);

@@ -582,6 +582,19 @@ String _outOfTime(String note, String text) {
   return '\nThe lines there are in the order of their times, and this one is not at its place. Move it there now with note.moveText, ${before == null ? '"before": "${others.first}"' : '"after": "$before"'}, unless the user wanted it where it is.';
 }
 
+/// What to say when a line "name: value" was changed from [from] to [to], and [note] has the new value at another name too and the old one
+/// nowhere any more: two values were to be swapped, and one of them would be lost.
+String _valueTwice(String note, String from, String to) {
+  final pair = RegExp(r'^\W*(.+?)\s*(?::|=|\u2192)\s+(\S.*)$');
+  final old = pair.firstMatch(from.trim()), now = pair.firstMatch(to.trim());
+  if (old == null || now == null || from.trim().contains('\n') || to.trim().contains('\n') || old[1] != now[1] || old[2] == now[2]) return '';
+  final others = [for (final l in note.split('\n')) if (pair.firstMatch(l.trim()) case final m? when m[1] != now[1]) (line: l.trim(), name: m[1]!, value: m[2]!)];
+  if (others.any((o) => o.value == old[2])) return '';
+  final twice = others.where((o) => o.value == now[2]).toList();
+  if (twice.length != 1) return '';
+  return '\n"${now[2]}" is in the note twice now ("${twice.single.line}"), and "${old[2]}" is not there any more. If the two are to be swapped, "${twice.single.name}" gets "${old[2]}": change that line now, before you answer.';
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -934,7 +947,7 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}';
     },
   ),
   AgentTool(

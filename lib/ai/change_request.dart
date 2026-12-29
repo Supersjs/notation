@@ -114,7 +114,7 @@ final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|p
 /// meant for the note.
 bool tellsFact(String request) {
   final said = _words(_plain(request));
-  if (request.contains('?') || said.length < 4 || said.length > 20 || asksForChange(request)) return false;
+  if (request.contains('?') || said.length < 4 || said.length > 20 || asksForChange(request) || meansOther(request) || rejectsChange(request)) return false;
   if (said.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
   final all = said.join(' ');
   if (RegExp(r'\b(?:understand|know|think|like|love|hate|feel|wonder|want|wish|hope|verstehe|weiss|glaube|denke|mochte|moechte|will|finde|hoffe|comprends|sais|crois|pense|veux|voudrais|aime|entiendo|se|creo|quiero|capisco|so|credo|voglio|vorrei|help|explain|you|du|sie|tu|vous)\b').hasMatch(all)) return false;

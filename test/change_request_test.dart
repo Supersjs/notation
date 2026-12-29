@@ -137,7 +137,7 @@ void main() {
     for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.']) {
       expect(tellsFact(m), isTrue, reason: m);
     }
-    for (final m in ['I do not understand the second part.', 'What did I spend?', 'I think that is right.', 'Thank you so much for that', 'Explain my second point again.', 'Add my name at the top.']) {
+    for (final m in ['I do not understand the second part.', 'What did I spend?', 'I think that is right.', 'Thank you so much for that', 'Explain my second point again.', 'Add my name at the top.', 'No, I meant the first line.']) {
       expect(tellsFact(m), isFalse, reason: m);
     }
     expect(saysItChanged('Got it \u2013 I\u2019ll add a Books line for 45 CHF to the budget.'), isTrue);
