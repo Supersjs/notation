@@ -103,11 +103,21 @@ class _MarginOverlayState extends State<MarginOverlay> {
     super.dispose();
   }
 
+  /// The area changed size (a bar came or went beside the pages). The snapshot of this frame was taken while building, before the pages
+  /// were laid out in their new width, so it is taken again once they are. (Not during layout: where things are cannot be asked then.)
+  bool _resized(SizeChangedLayoutNotification _) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    return true;
+  }
+
   @override
-  Widget build(BuildContext context) {
-    // the snapshot is taken at layout, after the pages (which are before the margin in their stack) have been laid out: taken while
-    // building, it has the width from before a bar came or went beside them, and the margin stays there until the next scroll
-    return LayoutBuilder(builder: (context, _) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      NotificationListener<SizeChangedLayoutNotification>(onNotification: _resized, child: SizeChangedLayoutNotifier(child: _margin()));
+
+  Widget _margin() {
+    return ListenableBuilder(
       listenable: Listenable.merge([widget.model, widget.view]),
       builder: (context, _) {
         final model = widget.model;
@@ -139,7 +149,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
         // (the margin is a place of its own for the Tab key: after the work surface, before the toolbar again)
         return FocusTraversalGroup(child: ClipRect(child: Stack(key: const ValueKey('margin'), clipBehavior: Clip.hardEdge, children: children)));
       },
-    ));
+    );
   }
 
   // ---- the bands at the left edge of the pages (outside it where there is room)

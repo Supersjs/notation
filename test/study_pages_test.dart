@@ -145,7 +145,7 @@ void main() {
       }
     });
 
-    testWidgets('the band is at its new place in the same frame as the pages when a bar takes room beside them', (tester) async {
+    testWidgets('the band follows its page when a bar takes room beside the pages, without a scroll', (tester) async {
       final model = MarginModel(MarginRegistry()..register(marks()), prefs: const MarginPrefs(band: true));
       addTearDown(model.dispose);
       model.refresh();
@@ -182,6 +182,7 @@ void main() {
       for (final taken in [0.0, 100.0, 0.0]) {
         bar.value = taken;
         await tester.pump();
+        await tester.pump(); // (the frame after the one the pages were laid out in)
         expect(tester.getTopLeft(find.byKey(const ValueKey('margin-band-0'))).dx, taken + (800 - taken - 400) / 2 - 8);
       }
     });
