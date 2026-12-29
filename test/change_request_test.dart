@@ -56,6 +56,24 @@ void main() {
     expect([for (final m in doesNotAsk) if (asksForChange(m)) m], isEmpty);
   });
 
+  test('what a request needs a word about: order, something else that was meant, handwriting', () {
+    for (final m in ['Bring some order into this note with headings', 'Put the to-dos in the order of their due dates', 'Sort this by date please.', 'No, newest first.', 'Ordne meine Notizen nach Themen.', 'Mets ça dans le bon ordre', 'Räum die Notiz auf']) {
+      expect(asksForOrder(m), isTrue, reason: m);
+    }
+    for (final m in ['Add a heading above the first line', 'In order to pass, what should I learn?', 'Delete the section about joins', 'Fix the spelling']) {
+      expect(asksForOrder(m), isFalse, reason: m);
+    }
+    for (final m in ['I meant the third paragraph, not the second one.', 'Nein, ich meinte die Zeile mit 40 °C', 'Wrong section!', 'Non, pas le premier']) {
+      expect(meansOther(m), isTrue, reason: m);
+    }
+    for (final m in ['Shorter please', 'And the same for joins', 'What does that say about keys']) {
+      expect(meansOther(m), isFalse, reason: m);
+    }
+    expect(namesHandwriting('Correct my handwritten remark about locks'), isTrue);
+    expect(namesHandwriting('Korrigiere meine Handschrift'), isTrue);
+    expect(namesHandwriting('Write that down by the way'), isFalse);
+  });
+
   test('a short correction right after a change', () {
     for (final m in ['I did not want that in my note.', 'Das wollte ich nicht.', 'Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
       expect(correctsChange(m), isTrue, reason: m);

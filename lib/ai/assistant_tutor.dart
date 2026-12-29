@@ -231,7 +231,17 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+
+  /// What this very request needs to be done right, where models go wrong without it. Only about a note that may be written into ([note]).
+  List<String> _aboutRequest(String note) {
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (note.isEmpty) return const [];
+    return [
+      if (_lastChangedNote && meansOther(said)) AiTexts.meantOther.fill() else if (asksForOrder(said)) AiTexts.inOrder.fill(),
+      if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
+    ];
+  }
 
   /// Whether the answer before the one that is being written changed the open note.
   bool get _lastChangedNote {

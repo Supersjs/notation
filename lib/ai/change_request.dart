@@ -35,6 +35,21 @@ bool correctsChange(String request) {
 
 const _pleasant = {'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
 const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
+/// Whether [request] asks for lines of a note to be sorted, grouped or given a structure.
+bool asksForOrder(String request) => _order.hasMatch(_words(_plain(request)).join(' '));
+final _order = RegExp(r'\b(?:(?:in|into|some|more|better|a bit of) (?:\w+ ){0,4}?order(?! to\b)|(?<!\b(?:what|some|a|this|that) )sort(?! of\b)|sorted|reorder|rearrange|organi[sz]e|tidy|(?:group|structure) (?:the|this|these|it|them|my|all)|(?:more|better|some|a) structure|(?:with|add|adding|use) headings|alphabetical(?:ly)?|(?:newest|oldest|latest|shortest|longest) first|'
+    r'ordne|ordnen|ordnung|sortier\w*|gliedere|gliedern|gruppier\w*|strukturier\w*|struktur|aufraumen|aufraeumen|raum\w* .*\bauf|uberschriften|ueberschriften|reihenfolge|alphabetisch|'
+    r'trie|triez|trier|ranger|range|rangez|ordonne|organise|structurer|regroupe|regrouper|ordre|'
+    r'ordena|ordenar|organiza|agrupa|orden|ordina|ordinare|organizza|raggruppa|ordine)\b');
+
+/// Whether [request] says that something else was meant than what was just done.
+bool meansOther(String request) => _other.hasMatch(_words(_plain(request)).join(' '));
+final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
+    r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
+
+/// Whether [request] speaks of handwriting.
+bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
+
 final _notWanted = RegExp(r'^(?:(?:no|but|nein|aber|non|mais) )?(?:i (?:did not|didn t|never) (?:want|ask for|mean) (?:that|this|it|you to)\b|(?:that|this|it) (?:was not|wasn t|is not|isn t) (?:what i (?:wanted|asked|meant)|supposed to)|das (?:wollte ich|sollte) (?:\w+ )?nicht\b|ich wollte (?:das |es )?(?:\w+ )?nicht\b)');
 const _corrects = {
   'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
