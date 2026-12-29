@@ -219,6 +219,21 @@ void main() {
     expect(said['5'], contains(AiTexts.repeatedTool.standard), reason: 'the change itself is not made twice');
   });
 
+  test('lines that are to become a table are not deleted first', () async {
+    final done = <String>[];
+    final model = _Model(answer: _script([
+      const AiToolReply('', [AiToolCall('1', 'note_deleteText', {'text': 'Granite is grey.'})]),
+      const AiToolReply('', [AiToolCall('2', 'note_replaceText', {'find': 'Granite is grey.', 'replacement': '| Granite | grey |'})]),
+      const AiToolReply('', [AiToolCall('3', 'note_deleteText', {'text': 'Granite is grey.'})]),
+      const AiToolReply('Done.'),
+    ]));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      for (final name in ['note.deleteText', 'note.replaceText']) _tool(name, (a) async { done.add(name); return 'Done.'; }, permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Turn this sentence into a table.');
+    expect(done, ['note.replaceText', 'note.deleteText']);
+  });
+
   test('a model that asks for the same again and again gets no tools any more, and answers', () async {
     var n = 0;
     final model = _Model(answer: (prompt, _, _) async => prompt.user.contains(AiTexts.inCircles.standard) ? const AiToolReply('Here is what I know.') : AiToolReply('', [_c('${n++}', 'note.get', 'a')]));

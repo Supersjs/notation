@@ -771,6 +771,10 @@ extension _Rounds on AssistantChat {
       if (keepsOld(turn.request)) return not(null, '${call.name}: not done yet. ${AiTexts.keepOld.fill()}');
       return not(null, '${call.name}: not done yet. What your last answer changed is still in the note, and the user meant something else. Call note.undo first. Then do what they had asked for at the place they mean.');
     }
+    // (lines that are to become a table are not taken out first: where they stood would be lost, and what they said. Said three times at most)
+    if (tool.name == 'note.deleteText' && turnsInto(turn.request) && !turn.answer.steps.any((s) => s.state == AgentStepState.done && const {'note.insertText', 'note.replaceText'}.contains(s.tool?.name)) && (done.add('turn 1') || done.add('turn 2') || done.add('turn 3'))) {
+      return not(null, '${call.name}: nothing was deleted. Do it in one step, so that it stands where these lines stand now: call note.replaceText with all of the lines as "find" and what they are to become as "replacement". Everything the lines say has to be in it.');
+    }
     // (asking the person the same thing twice is no use: the model is going round in circles)
     // (the same text for the note is the same call, wherever it is to go: a text that was added is not added once more elsewhere)
     final key = jsonEncode([call.name, tool.name == 'note.insertText' && call.args['text'] is String ? (call.args['text'] as String).trim() : call.args]);

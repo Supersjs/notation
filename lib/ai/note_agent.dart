@@ -384,6 +384,8 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
     if (turnsInto(request) && RegExp(r'^\s*(?:\|.*\||[-*+] |\d+[.)] )', multiLine: true).hasMatch(written) && !before.any((b) => const {'note.deleteText', 'note.replaceText'}.contains(b.$1))) {
       return '\nThe user wanted those lines turned into this, not both. The lines it was made of still stand in the note: delete them now with note.deleteText.';
     }
+    final gone = [for (final (tool, sent) in before) if (tool == 'note.deleteText' && sent['text'] is String) sent['text'] as String];
+    if (_lostOnTheWay(gone, written) case final lost when lost.isNotEmpty) return lost;
     return _lostInTable([for (final (tool, sent) in before) if (tool == 'note.deleteText' && sent['text'] is String) sent['text']].join('\n'), written);
   }
   if (name != 'note.deleteText') return '';
@@ -614,6 +616,23 @@ String _valueTwice(String note, String from, String to) {
   final twice = others.where((o) => o.value == now[2]).toList();
   if (twice.length != 1) return '';
   return '\n"${now[2]}" is in the note twice now ("${twice.single.line}"), and "${old[2]}" is not there any more. If the two are to be swapped, "${twice.single.name}" gets "${old[2]}": change that line now, before you answer.';
+}
+
+/// What to say when a line that was taken out ("- Dune (Herbert)") is put in again elsewhere with less in it ("- Dune, 5 stars").
+String _lostOnTheWay(List<String> gone, String text) {
+  final word = RegExp(r'[\p{L}\d][\p{L}\d-]*', unicode: true);
+  List<String> of(String s) => [for (final m in word.allMatches(s)) m[0]!];
+  if (text.trim().contains('\n') || text.contains('|')) return '';
+  final now = of(text);
+  if (now.isEmpty || now.first.length < 3) return '';
+  final there = {for (final w in now) w.toLowerCase()};
+  for (final line in gone) {
+    final old = of(line);
+    if (line.trim().contains('\n') || old.length > 12 || old.isEmpty || old.first.toLowerCase() != now.first.toLowerCase()) continue;
+    final lost = [for (final w in old) if (w.length > 2 && !there.contains(w.toLowerCase())) w];
+    if (lost.isNotEmpty) return '\nThe line you took out was "${line.trim()}": what it said besides (${lost.join(', ')}) is not in the note any more. Unless the user wanted that gone, put it into the new line now with note.replaceText.';
+  }
+  return '';
 }
 
 /// What to say when lines [from] were made into a table [to] and words of them are not in it: a column may be missing.

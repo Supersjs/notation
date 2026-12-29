@@ -561,7 +561,7 @@ int _replaceNoteText(List<RichInlineTextController> texts, String find, String r
     if (count > 0) return count;
   }
   for (final c in texts) {
-    final match = findInText(c.text, find);
+    final match = findInText(c.text, find) ?? (replacement.isEmpty ? null : _grownTable(c.text, find));
     if (match == null) continue;
     final found = _withMark(c.text, _withFences(c.text, match, find), replacement);
     // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
@@ -571,6 +571,20 @@ int _replaceNoteText(List<RichInlineTextController> texts, String find, String r
     return 1;
   }
   throw TextNotFound(find, texts);
+}
+
+/// Where the rows [find] of a table stand in [text] when some of them got more cells since ("| Day | Km |" is "| Day | Km | Miles |" now).
+/// Null when they do not, or stand there more than once.
+TextRange? _grownTable(String text, String find) {
+  final rows = [for (final l in find.trim().split('\n')) l.trim()], lines = text.split('\n');
+  if (rows.length < 3 || rows.any((r) => !r.startsWith('|') || !r.endsWith('|') || r.length < 3)) return null;
+  final starts = [
+    for (var i = 0; i + rows.length <= lines.length; i++)
+      if ([for (var k = 0; k < rows.length; k++) lines[i + k].trim().startsWith(rows[k])].every((same) => same)) i,
+  ];
+  if (starts.length != 1) return null;
+  final at = starts.single, start = lines.take(at).fold(0, (n, l) => n + l.length + 1);
+  return TextRange(start: start, end: start + lines.sublist(at, at + rows.length).join('\n').length);
 }
 
 /// How the text at [start, end) of [c] is formatted, as a format that gives other text the same: what the format painter copies.
