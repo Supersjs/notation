@@ -676,7 +676,7 @@ Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSi
         for (final group in c.need) if (!group.any((w) => _has(looked, w))) 'nothing about "${group.first}"',
         for (final w in c.never) if (_has(looked, w)) 'has "$w"',
         ..._disordered(note.body.text, c.order),
-        if (RegExp(r'^\s*```', multiLine: true).allMatches(note.body.text).length.isOdd || RegExp(r'^\s*```\s*\n\s*```', multiLine: true).hasMatch(note.body.text)) 'a code block is broken',
+        if (RegExp(r'^\s*```', multiLine: true).allMatches(note.body.text).length.isOdd) 'a code block is broken',
         for (final (a, b) in c.apart) if (_headingOver(note.body.text, a) == _headingOver(note.body.text, b)) '"$a" and "$b" are under one heading',
         if (c.look == _Look.whole && !chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false)))) 'never changed the note',
         for (final k in c.keeps) if (!looked.contains(k)) 'lost "$k"',

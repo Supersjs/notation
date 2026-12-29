@@ -30,11 +30,15 @@ bool correctsChange(String request) {
   if (words.isNotEmpty && words.length <= 30 && meansOther(request)) return true;
   if (words.isEmpty || words.length > 14) return false;
   if (rejectsChange(request)) return true;
+  // ("those two as well", "die beiden auch")
+  if (_asWell.hasMatch(words.join(' '))) return true;
   if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
 }
 
+final _asWell = RegExp(r'^(?:(?:and|now|und|jetzt|et|y|e) )?(?:(?:this|that|these|those|the) (?:\w+ ){0,3}?(?:as well|too)|(?:die|der|das|den|diese|dieser|dieses|diesen) (?:\w+ ){0,3}?(?:auch|ebenso|ebenfalls)|'
+    r'(?:ces|ce|cette|celui|celle|ceux|celles|les) (?:\w+ ){0,3}?aussi|(?:esos|esas|estos|estas|ese|esa|este|esta|los|las) (?:\w+ ){0,3}?tambien|(?:quei|quelle|quello|quella|questi|queste|questo|questa) (?:\w+ ){0,3}?anche|anche (?:quei|quelle|quello|quella|questi|queste|questo|questa)(?: \w+){0,2})(?: please| bitte| stp| svp| por favor| per favore)?$');
 const _pleasant = {'sorry', 'entschuldigung', 'pardon', 'desole', 'perdon', 'scusa', 'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
 const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
 /// Whether [request] asks for lines of a note to be sorted, grouped or given a structure.
@@ -84,7 +88,7 @@ bool asksToCalculate(String request) => RegExp(r'\b(?:calculate|compute|work out
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
-        r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written)\b[^.\n]{0,160}\b(?:note|section|list|table)\b|"
+        r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",

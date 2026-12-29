@@ -91,6 +91,11 @@ void main() {
     expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
     expect(asksToCalculate('Add the solution'), isFalse);
     expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
+    for (final m in ['Those two as well.', 'And that one too', 'Die beiden auch bitte', 'Ces deux aussi', 'Esos dos también', 'Anche quelle due']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    expect(saysItChanged('I turned “Reading log” and “To look up” into headings.'), isTrue);
+    expect(saysItChanged('I turned to the sources first.'), isFalse);
     for (final m in ['Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', 'Responde en la nota a la pregunta.', 'Answer the question right below.', 'Réponds à la question juste en dessous.', 'Rispondi nella nota alla domanda.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
