@@ -99,6 +99,12 @@ void main() {
     for (final m in ['Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', 'Responde en la nota a la pregunta.', 'Answer the question right below.', 'Réponds à la question juste en dessous.', 'Rispondi nella nota alla domanda.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
+    for (final m in ['Method belongs to the main part, at the end.', 'The definition of force should go under the second heading.', 'Methode gehört in den Hauptteil.', 'La méthode va dans la partie principale.', 'El método va en la parte principal.', 'Il metodo va nella parte principale.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Does Method belong to the main part?', 'Which line belongs to the introduction?', 'The whale belongs to the mammals.', 'I think it belongs to physics.', 'Der Wal gehört zu den Säugetieren.']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
     for (final m in ['Beantworte die Frage in der Notiz', 'Explain the line below', 'Erkläre den Satz darunter', 'Answer the question']) {
       expect(asksForChange(m), isFalse, reason: m);
     }

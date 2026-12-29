@@ -288,6 +288,12 @@ final _phrases = [
   r'^(?:this|that|it|these|those) (?:belongs?|should go|goes|must go|has to go|needs to go) (?:\w+ ){0,2}?(?:under|below|above|in|into|to|at|after|before|on|next)\b',
   r'^(?:das|es|dies|der satz|die zeile|der punkt) (?:gehort|gehoert|kommt|soll|sollte|muss) (?:\w+ ){0,2}?(?:unter|uber|ueber|nach|vor|ans|an den|an das|ganz|zu|zum|zur) (?!pruf|vor\b)',
   r'^(?:ca|cela|ceci) (?:va|doit aller) (?:sous|dans|apres|avant|au|a la)\b|^(?:esto|eso) (?:va|debe ir) (?:debajo|en|al|despues|antes|bajo)\b|^(?:questo|quello) va (?:sotto|in|nella|nel|dopo|prima|alla)\b',
+  // ("Method belongs to the main part, at the end": a line of the note that is named, and where it is to be)
+  '^(?!(?:who|what|which|where|why|how|when|does|do|is|are|i|you|we|say|tell|explain)\\b)(?:\\w+ ){1,6}?(?:belongs?|should go|has to go|must go|needs to go) (?:to|in|into|under|below|above|at|after|before|with|on) (?:\\w+ ){0,5}?(?:$_part|parts?|end|top|bottom|start|beginning)\$',
+  r'^(?!(?:wer|was|welche|welcher|welches|wo|warum|wieso|wie|wann|ich|du|wir|sag|erklare)\b)(?:\w+ ){1,6}?(?:gehort|gehoert|gehoren|gehoeren) (?:\w+ ){0,2}?(?:in|zu|zum|zur|unter|uber|ueber|nach|vor|ans|an|hinter) (?:\w+ ){0,5}?(?:abschnitt|absatz|teil|hauptteil|einleitung|schluss|liste|punkt|kapitel|ende|anfang|oben|unten|zeile|uberschrift|ueberschrift)$',
+  r'^(?!(?:qui|que|quoi|quel|quelle|ou|pourquoi|comment|quand)\b)(?:\w+ ){1,6}?(?:doit aller|devrait aller|va) (?:dans|sous|apres|avant|a la|au) (?:\w+ ){0,5}?(?:section|partie|liste|introduction|conclusion|fin|debut|titre|paragraphe)(?: \w+)?$',
+  r'^(?!(?:quien|que|cual|donde|por|como|cuando)\b)(?:\w+ ){1,6}?(?:va|debe ir|deberia ir) (?:en|bajo|debajo|despues|antes|al) (?:\w+ ){0,5}?(?:seccion|parte|lista|introduccion|conclusion|final|principio|parrafo)(?: \w+)?$',
+  r'^(?!(?:chi|che|quale|dove|perche|come|quando)\b)(?:\w+ ){1,6}?(?:va|deve andare|dovrebbe andare) (?:in|nella|nel|sotto|dopo|prima|alla) (?:\w+ ){0,5}?(?:sezione|parte|lista|introduzione|conclusione|fine|inizio|paragrafo)(?: \w+)?$',
   // ("Start the note with a definition", "keep only the headings", "clear the page")
   '^(?:start|begin|end|finish|close|open|wrap up|round off) (?:the|my|this|each|every) (?:\\w+ ){0,2}?$_part (?:\\w+ )?with\\b',
   r'^(?:keep|leave) (?:only|just|nothing but) (?:the|this|that|my) (?!note\b)\w+(?: \w+){0,3}$',
