@@ -777,6 +777,17 @@ String? _listKind(String line) {
   return m == null ? null : (m[3] != null ? 'number' : (m[2] != null ? 'task' : 'bullet'));
 }
 
+/// Whether [line] is running text, whole sentences: no heading, list, quote, table, rule or formula, and no word on a line of its own.
+bool _plainLine(String line) => RegExp(r'[.!?\u2026][*"\u201c\u201d\u00bb)]*\s*$').hasMatch(line) && lineMarkLength(line) == 0 && _headingLevel(line) == 0 && !RegExp(r'^\s*(?:[|>`$\[{\\]|---)').hasMatch(line);
+
+/// Whether the line of [t] that ends ([after]) or starts at [at] is a paragraph with an empty line on both sides, in a text that has others.
+bool _standsAlone(String t, int at, {required bool after}) {
+  final start = after ? _lineStart(t, at) : at, end = _lineEnd(t, start);
+  if (after && end != at || !_plainLine(t.substring(start, end)) || !t.trim().contains('\n\n')) return false;
+  final above = t.substring(0, start), below = t.substring(end);
+  return (above.trim().isEmpty || above.endsWith('\n\n')) && (below.trim().isEmpty || below.startsWith('\n\n'));
+}
+
 bool _headingAt(String t, int at) => _headingLevel(t.substring(at, _lineEnd(t, at))) > 0;
 
 /// [text] as it is put on lines of its own: without the line breaks a model writes around it, and without a lone space before it.
@@ -795,7 +806,9 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
   final gap = _gapFor(texts, text, after: after, before: before);
   // (a new section has an empty line around it where the sections of the note have one)
   final t = gap.c.text;
-  final space = (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
+  // (a paragraph next to one that has empty lines around it gets one too)
+  final apart = _standsAlone(t, gap.at, after: gap.after) && _plainLine(text.trimLeft().split('\n').first);
+  final space = apart || (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
   gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$space$text' : '$text$space')]);
 }
 

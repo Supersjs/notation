@@ -314,6 +314,9 @@ const _cases = [
   _Case('note', 'more-formal', 'Make the second paragraph sound more formal, leave the rest.', typed: _essay, look: _Look.whole, never: ['super tired'], keeps: ['School should start later.', 'Some parents object that they have to leave for work early.'], order: ['School should', '38', 'Some parents object']),
   _Case('note', 'more-everywhere', 'Replace kids with pupils everywhere.', typed: _essay, look: _Look.whole, never: ['kids'], keeps: ['Many pupils get up at six', 'Some parents object']),
   _Case('note', 'more-opinion', 'Is my argument convincing?', typed: _essay, look: _Look.same, need: [['survey', 'evidence', 'source', 'example', 'parents', 'bus', 'argument']]),
+  // (what was changed was not what was meant: the one is put back, the other is done)
+  _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
+  _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
   _Case('note', 'more-source', 'Where did I get the 38 percent from?', typed: _essay, look: _Look.same, need: [['survey']]),
   _Case('note', 'more-fautes', "Corrige les fautes d'orthographe.", typed: _french, look: _Look.whole, never: ['conditionel', 'terminaisson'], keeps: ['## Le subjonctif', 'Il faut que tu viennes.'], need: [['conditionnel'], ['terminaison']]),
   _Case('note', 'more-exemple', 'Ajoute un exemple au conditionnel.', typed: _french, look: _Look.whole, keeps: ['Il faut que tu viennes.'], order: ['## Le conditionel', 'rais', '## Le subjonctif']),

@@ -61,6 +61,19 @@ void main() {
     expect(c.text, contains('# Databases\n\n## Before\n\n## Joins'));
   });
 
+  test('a paragraph between paragraphs has an empty line on both sides, a line of a list or a section has none', () {
+    final c = _text('Schools start early.\n\nParents object.');
+    insertNoteText([c], 'Many are tired.', after: 'Schools start early.');
+    expect(c.text, 'Schools start early.\n\nMany are tired.\n\nParents object.');
+    insertNoteText([c], 'It is late.', before: 'Schools start early.');
+    expect(c.text, startsWith('It is late.\n\nSchools start early.\n\nMany'));
+    insertNoteText([c], '- a point', after: 'Parents object.');
+    expect(c.text, endsWith('Parents object.\n- a point'));
+    final d = _text();
+    insertNoteText([d], 'A right join keeps the others.', after: 'A left join');
+    expect(d.text, contains('every row.\nA right join keeps the others.\n\n## Keys'));
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

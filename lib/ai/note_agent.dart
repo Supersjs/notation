@@ -376,7 +376,7 @@ final agentTools = <AgentTool>[
     name: 'note.insertText',
     usage: 'note.insertText {"text", "after"?, "before"?, "at"?} : adds text to the note, by default at the end: leave "after" and "before" out unless a certain place is asked for or clearly fits better. '
         'They are a few words copied from one line of the typed text of the note (a heading is best), never from handwriting, a PDF, another note or the conversation: '
-        'the new text goes on a line of its own after / before that line; a new section goes after the whole section of a heading. "at": "start" puts it at the start. Markdown works (see the document syntax).',
+        'the new text goes on a line of its own after / before that line; a new section goes after the whole section of a heading. To put headings over lines that are in the note already, use note.arrange, not this. "at": "start" puts it at the start. Markdown works (see the document syntax).',
     parameters: _schema({
       'text': _string('The text to add. Markdown works: # headings, **bold**, - lists. Real line breaks are fine.'),
       'after': _string('A few words copied from one line of the typed text of the note: the new text goes after that line. Leave it out to add at the end.'),
@@ -423,12 +423,12 @@ final agentTools = <AgentTool>[
         return after is String && after.isNotEmpty ? '$told\nThis heading has no lines under it: it stands below the lines that were there. Is it meant to be over some of them? Then move it with note.moveText, "before" the first of them. Lines that belong under it and stand elsewhere: move them "after" it.' : told;
       }
       // (a heading put into a note catches all the lines down to the next one)
-      return '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText.';
+      return '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText, or write the lines in the right order with note.arrange.';
     },
   ),
   AgentTool(
     name: 'note.arrange',
-    usage: 'note.arrange {"text"} : puts the note, or a part of it, in order in one step: to sort lines, group what belongs together under headings, or give a note a structure. '
+    usage: 'note.arrange {"text"} : puts the note, or a part of it, in order in one step: to sort a list or its tasks, group what belongs together under headings, or give a note a structure. '
         '"text" is all the lines of that part in their new order, each copied as it is, with the headings (## ...) you add between them. '
         'Only headings can be new, and no line may be missing: the app checks that, and keeps the formatting. Use it instead of many calls of note.moveText and note.insertText.',
     parameters: _schema({'text': _string('All the lines in their new order, each copied from the note, with new headings between them.')}, required: ['text']),
@@ -460,7 +460,7 @@ final agentTools = <AgentTool>[
     name: 'note.moveText',
     usage: 'note.moveText {"text", "after"? or "before"? or "at"?} : moves text of the note to another place, with its formatting. "text" is copied exactly from the typed text of the note; '
         'a heading moves its whole section. "after" / "before" are a few words copied from the line it goes next to (after a heading: to the start of that section); "at" is "start" or "end" of the note. '
-        'Use this to move, swap or reorder, never adding and deleting.',
+        'Use this to move one passage or to swap two, never adding and deleting. When several lines get a new order (a list to be sorted, a note to be put in order), use note.arrange.',
     parameters: _schema({
       'text': _string('The text to move, copied exactly from the note. A heading moves its whole section.'),
       'after': _string('A few words copied from the line it goes after.'),
