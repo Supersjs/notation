@@ -487,6 +487,19 @@ List<String> _movedLines(String before, String after) {
   return moved;
 }
 
+/// Fails when the first or the last line of [to] stands in [note] right beside [find] already: it was put there before, and the lines around it
+/// were then written anew with it.
+void _notOnceMore(String note, String find, String to) {
+  final from = find.trim(), lines = [for (final l in to.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = note.indexOf(from);
+  if (lines.length < 2 || at < 0) return;
+  final above = note.substring(0, at).trimRight().split('\n').last.trim(), below = note.substring(at + from.length).trimLeft().split('\n').first.trim();
+  final own = {for (final l in from.split('\n')) _wordsOf(l)};
+  for (final (there, line) in [(above, lines.first), (below, lines.last)]) {
+    if (_wordsOf(line).length < 4 || line.startsWith('|') || line.startsWith('```') || _wordsOf(there) != _wordsOf(line) || own.contains(_wordsOf(line))) continue;
+    throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was changed: "${_shortened(there)}" is in the note already, right beside the lines you replace, and would stand there twice. Leave it out of "replacement", or take it into "find" too. Lists are numbered anew by themselves. If it is to stand there twice, call this again with "twice": true.');
+  }
+}
+
 /// Fails when [text] has the mark of a picture that is not in [note]: a model that has none writes one that shows nothing, and says it is there.
 void _noPicture(String text, String note) {
   for (final m in RegExp(r'!\[[^\]\n]*\]\(([^)\n]*)\)').allMatches(text)) {
@@ -504,6 +517,25 @@ void _notInPlaceOf(String note, String find, String to) {
   if (!lines.any((l) => _wordsOf(l) == _wordsOf(from)) || !lines.any((l) => _wordsOf(l) == words)) return;
   throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was changed: "${_shortened(line)}" is in the note already. It would stand there twice, and "${_shortened(from)}" would be lost. '
       'To swap or move lines, call note.arrange with all the lines in the new order. If the other place is a change of yours that was not meant, call note.undo first. If the line is to stand there twice, call this again with "twice": true.');
+}
+
+/// What to say when a table that has a line of [put] has rows of different lengths now: the head was given a column, the rows were not.
+String _unevenRows(String note, String put) {
+  final mine = {for (final l in put.split('\n')) if (l.trim().startsWith('|')) l.trim()};
+  if (mine.isEmpty) return '';
+  int cells(String row) => row.replaceAll(r'\|', '').split('|').length;
+  var table = <String>[];
+  for (final l in [...note.split('\n'), '']) {
+    if (l.trim().startsWith('|')) {
+      table.add(l.trim());
+      continue;
+    }
+    if (table.any(mine.contains) && table.map(cells).toSet().length > 1) {
+      return '\nThe rows of this table do not have the same number of cells now. It is:\n${table.join('\n')}\nPut the others right too before you answer: replace all these lines in one call, copied from here.';
+    }
+    table = [];
+  }
+  return '';
 }
 
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
@@ -824,10 +856,11 @@ final agentTools = <AgentTool>[
       _noPicture(to, await _noteText(api));
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
+      if (args['twice'] != true) _notOnceMore(await _noteText(api), find.text, to);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}';
     },
   ),
   AgentTool(

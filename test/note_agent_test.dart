@@ -369,6 +369,14 @@ One thing.\n\nAnother, with $\nu$.'''});
       await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
       expect('```'.allMatches(code.body.text), hasLength(2));
       expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (a column for the head of a table alone)
+      final rivers = _Editor('| River | Mouth |\n|---|---|\n| Rhine | North Sea |\n\nEnd');
+      expect(await named('note.replaceText').run(rivers, {'find': '| River | Mouth |', 'replacement': '| River | Country | Mouth |'}), contains('same number of cells'));
+      expect(await named('note.replaceText').run(rivers, {'find': '|---|---|\n| Rhine | North Sea |', 'replacement': '|---|---|---|\n| Rhine | Germany | North Sea |'}), isNot(contains('same number of cells')));
+      // (a line that was put in before, and is written once more with the lines below it)
+      final list = _Editor('Books\n1. Dracula\n2. Emma\n3. Dune');
+      await expectLater(named('note.replaceText').run(list, {'find': '2. Emma\n3. Dune', 'replacement': '1. Dracula\n2. Emma\n3. Dune'}), throwsA(isA<ToldError>()));
+      expect(await named('note.replaceText').run(list, {'find': '2. Emma\n3. Dune', 'replacement': '2. Emma (Austen)\n3. Dune'}), startsWith('Done'));
       // (a line that has its mark already does not get a second one)
       final marked = _Editor('Words\n- la maison\n  - [ ] le toit\n3. rue');
       await named('note.replaceText').run(marked, {'find': 'la maison', 'replacement': '- la maison = house'});

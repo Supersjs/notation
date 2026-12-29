@@ -118,10 +118,11 @@ void main() {
     expect(exceptedLine('Make every line a bullet point except the first one.', words), 'Vocabulaire');
     expect(exceptedLine('Make every section shorter except the first.', words), isNull);
     expect(exceptedLine('Make every line bold', words), isNull);
-    for (final m in ['Check my numbers and correct the note if one is wrong.', 'Prüf die Daten und korrigiere falsche.', 'Vérifie les dates et corrige la note.']) {
+    for (final m in ['Check my numbers and correct the note if one is wrong.', 'Prüf die Daten und korrigiere falsche.', 'Vérifie les dates et corrige la note.', 'I want the section Spread before the example.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
-    for (final m in ['Explain how to find and fix a bug.', 'Check my answer and correct me']) {
+    expect(saysItChanged('I will edit the note to place the "Spread" section before the "Example" section.'), isTrue);
+    for (final m in ['I want the definition of a join.', 'Explain how to find and fix a bug.', 'Check my answer and correct me']) {
       expect(asksForChange(m), isFalse, reason: m);
     }
     for (final m in ['Das Forum Romanum machen wir doch erst am Dienstag, um 15 Uhr.', 'We are doing the museum on Tuesday instead.']) {
