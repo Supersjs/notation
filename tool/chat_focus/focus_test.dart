@@ -217,7 +217,7 @@ const _algo11 = '# Statistik mit R\n\n## Daten laden\n```r\nx <- c(3, 5, 8)\n```
 
 const _weather12 = '# Climate\n\n## Greenhouse effect\nCO2 and methane keep heat in.\n\n## Climate and weather\nWeather is what happens today. Climate is the average of 30 years.\n\n## Numbers\n- 1960: 317 ppm CO2\n- 2000: 370 ppm CO2\n- 2020: 414 ppm CO2\n\n## To ask\n- Is methane worse than CO2?';
 const _bewerb12 = '# Bewerbung Praktikum\n\nSehr geehrte Frau Keller\n\nich interessiere mich für ein Praktikum in ihrem Labor. Ich studiere im dritten Semester Biologie und habe schon mit Mikroskopen gearbeitet.\n\nFreundliche Grüsse\nMara Beispiel\n\n---\nFrist: 31. Januar\nNoch beilegen: Lebenslauf, Zeugnis';
-const _geom12 = '# Áreas\n- cuadrado: $a^2$\n- círculo: $2 \\pi r$\n- triángulo: $\\frac{b h}{2}$\n\n## Ejercicio\nUn círculo con r = 3 cm.\nÁrea = \n\n## Examen\nviernes, 10:00';
+const _geom12 = '# Áreas\n- cuadrado: \$a^2\$\n- círculo: \$2 \\pi r\$\n- triángulo: \$\\frac{b h}{2}\$\n\n## Ejercicio\nUn círculo con r = 3 cm.\nÁrea = \n\n## Examen\nviernes, 10:00';
 const _team12 = '# Theatre club\n\n## Roles\n- Hamlet: Aisha\n- Ophelia: Ben\n- Claudius: nobody yet\n\n## Dates\n- 12 Jan: first reading\n- 19 Jan: costumes\n- 2 Feb: dress rehearsal\n\n## Props\nskull, two swords, crown\n\nBudget 150, spent 60';
 
 const _cases = [
@@ -564,7 +564,7 @@ const _cases = [
   _Case('note', 'bew-more', 'Ergänze einen Satz, dass ich ab März Zeit habe.', typed: _bewerb12, look: _Look.whole, order: ['Sehr geehrte Frau Keller', 'Mikroskopen gearbeitet', 'März', 'Freundliche Grüsse', 'Frist: 31. Januar']),
   _Case('note', 'bew-list', 'Mach aus dem, was noch beiliegen muss, Aufgaben.', typed: _bewerb12, look: _Look.whole, need: [['- [ ] lebenslauf'], ['- [ ] zeugnis']], keeps: ['Freundliche Grüsse\nMara Beispiel', 'Frist: 31. Januar'], never: ['noch beilegen: lebenslauf, zeugnis']),
   _Case('chat', 'bew-du', 'Nein, in der Schweiz schreibt man das ohne ß, das stimmt schon so.', typed: _bewerb12, before: [('Ist etwas falsch geschrieben?', '„Grüsse“ sollte „Grüße“ heissen.')], look: _Look.same, need: [['schweiz', 'recht', 'stimmt', 'richtig', 'korrekt']]),
-  _Case('note', 'geo-area', 'Una de las fórmulas está mal, corrígela.', typed: _geom12, look: _Look.whole, need: [[r'\pi r^2', r'\pi r^{2}']], keeps: ['- cuadrado: $a^2$', r'- triángulo: $\frac{b h}{2}$', 'viernes, 10:00'], never: [r'2 \pi r$']),
+  _Case('note', 'geo-area', 'Una de las fórmulas está mal, corrígela.', typed: _geom12, look: _Look.whole, need: [[r'\pi r^2', r'\pi r^{2}']], keeps: [r'- cuadrado: $a^2$', r'- triángulo: $\frac{b h}{2}$', 'viernes, 10:00'], never: [r'2 \pi r$']),
   _Case('note', 'geo-solve', 'Resuelve el ejercicio en la nota.', typed: _geom12, look: _Look.whole, need: [['28,27', '28.27', '28,3', '28.3', r'9\pi', r'9 \pi', '9π']], order: ['## Ejercicio', 'Un círculo con r = 3 cm.', 'Área =', '## Examen']),
   _Case('chat', 'geo-why', '¿Y por qué se divide entre dos?', typed: _geom12, before: [('¿Cuál es el área del triángulo?', 'Es la base por la altura, dividido entre dos.')], look: _Look.same, need: [['mitad', 'rectángulo', 'paralelogramo']]),
   _Case('note', 'team-role', 'Chen plays Claudius.', typed: _team12, look: _Look.whole, keeps: ['- Hamlet: Aisha', '- Ophelia: Ben', '- Claudius: Chen'], never: ['nobody yet']),
