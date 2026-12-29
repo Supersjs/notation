@@ -934,7 +934,8 @@ extension _Rounds on AssistantChat {
         ..state = AgentStepState.failed
         ..result = userMessage(e);
       turn.done.remove(key);
-      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}';
+      final lost = deletedBefore([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null) (s.tool!.name, s.args)], call.name, call.args);
+      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}$lost';
     } finally {
       _notify();
     }
