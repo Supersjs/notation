@@ -90,6 +90,7 @@ abstract interface class EditorInkFeaturesHost {
   Future<void> openPage(Uri uri);
   Future<void> convertSelection(InkRecognizer reader);
   List<MathMark> currentMarks();
+  void setMathMarks(List<MathMark> marks);
   void addTextBoxAt(
     int pageIndex,
     Offset localPosition, {
@@ -533,7 +534,7 @@ class EditorInkFeatures {
       inkView.refreshDue = false;
       if (!host.mounted) return;
       if (checkOn) {
-        inkView.marks = host.currentMarks();
+        host.setMathMarks(host.currentMarks());
       } else if (host.reader.checksForOthers) {
         host.currentMarks(); // (the lines that look wrong are read again here, for the guests that check)
       }

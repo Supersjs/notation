@@ -1685,6 +1685,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   final Map<int, List<ImageItem>> _imagesPerPage = {};
   ImageItem? _selectedImage;
   final _ZoomScrollController _pageScroll = _ZoomScrollController();
+  final ScrollController _textScroll = ScrollController();
   final _ZoomScrollController _hScroll = _ZoomScrollController();
   final GlobalKey _areaKey = GlobalKey();
 
@@ -2146,7 +2147,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   final MarginRegistry _marginRegistry = MarginRegistry();
   late final MarginModel _margin = MarginModel(_marginRegistry);
-  late final Listenable _marginView = Listenable.merge([_pageScroll, _hScroll, _view, _docPlaces]);
+  late final Listenable _marginView = Listenable.merge([_pageScroll, _textScroll, _hScroll, _view, _docPlaces]);
 
   /// Goes up when a block of the written document with a mark at it has moved (see editor_margin_places.dart), and what was last seen.
   final ValueNotifier<int> _docPlaces = ValueNotifier(0);
@@ -2988,6 +2989,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _pageScroll.removeListener(_lookForSheets);
     _pageScroll.removeListener(_scheduleSavePage);
     _pageScroll.dispose();
+    _textScroll.dispose();
     _view.dispose();
     _hScroll.dispose();
     _findDebounce?.cancel();
@@ -5092,6 +5094,8 @@ class _InkFeaturesHost implements EditorInkFeaturesHost {
   Future<void> convertSelection(InkRecognizer reader) => _s._convertSelection(reader);
   @override
   List<MathMark> currentMarks() => _s._math.currentMarks();
+  @override
+  void setMathMarks(List<MathMark> marks) => _s._math.marks = marks;
   @override
   void addTextBoxAt(
     int pageIndex,

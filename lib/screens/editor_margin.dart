@@ -190,7 +190,7 @@ extension _EditorMargin on _FixedPageNoteEditorState {
     var right = _viewportW - 40; // (the page scrollbar is there)
     if (_textView) {
       // the written document as text, the width of the screen: it is the one "page", and there is no scrollbar beside it
-      final v = _pageScroll.hasClients ? _pageScroll.offset : 0.0;
+      final v = _textScroll.hasClients ? _textScroll.offset : 0.0;
       rects[_marginDocPage] = Rect.fromLTWH(0, -v, _viewportW, v + _viewportH);
       right = _viewportW;
     } else if (_pageScroll.hasClients && !_infinite) {

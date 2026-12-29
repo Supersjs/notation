@@ -374,6 +374,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       cards: widget.cards,
       unread: _unreadInk(),
     );
+    if (!mounted) return;
     _generatedTick.value++; // (something may have been made, or made again)
   }
 
@@ -602,8 +603,8 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
       }
       await _refreshDbStamp();
     });
-    _generatedTick.value++;
     if (!mounted) return;
+    _generatedTick.value++;
     final wide = MediaQuery.of(context).size.width >= _sidePanelFrom;
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()

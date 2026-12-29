@@ -728,7 +728,7 @@ extension _EditorLayout on _FixedPageNoteEditorState {
       key: const ValueKey('text-view'),
       color: const Color(0xFFFFFFFF), // (the paper of the pages, which is white also in the dark theme),
       child: SingleChildScrollView(
-        controller: _pageScroll,
+        controller: _textScroll,
         child: DocumentSheet(
           controller: _documentController,
           width: box.maxWidth,
