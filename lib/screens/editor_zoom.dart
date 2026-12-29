@@ -6,6 +6,11 @@ class _ZoomScrollController extends ScrollController {
   ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) =>
       _ZoomScrollPosition(physics: physics, context: context, initialPixels: initialScrollOffset, keepScrollOffset: keepScrollOffset, oldPosition: oldPosition, debugLabel: debugLabel);
 
+  /// While one view takes the place of another (the pages, the document as text), both are attached until the end of that frame. What is
+  /// laid out in it (the margin) asks for the new one, which was attached last.
+  @override
+  ScrollPosition get position => positions.length > 1 ? positions.last : super.position;
+
   _ZoomScrollPosition get zoomPosition => position as _ZoomScrollPosition;
 }
 
