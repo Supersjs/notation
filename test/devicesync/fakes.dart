@@ -122,6 +122,7 @@ class FakeLinker implements PeerLinker {
   Future<PeerChannel> connect(String peerId, {Duration timeout = const Duration(seconds: 30)}) async {
     final other = server.linkers['$room/$peerId'];
     if (other == null) throw StateError('nobody there');
+    server.connects++;
     final hub = LoopbackHub();
     final inc = hub.host.incoming.first;
     final a = await hub.guest.connect();
