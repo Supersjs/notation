@@ -1275,6 +1275,13 @@ String? sectionOfNoteText(List<RichInlineTextController> texts, String heading) 
 
 const _underHeading = 15;
 
+/// The last of [lines], or all of the code block that ends with it when that is short.
+List<String> _codeAtEnd(List<String> lines) {
+  if (!RegExp(r'^\s*(?:```|~~~)\s*$').hasMatch(lines.last)) return [lines.last];
+  final from = lines.lastIndexWhere(_fence.hasMatch, lines.length - 2);
+  return from < 0 || lines.length - from > 20 ? [lines.last] : lines.sublist(from);
+}
+
 /// The place in [texts] where [text] stands, for who put it there: its section, and the lines above and below it. Empty when it is
 /// not found. Of a heading alone: all the lines that are under it now (the first [_underHeading]), as it may have caught lines that belong elsewhere.
 String placeOfNoteText(List<RichInlineTextController> texts, String text) {
@@ -1291,10 +1298,13 @@ String placeOfNoteText(List<RichInlineTextController> texts, String text) {
     final section = above.reversed.where((l) => _headingLevel(l) > 0).firstOrNull;
     return [
       if (section != null && section != above.last) '${short(section)}\n...',
-      if (above.isNotEmpty) short(above.last) else '(start)',
-      short(own.first),
-      if (own.length > 2) '...',
-      if (own.length > 1) short(own.last),
+      if (above.isEmpty) '(start)' else for (final l in _codeAtEnd(above)) short(l),
+      // (code is shown whole: with lines left out it looks broken, and a model takes it out again)
+      if (own.length <= 20 && own.any(_fence.hasMatch)) ...own.map(short) else ...[
+        short(own.first),
+        if (own.length > 2) '...',
+        if (own.length > 1) short(own.last),
+      ],
       for (final l in under.take(_underHeading)) short(l),
       if (under.length > _underHeading) '...' else if (under.length < below.length) short(below[under.length]) else '(end)',
     ].join('\n');

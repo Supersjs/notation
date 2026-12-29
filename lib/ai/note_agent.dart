@@ -538,6 +538,16 @@ String _unevenRows(String note, String put) {
   return '';
 }
 
+/// What to say when a number of a list or table was changed to [to] (from [from]; null: it was added) in a [note] that has a line with a total.
+String _totalStays(String note, String? from, String to) {
+  List<String> numbers(String s) => [for (final m in RegExp(r'\d+(?:[.,]\d+)?').allMatches(s)) m[0]!];
+  if (from == null ? !to.trimLeft().startsWith('|') : numbers(from).join(' ') == numbers(to).join(' ')) return '';
+  final total = RegExp(r'^\W*(?:(?:the |das |la |il )?(?:sub)?total\w*|sum|summe|gesamt\w*|somme|suma)\b[^\n]*\d', caseSensitive: false);
+  final line = [for (final l in note.split('\n')) if (total.hasMatch(l)) l.trim()].lastOrNull;
+  if (line == null || to.contains(line) || total.hasMatch(to.trim())) return '';
+  return '\nThe note has a line with a total: "$line". Does it add up what you changed? Then work it out again from the numbers in the note now, and correct that line too before you answer.';
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -730,7 +740,7 @@ final agentTools = <AgentTool>[
       } else {
         await api.insertText(text);
       }
-      final told = await _withPlace(api, 'Done: the text was added.', text);
+      final told = '${await _withPlace(api, 'Done: the text was added.', text)}${_totalStays(await _noteText(api), null, text)}';
       // (a few words put under a line of a list, which were to complete it)
       if (after is String && !text.contains('\n') && text.length < 60 && RegExp(r'^\p{Ll}', unicode: true).hasMatch(text) && RegExp(r'^\s*(?:[-*+]|\d+[.)]) ', multiLine: true).hasMatch((await _noteText(api)).split('\n').where((l) => _wordsOf(l) == _wordsOf(after)).firstOrNull ?? '')) {
         return '$told\nIt is a line of its own below "${_shortened(after)}" now, and not in that line. Was it to complete that line? Then call note.undo or delete it, and write the whole line with note.replaceText.';
@@ -890,7 +900,7 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}';
     },
   ),
   AgentTool(

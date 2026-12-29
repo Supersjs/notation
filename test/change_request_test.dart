@@ -130,6 +130,13 @@ void main() {
     expect(rescales('Add a note for people who are late.'), isFalse);
     const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
     expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    for (final m in ['I do not understand the second part.', 'What did I spend?', 'I think that is right.', 'Thank you so much for that', 'Explain my second point again.', 'Add my name at the top.']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Got it \u2013 I\u2019ll add a Books line for 45 CHF to the budget.'), isTrue);
     expect(asksForOtherForm('A bit friendlier, and mention the maps.'), isTrue);
     expect(mayReportTask('go on then'), isFalse);
     expect(taskReported('Kim muss den Vermieter noch anrufen.', jobs), isNull);

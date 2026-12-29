@@ -965,7 +965,7 @@ class AssistantChat extends ChangeNotifier {
       }
       if (agent != null && (webTurn != null || (ai.canCallTools && !_textCalls && (ai.contextChars >= 20000 || _tutoring)))) {
         // (the model may say that the person asked for a change after all: the turn starts again, and every change is asked about)
-        if (await _act(agent, q, previous, history, answer, cancel, readOnly: true, mayStart: mayChange, attachedImages: images)) {
+        if (await _act(agent, q, previous, history, answer, cancel, readOnly: true, mayStart: mayChange && !_ofChatOnly, attachedImages: images)) {
           answer.text = '';
           await change(agent, TurnEdit.started);
         }

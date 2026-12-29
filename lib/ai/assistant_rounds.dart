@@ -943,6 +943,8 @@ extension _Rounds on AssistantChat {
       // (what was read of the open note, to check what the answer cites of it; read again, as the turn may have changed it)
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;
+      // (what was taken out of the note again may be put in once more, at another place)
+      if (const {'note.undo', 'note.deleteText'}.contains(tool.name)) turn.done.removeWhere((k) => k != key && RegExp(r'^\["note\.(?:insertText|replaceText|moveText|arrange|setTitle|format)"').hasMatch(k));
       step.state = AgentStepState.done;
       final before = [for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)];
       final lost = '${deletedForHeading(before, tool.name, call.args)}${stillToDo(turn.request, before, tool.name, call.args)}';

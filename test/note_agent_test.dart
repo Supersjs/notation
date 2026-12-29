@@ -369,6 +369,14 @@ One thing.\n\nAnother, with $\nu$.'''});
       await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
       expect('```'.allMatches(code.body.text), hasLength(2));
       expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (code is shown whole, with the code above it)
+      final loops = _Editor('## Loops\n```python\nfor x in y:\n    print(x)\n```\n\n## Functions\nText');
+      expect(await named('note.insertText').run(loops, {'text': '```python\nwhile a:\n    b()\n```', 'before': '## Functions'}), contains('for x in y:\n    print(x)\n```\n```python\nwhile a:\n    b()\n```\n## Functions'));
+      // (a total that adds up what is changed)
+      final budget = _Editor('| Rent | 750 |\n| Food | 320 |\n\nTotal: 1070');
+      expect(await named('note.replaceText').run(budget, {'find': '| Rent | 750 |', 'replacement': '| Rent | 780 |'}), contains('"Total: 1070"'));
+      expect(await named('note.replaceText').run(budget, {'find': 'Total: 1070', 'replacement': 'Total: 1100'}), isNot(contains('add up')));
+      expect(await named('note.replaceText').run(budget, {'find': 'Food', 'replacement': 'Meals'}), isNot(contains('add up')));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});
@@ -831,6 +839,14 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(model.prompts[2].user, contains('there is no tool "network.fetch"'));
       expect(chat.messages.last.text, 'It could not be done.');
       expect(model.prompts[1].user, contains('Say what to change'));
+    });
+
+    test('what the model took out again it may put in once more', () async {
+      final add = call('note.insertText', {'text': 'A new line about cells'}), out = call('note.deleteText', {'text': 'A new line about cells'});
+      replies = [add, out, add, add, 'Added a line.'];
+      await chat.ask('Add a line about cells to the note');
+      expect('A new line about cells'.allMatches(note.body.text), hasLength(1));
+      expect(chat.messages.last.text, 'Added a line.');
     });
 
     test('a model that never stops is stopped, and stop() answers a question that is open with no', () async {

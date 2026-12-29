@@ -109,6 +109,18 @@ bool rescales(String request) => RegExp(
 
 final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|paid)$');
 
+/// Whether [request] tells something of the person's own ("I also spent 45 on books") and neither asks nor orders: beside a note it is often
+/// meant for the note.
+bool tellsFact(String request) {
+  final said = _words(_plain(request));
+  if (request.contains('?') || said.length < 4 || said.length > 20 || asksForChange(request)) return false;
+  if (said.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
+  final all = said.join(' ');
+  if (RegExp(r'\b(?:understand|know|think|like|love|hate|feel|wonder|want|wish|hope|verstehe|weiss|glaube|denke|mochte|moechte|will|finde|hoffe|comprends|sais|crois|pense|veux|voudrais|aime|entiendo|se|creo|quiero|capisco|so|credo|voglio|vorrei|help|explain|you|du|sie|tu|vous)\b').hasMatch(all)) return false;
+  return said.take(4).any(const {'i', 'we', 'my', 'our', 'ich', 'wir', 'mein', 'meine', 'unser', 'unsere', 'je', 'j', 'nous', 'on', 'mon', 'ma', 'mes', 'yo', 'nosotros', 'mi', 'io', 'noi', 'mio', 'mia'}.contains) ||
+      RegExp(r'^(?:the |der |die |das |le |la |el |il )?\w+ (?:went|goes|rose|fell|costs?|is now|kostet|stieg|sank|coute|cuesta|costa)\b.*\d').hasMatch(all);
+}
+
 /// Whether [request] says that something was done, and asks nothing: worth a look at the tasks of the note ([taskReported]).
 bool mayReportTask(String request) {
   final said = _words(_plain(request));
@@ -168,8 +180,8 @@ String? exceptedLine(String request, String note) {
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
-        // ("Room updated to B21.")
-        r"^\W*(?:(?:the )?(?:[\w-]+ ){1,4}(?:has been |was |is now )?(?:updated|changed|set|corrected|renamed) to [^.\n]{1,40}\.?$|done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
+        // ("Got it: ...", "Room updated to B21.")
+        r"^\W*(?:(?:got it|okay|ok|sure|alright|all right|of course|gerne|klar|alles klar|d['\u2019]accord|bien s\u00fbr|claro|va bene|certo)\W+)?(?:(?:the )?(?:[\w-]+ ){1,4}(?:has been |was |is now )?(?:updated|changed|set|corrected|renamed) to [^.\n]{1,40}\.?$|done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write|edit|rearrange|reorder|swap|sort)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
