@@ -484,6 +484,8 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   @override
   Future<({bool changed, List<String> apart})> arrangeText(String text) async => arrangeNoteText([body], text);
   @override
+  Future<String?> sectionOf(String heading) async => sectionOfNoteText([body], heading);
+  @override
   Future<String> placeOfText(String text) async => placeOfNoteText([body], text);
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);

@@ -3559,6 +3559,7 @@ const germanTexts = <String, String>{
   'This line is in the note already: "{text}"': 'Diese Zeile steht schon in der Notiz: „{text}“',
   'Put the lines of the note in a new order': 'Die Zeilen der Notiz neu ordnen',
   'The new order does not have the same lines as the note.': 'Die neue Reihenfolge hat nicht dieselben Zeilen wie die Notiz.',
+  'This heading has lines under it: "{text}"': 'Unter dieser Überschrift stehen Zeilen: „{text}“',
   'Move "{text}"': '„{text}“ verschieben',
   'Replace "{text}"': '„{text}“ ersetzen',
   'Format the whole note': 'Die ganze Notiz formatieren',

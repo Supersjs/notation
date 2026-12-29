@@ -1040,6 +1040,19 @@ class ArrangeError extends ExtensionError {
   ArrangeError({required this.missing, required this.added}) : super(tr('The new order does not have the same lines as the note.'));
 }
 
+/// The whole section of the heading [heading] of [texts], exactly as it stands there: the heading and all the lines under it. Null when
+/// [heading] is no heading of them, or nothing is under it.
+String? sectionOfNoteText(List<RichInlineTextController> texts, String heading) {
+  if (heading.trim().contains('\n')) return null;
+  for (final c in texts) {
+    final found = findInText(c.text, heading.trim());
+    if (found == null || !_headingAt(c.text, _lineStart(c.text, found.start))) continue;
+    final p = _passageAt(c.text, found), section = c.text.substring(p.start, p.end).trimRight();
+    return section.contains('\n') ? section : null;
+  }
+  return null;
+}
+
 const _underHeading = 15;
 
 /// The place in [texts] where [text] stands, for who put it there: its section, and the lines above and below it. Empty when it is

@@ -3389,6 +3389,7 @@ const frenchTexts = <String, String>{
   'This line is in the note already: "{text}"': 'Cette ligne est déjà dans la note : « {text} »',
   'Put the lines of the note in a new order': 'Mettre les lignes de la note dans un nouvel ordre',
   'The new order does not have the same lines as the note.': 'Le nouvel ordre n’a pas les mêmes lignes que la note.',
+  'This heading has lines under it: "{text}"': 'Des lignes se trouvent sous ce titre : « {text} »',
   'Move "{text}"': 'Déplacer « {text} »',
   'Replace "{text}"': 'Remplacer « {text} »',
   'Format the whole note': 'Mettre en forme toute la note',

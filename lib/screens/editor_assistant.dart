@@ -681,6 +681,9 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   Future<({bool changed, List<String> apart})> arrangeText(String text) async => _editor._agentEdit(() => arrangeNoteText(_editor._agentTexts(), text));
 
   @override
+  Future<String?> sectionOf(String heading) async => _editor.mounted ? sectionOfNoteText(_editor._agentTexts(), heading) : null;
+
+  @override
   Future<String> placeOfText(String text) async => _editor.mounted ? placeOfNoteText(_editor._agentTexts(), text) : '';
 
   @override

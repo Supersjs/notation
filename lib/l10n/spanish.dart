@@ -3389,6 +3389,7 @@ const spanishTexts = <String, String>{
   'This line is in the note already: "{text}"': 'Esta línea ya está en la nota: «{text}»',
   'Put the lines of the note in a new order': 'Poner las líneas de la nota en otro orden',
   'The new order does not have the same lines as the note.': 'El nuevo orden no tiene las mismas líneas que la nota.',
+  'This heading has lines under it: "{text}"': 'Hay líneas debajo de este título: «{text}»',
   'Move "{text}"': 'Mover «{text}»',
   'Replace "{text}"': 'Reemplazar «{text}»',
   'Format the whole note': 'Dar formato a toda la nota',

@@ -26,6 +26,8 @@ class _Editor extends _Note implements PlacingApi {
   @override
   Future<({bool changed, List<String> apart})> arrangeText(String text) async => arrangeNoteText([body], text);
   @override
+  Future<String?> sectionOf(String heading) async => sectionOfNoteText([body], heading);
+  @override
   Future<String> placeOfText(String t) async => placeOfNoteText([body], t);
 }
 
@@ -357,11 +359,18 @@ void main() {
       final gone = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
       expect(await delete.run(gone, {'text': '## Locks\nAll or nothing.\n✎ ask in the exercise'}), allOf(startsWith('Done: deleted'), contains('the handwriting stayed')));
       expect(gone.body.text, '## Joins\nTables.');
-      expect(await delete.run(gone, {'text': '## Joins'}), allOf(contains('the heading alone'), endsWith('\nTables.\n')));
+      // (a heading with lines under it: the model has to say whether it means the section)
+      await expectLater(delete.run(gone, {'text': '## Joins'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', allOf(contains('1 line'), contains('"section": true')))));
+      expect(gone.body.text, '## Joins\nTables.');
+      expect(await delete.run(gone, {'text': '## Joins', 'section': false}), contains('the heading alone'));
       expect(gone.body.text, 'Tables.');
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      final whole = _Editor('# A\n\n## B\nOne.\n\n### C\nTwo.\n\n## D\nThree.');
+      expect(await delete.run(whole, {'text': 'B', 'section': true}), contains('the whole section'));
+      expect(whole.body.text, '# A\n\n## D\nThree.');
+      expect(await delete.run(whole, {'text': 'Three.'}), startsWith('Done: deleted'), reason: 'a line is just deleted');
       expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
       expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
       // (a note of handwriting only has no line to go next to)

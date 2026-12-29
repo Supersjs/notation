@@ -258,6 +258,9 @@ abstract class PlacingApi {
 
   /// Where [text] stands, with the lines around it (see [placeOfNoteText]).
   Future<String> placeOfText(String text);
+
+  /// The whole section of a heading (see [sectionOfNoteText]).
+  Future<String?> sectionOf(String heading);
 }
 
 /// [done], and how the note reads where [text] is now: the model need not read the note again to see it.
@@ -272,15 +275,6 @@ String? _sectionIn(String told, String text) {
   final lines = told.split('\n'), own = text.trim().split('\n').first.trim();
   final at = lines.lastIndexWhere((l) => l.trim() == own);
   return at < 0 ? null : lines.take(at).where((l) => RegExp(r'^#{2,6} ').hasMatch(l)).lastOrNull;
-}
-
-/// The typed lines [note] has under its line [heading], down to the next heading of the same or a higher level; empty when there are none or very many.
-String _linesUnder(String note, String heading) {
-  final lines = note.split('\n'), at = lines.indexWhere((l) => l.trim() == heading);
-  if (at < 0) return '';
-  final level = heading.indexOf(' ');
-  final under = lines.skip(at + 1).takeWhile((l) => !(RegExp(r'^#{1,6} ').hasMatch(l) && l.indexOf(' ') <= level)).where((l) => !_isInk(l)).join('\n').trim();
-  return under.length > 3000 ? '' : under;
 }
 
 /// Fails when a line of [text] is in the note already: a text is moved, not added once more.
@@ -358,6 +352,15 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
 
 /// Whether the place [quote] is the name over the written text as the model reads it ("[Document]"), which is no line of the note: its top is meant.
 bool _isTop(String? quote) => quote != null && RegExp(r'^\[document\]$', caseSensitive: false).hasMatch(quote.trim());
+
+/// Whether handwriting stands in the section of the line [heading] in [note], as the model reads it.
+bool _hasInk(String note, String heading) {
+  final lines = note.split('\n'), at = lines.indexWhere((l) => l.trim() == heading.trim()), level = heading.trim().indexOf(' ');
+  return at >= 0 && lines.skip(at + 1).takeWhile((l) => !(RegExp(r'^#{1,6} ').hasMatch(l) && l.indexOf(' ') <= level)).any(_isInk);
+}
+
+/// The typed text note.deleteText is to delete.
+({String text, bool ink}) _toDelete(Map<String, Object?> args) => _typedOf(_text(args, 'text', lone: args.keys.every((k) => k != 'section' && k != 'all')));
 
 /// Where note.moveText is to put the text: exactly one place.
 ({String? after, String? before, bool start, bool end}) _moveTo(Map<String, Object?> args) {
@@ -537,30 +540,37 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'note.deleteText',
-    usage: 'note.deleteText {"text", "all"?} : deletes text of the note: words, a line, or a whole section (its heading and all the lines under it). "text" is copied '
-        'exactly from the note; "all": true deletes it everywhere.',
+    usage: 'note.deleteText {"text", "section"?, "all"?} : deletes text of the note: words, a line, or a whole section. "text" is copied '
+        'exactly from the note; for a section it is the heading, with "section": true, which takes all the lines under it too; "all": true deletes it everywhere.',
     parameters: _schema({
-      'text': _string('The text to delete, copied exactly from the note. For a section: its heading and all the lines under it.'),
+      'text': _string('The text to delete, copied exactly from the note. For a section: its heading, with "section": true.'),
+      'section': _flag('With a heading as the text: true deletes the heading and all the lines under it, false the heading alone.'),
       'all': _flag('Delete it everywhere, not only the first place.'),
     }, required: ['text']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'text', lone: true)).text, '', all: args['all'] == true)),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true)),
     permission: ExtensionPermission.noteWrite,
-    describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_typedOf(_text(args, 'text', lone: true)).text)})),
+    describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_toDelete(args).text)})),
     run: (api, args) async {
-      final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
-      final alone = RegExp(r'^\s*#{1,6} [^\n]*\s*$').hasMatch(text);
-      final under = alone ? _linesUnder('${(await api.note())['text']}', text.trim()) : '';
-      final all = args['all'] == true, lines = text.trim().split('\n');
+      final (:text, :ink) = _toDelete(args);
+      final section = api is PlacingApi ? await (api as PlacingApi).sectionOf(text) : null;
+      // (a model that wants a section gone names its heading, and one that wants the heading gone does too: it has to say which)
+      if (section != null && args['section'] is! bool) {
+        final under = section.split('\n').skip(1).where((l) => l.trim().isNotEmpty).toList();
+        throw ToldError(tr('This heading has lines under it: "{text}"', {'text': _shortened(text)}), 'Nothing was deleted yet: this heading has ${under.length} ${under.length == 1 ? 'line' : 'lines'} under it (${under.length > 1 ? 'the last one' : 'it'} is "${_shortened(under.last)}"). '
+            'To delete the whole section, call note.deleteText again with the same text and "section": true. To delete the heading alone, with "section": false.');
+      }
+      final all = args['all'] == true, whole = args['section'] == true ? section : null, written = whole != null && _hasInk('${(await api.note())['text']}', whole.split('\n').first);
+      final lines = text.trim().split('\n');
       final n = await _told(() async {
         try {
-          return await api.replaceText(text, '', all: all);
+          return await api.replaceText(whole ?? text, '', all: all);
         } on TextNotFound {
           // (a section whose heading was deleted before: the rest of it is what is left to delete)
           if (lines.length < 2 || !RegExp(r'^#{1,6} ').hasMatch(lines.first)) rethrow;
           return api.replaceText(lines.skip(1).join('\n').trim(), '', all: all);
         }
       });
-      return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant${under.isEmpty ? '' : ' (the heading is gone now, so call note.deleteText with these lines only)'}.${under.isEmpty ? '' : '\n$under\n'}' : ''}${ink ? _inkStays : ''}';
+      return 'Done: ${whole != null ? 'the whole section was deleted, the heading and all the lines under it' : 'deleted in $n ${n == 1 ? 'place' : 'places'}'}.${section != null && whole == null ? ' That was the heading alone: the lines under it are still there.' : ''}${ink || written ? _inkStays : ''}';
     },
   ),
   AgentTool(
