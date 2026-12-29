@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_prompt.dart';
@@ -85,7 +86,7 @@ class _Note extends ExtensionApi {
   @override
   Future<List<Map<String, Object?>>> pages() async => [for (var i = 0; i < made.pages.length; i++) {'page': i + 1, 'kind': made.pages[i].pdf.isEmpty ? 'notebook' : 'pdf'}];
   @override
-  Future<void> insertText(String text) async => insertNoteText([body], text);
+  Future<void> insertText(String text) async => body.replaceRanges([(start: body.text.length, end: body.text.length, text: '\n\n$text')]);
   @override
   Future<void> insertTextAt(String text, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], text, after: after, before: before, atStart: atStart);
   @override
@@ -210,7 +211,12 @@ void main() {
   for (var run = 1; run <= runs; run++) {
     for (final c in chosen) {
       test('${c.id} ($run)', () async {
-        final r = await _run(c, provider, ai);
+        var r = await _run(c, provider, ai);
+        // (a service that is overloaded for a moment says nothing about the assistant)
+        for (var again = 0; again < 6 && '${r['why']}'.contains(RegExp(r'answered 5\d\d|Could not reach|overloaded|in a minute')); again++) {
+          await Future<void>.delayed(Duration(seconds: math.min(60, 5 << again)));
+          r = await _run(c, provider, ai);
+        }
         results.add({'id': c.id, 'kind': c.kind, 'run': run, ...r});
         // (after every case, so that a run that is stopped keeps what it paid for)
         write();

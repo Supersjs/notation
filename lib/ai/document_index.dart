@@ -316,7 +316,12 @@ class DocumentIndex {
           }
         }
     }
-    if (picked.isEmpty) picked.add(focus.scope == QuestionScope.pages ? chunks.indexWhere((c) => c.page == focus.pages.first) : 0);
+    if (picked.isEmpty) {
+      final first = focus.scope == QuestionScope.pages ? chunks.indexWhere((c) => focus.pages.contains(c.page)) : 0;
+      // (an empty page, or one that is only a picture)
+      if (first < 0) return Excerpts('', pages, false);
+      picked.add(first);
+    }
     final inOrder = picked.toList()..sort();
     return Excerpts(_render(inOrder, clip: budget), pages, false);
   }

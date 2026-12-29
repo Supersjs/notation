@@ -6,7 +6,7 @@ import 'note_agent.dart';
 /// The one place where the sources the person chose for a conversation are kept to by the tools of the assistant. While the sources are a
 /// choice, the tools work through this and nothing else. It passes on only the calls named here, each with its check: every other call of
 /// [ExtensionApi], also one added later, is refused by the class it extends, until it is written down here.
-class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, ConceptApi {
+class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, PlacingApi, ConceptApi {
   final ExtensionApi inner;
 
   /// The notes that may be read. A note the assistant makes is added.
@@ -28,7 +28,7 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, ConceptApi {
 
   /// The tools that work inside the open note, offered beside them in a turn that may change it.
   static const openNoteTools = {
-    'work.check', 'note.get', 'note.insertText', 'note.replaceText', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
+    'work.check', 'note.get', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
     'note.moveToFolder', 'cards.add', 'pages.list', 'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.list', 'textBoxes.add', //
     'textBoxes.move', 'textBoxes.delete', 'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes',
   };
@@ -151,6 +151,37 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, ConceptApi {
     final api = inner;
     if (api is! WorkCheckApi) throw ExtensionError('No note is open whose work could be checked.');
     return (api as WorkCheckApi).checkWork(page);
+  }
+
+  @override
+  Future<String> undoAssistant({bool all = false}) async {
+    _check(null);
+    final api = inner;
+    if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
+    return (api as UndoApi).undoAssistant(all: all);
+  }
+
+  @override
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async {
+    _check(null);
+    final api = inner;
+    if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+    return (api as PlacingApi).moveText(text, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  }
+
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async {
+    _check(null);
+    final api = inner;
+    if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+    return (api as PlacingApi).arrangeText(text);
+  }
+
+  @override
+  Future<String> placeOfText(String text) async {
+    _check(null);
+    final api = inner;
+    return api is PlacingApi ? (api as PlacingApi).placeOfText(text) : '';
   }
 
   @override

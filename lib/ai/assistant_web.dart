@@ -23,6 +23,15 @@ class _WebTurn {
   WebSearch search;
   final ChatMessage answer;
 
+  /// What the person typed, without what is quoted with it.
+  final String question;
+
+  /// [question], with the words of the one before it when it leans on that one: what the search words are compared with.
+  String about;
+
+  /// The words that were searched for, and the titles and excerpts they found: further words of the model may come from there too.
+  final known = StringBuffer();
+
   /// [AssistantChat._lockEvents] as the question was sent.
   final int locks;
 
@@ -52,7 +61,14 @@ class _WebTurn {
   final past = <WebProgress>[];
   WebProgress? current;
 
-  _WebTurn(this.search, this.answer, this.locks);
+  _WebTurn(this.search, this.answer, this.locks, this.question) : about = question;
+
+  /// Words of the question to offer beside [words], when those have nothing to do with it or with what was found; else null (also when the
+  /// question names nothing: "look it up").
+  String? instead(String words) {
+    final subject = searchSubject(about);
+    return subject.isEmpty || sharesWords(words, subject) || sharesWords(words, '$known') ? null : subject;
+  }
 
   void endFree() => freeLeft = 0;
 
@@ -143,7 +159,7 @@ extension _Web on AssistantChat {
       ];
 
   /// The card: the words to send, and whether "Search freely" was tapped (null: no search). Stop and a lock take it away.
-  Future<({String words, bool freely})?> _askWords(_WebTurn turn, String words, {bool nothingFound = false, String? problem, bool fallback = false}) async {
+  Future<({String words, bool freely})?> _askWords(_WebTurn turn, String words, {bool nothingFound = false, String? problem, bool fallback = false, String? instead}) async {
     final cancel = _cancel;
     // (words proposed from a note that was locked since are not put before the person)
     if (_lockEvents != turn.locks) stop();
@@ -157,6 +173,7 @@ extension _Web on AssistantChat {
       problem: problem,
       fallback: fallback,
       canSearchFreely: !turn.tappedFree,
+      instead: instead,
       searchWeb: (sent, {bool freely = false}) {
         // (what is sent is what is in the field at this tap, as it is)
         if (sent.trim().isNotEmpty && !done.isCompleted) done.complete((words: sent, freely: freely && !turn.tappedFree));
@@ -184,15 +201,17 @@ extension _Web on AssistantChat {
     String? problem;
     while (true) {
       final String sent;
+      // (words of the model that have nothing to do with the question: the person sees them, whatever was tapped before)
+      final instead = identical(words, proposed) ? turn.instead(words) : null;
       // (after "Search freely", within the limits of the app; checked here, right before anything is sent)
-      if (turn.freeLeft > 0 && !turn.elsewhere && _mayGoUnseen(words)) {
+      if (turn.freeLeft > 0 && !turn.elsewhere && instead == null && _mayGoUnseen(words)) {
         // (words proposed from a note that was locked since are not sent)
         if (_lockEvents != turn.locks) stop();
         if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
         sent = words;
         turn.freeLeft--;
       } else {
-        final said = await _askWords(turn, words, nothingFound: nothing, problem: problem, fallback: fallback);
+        final said = await _askWords(turn, words, nothingFound: nothing, problem: problem, fallback: fallback, instead: instead);
         if (cancel?.cancelled ?? true) return AiTexts.webSaidNo.fill();
         if (said == null) {
           turn
@@ -211,6 +230,7 @@ extension _Web on AssistantChat {
         }
       }
       words = sent;
+      turn.known.write(' $sent');
       nothing = false;
       problem = null;
       fallback = false;
@@ -250,6 +270,7 @@ extension _Web on AssistantChat {
       final first = turn.found.length + 1;
       for (final (i, h) in usable.indexed) {
         turn.found[first + i] = _WebFound(first + i, h, search);
+        turn.known.write(' ${h.title} ${_webLine(h.snippet)}');
       }
       turn.last = {for (var i = 0; i < usable.length; i++) first + i};
       turn.readsLeft = maxWebPages;

@@ -12,6 +12,7 @@ import '../extensions/draw_shapes.dart';
 import '../extensions/note_format.dart';
 import '../markdown/markdown_formatting.dart' show decideChanges;
 import 'ai_prompt.dart';
+import 'citations.dart' show handwritingMark;
 import 'line_diff.dart';
 import 'study_makers.dart';
 import '../l10n/language.dart';
@@ -35,7 +36,11 @@ typedef AgentPreviewer = AgentPreview Function(List<RichInlineTextController> co
 
 AgentPreview _changed(List<RichInlineTextController> copies, void Function() change) {
   final before = [for (final c in copies) c.text];
-  change();
+  try {
+    change();
+  } on TextNotFound catch (e) {
+    throw _whatIsThere(e);
+  }
   return AgentPreview([for (var i = 0; i < copies.length; i++) ...lineDiff(before[i], copies[i].text)]);
 }
 
@@ -190,10 +195,158 @@ List<Map<String, Object?>> _strokeList(Map<String, Object?> args) {
 
 String _shortened(String text, [int max = 60]) => text.length > max ? '${text.substring(0, max)}...' : text;
 
+/// A refusal that tells the model more than the person is shown: the person sees [message].
+class ToldError extends ExtensionError {
+  final String forModel;
+  ToldError(super.message, this.forModel);
+}
+
+/// [e], with what is in the note, so that the next try does not have to guess.
+ExtensionError _whatIsThere(TextNotFound e, [String or = '']) => ToldError(e.message, e.lines.isEmpty
+    ? '${e.message} Nothing was changed. The note has no typed text: what you read in it is handwriting or a PDF, which cannot be changed. Tell the user so.'
+    : '${e.message} Nothing was changed. Copy it from one of these lines of the typed text (handwriting and PDF pages are not in it, and cannot be changed: if that is what was meant, tell the user so).$or\n${e.lines.map((l) => '- $l').join('\n')}');
+
+bool _isInk(String line) => line.trimLeft().startsWith(handwritingMark.trim());
+
+/// The typed lines of [quote], a passage of the note as the model read it, and whether handwritten ones stood among them: those are only
+/// read as if they were in the text, and stay where they are when the text around them goes. A quote of handwriting alone stays as it is.
+({String text, bool ink}) _typedOf(String quote) {
+  final lines = quote.split('\n'), typed = [for (final l in lines) if (!_isInk(l)) l];
+  return typed.length == lines.length || typed.every((l) => l.trim().isEmpty) ? (text: quote, ink: false) : (text: typed.join('\n').trimRight(), ink: true);
+}
+
+/// [text] without the mark of handwriting, which only says to the model what is handwritten.
+String _unmarked(String text) => !text.contains(handwritingMark.trim()) ? text : [for (final l in text.split('\n')) _isInk(l) ? l.replaceFirst(RegExp('${handwritingMark.trim()}\\s*'), '') : l].join('\n');
+
+/// What goes in the place of the text [args] name in note.replaceText.
+String _replacementOf(Map<String, Object?> args) {
+  final to = args['replacement'];
+  if (to is! String) throw ExtensionError('"replacement" has to be text.');
+  // (the handwriting stays: a copy of it is not put beside it)
+  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _plainHeadings(_unmarked(to));
+}
+
+const _inkStays = ' Only the typed lines: the handwritten ones (✎) were not moved, changed or deleted, they stand where they stood. Tell the user in a few words that the handwriting stayed.';
+
+Future<T> _told<T>(Future<T> Function() change) async {
+  try {
+    return await change();
+  } on TextNotFound catch (e) {
+    throw _whatIsThere(e);
+  }
+}
+
 /// What can check the handwritten work of the open note ("Check my work").
 abstract class WorkCheckApi {
   /// The lines of [page] (from 1; null: the one in view) and whether each is right, as text.
   Future<String> checkWork(int? page);
+}
+
+/// What can take back what the assistant changed in the open note ("undo that").
+abstract class UndoApi {
+  /// Takes back what the last request that changed something did, and says what came of it.
+  Future<String> undoAssistant({bool all = false});
+}
+
+/// What can move text in the open note, and tell where a text stands.
+abstract class PlacingApi {
+  /// Moves the passage [text] names (see [moveNoteText]); false when it stands there already.
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false});
+
+  /// Puts lines of the note in the order of [text] (see [arrangeNoteText]).
+  Future<({bool changed, List<String> apart})> arrangeText(String text);
+
+  /// Where [text] stands, with the lines around it (see [placeOfNoteText]).
+  Future<String> placeOfText(String text);
+}
+
+/// [done], and how the note reads where [text] is now: the model need not read the note again to see it.
+Future<String> _withPlace(ExtensionApi api, String done, String text) async {
+  if (api is! PlacingApi) return done;
+  final place = await (api as PlacingApi).placeOfText(text);
+  return place.isEmpty ? done : '$done The note reads there now:\n$place';
+}
+
+/// Fails when a line of [text] is in the note already: a text is moved, not added once more.
+Future<void> _notThere(ExtensionApi api, String text) async {
+  if (api is! PlacingApi) return;
+  for (final line in text.split('\n').map((l) => l.trim()).where((l) => l.length >= 25).take(30)) {
+    final start = line.length > 90 ? line.substring(0, 90) : line;
+    if (!(await (api as PlacingApi).placeOfText(line)).split('\n').any((l) => l.trim().startsWith(start))) continue;
+    throw ToldError(
+      tr('This line is in the note already: "{text}"', {'text': _shortened(line)}),
+      'Nothing was added: the note has this line already: "$line". To move it, use note.moveText (a new heading is added by itself first, then the lines are moved under it). Otherwise add only what is new, or call this again with "twice": true if the line is to stand there twice.',
+    );
+  }
+}
+
+/// "### - Cells": a line of a list that was made a heading is no line of a list any more.
+String _plainHeadings(String text) => text.contains('```') ? text : text.replaceAllMapped(RegExp(r'^(#{2,6}) +[-*+] +(?=\S)', multiLine: true), (m) => '${m[1]} ');
+
+/// The words of a line, without the marks of a heading and what it ends with.
+String _bareTitle(String line) => line.trim().replaceFirst(RegExp(r'^#{1,6}\s+'), '').replaceAll('**', '').replaceFirst(RegExp(r'[\s.:]+$'), '').toLowerCase();
+
+/// Fails when a heading of [text] is a line of the note already, as plain text, or is the very heading it is to stand next to ([beside]):
+/// the title would be there twice, once as a heading and once below it.
+Future<void> _notATitle(ExtensionApi api, String text, List<Object?> beside) async {
+  if (api is! PlacingApi || text.contains('```')) return;
+  final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+  for (final line in lines.where((l) => RegExp(r'^#{1,6} ').hasMatch(l)).take(12)) {
+    final title = _bareTitle(line);
+    if (title.isEmpty) continue;
+    final words = line.trim().replaceFirst(RegExp(r'^#{1,6}\s+'), '').replaceFirst(RegExp(r'[\s.:]+$'), '');
+    final there = (await (api as PlacingApi).placeOfText(words)).split('\n').where((l) => _bareTitle(l) == title);
+    final plain = there.where((l) => !l.trimLeft().startsWith('#')).firstOrNull;
+    final next = lines.length == 1 && beside.any((b) => b is String && _bareTitle(b) == title);
+    if (plain == null && !(next && there.isNotEmpty)) continue;
+    throw ToldError(
+      tr('This line is in the note already: "{text}"', {'text': _shortened(plain ?? there.first)}),
+      plain != null
+          ? 'Nothing was added: the note has this line already, as plain text: "${plain.trim()}". To make that line the heading, call note.replaceText with "find": "${plain.trim()}" and "replacement": "${line.trim()}".'
+          : 'Nothing was added: the note has this heading already: "${there.first.trim()}".',
+    );
+  }
+}
+
+/// Whether the call of tool [name] with [args] would delete a text that one of the calls [before] it (those that worked, in this request)
+/// moved: a model that takes a move for a copy "cleans up" the old place, and the only copy would be gone.
+bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  final deletes = name == 'note.deleteText' || name == 'note.replaceText' && args['replacement'] == '';
+  if (!deletes) return false;
+  String plain(Object? v) => v is! String ? '' : _typedOf(v).text.replaceAll(RegExp(r'[\s*#>-]+'), ' ').trim().toLowerCase();
+  final gone = plain(name == 'note.deleteText' ? args['text'] ?? args.values.firstOrNull : args['find']);
+  final moved = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') moved.clear();
+    if (tool == 'note.moveText') moved.add(plain(sent['text']));
+  }
+  return moved.any((m) => m.isNotEmpty && gone.contains(m));
+}
+
+/// What the model is told came of [UndoApi.undoAssistant].
+String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
+  const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
+  if (r.undone == 0 && r.stay == 0 && r.mixed == 0) return 'Nothing was taken back: the app has no open change of that request any more (the user kept it or took it back). $byHand';
+  final left = r.stay + r.mixed;
+  if (left == 0 && all) return 'Done: everything you changed in the note is as it was before you began (except what the user has kept).';
+  if (r.mixed > 0 && r.undone == 0 && r.stay == 0) return 'Nothing was taken back yet: an earlier request of the user had a part in the same place. If the user wants the note as it was before all of your changes, call note.undo with "all": true. If only the last change is meant, take it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';
+  if (left == 0) return 'Done: everything the last request changed in the note is as it was before. What it had taken out is there again, what it had added is gone.';
+  return '${r.undone > 0 ? 'Done in part: ${r.undone} ${r.undone == 1 ? 'place is' : 'places are'} as before, but' : 'Nothing was taken back:'} $left ${left == 1 ? 'place was' : 'places were'} changed again since. $byHand';
+}
+
+/// The typed lines note.arrange is given, in their new order.
+({String text, bool ink}) _orderOf(Map<String, Object?> args) {
+  final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
+  return (text: _plainHeadings(text), ink: ink);
+}
+
+/// Where note.moveText is to put the text: exactly one place.
+({String? after, String? before, bool start, bool end}) _moveTo(Map<String, Object?> args) {
+  String? named(String key) => args[key] is String && (args[key] as String).trim().isNotEmpty ? args[key] as String : null;
+  final after = named('after'), before = after == null ? named('before') : null;
+  final at = after == null && before == null ? args['at'] : null;
+  if (after == null && before == null && at != 'start' && at != 'end') throw ExtensionError('Say where the text goes: "after", "before", or "at": "start" or "end".');
+  return (after: after, before: before, start: at == 'start', end: at == 'end');
 }
 
 /// What the assistant can do with a note. Writing to the network, keeping data and drawing are left out on purpose: the text of a note
@@ -222,13 +375,15 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'note.insertText',
-    usage: 'note.insertText {"text", "after"?, "before"?, "at"?} : adds text to the note, by default at the end. "after" / "before" is text copied from the note: '
-        'the new text goes on a line of its own after / before the line that has it. "at": "start" puts it at the start. Markdown works (see the document syntax).',
+    usage: 'note.insertText {"text", "after"?, "before"?, "at"?} : adds text to the note, by default at the end: leave "after" and "before" out unless a certain place is asked for or clearly fits better. '
+        'They are a few words copied from one line of the typed text of the note (a heading is best), never from handwriting, a PDF, another note or the conversation: '
+        'the new text goes on a line of its own after / before that line; a new section goes after the whole section of a heading. "at": "start" puts it at the start. Markdown works (see the document syntax).',
     parameters: _schema({
       'text': _string('The text to add. Markdown works: # headings, **bold**, - lists. Real line breaks are fine.'),
-      'after': _string('Text copied from the note: the new text goes on a line of its own after the line that has it.'),
-      'before': _string('Text copied from the note: the new text goes on a line of its own before the line that has it.'),
+      'after': _string('A few words copied from one line of the typed text of the note: the new text goes after that line. Leave it out to add at the end.'),
+      'before': _string('A few words copied from one line of the typed text of the note: the new text goes before that line. Leave it out to add at the end.'),
       'at': _string('Where else: the start of the note (the end is the default).', values: ['start', 'end']),
+      'twice': _flag('Only when a line of the text is in the note already and is to stand there twice.'),
     }, required: ['text']),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
@@ -239,14 +394,95 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = _text(args, 'text', lone: true);
+      final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
       final after = args['after'], before = args['before'], at = args['at'];
+      if (args['twice'] != true) {
+        await _notThere(api, text);
+        await _notATitle(api, text, [after, before]);
+      }
       if ((after is String && after.isNotEmpty) || (before is String && before.isNotEmpty) || at == 'start') {
-        await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
+        try {
+          await api.insertTextAt(text, after: after is String && after.isNotEmpty ? after : null, before: before is String && before.isNotEmpty ? before : null, atStart: at == 'start');
+        } on TextNotFound catch (e) {
+          if (e.quote.trimLeft().startsWith(handwritingMark.trim())) {
+            await api.insertText(text);
+            return 'Done: the text is in the note now, at the end of the typed text (nothing can go next to handwriting). Do not add it again. Tell the user that it was added, and that it is there.';
+          }
+          if (e.lines.isNotEmpty) throw _whatIsThere(e, ' Or leave "after" and "before" out: the text then goes at the end.');
+          // (handwriting or a PDF only: there is no line to go next to, so the text goes where text goes)
+          await api.insertText(text);
+          return 'Done: the text is in the note now, but not at the place you named: that is not typed text (it is handwriting or a PDF), and nothing can go next to it. Do not add it again. Tell the user that it was added, and that it is not at that place.';
+        }
       } else {
         await api.insertText(text);
       }
-      return 'Done: the text was added.';
+      final told = await _withPlace(api, 'Done: the text was added.', text);
+      if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) return told;
+      final next = told.split('${text.trim()}\n').last.split('\n').first;
+      // (a heading put after another one goes below the lines that one has: a model that wanted it over them does not see that by itself)
+      if (next == '(end)' || next.startsWith('#')) {
+        return after is String && after.isNotEmpty ? '$told\nThis heading has no lines under it: it stands below the lines that were there. Is it meant to be over some of them? Then move it with note.moveText, "before" the first of them. Lines that belong under it and stand elsewhere: move them "after" it.' : told;
+      }
+      // (a heading put into a note catches all the lines down to the next one)
+      return '$told\nAll the lines from this heading to the next are its section now. Is one of them about something else? Then move it to where it belongs with note.moveText.';
+    },
+  ),
+  AgentTool(
+    name: 'note.arrange',
+    usage: 'note.arrange {"text"} : puts the note, or a part of it, in order in one step: to sort lines, group what belongs together under headings, or give a note a structure. '
+        '"text" is all the lines of that part in their new order, each copied as it is, with the headings (## ...) you add between them. '
+        'Only headings can be new, and no line may be missing: the app checks that, and keeps the formatting. Use it instead of many calls of note.moveText and note.insertText.',
+    parameters: _schema({'text': _string('All the lines in their new order, each copied from the note, with new headings between them.')}, required: ['text']),
+    permission: ExtensionPermission.noteWrite,
+    preview: (copies, args) => _changed(copies, () => arrangeNoteText(copies, _orderOf(args).text)),
+    describe: (args) {
+      _text(args, 'text', lone: true);
+      return AgentAction(tr('Put the lines of the note in a new order'));
+    },
+    run: (api, args) async {
+      if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+      final (:text, :ink) = _orderOf(args);
+      try {
+        final (:changed, :apart) = await (api as PlacingApi).arrangeText(text);
+        final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
+        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$rest${ink ? _inkStays : ''}';
+      } on ArrangeError catch (e) {
+        String list(List<String> lines) => '${lines.take(20).map((l) => '- $l').join('\n')}${lines.length > 20 ? '\n- ... (${lines.length - 20} more)' : ''}';
+        throw ToldError(e.message, [
+          'Nothing was changed.',
+          if (e.missing.isNotEmpty) 'These lines of the note are missing in your text:\n${list(e.missing)}',
+          if (e.added.isNotEmpty) 'These lines are not in the typed text of the note (only headings can be new, and every line is copied as it is):\n${list(e.added)}',
+          'Call note.arrange again with all the lines.',
+        ].join('\n'));
+      }
+    },
+  ),
+  AgentTool(
+    name: 'note.moveText',
+    usage: 'note.moveText {"text", "after"? or "before"? or "at"?} : moves text of the note to another place, with its formatting. "text" is copied exactly from the typed text of the note; '
+        'a heading moves its whole section. "after" / "before" are a few words copied from the line it goes next to (after a heading: to the start of that section); "at" is "start" or "end" of the note. '
+        'Use this to move, swap or reorder, never adding and deleting.',
+    parameters: _schema({
+      'text': _string('The text to move, copied exactly from the note. A heading moves its whole section.'),
+      'after': _string('A few words copied from the line it goes after.'),
+      'before': _string('A few words copied from the line it goes before.'),
+      'at': _string('Or the start or the end of the note.', values: ['start', 'end']),
+    }, required: ['text']),
+    preview: (copies, args) => _changed(copies, () {
+      final to = _moveTo(args);
+      moveNoteText(copies, _typedOf(_text(args, 'text')).text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end);
+    }),
+    permission: ExtensionPermission.noteWrite,
+    describe: (args) {
+      _moveTo(args);
+      return AgentAction(tr('Move "{text}"', {'text': _shortened(_typedOf(_text(args, 'text')).text)}));
+    },
+    run: (api, args) async {
+      if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+      final (:text, :ink) = _typedOf(_text(args, 'text'));
+      final to = _moveTo(args);
+      final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
+      return _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
     },
   ),
   AgentTool(
@@ -254,23 +490,54 @@ final agentTools = <AgentTool>[
     usage: 'note.replaceText {"find", "replacement", "all"?} : replaces text of the note. "find" is copied exactly from the note; "all": true replaces it everywhere.',
     parameters: _schema({
       'find': _string('The text to replace, copied exactly from the note.'),
-      'replacement': _string('What to put there instead (empty: delete it).'),
+      'replacement': _string('What to put there instead.'),
       'all': _flag('Replace it everywhere, not only the first place.'),
     }, required: ['find', 'replacement']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _text(args, 'find'), args['replacement'] as String, all: args['all'] == true)),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true)),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
-      final find = _text(args, 'find');
-      final to = args['replacement'];
-      if (to is! String) throw ExtensionError('"replacement" has to be text.');
+      final find = _typedOf(_text(args, 'find')).text;
+      final to = _replacementOf(args);
       return AgentAction(
         to.isEmpty ? tr('Delete "{text}"', {'text': _shortened(find)}) : tr('Replace "{text}"', {'text': _shortened(find)}),
         to.isEmpty ? null : to,
       );
     },
     run: (api, args) async {
-      final n = await api.replaceText(_text(args, 'find'), args['replacement'] as String, all: args['all'] == true);
-      return 'Done: replaced in $n ${n == 1 ? 'place' : 'places'}.';
+      final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
+      final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${find.ink ? _inkStays : ''}';
+    },
+  ),
+  AgentTool(
+    name: 'note.deleteText',
+    usage: 'note.deleteText {"text", "all"?} : deletes text of the note: words, a line, or a whole section (its heading and all the lines under it). "text" is copied '
+        'exactly from the note; "all": true deletes it everywhere.',
+    parameters: _schema({
+      'text': _string('The text to delete, copied exactly from the note. For a section: its heading and all the lines under it.'),
+      'all': _flag('Delete it everywhere, not only the first place.'),
+    }, required: ['text']),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'text', lone: true)).text, '', all: args['all'] == true)),
+    permission: ExtensionPermission.noteWrite,
+    describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_typedOf(_text(args, 'text', lone: true)).text)})),
+    run: (api, args) async {
+      final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
+      final n = await _told(() => api.replaceText(text, '', all: args['all'] == true));
+      final alone = RegExp(r'^\s*#{1,6} [^\n]*\s*$').hasMatch(text);
+      return 'Done: deleted in $n ${n == 1 ? 'place' : 'places'}.${alone ? ' That was the heading alone: the lines under it are still there, delete them too if the section was meant.' : ''}${ink ? _inkStays : ''}';
+    },
+  ),
+  AgentTool(
+    name: 'note.undo',
+    usage: 'note.undo {"all"?} : takes back everything your last request that changed the open note did, exactly. Use it when the user wants that undone or back as it was; '
+        'with "all": true it takes back what all of your requests did, for the note as it was at the beginning; '
+        'to take back only a part of it, or to move it, change the text yourself.',
+    permission: ExtensionPermission.noteWrite,
+    parameters: _schema({'all': _flag('True to take back everything you changed in the note, not only what the last request did.')}),
+    describe: (args) => AgentAction(args['all'] == true ? tr('Take back all changes') : tr('Take back the last change')),
+    run: (api, args) async {
+      if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
+      return (api as UndoApi).undoAssistant(all: args['all'] == true);
     },
   ),
   AgentTool(
@@ -305,7 +572,7 @@ final agentTools = <AgentTool>[
       };
       return AgentAction('$where: ${f.describe()}');
     },
-    run: (api, args) => api.formatText(args),
+    run: (api, args) => _told(() => api.formatText(args)),
   ),
   AgentTool(
     name: 'pdf.read',
@@ -1033,7 +1300,7 @@ final agentTools = <AgentTool>[
 /// accord ([startEditing]), everything that changes asks. This is for the assistant only: extensions and agents from outside have their
 /// own rules.
 const agentFreeInNote = {
-  'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', 'note.resolveChanges', //
+  'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', 'note.resolveChanges', //
   'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.add', 'textBoxes.move', 'textBoxes.delete', //
   'images.move', 'images.delete', 'draw.shape', 'draw.strokes', ...agentFreeAnywhere,
 };
@@ -1073,6 +1340,8 @@ StepChange? stepChange(String name, Map<String, Object?> args) {
   String page() => tr('page {n}', {'n': '${args['page'] ?? args['at'] ?? ''}'});
   return switch (name) {
     'note.insertText' => StepChange(StepChangeKind.added, words(text('text'))),
+    'note.deleteText' => StepChange(StepChangeKind.removed, words(text('text'))),
+    'note.arrange' || 'note.moveText' => StepChange(StepChangeKind.moved, words(text('text'))),
     'note.replaceText' => said(args['replacement']).isEmpty ? StepChange(StepChangeKind.removed, words(args['find'])) : StepChange(StepChangeKind.reworded, words(args['replacement'])),
     'note.format' => StepChange(StepChangeKind.formatted, switch (said(args['target']).toLowerCase()) { 'all' => tr('The whole note'), 'selection' => tr('The selection'), _ => words(args['target']) }),
     'note.setTitle' => StepChange(StepChangeKind.reworded, words(text('title'))),
@@ -1334,7 +1603,7 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.replaceText', 'note.format', 'note.setTitle', //
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
   'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
 };
 
@@ -1392,7 +1661,7 @@ String agentSystemNative({String more = '', bool canViewImages = false}) => [
 /// The standing instructions when the assistant only answers but may read more of the note than it was given: [system] is what the
 /// assistant is told anyway (the user's prompt). [textTools] lists the tools when the calls are written as text. With [allNotes] it
 /// answers from all of the user's notes, not from one.
-String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = false, bool prefilled = true, bool canViewImages = false}) => [
+String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = false, bool prefilled = true, bool canViewImages = false, bool mayStart = false}) => [
       system,
       if (allNotes && !prefilled)
         AiTexts.askAllSearch.fill({'advice': AiTexts.searchAdvice.fill()})
@@ -1403,6 +1672,7 @@ String askSystem(String system, {List<AgentTool>? textTools, bool allNotes = fal
           'pdf': textTools == null || textTools.any((t) => t.name == 'pdf.read') ? ', ${AiTexts.askNotePdf.fill()}' : '',
           'view': canViewImages ? ', ${AiTexts.askNoteView.fill()}' : '',
         }),
+      mayStart ? AiTexts.askMayStart.fill() : AiTexts.askReadOnly.fill(),
       if (textTools != null)
         '${AiTexts.askCall.fill({'example': allNotes ? '{"name":"notes.search","args":{"query":"exam"}}' : '{"name":"note.pages","args":{"from":3}}'})}'
             '\n\nTools:\n${textTools.map((t) => '- ${t.usage}').join('\n')}',

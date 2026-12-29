@@ -228,8 +228,28 @@ extension AssistantTutor on AssistantChat {
     }
   }
 
-  /// [passages] with what is known of the student after them.
-  String _withStudent(String passages) => _studentText.isEmpty ? passages : '$passages\n\n$_studentText';
+  /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
+  /// in which language to answer (said last, since a model tends to take that of the note it has just read).
+  /// [note] is the text of the note that may be written into: its language is named too when it is another one.
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), _answerIn, ?_writeIn(note)].join('\n\n');
+
+  /// Whether the answer before the one that is being written changed the open note.
+  bool get _lastChangedNote {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    return answers.length > 1 && answers[answers.length - 2].steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false));
+  }
+
+  String? _writeIn(String note) {
+    final language = requestLanguage([note.length > 6000 ? note.substring(0, 6000) : note]);
+    return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
+  }
+
+  String? get _messageLanguage => requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
+
+  String get _answerIn {
+    final language = _messageLanguage;
+    return language == null ? AiTexts.answerSame.fill() : AiTexts.answerIn.fill({'language': language});
+  }
 
   /// For a model that is given no tools: the tutor and how to ask, after the standing instructions.
   AiPrompt _tutorPrompt(AiPrompt prompt) => !_tutoring

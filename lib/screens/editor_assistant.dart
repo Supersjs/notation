@@ -288,7 +288,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
         final inDocument = _isBlank && !_infinite && (_hasDocument || _mode == CanvasInteractionMode.document || !_blankPageHasContent(0));
         if (inDocument) {
           final now = _documentController.text;
-          final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
+          final gap = gapAtEnd(now, text);
           final all = '$now$gap$text';
           _documentController.value = TextEditingValue(text: all, selection: TextSelection.collapsed(offset: all.length));
           return;
@@ -562,7 +562,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
   void _appendToDocument(String text, AddTarget target, {String? title, _Placing? placing}) {
     _flushMeta();
     final now = _documentController.text;
-    final gap = now.trim().isEmpty ? '' : (now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n'));
+    final gap = target == AddTarget.document && title == null ? gapAtEnd(now, placing?.text ?? text) : gapAtEnd(now, '');
     final pageBreak = target == AddTarget.page && now.trim().isNotEmpty ? '\\pagebreak\n\n' : '';
     final heading = title == null || title.trim().isEmpty ? '' : '## ${title.trim()}\n\n';
     final body = '$heading${placing?.text ?? text}';
@@ -641,7 +641,7 @@ extension _EditorAssistant on _FixedPageNoteEditorState {
 }
 
 /// What the assistant can do with the note that is open. It is the API of the extensions, for the whole note instead of a selection.
-class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi {
+class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, ManageNotesApi, _EditorWideApi, _EditorWorkApi implements UndoApi, PlacingApi {
   @override
   final _FixedPageNoteEditorState _editor;
 
@@ -649,6 +649,13 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
 
   @override
   bool get writesAreAi => true;
+
+  @override
+  Future<String> undoAssistant({bool all = false}) async {
+    if (!_editor.mounted) throw ExtensionError('The note was closed.');
+    if (!_editor._agentCanUndo) throw ExtensionError('The note is shown for reading only: nothing can be changed in it now.');
+    return toldUndone(_editor._undoLastAgentTurn(all: all), all: all);
+  }
 
   @override
   Future<Map<String, Object?>> note() async {
@@ -663,6 +670,18 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) =>
       _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all)));
+
+  /// (not marked as written by the AI: the words are the person's, they only stand elsewhere)
+  @override
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async =>
+      _editor._agentEdit(() => moveNoteText(_editor._agentTexts(), text, after: after, before: before, atStart: atStart, atEnd: atEnd));
+
+  /// (not marked as written by the AI either, for the same reason)
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async => _editor._agentEdit(() => arrangeNoteText(_editor._agentTexts(), text));
+
+  @override
+  Future<String> placeOfText(String text) async => _editor.mounted ? placeOfNoteText(_editor._agentTexts(), text) : '';
 
   @override
   Future<String> formatText(Map<String, Object?> options) async {

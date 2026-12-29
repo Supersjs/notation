@@ -584,6 +584,8 @@ void main() {
           ..replies = [
             const AiToolReply('', [AiToolCall('s1', 'notes_search', {'query': 'mitochondria energy ATP'})]),
             const AiToolReply('They make ATP [Biology - Page 1].'),
+            // (asked for something to be written and nothing was: the model is told so once, and answers again)
+            if (acting) const AiToolReply('They make ATP [Biology - Page 1].'),
           ];
         final chat = chatWith(model, knowledge, api);
         final done = chat.ask(acting ? 'Write down what mitochondria do' : 'What do mitochondria do?');

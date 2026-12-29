@@ -26,6 +26,9 @@ class _Model extends ChangeNotifier implements TextModelProvider, ContextSized, 
   /// Whether each request was one with tools.
   final withTools = <bool>[];
 
+  /// How much room each request with tools left for the answer.
+  final rooms = <int>[];
+
   @override
   int get contextChars => chars;
   @override
@@ -52,6 +55,7 @@ class _Model extends ChangeNotifier implements TextModelProvider, ContextSized, 
   Future<AiToolReply> completeWithTools(AiPrompt prompt, List<AiToolSpec> tools, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) {
     prompts.add(prompt);
     withTools.add(true);
+    rooms.add(maxTokens);
     return answer(prompt, onPartial, cancel);
   }
 }
@@ -193,6 +197,60 @@ void main() {
       expect(results.last, contains(AiTexts.repeatedTool.standard));
       expect(chat.messages.last.acted, isTrue);
     });
+  });
+
+  test('what was read before a change can be read again after it', () async {
+    var text = 'old';
+    final model = _Model(answer: _script([
+      AiToolReply('', [_c('1', 'note.get', 'a')]),
+      AiToolReply('', [_c('2', 'note.get', 'a'), _c('3', 'note.setTitle', 't')]),
+      AiToolReply('', [_c('4', 'note.get', 'a'), _c('5', 'note.setTitle', 't')]),
+      const AiToolReply('Done.'),
+    ]));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.get', (a) async => text),
+      _tool('note.setTitle', (a) async => text = 'new', permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Change it and look');
+    final said = {for (final t in model.prompts.last.history) if (t.resultOf != null) t.resultOf: t.text};
+    expect(said['1'], 'note.get: old');
+    expect(said['2'], contains(AiTexts.repeatedTool.standard));
+    expect(said['4'], 'note.get: new');
+    expect(said['5'], contains(AiTexts.repeatedTool.standard), reason: 'the change itself is not made twice');
+  });
+
+  test('the same text is not added a second time at another place, but may be tried again when it did not work', () async {
+    final wrote = <String>[];
+    final model = _Model(answer: _script([
+      const AiToolReply('', [AiToolCall('1', 'note_insertText', {'text': 'New.', 'after': 'nowhere'})]),
+      const AiToolReply('', [AiToolCall('2', 'note_insertText', {'text': 'New.', 'after': 'Keys'})]),
+      const AiToolReply('', [AiToolCall('3', 'note_insertText', {'text': ' New.\n'})]),
+      const AiToolReply('Added.'),
+    ]));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.insertText', (a) async {
+        if (a['after'] == 'nowhere') throw ExtensionError('not there');
+        wrote.add('${a['text']}');
+        return 'Done.';
+      }, permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Add it');
+    expect(wrote, ['New.']);
+  });
+
+  test('a service that counts the room for the answer is asked again with less of it, and the same text', () async {
+    var n = 0;
+    final model = _Model(answer: (p, onPartial, cancel) async {
+      if (n++ == 0) throw StateError('413: Request too large on tokens per minute (TPM): Limit 8000, Requested 8093, please reduce');
+      return const AiToolReply('Fits.');
+    });
+    final chat = _chat(model, tools: [_tool('note.get', (_) async => 'x')], index: () async => _doc('Words about cells. ' * 100));
+    await chat.ask('What is in it?');
+    expect(chat.messages.last.text, 'Fits.');
+    expect(model.rooms.last, model.rooms.first - 193);
+    expect(model.prompts.last.user, model.prompts.first.user);
+    expect(tokensOver('Limit 8,000, Requested 9,500'), 1500);
+    expect(tokensOver('context length exceeded'), isNull);
   });
 
   group('stop and the work shown', () {
@@ -394,7 +452,7 @@ void main() {
       final plain = _Model();
       await _chat(plain).ask('What is it?', plain: true);
       for (final m in [small, acting, plain]) {
-        expect(m.prompts.single.system, isNot(contains('<next>')));
+        expect(m.prompts.map((p) => p.system), everyElement(isNot(contains('<next>'))));
       }
     });
   });

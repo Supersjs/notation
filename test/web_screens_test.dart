@@ -98,7 +98,7 @@ class _Sent {
   final words = <(String, bool)>[];
   int skipped = 0;
 
-  WebAsk ask({String proposed = 'PageRank eigenvector', String goesTo = 'Wikipedia', bool costs = false, bool nothing = false, String? problem, bool fallback = false, bool freely = false}) => WebAsk(
+  WebAsk ask({String proposed = 'PageRank eigenvector', String goesTo = 'Wikipedia', bool costs = false, bool nothing = false, String? problem, bool fallback = false, bool freely = false, String? instead}) => WebAsk(
         words: proposed,
         goesTo: goesTo,
         costs: costs,
@@ -106,6 +106,7 @@ class _Sent {
         problem: problem,
         fallback: fallback,
         canSearchFreely: freely,
+        instead: instead,
         searchWeb: (w, {freely = false}) => words.add((w, freely)),
         skipWeb: () => skipped++,
       );
@@ -144,6 +145,18 @@ _Chat _asking(WebAsk ask) {
 }
 
 void main() {
+  testWidgets('words that do not fit the question: a tap puts those of the question in the field, and sends nothing', (tester) async {
+    final sent = _Sent();
+    await _panel(tester, _asking(sent.ask(proposed: 'SELECT (SQL)', instead: 'greek history')), scale: 2);
+    expect(find.text('These words do not seem to fit your question.'), findsOneWidget);
+    await _tap(tester, 'web-use-instead');
+    expect(tester.widget<TextField>(_key('web-words')).controller!.text, 'greek history');
+    expect(_key('web-instead'), findsNothing);
+    expect(sent.words, isEmpty);
+    await _tap(tester, 'web-search');
+    expect(sent.words, [('greek history', false)]);
+  });
+
   testWidgets('the switch: shown when Web can be used, toggled for a screen reader, with its line; else no space for it', (tester) async {
     final semantics = tester.ensureSemantics();
     final chat = _Chat();
