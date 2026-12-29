@@ -494,6 +494,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       final p = _Editor('- cell\n- page 34');
       expect(await named('note.arrange').run(p, {'text': '- cell\nHomework\n- page 34'}), contains('"Homework" is a line of plain text now'));
       // (a line that an earlier call of the same request deleted)
+      const lava2 = '| Form | Lava |\n|---|---|\n| Schild | thin |';
+      expect(deletedBefore([('note.replaceText', {'find': 'Shields are flat.\nTheir lava is thin.', 'replacement': lava2})], 'note.deleteText', {'text': 'Shields are flat.'}), contains(lava2));
+      expect(deletedBefore([('note.replaceText', {'find': 'Shields are flat.', 'replacement': lava2}), ('note.undo', const {})], 'note.replaceText', {'find': 'Shields are flat.', 'replacement': 'x'}), '');
+      final rome = _Editor('## Montag\n- 15 Uhr: Forum\n\n## Dienstag\n- 10 Uhr: Museen');
+      expect(await named('note.moveText').run(rome, {'text': '- 15 Uhr: Forum', 'after': '## Dienstag'}), contains('"after": "- 10 Uhr: Museen"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');
       // (a line said again with more to it is to be completed; a table of lines that are there is told so)

@@ -372,6 +372,22 @@ Future<void> _notATitle(ExtensionApi api, String text, List<Object?> beside) asy
 /// What to tell a model whose call of [name] with [args] found nothing, when a line it named was deleted by one of its own calls [before]
 /// (several calls are often sent at once): it goes on without that line, and the line would be lost. Empty otherwise.
 String deletedBefore(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  // (the lines became something else in this request: that is what stands there now)
+  final sought = name == 'note.replaceText' ? args['find'] : (name == 'note.deleteText' ? args['text'] : null);
+  if (sought is String) {
+    final lines = {for (final l in sought.split('\n')) if (_wordsOf(l).length > 7) _wordsOf(l)};
+    String? now;
+    for (final (tool, sent) in before) {
+      if (tool == 'note.undo') now = null;
+      final to = sent['replacement'];
+      if (tool != 'note.replaceText' || sent['find'] is! String || to is! String || to.trim().isEmpty) continue;
+      final was = {for (final l in (sent['find'] as String).split('\n')) _wordsOf(l)};
+      if (lines.any(was.contains) && !to.contains(sought.trim())) now = to.trim();
+      // (and that may have been written anew since)
+      if (now != null && '${sent['find']}'.trim() == now) now = to.trim();
+    }
+    if (now != null) return ' You replaced it in this request yourself, and it is gone. In its place stands now:\n$now\nTo change that, use it as "find", as it stands here. If it says all it has to, nothing is left to do.';
+  }
   if (name != 'note.replaceText' || args['find'] is! String) return '';
   final wanted = {for (final l in (args['find'] as String).split('\n')) if (_wordsOf(l).length > 2) _wordsOf(l)};
   final gone = <String>[];
@@ -1251,7 +1267,8 @@ final agentTools = <AgentTool>[
       final bare = _emptyHeadings(await _noteText(api));
       final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
       final left = _emptyHeadings(await _noteText(api)).difference(bare);
-      return _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${left.isEmpty ? '' : ' The heading "${left.first}" has no lines under it any more: if it is not needed now, delete it with note.deleteText.'}${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
+      final told = await _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${left.isEmpty ? '' : ' The heading "${left.first}" has no lines under it any more: if it is not needed now, delete it with note.deleteText.'}${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
+      return '$told${_outOfTime(await _noteText(api), text)}';
     },
   ),
   AgentTool(
