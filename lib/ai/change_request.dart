@@ -8,6 +8,8 @@ library;
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request)) return false;
+  // ("Group the plants by how often they need water." The same as a question is about the words, and may be answered)
+  if (!request.contains('?') && RegExp(r'^(?:(?:please|now|then) )*(?:re)?group (?:the|my|these|those|all) [\w ]{2,60} (?:by|into|under|according to)\b').hasMatch(_words(_plain(request)).join(' '))) return true;
   for (final clause in _clauses(request)) {
     if (_asks(clause)) return true;
   }
@@ -354,7 +356,7 @@ const _than = r'(?:shorter|longer|simpler|clearer|bigger|smaller)';
 final _phrases = [
   // English
   r'^(?:get rid of|leave out|take out|cross out|strike out|spell out|check off|tick off|jot (?:it |that |this |them )?down|note (?:it |that |this |them )?down|write down) \w+|^(?:jot|note|write) (?:it|this|that|them) down\b',
-  '^(?:cut|drop|combine|copy|switch|separate|fill|group|structure) (?:\\w+ ){0,4}?$_part\\b(?! (?:for me|in your)\\b)',
+  '^(?:cut|drop|combine|copy|switch|separate|fill|group(?! (?:theory|theoretic|actions?|homomorphisms?)\\b)|structure) (?:\\w+ ){0,4}?$_part\\b(?! (?:for me|in your)\\b)',
   '^(?:take|leave) (?:\\w+ ){0,4}?$_part out\\b|^include (?:a|an|another) (?:\\w+ ){0,2}?$_part (?:under|below|above|after|before|at)\\b',
   r'^break (?:the|this|that|it|each|every) (?:\w+ ){0,3}?(?:up )?into\b(?!.*\bfor me\b)|^flip the (?:order|list|rows|lines|columns)\b|^structure (?:it|this)$',
   '^join (?:\\w+ ){0,4}?$_part\\b',

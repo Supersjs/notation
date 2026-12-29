@@ -223,6 +223,8 @@ void main() {
     for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
       expect(saysItChanged(a), isFalse, reason: a);
     }
+    expect(asksForChange('Group the plants by how often they need water.'), isTrue);
+    expect(asksForChange('Group theory in one sentence'), isFalse);
     expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
     expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
     expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);

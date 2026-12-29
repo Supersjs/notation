@@ -75,6 +75,18 @@ void main() {
     expect(d.text, contains('every row.\nA right join keeps the others.\n\n## Keys'));
   });
 
+  test('of two equal lines it is said which one went, and a day that is over is named', () {
+    const before = '## For\n- quick\n- parents can call\n\n## Against\n- parents can call\n- cheating';
+    expect(stillElsewhere(before, '## For\n- quick\n\n## Against\n- parents can call\n- cheating', 'parents can call'), allOf(contains('under "## For" was deleted'), contains('still there under "## Against"')));
+    expect(stillElsewhere(before, '## For\n- quick\n- parents can call\n\n## Against\n- cheating', 'parents can call'), contains('under "## Against" was deleted'));
+    expect(stillElsewhere(before, '## For\n- parents can call\n\n## Against\n- parents can call\n- cheating', '- quick'), isEmpty);
+    expect(oldDateStays('Prüfung am 14. Januar, Raum HG 12\nDie Prüfung wurde verschoben.', 'Die Prüfung wurde verschoben.'), contains('14. Januar'));
+    expect(oldDateStays('Exam: 3 May\nBring a pen.', 'Bring a pen.'), isEmpty);
+    expect(oldDateStays('Fast unbegrenzt.\nThe class was moved to Friday.', 'The class was moved to Friday.'), isEmpty);
+    expect(isTotal('Total: 48 CHF'), isTrue);
+    expect(isTotal('- total freedom'), isFalse);
+  });
+
   test('a line that is in the table above it too, and a column that is only a copy, are said', () {
     const table = '| Vulkan | Form | Lava |\n|---|---|---|\n| Schildvulkane | flach | dünnflüssig |\n| Schichtvulkane | steil | zäh |';
     expect(leftBesideTable('# Vulkane\n$table\nSchichtvulkane sind steil, ihre Lava ist zäh.\n\n## Beispiele', table), contains('"Schichtvulkane sind steil, ihre Lava ist zäh."'));
