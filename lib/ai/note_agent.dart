@@ -647,6 +647,45 @@ String _lostInTable(String from, String to) {
   return '\nWords of the lines you replaced that are not in the table: ${lost.join(', ')}. If one of them says something the lines were about, it is lost now: put it into the table (a column more, if it needs one) before you answer.';
 }
 
+/// What to say when the table [put] has a row for the line of [note] right below it too: only the line above was replaced by it.
+String leftBesideTable(String note, String put) {
+  final rows = [for (final l in put.split('\n')) if (l.trim().startsWith('|')) l.trim()];
+  if (rows.length < 3) return '';
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.lastIndexOf(rows.last);
+  if (at < 0) return '';
+  String bare(String t) => t.toLowerCase().split(RegExp(r'[^\p{L}\d]+', unicode: true)).where((w) => w.isNotEmpty).join(' ');
+  final left = <String>[];
+  for (final line in lines.skip(at + 1)) {
+    if (line.startsWith('|') || line.startsWith('#')) break;
+    final said = ' ${bare(line)} ';
+    final there = rows.skip(2).any((row) {
+      final cells = [for (final c in row.split('|')) if (bare(c).isNotEmpty) bare(c)];
+      // (a word may have an ending in the line that it does not have in the table; a number is the same or another one)
+      return cells.length > 1 && cells.every((c) => said.contains(RegExp(r'\d$').hasMatch(c) || c.length < 4 ? ' $c ' : ' $c'));
+    });
+    if (!there) break;
+    left.add(line);
+  }
+  if (left.isEmpty) return '';
+  return '\nThe table has a row for what stands right below it too, which is in the note twice like that: "${left.join('" and "')}". If the table takes its place, delete ${left.length == 1 ? 'that line' : 'those lines'} now with note.deleteText, before you answer.';
+}
+
+/// What to say when a column of numbers in the table [to] is a copy of another one, and was not in [from]: the values were to be worked out.
+String sameColumns(String from, String to) {
+  List<List<String>> table(String s) => [for (final l in s.split('\n')) if (l.trim().startsWith('|') && !RegExp(r'^[\s|:-]+$').hasMatch(l)) [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()]];
+  final rows = table(to), old = table(from);
+  if (rows.length < 3 || rows.any((r) => r.length != rows.first.length)) return '';
+  String column(int i) => [for (final r in rows.skip(1)) r[i]].join('\n');
+  for (var b = 1; b < rows.first.length; b++) {
+    if (old.isNotEmpty && old.first.contains(rows.first[b]) || !rows.skip(1).every((r) => RegExp(r'\d').hasMatch(r[b]))) continue;
+    for (var a = 0; a < rows.first.length; a++) {
+      if (a == b || rows.first[a] == rows.first[b] || column(a) != column(b)) continue;
+      return '\nThe column "${rows.first[b]}" has the very same numbers as "${rows.first[a]}". If they are to be worked out from them (another unit, a sum), do that now and correct the column before you answer.';
+    }
+  }
+  return '';
+}
+
 /// How the table [to] reads in the note, when the app wrote it a little otherwise (the line under its head was missing).
 Future<String> _tableNow(ExtensionApi api, String to) async {
   if (!RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(to)) return '';
@@ -1091,7 +1130,7 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${await _tableNow(api, to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${leftBesideTable(await _noteText(api), to)}${sameColumns(find.text, to)}${await _tableNow(api, to)}';
     },
   ),
   AgentTool(

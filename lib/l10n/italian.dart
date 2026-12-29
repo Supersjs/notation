@@ -3400,6 +3400,7 @@ const italianTexts = <String, String>{
   'When something is to stay that a change took away': 'Quando deve restare qualcosa che una modifica ha tolto',
   'When the user answers a question of the assistant': 'Quando si risponde a una domanda dell’assistente',
   '{question} is the question the latest answer ended with': '{question} è la domanda con cui è finita l’ultima risposta',
+  'Assistant: a change that is only claimed': 'Assistente: una modifica solo dichiarata',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

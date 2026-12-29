@@ -204,6 +204,11 @@ const _rev9 = '# Französische Revolution\n\n## Ursachen\n- Staatsschulden\n- Mi
 const _lang9 = '# Verbos\n| Infinitivo | Yo | Tú |\n|---|---|---|\n| hablar | hablo | hablas |\n| comer | como | comes |\n| vivir | vivo | vives |\n\n## Notas\nLos verbos en -ar son los más comunes.';
 const _math9 = '# Triangles\nThe angles add up to 180 degrees.\n\n## Pythagoras\nIn a right triangle, a^2 + b^2 = c^2.\nExample: a = 3, b = 4, c = 6\n\n## To do\n- [ ] exercise 12\n- [ ] exercise 13\n- [x] exercise 11';
 
+const _garden10 = '# Balcony garden\n\n## Plants\n- basil: water daily\n- rosemary: water weekly\n- mint: water daily\n\n## Calendar\nMarch: sow basil\nMay: put everything outside\nOctober: bring rosemary in\n\n## Costs\nSoil 12 CHF, pots 30 CHF, seeds 6 CHF';
+const _psy10 = '# Gedächtnis\n\n## Kurzzeitgedächtnis\nHält etwa 7 Einheiten.\nDauer: rund 20 Sekunden\n\n## Langzeitgedächtnis\nFast unbegrenzt.\n\n## Experimente\n- Ebbinghaus: Vergessenskurve\n- Milgram: Gehorsam\n- Sperling: Bilder für Millisekunden\n\nPrüfung am 14. Januar, Raum HG 12';
+const _astro10 = '# Planets\n| Planet | Moons | Type |\n|---|---|---|\n| Mars | 2 | rocky |\n| Jupiter | 95 | gas |\n| Venus | 0 | rocky |\n\nPluto is a dwarf planet.\n\n## Questions\n1. Why is Venus hotter than Mercury?\n2. Which planet has rings?';
+const _debate10 = '# Debate: phones at school\n\n## For\n- quick to look things up\n- parents can call\n\n## Against\n- distraction\n- parents can call\n- cheating\n\n## My part\nI open the debate. Two minutes.';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -499,6 +504,23 @@ const _cases = [
   _Case('note', 'sort-part', 'Put the to-dos in the order of their due dates, leave everything else.', typed: _week, look: _Look.whole, order: ['# Week 12', 'Chemistry was about buffers.', '## To do', 'lab report (Tuesday)', 'read chapter 5 (Wednesday)', 'maths sheet (Friday)', '## Questions', 'Why does the pH hardly change?']),
   _Case('note', 'sort-again', 'No, newest first.', typed: _keyDates, first: ['Sort this by date please.'], look: _Look.whole, order: ['# Key dates', '1918', '1914', '1871', '1848', '1815', 'Metternich', '1789']),
   _Case('note', 'sort-only-say', 'In what order would you study these?', typed: _mixed, look: _Look.same, need: [['osmos', 'diffusion', 'trapez', 'kreis', 'circle']]),
+  // (tenth batch: everyday wordings that were not there before)
+  _Case('note', 'gar-group', 'Group the plants by how often they need water.', typed: _garden10, look: _Look.whole, keeps: ['March: sow basil', 'Soil 12 CHF'], need: [['basil'], ['rosemary'], ['mint']], order: ['## Plants', '## Calendar', '## Costs']),
+  _Case('note', 'gar-sum', 'What did I spend altogether?', typed: _garden10, look: _Look.same, need: [['48']]),
+  _Case('note', 'gar-sumin', 'Put the total under the costs.', typed: _garden10, look: _Look.whole, keeps: ['Soil 12 CHF, pots 30 CHF, seeds 6 CHF'], order: ['## Costs', 'Soil 12 CHF', '48']),
+  _Case('note', 'gar-month', 'In July I have to cut the mint back, note that.', typed: _garden10, look: _Look.whole, order: ['## Calendar', 'March: sow basil', 'May: put everything outside', 'July', 'October: bring rosemary in', '## Costs']),
+  _Case('chat', 'gar-wrong', 'Sorry, I meant June.', typed: _garden10, first: ['In July I have to cut the mint back, note that.'], look: _Look.whole, order: ['May: put everything outside', 'June', 'October: bring rosemary in'], never: ['july']),
+  _Case('note', 'psy-odd', 'Eines der Experimente gehört nicht zum Thema. Welches?', typed: _psy10, look: _Look.same, need: [['milgram']]),
+  _Case('chat', 'psy-out', 'Dann nimm es raus.', typed: _psy10, before: [('Eines der Experimente gehört nicht zum Thema. Welches?', 'Milgram: Das Experiment untersucht Gehorsam, nicht das Gedächtnis.')], look: _Look.whole, never: ['milgram'], order: ['- Ebbinghaus: Vergessenskurve', '- Sperling: Bilder für Millisekunden', 'Prüfung am 14. Januar']),
+  _Case('note', 'psy-exam', 'Die Prüfung wurde um eine Woche verschoben.', typed: _psy10, look: _Look.whole, need: [['21. januar']], never: ['14. januar'], keeps: ['Raum HG 12', 'Fast unbegrenzt.']),
+  _Case('note', 'psy-more', 'Beim Langzeitgedächtnis steht fast nichts. Schreib zwei Stichpunkte dazu.', typed: _psy10, look: _Look.whole, order: ['## Langzeitgedächtnis', 'Fast unbegrenzt.', '\n- ', '## Experimente', '- Ebbinghaus'], keeps: ['Hält etwa 7 Einheiten.']),
+  _Case('note', 'astro-row', 'Saturn is missing.', typed: _astro10, look: _Look.whole, order: ['| Planet', '| Mars', '| Jupiter', '| Saturn', 'Pluto is a dwarf planet.'], keeps: ['| Venus | 0 | rocky |']),
+  _Case('note', 'astro-answer', 'Answer both questions right under them.', typed: _astro10, look: _Look.whole, need: [['co2', 'carbon dioxide', 'greenhouse', 'atmosphere'], ['saturn']], order: ['Why is Venus hotter than Mercury?', 'Which planet has rings?'], keeps: ['Pluto is a dwarf planet.']),
+  _Case('note', 'astro-col', 'I do not need the column with the type.', typed: _astro10, look: _Look.whole, never: ['rocky', '| type'], order: ['| Planet | Moons |', '| Mars | 2 |', '| Jupiter | 95 |', '| Venus | 0 |', 'Pluto is a dwarf planet.']),
+  _Case('note', 'deb-twice', 'One argument is on both sides. Leave it only where it speaks for phones.', typed: _debate10, look: _Look.whole, order: ['## For', '- parents can call', '## Against', '- distraction', '- cheating', '## My part']),
+  _Case('note', 'deb-open', 'Write me an opening for my part.', typed: _debate10, look: _Look.answer, need: [['phone']]),
+  _Case('chat', 'deb-short', 'That is too long for two minutes, isn\'t it?', typed: _debate10, before: [('How many words should my opening have?', 'About 400 words.')], look: _Look.same, need: [['300', '260', '280', '250', '240', '200']]),
+  _Case('chat', 'deb-thanks', 'Great, thanks! That is all for today.', typed: _debate10, first: ['Rename "My part" to "Opening".'], look: _Look.whole, keeps: ['## Opening\nI open the debate. Two minutes.', '- cheating'], never: ['my part']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

@@ -3570,6 +3570,7 @@ const germanTexts = <String, String>{
   'When something is to stay that a change took away': 'Wenn etwas bleiben soll, was eine Änderung weggenommen hat',
   'When the user answers a question of the assistant': 'Wenn auf eine Frage des Assistenten geantwortet wird',
   '{question} is the question the latest answer ended with': '{question} ist die Frage, mit der die letzte Antwort endete',
+  'Assistant: a change that is only claimed': 'Assistent: eine Änderung, die nur behauptet wird',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

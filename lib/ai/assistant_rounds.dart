@@ -701,18 +701,20 @@ extension _Rounds on AssistantChat {
       final split = follow ? _splitNext(visibleAnswer(reply)) : (text: visibleAnswer(reply), next: const <String>[], cut: false);
       said = split.text.trim();
       answer.next = split.next;
-      // (a model that has called tools all along may call one even now, which leaves no words: asked again without a trace of the calls, only
-      // with what came of them)
-      if (said.isEmpty && !cancel.cancelled) {
+      // (a model that has called tools all along may call one even now, which leaves no words, or say that it made a change it did not make:
+      // asked again without a trace of the calls, only with what came of them)
+      bool claims() => _nothingTried(answer) && saysItChanged(said);
+      for (var again = 0; again < 3 && (said.isEmpty || claims()) && !cancel.cancelled; again++) {
         final asked = first < turns.length ? turns[first].text : user;
         final cameOf = <String>{for (final t in turns.skip(first)) if (t.resultOf != null && !t.text.endsWith(AiTexts.repeatedTool.fill())) t.text}.join('\n');
         final once = await ai.generate(
-          AiPrompt(system: systemFor(!_textCalls && ai.canCallTools), user: [asked, if (cameOf.isNotEmpty) 'What was done and found so far:\n${fitText(cameOf, math.max(2000, ai.contextChars ~/ 4))}', (circles < 3 ? AiTexts.outOfRounds : AiTexts.inCircles).fill()].join('\n\n'), history: turns.sublist(0, math.min(first, turns.length)), exact: true),
+          AiPrompt(system: systemFor(!_textCalls && ai.canCallTools), user: [asked, if (cameOf.isNotEmpty) 'What was done and found so far:\n${fitText(cameOf, math.max(2000, ai.contextChars ~/ 4))}', (circles < 3 ? AiTexts.outOfRounds : AiTexts.inCircles).fill(), if (claims()) AiTexts.onlySaid.fill()].join('\n\n'), history: turns.sublist(0, math.min(first, turns.length)), exact: true),
           maxTokens: math.max(1200, ai.answerTokens),
           cancel: cancel,
           whole: false,
         );
-        said = visibleAnswer(once).trim();
+        final other = visibleAnswer(once).trim();
+        if (other.isNotEmpty) said = other;
       }
     } catch (e) {
       debugPrint('what was done could not be said: $e');

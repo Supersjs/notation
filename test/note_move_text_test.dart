@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/note_agent.dart';
 import 'package:notes/editor/rich_text_controller.dart';
 import 'package:notes/extensions/extension_host.dart';
 import 'package:notes/extensions/note_format.dart';
@@ -72,6 +73,18 @@ void main() {
     final d = _text();
     insertNoteText([d], 'A right join keeps the others.', after: 'A left join');
     expect(d.text, contains('every row.\nA right join keeps the others.\n\n## Keys'));
+  });
+
+  test('a line that is in the table above it too, and a column that is only a copy, are said', () {
+    const table = '| Vulkan | Form | Lava |\n|---|---|---|\n| Schildvulkane | flach | dünnflüssig |\n| Schichtvulkane | steil | zäh |';
+    expect(leftBesideTable('# Vulkane\n$table\nSchichtvulkane sind steil, ihre Lava ist zäh.\n\n## Beispiele', table), contains('"Schichtvulkane sind steil, ihre Lava ist zäh."'));
+    expect(leftBesideTable('# Vulkane\n$table\nBeide sind Berge.', table), isEmpty);
+    expect(leftBesideTable('# Vulkane\n$table\n\n## Beispiele', table), isEmpty);
+
+    const km = '| Day | Km |\n|---|---|\n| Mon | 5 |\n| Wed | 8 |';
+    expect(sameColumns(km, '| Day | Km | Miles |\n|---|---|---|\n| Mon | 5 | 5 |\n| Wed | 8 | 8 |'), contains('"Miles"'));
+    expect(sameColumns(km, '| Day | Km | Miles |\n|---|---|---|\n| Mon | 5 | 3.1 |\n| Wed | 8 | 5 |'), isEmpty);
+    expect(sameColumns(km, '| Day | Km | Note |\n|---|---|---|\n| Mon | 5 |  |\n| Wed | 8 |  |'), isEmpty);
   });
 
   test('a row written without the bars around it goes into the table all the same', () {

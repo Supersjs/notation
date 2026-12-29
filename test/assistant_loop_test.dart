@@ -250,6 +250,12 @@ void main() {
     expect(again.messages.last.text, 'It says nothing.');
     expect(again.messages.last.failed, isFalse);
     expect(stubborn.prompts.last.user, allOf(contains('What does it say?'), contains('nothing there')));
+
+    // (it says that it changed the note, and did not)
+    final claims = _Model(answer: (prompt, _, _) async => !prompt.user.contains(AiTexts.inCircles.standard) ? AiToolReply('', [_c('${n++}', 'note.get', 'a')]) : AiToolReply(prompt.user.contains(AiTexts.onlySaid.standard) ? 'Greece had three periods.' : 'I added a new section to the note with an overview.'));
+    final third = _chat(claims, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await third.ask('What does it say?');
+    expect(third.messages.last.text, 'Greece had three periods.');
   });
 
   test('the same text is not added a second time at another place, but may be tried again when it did not work', () async {
