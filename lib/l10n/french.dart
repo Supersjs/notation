@@ -3386,6 +3386,7 @@ const frenchTexts = <String, String>{
   'When what was written is to be shorter, longer or simpler': 'Quand ce qui a été écrit doit être plus court, plus long ou plus simple',
   'A picture cannot be added like this': 'Une image ne peut pas être ajoutée ainsi',
   'The line that is left out of a change': 'La ligne exclue d’un changement',
+  'When the assistant is to find the right section': 'Quand l’assistant doit trouver la bonne section',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',

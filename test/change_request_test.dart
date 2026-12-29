@@ -114,6 +114,10 @@ void main() {
     for (final m in ['Method belongs to the main part, at the end.', 'The definition of force should go under the second heading.', 'Methode gehört in den Hauptteil.', 'La méthode va dans la partie principale.', 'El método va en la parte principal.', 'Il metodo va nella parte principale.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
+    for (final m in ['Add an example with a while loop to the right section.', 'Schreib das dorthin, wo es hingehört.', 'Ajoute un exemple dans la bonne section.', 'Añade un ejemplo en la sección correcta.', 'Aggiungi un esempio nella sezione giusta.']) {
+      expect(leavesSection(m), isTrue, reason: m);
+    }
+    expect(leavesSection('Is the right side of the equation correct?'), isFalse);
     const words = '[Document]\nVocabulaire\nla maison = house';
     expect(exceptedLine('Make every line a bullet point except the first one.', words), 'Vocabulaire');
     expect(exceptedLine('Make every section shorter except the first.', words), isNull);

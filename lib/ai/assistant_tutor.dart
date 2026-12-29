@@ -256,10 +256,13 @@ extension AssistantTutor on AssistantChat {
       if (namesBetween(said)) AiTexts.betweenTwo.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (saysMixedUp(said)) AiTexts.bothWays.fill(),
+      if (leavesSection(said)) if (_headingsOf(note) case final headings when headings.length > 1) AiTexts.rightSection.fill({'headings': headings.take(30).map((h) => '"$h"').join(', ')}),
       if (exceptedLine(said, note) case final line?) AiTexts.exceptionLine.fill({'line': line.length > 120 ? line.substring(0, 120) : line}) else if (namesException(said)) AiTexts.exception.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
   }
+
+  static List<String> _headingsOf(String note) => [for (final m in RegExp(r'^#{2,6} +(.+)$', multiLine: true).allMatches(note)) m[1]!.trim()];
 
   /// What is to be done about the change the last answer made, when the person says that it was not wanted or meant for something else.
   String? get _aboutLastChange {

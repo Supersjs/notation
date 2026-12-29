@@ -95,6 +95,15 @@ bool saysMixedUp(String request) => RegExp(r'\b(?:wrong way (?:a)?round|mixed up
 /// Whether [request] leaves something out of what it asks for ("every line except the first one").
 bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|but the (?:first|last)|ausser|bis auf|nur nicht|sauf|excepte|a part|excepto|salvo|menos (?:el|la)|tranne|eccetto)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [request] leaves it to the assistant to find the section ("to the right section", "wo es hingehört").
+bool leavesSection(String request) => RegExp(
+      r'\b(?:(?:right|correct|fitting|matching|appropriate|proper|suitable|best) (?:section|part|place|heading|spot)|where (?:it|this|that|they) (?:belongs?|fits?)'
+      r'|(?:richtigen?|passenden?|passender) (?:abschnitt|stelle|teil|kapitel|uberschrift|ueberschrift)|wo (?:es|das|er|sie) (?:hin)?(?:gehort|gehoert|passt)'
+      r'|(?:bonne|section|partie) (?:section|partie|place|appropriee|correspondante)|(?:bon|meilleur) endroit'
+      r'|(?:seccion|parte|lugar) (?:correcta|correcto|adecuada|adecuado|apropiada|apropiado)|donde corresponda'
+      r'|(?:sezione|parte|posto) (?:giusta|giusto|adatta|adatto|corretta))\b',
+    ).hasMatch(_words(_plain(request)).join(' '));
+
 /// The line of [note] that [request] leaves out when it says that all but the first line, or the title, are to be changed; null otherwise.
 String? exceptedLine(String request, String note) {
   final said = _words(_plain(request)).join(' ');
