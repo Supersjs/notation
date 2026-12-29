@@ -541,10 +541,15 @@ String _unevenRows(String note, String put) {
 /// What to say when a number of a list or table was changed to [to] (from [from]; null: it was added) in a [note] that has a line with a total.
 String _totalStays(String note, String? from, String to) {
   List<String> numbers(String s) => [for (final m in RegExp(r'\d+(?:[.,]\d+)?').allMatches(s)) m[0]!];
-  if (from == null ? !to.trimLeft().startsWith('|') : numbers(from).join(' ') == numbers(to).join(' ')) return '';
+  final short = to.trim().split('\n').length <= 3 && to.length < 120 && numbers(to).isNotEmpty && !RegExp(r'^\s*#').hasMatch(to);
+  if (from == null ? !short : numbers(from).join(' ') == numbers(to).join(' ')) return '';
   final total = RegExp(r'^\W*(?:(?:the |das |la |il )?(?:sub)?total\w*|sum|summe|gesamt\w*|somme|suma)\b[^\n]*\d', caseSensitive: false);
   final line = [for (final l in note.split('\n')) if (total.hasMatch(l)) l.trim()].lastOrNull;
   if (line == null || to.contains(line) || total.hasMatch(to.trim())) return '';
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.lastIndexOf(line);
+  if (from == null && at + 1 < lines.length && lines[at + 1] == to.trim().split('\n').first.trim()) {
+    return '\nIt stands below the total "$line" now. If it is one more item: take it out, add it to the table or list that is added up, above the total, in the form of its other lines, and correct the total.';
+  }
   return '\nThe note has a line with a total: "$line". Does it add up what you changed? Then work it out again from the numbers in the note now, and correct that line too before you answer.';
 }
 

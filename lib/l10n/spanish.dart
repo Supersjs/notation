@@ -3393,6 +3393,7 @@ const spanishTexts = <String, String>{
   'When one more change is to be taken back': 'Cuando hay que deshacer un cambio más',
   'When the last answer is wanted in another form': 'Cuando se quiere la última respuesta en otra forma',
   'When the user tells something instead of asking': 'Cuando se cuenta algo en lugar de preguntar',
+  'When something the user told goes into the note': 'Cuando lo que se cuenta va a la nota',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

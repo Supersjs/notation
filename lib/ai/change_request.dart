@@ -53,7 +53,8 @@ final _order = RegExp(r'\b(?:(?:in|into|some|more|better|a bit of) (?:\w+ ){0,4}
 
 /// Whether [request] says that something else was meant than what was just done.
 bool meansOther(String request) => _other.hasMatch(_words(_plain(request)).join(' '));
-final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
+final _other = RegExp(r'^(?:no|nein|non)(?: not)? (?:the ones?|those|die (?:von|vom|am|im)|den (?:von|vom|am|im)|das (?:von|vom|am|im)|celles?|celui|ceux|(?:la|las|los|el) de(?:l)?|quell[aeio])\b|'
+    r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
     r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
 
 /// Whether [request] asks for a section to be deleted, and not only for its heading.

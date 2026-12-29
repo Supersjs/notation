@@ -377,6 +377,8 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.replaceText').run(budget, {'find': '| Rent | 750 |', 'replacement': '| Rent | 780 |'}), contains('"Total: 1070"'));
       expect(await named('note.replaceText').run(budget, {'find': 'Total: 1070', 'replacement': 'Total: 1100'}), isNot(contains('add up')));
       expect(await named('note.replaceText').run(budget, {'find': 'Food', 'replacement': 'Meals'}), isNot(contains('add up')));
+      expect(await named('note.insertText').run(budget, {'text': 'Books | 45', 'after': '| Meals'}), contains('"Total: 1100"'));
+      expect(await named('note.insertText').run(budget, {'text': 'Pens: 12', 'after': 'Total: 1100'}), contains('one more item'));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});

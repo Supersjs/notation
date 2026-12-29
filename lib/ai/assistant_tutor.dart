@@ -257,6 +257,7 @@ extension AssistantTutor on AssistantChat {
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (saysMixedUp(said)) AiTexts.bothWays.fill(),
       if (rescales(said)) AiTexts.rescale.fill(),
+      if (tellsFact(said) && taskReported(said, note) == null) AiTexts.asItsLines.fill(),
       if (taskReported(said, note) case final task?) AiTexts.taskDone.fill({'task': task}),
       if (leavesSection(said)) if (_headingsOf(note) case final headings when headings.length > 1) AiTexts.rightSection.fill({'headings': headings.take(30).map((h) => '"$h"').join(', ')}),
       if (exceptedLine(said, note) case final line?) AiTexts.exceptionLine.fill({'line': line.length > 120 ? line.substring(0, 120) : line}) else if (namesException(said)) AiTexts.exception.fill(),

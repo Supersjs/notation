@@ -130,6 +130,10 @@ void main() {
     expect(rescales('Add a note for people who are late.'), isFalse);
     const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
     expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    for (final m in ['Non, celles de lundi et de jeudi.', 'Nein, die vom Montag.', 'No, the ones on Friday.', 'No, los de la segunda lista.']) {
+      expect(meansOther(m), isTrue, reason: m);
+    }
+    expect(meansOther('No, thanks.'), isFalse);
     for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.']) {
       expect(tellsFact(m), isTrue, reason: m);
     }
