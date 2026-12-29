@@ -243,6 +243,8 @@ String? exceptedLine(String request, String note) {
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
+        // ("Homework updated.")
+        r"^\W*(?:(?:the|your) )?(?:[\w-]+ ){1,3}(?:updated|corrected|adjusted|aktualisiert|angepasst|korrigiert|ergänzt)[.:!](?:\s|$)|"
         // ("Got it: ...", "Room updated to B21.")
         r"^\W*(?:(?:got it|okay|ok|sure|alright|all right|of course|gerne|klar|alles klar|d['\u2019]accord|bien s\u00fbr|claro|va bene|certo)\W+)?(?:(?:the )?(?:[\w-]+ ){1,4}(?:has been |was |is now )?(?:updated|changed|set|corrected|renamed) to [^.\n]{1,40}\.?$|done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
@@ -264,6 +266,20 @@ bool wipesLine(String from, String to) {
   final was = of(from);
   if (from.trim().contains('\n') || was.length < 2 || _words(from).length < 4 || to.trim().isEmpty || RegExp(r'(?:[:=?]|\.\.\.|\u2026)\W*$|\b(?:todo|tbd|xxx)\b', caseSensitive: false).hasMatch(from.trim())) return false;
   return was.intersection(of(to)).length * 3 <= was.length * 2;
+}
+
+/// Whether [request] wants for something else what was just done ("and the same for joins").
+bool wantsSameFor(String request) => RegExp(r'\b(?:(?:the )?same (?:for|with|to|under|in)|(?:das ?selbe|das gleiche|genauso) (?:fur|fuer|bei|mit|unter|in)|(?:la )?(?:meme chose|pareil) (?:pour|avec|dans)|lo mismo (?:para|con|en)|lo stesso (?:per|con|in))\b').hasMatch(_words(_plain(request)).join(' '));
+
+/// What to say when [request] tells how far one is ("read up to page 27") and the pages that are left to do ([from]: "20 to 34") became
+/// those that are done ([to]: "20 to 27").
+String restOfRange(String request, String from, String to) {
+  final range = RegExp(r'(\d+)\s*(?:-|\u2013|to|bis|a|à|al|until)\s*(\d+)', caseSensitive: false);
+  final was = range.firstMatch(from), now = range.firstMatch(to), far = RegExp(r'\b(?:up to|until|till|as far as|bis|jusqu a|hasta|fino a)\b\D{0,16}(\d+)').firstMatch(_words(_plain(request)).join(' '));
+  if (was == null || now == null || far == null || !RegExp(r'\b(?:read|done|did|finished|got|solved|gelesen|gemacht|fertig|gelost|geloest|lu|fait|fini|leido|hecho|letto|fatto|finito)\b').hasMatch(_words(_plain(request)).join(' '))) return '';
+  final end = int.parse(was[2]!), done = int.parse(far[1]!);
+  if (now[2] != far[1] || was[1] != now[1] || done >= end || done < int.parse(was[1]!)) return '';
+  return '\n${now[1]} to $done is what the user has done already. What is left to do is ${done + 1} to $end: write that into the line now, before you answer.';
 }
 
 /// Whether [request] speaks of handwriting.
@@ -340,7 +356,9 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
 
 /// A message that says of something of the note what is the matter with it, before the first comma.
 final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|one|two|an|a|ein|eine|zwei|un|une|deux|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
-    r'(?:is|are|was|were|has|s|ist|sind|war|hat|steht|stehen|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],|^(?:(?:mir|uns|es) (?:fehlt|fehlen)|il manque|manca|falta|faltan|mancano)\b[^,]*,|^(?:in (?:der|dem)|im|bei|unter)\b[^,]*\b(?:fehlt|fehlen|ist|sind|steht)\b[^,]*,');
+    r'(?:is|are|was|were|has|s|ist|sind|war|hat|steht|stehen|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],|^(?:(?:mir|uns|es) (?:fehlt|fehlen)|il manque|manca|falta|faltan|mancano)\b[^,]*,|^(?:in (?:der|dem)|im|bei|unter)\b[^,]*\b(?:fehlt|fehlen|ist|sind|steht)\b[^,]*,|'
+    // ("I have read up to page 27, update the homework.")
+    r'^(?:i (?:have|ve|had|just|already|did|finished|read|got)|ich (?:habe|hab|bin|hatte)|j ai|je suis|he|ya he|ho|sono)\b[^,]*,');
 
 /// A message that starts with a place, up to the comma after it.
 final _placeFirst = RegExp(r'^\s*(?:(?:and|then|please|now|also|und|bitte|et|puis|y|luego|e|poi) )?'

@@ -807,6 +807,13 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && turnsInto(turn.request) && !turn.answer.steps.any((s) => s.state == AgentStepState.done && const {'note.insertText', 'note.replaceText'}.contains(s.tool?.name)) && (done.add('turn 1') || done.add('turn 2') || done.add('turn 3'))) {
       return not(null, '${call.name}: nothing was deleted. Do it in one step, so that it stands where these lines stand now: call note.replaceText with all of the lines as "find" and what they are to become as "replacement". Everything the lines say has to be in it.');
     }
+    // (the same is wanted for something else as well: what was added before stays)
+    if (const {'note.replaceText', 'note.deleteText'}.contains(tool.name) && wantsSameFor(turn.request)) {
+      final find = '${call.args['find'] ?? call.args['text'] ?? ''}'.trim();
+      if (find.length > 14 && !'${call.args['replacement'] ?? ''}'.contains(find) && _lastAdded.any((t) => t.contains(find)) && done.add('same for')) {
+        return not(null, '${call.name}: not done yet. That is what your last answer put into the note, and it stays there. The user wants the same for something else now, besides it: leave it as it is, and add the new text at the place that is named now: "${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}".');
+      }
+    }
     // (text was to be added, and a line of the person would go for it. Said once, in case that is meant)
     if (tool.name == 'note.replaceText' && turn.directly && asksToAdd(turn.request) && wipesLine('${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}') && done.add('adds')) {
       return not(null, '${call.name}: not done yet. The user asked for text to be added, and this would take their own line "${call.args['find']}" out of the note. Leave it there: call note.insertText with your text and "after" that line. Only if they wanted that line gone, call note.replaceText again.');

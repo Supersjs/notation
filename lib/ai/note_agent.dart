@@ -407,6 +407,10 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
   if (name == 'note.insertText' && wantsBack(request) && !meansOther(request) && before.any((b) => b.$1 == 'note.undo')) {
     return '\nThe user only wanted back what was there before, and this put something into the note again. Take it out now with note.deleteText.';
   }
+  if (name == 'note.replaceText') {
+    final left = restOfRange(request, '${args['find'] ?? ''}', '${args['replacement'] ?? ''}');
+    if (left.isNotEmpty) return left;
+  }
   // (two that are the wrong way round: many put one of them right, and then both say the same)
   if (name == 'note.replaceText' && saysMixedUp(request) && !before.any((b) => const {'note.replaceText', 'note.arrange'}.contains(b.$1)) && '${args['find']}'.trim().split('\n').length < 2) {
     return '\nThat is one of the two that are the wrong way round. The other one has to be put right too: change it now, before you answer.';

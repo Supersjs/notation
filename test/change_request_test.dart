@@ -224,6 +224,16 @@ void main() {
     for (final m in ['Another row for iron', 'One more section about joins', 'Noch eine Zeile für Eisen', 'I have another exam in May']) {
       expect(wantsAnother(m), isFalse, reason: m);
     }
+    expect(asksForChange('I have read up to page 27, update the homework.'), isTrue);
+    expect(asksForChange('I have an exam tomorrow, explain the joins.'), isFalse);
+    expect(saysItChanged('Homework updated.'), isTrue);
+    expect(saysItChanged('The plan was last updated in May, says the note.'), isFalse);
+    expect(wantsSameFor('And the same for joins.'), isTrue);
+    expect(wantsSameFor('Und dasselbe für 70 °C, das waren 2,9 s.'), isTrue);
+    expect(wantsSameFor('Are these the same?'), isFalse);
+    expect(restOfRange('I have read up to page 27, update the homework.', '- [ ] read pages 20 to 34', '- [ ] read pages 20 to 27'), contains('28 to 34'));
+    expect(restOfRange('Ich habe bis Seite 27 gelesen.', 'Seiten 20-34 lesen', 'Seiten 20-27 lesen'), contains('28 to 34'));
+    expect(restOfRange('We only have to read up to page 27.', 'pages 20 to 34', 'pages 28 to 34'), isEmpty);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

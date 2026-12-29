@@ -324,6 +324,13 @@ extension AssistantTutor on AssistantChat {
     return answers.length > 1 && answers[answers.length - 2].steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false));
   }
 
+  /// What the answer before put into the note.
+  List<String> get _lastAdded {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2) return const [];
+    return [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) for (final k in const ['text', 'replacement']) if (s.tool!.name != 'note.deleteText' && s.args[k] is String) s.args[k] as String];
+  }
+
   String? _writeIn(String note) {
     final language = noteLanguage(note.length > 6000 ? note.substring(0, 6000) : note);
     return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
