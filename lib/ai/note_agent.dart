@@ -372,7 +372,12 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
   }
   // (lines that were taken out, and are put in again as a table)
   if (name == 'note.insertText' && args['text'] is String) {
-    return _lostInTable([for (final (tool, sent) in before) if (tool == 'note.deleteText' && sent['text'] is String) sent['text']].join('\n'), args['text'] as String);
+    final written = args['text'] as String;
+    // (what was to become a table stands there twice when nothing was taken out)
+    if (turnsInto(request) && RegExp(r'^\s*(?:\|.*\||[-*+] |\d+[.)] )', multiLine: true).hasMatch(written) && !before.any((b) => const {'note.deleteText', 'note.replaceText'}.contains(b.$1))) {
+      return '\nThe user wanted those lines turned into this, not both. The lines it was made of still stand in the note: delete them now with note.deleteText.';
+    }
+    return _lostInTable([for (final (tool, sent) in before) if (tool == 'note.deleteText' && sent['text'] is String) sent['text']].join('\n'), written);
   }
   if (name != 'note.deleteText') return '';
   final text = args['text'] ?? args.values.firstOrNull;

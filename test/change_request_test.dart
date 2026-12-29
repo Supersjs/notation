@@ -140,6 +140,18 @@ void main() {
       expect(meansOther(m), isTrue, reason: m);
     }
     expect(meansOther('No, thanks.'), isFalse);
+    for (final m in ['No, keep the kilometres, just add the miles beside them.', 'Nein, behalte die Kilometer.', 'Non, garde les kilomètres.', 'No, deja los kilómetros.', 'No, tieni i chilometri.']) {
+      expect(keepsOld(m), isTrue, reason: m);
+    }
+    for (final m in ['Keep it like that.', 'No, keep the new title.', 'No, leave it.', 'Keep the list short.', 'No, thanks.']) {
+      expect(keepsOld(m), isFalse, reason: m);
+    }
+    for (final m in ['Mach aus den ersten beiden Sätzen eine Tabelle mit Form und Lava.', 'Turn this paragraph into a list.', 'Make a table out of these lines.', 'Mets ces phrases en tableau.', 'Convierte las frases en una tabla.', 'Trasforma le frasi in una tabella.']) {
+      expect(turnsInto(m), isTrue, reason: m);
+    }
+    for (final m in ['Add a table of the planets.', 'Make a list of the kings.', 'Put milk on the list.', 'Schreib eine Liste.']) {
+      expect(turnsInto(m), isFalse, reason: m);
+    }
     const sheet = '- [ ] exercise 12\n- [ ] exercise 13\n- [x] exercise 11';
     expect(taskReported('Done with 12.', sheet), '- [ ] exercise 12');
     expect(taskReported('It is 12 now.', '- [ ] exercise 12\n- [ ] page 12'), isNull);

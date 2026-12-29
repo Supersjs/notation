@@ -272,7 +272,7 @@ extension AssistantTutor on AssistantChat {
   String? get _aboutLastChange {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : keepsOld(said) && !_lastTookBack ? AiTexts.keepOld.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
   }
 
   /// Whether the answer before ended with a question: what the person says now answers it, and is no news for the note.

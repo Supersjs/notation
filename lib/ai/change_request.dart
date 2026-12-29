@@ -57,6 +57,18 @@ final _other = RegExp(r'^(?:no|nein|non)(?: not)? (?:the ones?|those|die (?:von|
     r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
     r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
 
+/// Whether [request] wants something kept that the last change took away ("No, keep the kilometres, just add the miles beside them").
+bool keepsOld(String request) => RegExp(r'^(?:(?:oh|sorry|wait|stop|halt|warte|attends|espera|aspetta) )*(?:no|nein|non|nicht doch|sorry|wait|stop|halt|warte|attends|espera|aspetta) (?:(?:please|bitte|but|aber) )?'
+        r'(?:keep|leave|behalte?|lass|lasse|garde|gardez|laisse|laissez|deja|manten|conserva|guarda|tieni|lascia|mantieni) '
+        r'(?:the|my|die|den|das|der|meine?n?|les?|la|mes|mon|ma|los|las|el|mis?|il|lo|gli|i) (?!(?:new|neuen?|neues?|nouve\w+|nuev\w+|nuov\w+|rest|reste|resto)\b)\w')
+    .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] wants what stands there turned into a table or a list ("Turn the first two sentences into a table").
+bool turnsInto(String request) => RegExp(r'\b(?:(?:turn|convert|change|transform|make|put) (?:\w+ ){1,8}?(?:into|in) (?:an? )?(?:\w+ )?(?:table|list)|make (?:an? )?(?:\w+ )?(?:table|list) (?:out of|from)|'
+        r'mach\w* aus (?:\w+ ){1,8}?(?:tabelle|liste)|(?:wandle|wandel|verwandle|forme?) (?:\w+ ){1,8}?in (?:eine )?(?:\w+ )?(?:tabelle|liste)|'
+        r'(?:transforme|convertis|mets|change)\w* (?:\w+ ){1,8}?en (?:un |une )?(?:tableau|liste)|(?:convierte|transforma|pasa|pon) (?:\w+ ){1,8}?(?:en|a) (?:una )?(?:tabla|lista)|(?:trasforma|converti|metti) (?:\w+ ){1,8}?in (?:una |un )?(?:tabella|lista|elenco))\b')
+    .hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [request] asks for a section to be deleted, and not only for its heading.
 bool deletesSection(String request) {
   final said = _words(_plain(request)).join(' ');

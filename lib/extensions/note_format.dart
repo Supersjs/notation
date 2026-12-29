@@ -542,7 +542,9 @@ String pipedTables(String text) {
 int _replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
   if (find.isEmpty) throw ExtensionError('"find" is empty.');
   var count = 0;
-  if (all) {
+  // ("n =" to "n = 1.5": the line that waits for it is filled in, and not every place that has it in it)
+  final fills = RegExp(r'[=:]\s*$').hasMatch(find) && replacement.startsWith(find.trim());
+  if (all && !(fills && texts.any((c) => c.text.split('\n').any((l) => l.trim() == find.trim())))) {
     for (final c in texts) {
       var at = c.text.lastIndexOf(find);
       while (at >= 0) {

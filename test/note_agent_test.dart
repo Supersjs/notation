@@ -405,6 +405,12 @@ One thing.\n\nAnother, with $\nu$.'''});
       await named('note.replaceText').run(optics, {'find': 'n =', 'replacement': 'n = 1.5'});
       await named('note.replaceText').run(optics, {'find': '5', 'replacement': '6'});
       expect(optics.body.text, r'$n = \frac{c}{v}$' '\nabout 15 of them\nn = 1.5 \n6 apples');
+      final filled = _Editor(r'$n = \frac{c}{v}$' '\nn = ');
+      await named('note.replaceText').run(filled, {'find': 'n =', 'replacement': 'n = 1.5', 'all': true});
+      expect(filled.body.text, r'$n = \frac{c}{v}$' '\nn = 1.5 ');
+      const table = {'text': '| Rock | Colour |\n|---|---|\n| Granite | grey |'};
+      expect(stillToDo('Turn the first two sentences into a table.', const [], 'note.insertText', table), contains('note.deleteText'));
+      expect(stillToDo('Add a table of the rocks.', const [], 'note.insertText', table), '');
       expect(stillToDo('Make a table', const [('note.deleteText', {'text': 'Granite is hard and grey.'})], 'note.insertText', {'text': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('hard'));
       // (a day after the other days, and a number that is changed instead of moving the line)
       final trip2 = _Editor('# Trip\n\n## Montag, 4. Mai\n- a\n\n## Dienstag\n- b\n\n## Packliste\n- c');
