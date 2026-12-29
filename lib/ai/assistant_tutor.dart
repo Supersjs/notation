@@ -231,7 +231,7 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (asksToCalculate(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
 
   /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
   /// may take an older one. Null when there is none, or none that may be shown.
@@ -255,6 +255,8 @@ extension AssistantTutor on AssistantChat {
       if (_lastChangedNote && asksForOtherForm(said)) AiTexts.otherForm.fill(),
       if (namesBetween(said)) AiTexts.betweenTwo.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
+      if (saysMixedUp(said)) AiTexts.bothWays.fill(),
+      if (namesException(said)) AiTexts.exception.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
   }

@@ -361,6 +361,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.arrange').run(o, {'text': '- a\n- b\nhome 34\nhome 41\ntodo\nexam'}), contains('2 lines changed their place: "home 34", "todo"'));
       final one = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
       expect(await named('note.arrange').run(one, {'text': '- a\n- b\nhome 34\ntodo\nhome 41\nexam'}), isNot(contains('changed their place')));
+      // (a new section that ended up last, in a note with others like it)
+      final days = _Editor('# Trip\n\n## Monday\nForum\n\n## Tuesday\nMuseum\n\n## To pack\nPass');
+      expect(await named('note.insertText').run(days, {'text': '## Wednesday\nLeave at 11', 'at': 'end'}), contains('in this order: ## Monday, ## Tuesday, ## To pack, ## Wednesday'));
+      expect(await named('note.moveText').run(days, {'text': '## Wednesday\nLeave at 11', 'before': '## To pack'}), startsWith('Done'));
+      expect(days.body.text, contains('Museum\n\n## Wednesday\nLeave at 11\n\n## To pack'));
       // (a heading without its mark)
       final p = _Editor('- cell\n- page 34');
       expect(await named('note.arrange').run(p, {'text': '- cell\nHomework\n- page 34'}), contains('"Homework" is a line of plain text now'));

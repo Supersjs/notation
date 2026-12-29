@@ -43,7 +43,7 @@ const _pleasant = {'sorry', 'entschuldigung', 'pardon', 'desole', 'perdon', 'scu
 const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
 /// Whether [request] asks for lines of a note to be sorted, grouped or given a structure.
 bool asksForOrder(String request) => _order.hasMatch(_words(_plain(request)).join(' '));
-final _order = RegExp(r'\b(?:(?:in|into|some|more|better|a bit of) (?:\w+ ){0,4}?order(?! to\b)|(?<!\b(?:what|some|a|this|that) )sort(?! of\b)|sorted|reorder|rearrange|organi[sz]e|tidy|(?:group|structure) (?:the|this|these|it|them|my|all)|(?:more|better|some|a) structure|(?:with|add|adding|use) headings|alphabetical(?:ly)?|(?:newest|oldest|latest|shortest|longest) first|'
+final _order = RegExp(r'\b(?:(?:in|into|some|more|better|a bit of) (?:\w+ ){0,4}?order(?! to\b)|(?<!\b(?:what|some|a|this|that) )sort(?! of\b)|sorted|reorder|rearrange|organi[sz]e|tidy|(?:group|structure) (?:the|this|these|it|them|my|all)|(?:more|better|some|a) structure|(?:with|add|adding|use) headings|alphabetical(?:ly)?|(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first|(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst|'
     r'ordne|ordnen|ordnung|sortier\w*|gliedere|gliedern|gruppier\w*|strukturier\w*|struktur|aufraumen|aufraeumen|raum\w* .*\bauf|uberschriften|ueberschriften|reihenfolge|alphabetisch|'
     r'trie|triez|trier|ranger|range|rangez|ordonne|organise|structurer|regroupe|regrouper|ordre|'
     r'ordena|ordenar|organiza|agrupa|orden|ordina|ordinare|organizza|raggruppa|ordine)\b');
@@ -86,12 +86,21 @@ bool namesBetween(String request) => RegExp(r'\b(?:between (?:\w+ ){1,6}?and|zwi
 /// Whether [request] wants something worked out, for which what the note says is used.
 bool asksToCalculate(String request) => RegExp(r'\b(?:calculate|compute|work out|solve|rechne|berechne\w*|ausrechnen|lose|loese|calcule\w*|resous|calcula\w*|resuelve|calcola\w*|risolvi)\b').hasMatch(_plain(request));
 
+/// Whether [request] asks whether something is right.
+bool asksToCheck(String request) => RegExp(r'\b(?:check|verify|is (?:\w+ ){1,5}?(?:right|correct|wrong)|are (?:\w+ ){1,5}?(?:right|correct|wrong)|pruf\w*|pruef\w*|kontrollier\w*|stimm(?:t|en)|verifie\w*|revisa|comprueba|controlla|verifica)\b').hasMatch(_plain(request));
+
+/// Whether [request] says that things are the wrong way round.
+bool saysMixedUp(String request) => RegExp(r'\b(?:wrong way (?:a)?round|mixed up|swapped|the other way (?:a)?round|back to front|vertauscht|verwechselt|verkehrt herum|umgekehrt|invers\w*|a l envers|al reves|invertid\w*|scambiat\w*|invertit\w*|al contrario)\b').hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] leaves something out of what it asks for ("every line except the first one").
+bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|but the (?:first|last)|ausser|bis auf|nur nicht|sauf|excepte|a part|excepto|salvo|menos (?:el|la)|tranne|eccetto)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
         r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
-        r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
+        r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
         caseSensitive: false)
     .hasMatch(answer.trim());
 
@@ -288,6 +297,11 @@ final _phrases = [
   r'^(?:this|that|it|these|those) (?:belongs?|should go|goes|must go|has to go|needs to go) (?:\w+ ){0,2}?(?:under|below|above|in|into|to|at|after|before|on|next)\b',
   r'^(?:das|es|dies|der satz|die zeile|der punkt) (?:gehort|gehoert|kommt|soll|sollte|muss) (?:\w+ ){0,2}?(?:unter|uber|ueber|nach|vor|ans|an den|an das|ganz|zu|zum|zur) (?!pruf|vor\b)',
   r'^(?:ca|cela|ceci) (?:va|doit aller) (?:sous|dans|apres|avant|au|a la)\b|^(?:esto|eso) (?:va|debe ir) (?:debajo|en|al|despues|antes|bajo)\b|^(?:questo|quello) va (?:sotto|in|nella|nel|dopo|prima|alla)\b',
+  // ("Smallest interval first, please")
+  r'^(?:the )?(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first(?: please)?$',
+  r'^(?:der |die |das )?(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst(?: bitte)?$',
+  r'^(?:le|la|les) plus (?:recente?|ancienne?|court|courte|long|longue|petit|petite|grand|grande)s? (?:\w+ ){0,2}?(?:d abord|en premier)(?: \w+){0,4}$',
+  r'^balance .*\bin (?:the|my|this) note$',
   // ("Method belongs to the main part, at the end": a line of the note that is named, and where it is to be)
   '^(?!(?:who|what|which|where|why|how|when|does|do|is|are|i|you|we|say|tell|explain)\\b)(?:\\w+ ){1,6}?(?:belongs?|should go|has to go|must go|needs to go) (?:to|in|into|under|below|above|at|after|before|with|on) (?:\\w+ ){0,5}?(?:$_part|parts?|end|top|bottom|start|beginning)\$',
   r'^(?!(?:wer|was|welche|welcher|welches|wo|warum|wieso|wie|wann|ich|du|wir|sag|erklare)\b)(?:\w+ ){1,6}?(?:gehort|gehoert|gehoren|gehoeren) (?:\w+ ){0,2}?(?:in|zu|zum|zur|unter|uber|ueber|nach|vor|ans|an|hinter) (?:\w+ ){0,5}?(?:abschnitt|absatz|teil|hauptteil|einleitung|schluss|liste|punkt|kapitel|ende|anfang|oben|unten|zeile|uberschrift|ueberschrift)$',

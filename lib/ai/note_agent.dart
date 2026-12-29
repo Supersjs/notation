@@ -668,6 +668,12 @@ final agentTools = <AgentTool>[
       if (_linesAsRows(await _noteText(api), text) case final n when n > 1) {
         return '$told\n$n lines of the note say the same as this table, in plain text, and are still there. Is the table to be in their place? Then delete those lines now with note.deleteText.';
       }
+      // (a section put at the end for want of a place, in a note that has others like it further up)
+      if (!named && at != 'start' && RegExp(r'^#{2,6} [^\n]+\n').hasMatch(text.trim())) {
+        final level = RegExp(r'^#+ ').firstMatch(text.trim())![0]!;
+        final sections = [for (final l in (await _noteText(api)).split('\n')) if (l.startsWith(level)) _shortened(l.trim())];
+        if (sections.length > 3 && sections.length < 30) return '$told\nIt is the last section now. The sections stand in this order: ${sections.join(', ')}. Does it go on with one further up (the next day, the next step)? Then move it there now with note.moveText, unless the user wanted it at the end.';
+      }
       if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) {
         // (put at the end for want of a place: a model that meant one of the sections does not see that by itself)
         final placed = after is String && after.isNotEmpty || before is String && before.isNotEmpty || at == 'start';

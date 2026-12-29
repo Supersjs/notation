@@ -99,6 +99,16 @@ void main() {
     for (final m in ['Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', 'Responde en la nota a la pregunta.', 'Answer the question right below.', 'Réponds à la question juste en dessous.', 'Rispondi nella nota alla domanda.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
+    expect(saysItChanged('Ich habe den Zeitplan angepasst – das Forum Romanum steht jetzt am Dienstag um 15 Uhr.'), isTrue);
+    expect(saysItChanged('Ich habe keine Angabe dazu gefunden.'), isFalse);
+    expect(asksForChange('Smallest interval first, please.') && asksForOrder('Smallest interval first, please.'), isTrue);
+    expect(asksForChange('Die neuesten zuerst bitte'), isTrue);
+    expect(asksForChange('Which interval comes first?'), isFalse);
+    expect(asksToCheck('Is my example right? Fix what is wrong.') && asksToCheck('Check my numbers') && asksToCheck('Stimmt das?'), isTrue);
+    expect(asksToCheck('Add a line about checkpoints'), isFalse);
+    expect(saysMixedUp('Something in the pH section is the wrong way round.') && saysMixedUp('Die beiden sind vertauscht'), isTrue);
+    expect(namesException('Make every line a bullet point except the first one.') && namesException('Alle fett ausser der letzten'), isTrue);
+    expect(namesException('Add an exception to the list'), isFalse);
     for (final m in ['Method belongs to the main part, at the end.', 'The definition of force should go under the second heading.', 'Methode gehört in den Hauptteil.', 'La méthode va dans la partie principale.', 'El método va en la parte principal.', 'Il metodo va nella parte principale.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
