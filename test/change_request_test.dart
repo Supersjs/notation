@@ -75,6 +75,8 @@ void main() {
     for (final m in ['Leave the first line and shorten the rest', 'Shorter please', 'I want to know more about Calvin', 'Add it without changing the title']) {
       expect(rejectsChange(m), isFalse, reason: m);
     }
+    expect(correctsChange('Sorry, I meant the title of the second section, not the first.'), isTrue);
+    expect(correctsChange('Sorry, shorter please'), isTrue);
     expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
     expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
     expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);

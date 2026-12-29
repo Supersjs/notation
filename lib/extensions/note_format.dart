@@ -801,6 +801,9 @@ int _outsideCode(String t, int at, {required bool after}) {
   return at;
 }
 
+/// Whether [text] is whole sentences, as no line of code is: a remark in the code has a mark before it, or stands further in.
+bool _aboutCode(String text) => !text.startsWith(RegExp(r'\s')) && text.split('\n').where((l) => l.trim().isNotEmpty).every((l) => _plainLine(l) && RegExp(r'^[*"\u201c(]*\p{Lu}', unicode: true).hasMatch(l) && l.trim().contains(' ') && !l.contains(RegExp(r'^\s*(?://|--|/\*)')));
+
 bool _isRow(String line) => line.trim().length > 2 && line.trim().startsWith('|') && line.trim().endsWith('|');
 
 /// [text] with the line under its first row that makes a table of rows, when that was left out.
@@ -919,7 +922,8 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
     return;
   }
   var gap = _gapFor(texts, text, after: after, before: before);
-  if (_fence.hasMatch(text)) gap = (c: gap.c, at: _outsideCode(gap.c.text, gap.at, after: gap.after), after: gap.after);
+  // (a sentence about the code does not go into it either)
+  if (_fence.hasMatch(text) || _aboutCode(text)) gap = (c: gap.c, at: _outsideCode(gap.c.text, gap.at, after: gap.after), after: gap.after);
   // (a new section has an empty line around it where the sections of the note have one)
   final t = gap.c.text;
   text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
@@ -927,7 +931,9 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
   // (a paragraph next to one that has empty lines around it gets one too)
   final apart = _standsAlone(t, gap.at, after: gap.after) && _plainLine(text.trimLeft().split('\n').first);
   final space = apart || (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
-  gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$space$text' : '$text$space')]);
+  // ("# a remark" in code is no heading)
+  final between = space.length > 1 && _fence.allMatches(t.substring(0, _lineStart(t, gap.at))).length.isOdd && !_fence.hasMatch(text) ? '\n' : space;
+  gap.c.replaceRanges([(start: gap.at, end: gap.at, text: gap.after ? '$between$text' : '$text$between')]);
 }
 
 /// What of [t] is meant by the words at [found] when they are to be moved, and whether that is whole lines: a heading stands for its

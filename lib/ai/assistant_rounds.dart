@@ -489,7 +489,7 @@ extension _Rounds on AssistantChat {
       }
       if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
       // (a call that stands in the answer as text was not made, whatever the answer says)
-      if (native && calls.isEmpty && !wroteCall && !cancel.cutOff && round + 1 < rounds && _writesCall(split.text, usable())) {
+      if (native && calls.isEmpty && !wroteCall && !cancel.cutOff && round + 1 < rounds && _writesCall(split.text, [...usable(), if (_followsChat) ...agentTools])) {
         wroteCall = true;
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
         turns.add(AiTurn(false, reply));
@@ -526,7 +526,8 @@ extension _Rounds on AssistantChat {
         continue;
       }
       if (calls.isEmpty) {
-        answer.text = split.text.trim();
+        // (the list of what was done is the app's, in what the model is given of earlier answers: some write one of their own)
+        answer.text = split.text.replaceFirst(RegExp(r'\s*\(Actions taken:[^\n]*\)\s*$'), '').trim();
         if (answer.text.isEmpty) showUnseen();
         answer.next = split.next;
         answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;

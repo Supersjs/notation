@@ -26,6 +26,8 @@ bool goesOn(String request) {
 bool correctsChange(String request) {
   if (request.contains('?')) return false;
   final said = _plain(request), words = _words(said);
+  // ("sorry, I meant the second title": the change is wanted, elsewhere)
+  if (words.isNotEmpty && words.length <= 30 && meansOther(request)) return true;
   if (words.isEmpty || words.length > 14) return false;
   if (rejectsChange(request)) return true;
   if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
@@ -33,7 +35,7 @@ bool correctsChange(String request) {
   return at >= 0 && _corrects.contains(words[at]);
 }
 
-const _pleasant = {'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
+const _pleasant = {'sorry', 'entschuldigung', 'pardon', 'desole', 'perdon', 'scusa', 'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
 const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
 /// Whether [request] asks for lines of a note to be sorted, grouped or given a structure.
 bool asksForOrder(String request) => _order.hasMatch(_words(_plain(request)).join(' '));

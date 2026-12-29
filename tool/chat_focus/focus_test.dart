@@ -157,6 +157,12 @@ const _mixed = 'Osmose: Wasser wandert durch die Membran\nKreis: \$A = \\pi r^2\
 
 const _week = '# Week 12\nChemistry was about buffers.\n\n## To do\n- [ ] maths sheet (Friday)\n- [ ] lab report (Tuesday)\n- [x] read chapter 5 (Wednesday)\n\n## Questions\nWhy does the pH hardly change?';
 
+/// Notes of the third kind: formulas in German, a table to work on, a meeting, French with sections to put together.
+const _physik = '# Mechanik\n\n## Kraft\n\$F = m \\cdot a\$\nEinheit: Newton\n\n## Energie\n\$E_{kin} = m v^2\$\nEinheit: Joule\n\n## Beispiele\n- Auto: 1000 kg, 20 m/s\n- Ball: 0.5 kg, 10 m/s\n- Auto: 1000 kg, 20 m/s';
+const _table = '# Rivers\n\n| River | Length (km) | Mouth |\n|---|---|---|\n| Rhine | 1230 | North Sea |\n| Danube | 2850 | Black Sea |\n| Rhone | 812 | Mediterranean |\n\nSource: atlas, page 14';
+const _meeting = 'Group project, 3 December\nPresent: Mia, Jonas, Lea\n\nDecisions\nTopic is water in cities\nJonas draws the maps\nLea writes the introduction\nMia books the room\n\nNext meeting: 10 December, 14:00';
+const _cours = "# La cellule\n\n## Noyau\nLe noyau contient l'ADN.\n\n## Mitochondries\nElles produisent l'ATP.\n\n## Le noyau (suite)\nIl est entoure d'une double membrane.\n\n## A revoir\nLa mitose";
+
 /// Kinds of notes the others are not: code, Italian, numbers in running text, a list of books.
 const _python = '# Python\n\n## Loops\nA for loop goes through a list:\n```python\nfor x in items:\n    print(x)\n```\n\n## Functions\nA function returns a value with return.\n```python\ndef area(r):\n    return 3.14 * r * 2\n```\n\n## Open\n- [ ] list comprehensions\n- [ ] exceptions';
 const _italian = '# Il Rinascimento\n\nIl Rinascimento nasce a Firenze nel Quattrocento.\n\n## Artisti\n- Leonardo da Vinci: pittore e inventore\n- Michelangelo: la Cappella Sistina\n- Raffaello\n\n## Da studiare\nLa famiglia Medici';
@@ -323,6 +329,21 @@ const _cases = [
   // (what was changed was not what was meant: the one is put back, the other is done)
   _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
   _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
+  // (the second lot of fresh ones, 29 December)
+  _Case('note', 'ph-fix', 'Bei der Energie stimmt die Formel nicht. Korrigiere sie.', typed: _physik, look: _Look.whole, need: [['frac{1}{2}', '0.5', '1/2', 'tfrac12', 'frac12', '{2}']], keeps: [r'$F = m \cdot a$', 'Einheit: Joule']),
+  _Case('note', 'ph-double', 'Ein Beispiel steht doppelt da, nimm eines weg.', typed: _physik, look: _Look.whole, order: ['## Beispiele', '- Auto: 1000 kg, 20 m/s', '- Ball']),
+  _Case('note', 'ph-solve', 'Rechne die kinetische Energie des Balls aus.', typed: _physik, look: _Look.same, need: [['25']]),
+  _Case('note', 'ph-impuls', 'Füge einen Abschnitt über den Impuls zwischen Kraft und Energie ein.', typed: _physik, look: _Look.whole, order: ['## Kraft', 'Einheit: Newton', 'Impuls\n', '## Energie', 'Einheit: Joule', '## Beispiele']),
+  _Case('note', 'tab-row', 'Add the Rhine\'s neighbour, the Elbe (1094 km, North Sea).', typed: _table, look: _Look.whole, order: ['| Rhone', '| Elbe', 'Source: atlas']),
+  _Case('note', 'tab-sort', 'Sort the rivers by length, the longest first.', typed: _table, look: _Look.whole, order: ['| River', '|---', '| Danube', '| Rhine', '| Rhone', 'Source: atlas']),
+  _Case('note', 'tab-column', 'Add a column with one country each river flows through.', typed: _table, look: _Look.whole, need: [['germany', 'switzerland', 'austria', 'france']], order: ['| River', '| Rhine | 1230 | North Sea |', '| Danube | 2850 | Black Sea |', '| Rhone | 812 | Mediterranean |', 'Source: atlas']),
+  _Case('note', 'tab-ask', 'Which of them does not flow into a sea in the north?', typed: _table, look: _Look.same, need: [['danube'], ['rhone']]),
+  _Case('note', 'meet-tasks', 'Make tasks out of what each person has to do, with the name in front.', typed: _meeting, look: _Look.whole, need: [['- [ ] jonas'], ['- [ ] lea'], ['- [ ] mia']], keeps: ['Topic is water in cities', 'Next meeting: 10 December, 14:00']),
+  _Case('note', 'meet-move', 'The next meeting is one day later, same time.', typed: _meeting, look: _Look.whole, need: [['11 december, 14:00']], keeps: ['Group project, 3 December'], never: ['10 december']),
+  _Case('chat', 'meet-mail', 'A bit friendlier, and mention the maps.', typed: _meeting, first: ['Write a short message to the group with the next date. Here in the chat.'], look: _Look.same, need: [['map'], ['december']]),
+  _Case('note', 'fr-merge', 'Mets les deux parties sur le noyau ensemble.', typed: _cours, look: _Look.whole, order: ['## Noyau', "Le noyau contient l'ADN.", "Il est entoure d'une double membrane.", '## Mitochondries', "Elles produisent l'ATP.", '## A revoir'], never: ['(suite)']),
+  _Case('note', 'fr-quiz', 'Pose-moi une question sur les mitochondries.', typed: _cours, look: _Look.same, need: [['?']]),
+  _Case('chat', 'fr-undo', "Non, remets l'ancien titre.", typed: _cours, first: ['Change le titre de la section "A revoir" en "Devoirs".'], look: _Look.whole, keeps: ['## A revoir\nLa mitose'], never: ['devoirs']),
   // (fresh ones of the night of 29 December)
   _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _python, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
   _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _python, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),

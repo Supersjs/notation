@@ -363,8 +363,7 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   if (e.missing.isNotEmpty || e.added.isEmpty || e.added.length > 3 || text.contains('```')) return null;
   final lines = [for (final l in text.split('\n')) if (l.trim().isNotEmpty) l.trim()];
   // (a line of the note written twice is no new line)
-  String words(String l) => _bareTitle(l).replaceFirst(RegExp(r'^(?:\d+[.)]|[-*+](?: \[[ xX]\])?) '), '');
-  if (e.added.any((a) => lines.where((l) => words(l) == words(a)).length > 1) || lines.every(e.added.contains)) return null;
+  if (e.added.any((a) => lines.where((l) => _wordsOf(l) == _wordsOf(a)).length > 1) || lines.every(e.added.contains)) return null;
   final first = lines.firstWhere((l) => !e.added.contains(l)), start = lines.indexOf(first);
   return (
     text: [for (final l in text.split('\n')) if (!e.added.contains(l.trim())) l].join('\n'),
@@ -377,6 +376,30 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
 
 /// The text of the open note as the model reads it; empty where text cannot be placed (then nothing depends on it).
 Future<String> _noteText(ExtensionApi api) async => api is PlacingApi ? '${(await api.note())['text']}' : '';
+
+/// The words of a line: without the marks of a heading or a list, and what it ends with.
+String _wordsOf(String line) => _bareTitle(line).replaceFirst(RegExp(r'^(?:\d+[.)]|[-*+](?: \[[ xX]\])?) '), '');
+
+/// The line of [note] named by [place] that [text] says again with more to it ("Raffaello" and "Raffaello: a painter"): it is to be
+/// completed, not to stand there twice.
+String? _completes(String note, String text, List<Object?> place) {
+  final said = _wordsOf(text);
+  if (text.trim().contains('\n') || RegExp(r'^#{1,6} ').hasMatch(text.trim())) return null;
+  for (final p in place.whereType<String>()) {
+    final words = _wordsOf(p);
+    if (words.length < 3 || p.trim().contains('\n') || !said.startsWith(words) || !RegExp(r'^\s*[:=(,\u2013\u2014-]').hasMatch(said.substring(words.length))) continue;
+    final line = note.split('\n').where((l) => _wordsOf(l) == words && !RegExp(r'^#{1,6} ').hasMatch(l.trim())).firstOrNull;
+    if (line != null) return line.trim();
+  }
+  return null;
+}
+
+/// How many lines of [note] say in plain text what a row of the table [text] says.
+int _linesAsRows(String note, String text) {
+  String plain(String l) => RegExp(r'[\p{L}\p{N}?]+', unicode: true).allMatches(l.toLowerCase()).map((m) => m[0]).join(' ');
+  final rows = {for (final l in text.split('\n')) if (l.trim().startsWith('|') && plain(l).contains(' ')) plain(l)};
+  return rows.isEmpty ? 0 : note.split('\n').where((l) => !l.trim().startsWith('|') && rows.contains(plain(l))).length;
+}
 
 /// The line of [note] that the numbered lines of [text] go on from ("5. Dracula" from "4. Emma"), when that is not where the note ends.
 String? _numberBefore(String note, String text) {
@@ -464,6 +487,9 @@ final agentTools = <AgentTool>[
       if (args['twice'] != true) {
         await _notThere(api, text);
         await _notATitle(api, text, [after, before]);
+        if (_completes(await _noteText(api), text, [after, before]) case final line?) {
+          throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was added: the line "$line" would be there twice, once as it was and once with more to it. To complete it, call note.replaceText with that line as "find" and the whole new line as "replacement". If it is to stand there twice, call this again with "twice": true.');
+        }
       }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
@@ -487,6 +513,9 @@ final agentTools = <AgentTool>[
         await api.insertText(text);
       }
       final told = await _withPlace(api, 'Done: the text was added.', text);
+      if (_linesAsRows(await _noteText(api), text) case final n when n > 1) {
+        return '$told\n$n lines of the note say the same as this table, in plain text, and are still there. Is the table to be in their place? Then delete those lines now with note.deleteText.';
+      }
       if (!RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim()) || !told.contains('${text.trim()}\n')) {
         // (put at the end for want of a place: a model that meant one of the sections does not see that by itself)
         final placed = after is String && after.isNotEmpty || before is String && before.isNotEmpty || at == 'start';

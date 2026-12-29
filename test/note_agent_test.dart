@@ -321,6 +321,11 @@ void main() {
       expect(b.body.text, 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n4. Dracula\n\nfinished: 2');
       await named('note.insertText').run(b, {'text': '1. Dune', 'before': '1. Frankenstein', 'at': 'start'});
       expect(b.body.text, startsWith('Books\n1. Dune\n2. Frankenstein\n'));
+      // (a line said again with more to it is to be completed; a table of lines that are there is told so)
+      final d = _Editor('## Painters\n- Raffaello\n\nla maison = house\nle jardin = garden');
+      await expectLater(named('note.insertText').run(d, {'text': 'Raffaello: a painter', 'after': 'Raffaello'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.replaceText'))));
+      expect(await named('note.insertText').run(d, {'text': '- Botticelli: a painter', 'after': 'Raffaello'}), startsWith('Done'));
+      expect(await named('note.insertText').run(d, {'text': '| F | E |\n|---|---|\n| la maison | house |\n| le jardin | garden |'}), contains('2 lines of the note say the same'));
       final c = _Editor(books);
       expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
     });

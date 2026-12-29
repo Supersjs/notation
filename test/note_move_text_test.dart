@@ -123,6 +123,12 @@ void main() {
       insertNoteText([c], added, after: after);
       expect(c.text, '## Loops\nA for loop:\n```python\nfor x in y:\n    print(x)\n```\n$added\n\n## Next', reason: after);
     }
+    final about = _text(loops);
+    insertNoteText([about], 'It prints each one.', after: 'print(x)');
+    expect(about.text, contains('    print(x)\n```\nIt prints each one.'), reason: 'a sentence about it does not either');
+    final remark = _text(loops);
+    insertNoteText([remark], '# Prints each one.', after: 'for x in y:');
+    expect(remark.text, contains('for x in y:\n# Prints each one.\n'));
     final line = _text(loops);
     insertNoteText([line], '    print(2)', after: 'print(x)');
     expect(line.text, contains('print(x)\n'), reason: 'a line of code goes into it');
