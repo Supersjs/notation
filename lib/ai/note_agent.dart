@@ -370,6 +370,10 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
   if (name == 'note.replaceText' && saysMixedUp(request) && !before.any((b) => const {'note.replaceText', 'note.arrange'}.contains(b.$1)) && '${args['find']}'.trim().split('\n').length < 2) {
     return '\nThat is one of the two that are the wrong way round. The other one has to be put right too: change it now, before you answer.';
   }
+  // (lines that were taken out, and are put in again as a table)
+  if (name == 'note.insertText' && args['text'] is String) {
+    return _lostInTable([for (final (tool, sent) in before) if (tool == 'note.deleteText' && sent['text'] is String) sent['text']].join('\n'), args['text'] as String);
+  }
   if (name != 'note.deleteText') return '';
   final text = args['text'] ?? args.values.firstOrNull;
   if (text is! String) return '';
@@ -605,6 +609,15 @@ String _lostInTable(String from, String to) {
   };
   if (lost.isEmpty || lost.length > 12) return '';
   return '\nWords of the lines you replaced that are not in the table: ${lost.join(', ')}. If one of them says something the lines were about, it is lost now: put it into the table (a column more, if it needs one) before you answer.';
+}
+
+/// How the table [to] reads in the note, when the app wrote it a little otherwise (the line under its head was missing).
+Future<String> _tableNow(ExtensionApi api, String to) async {
+  if (!RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(to)) return '';
+  final note = await _noteText(api);
+  if (note.contains(to.trim())) return '';
+  final head = to.split('\n').firstWhere((l) => l.trim().startsWith('|')).trim(), lines = note.split('\n'), at = lines.lastIndexWhere((l) => l.trim() == head);
+  return at < 0 ? '' : '\nThe table reads there now:\n${lines.skip(at).takeWhile((l) => l.trim().startsWith('|')).take(30).join('\n')}';
 }
 
 /// What to say when the item [text] that was added begins like another line of [note]: it may have been moved from there.
@@ -1015,7 +1028,7 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${await _tableNow(api, to)}';
     },
   ),
   AgentTool(

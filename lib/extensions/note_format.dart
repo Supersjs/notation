@@ -346,7 +346,7 @@ void _apply(RichInlineTextController c, NoteFormat f, int start, int end) {
 /// capitals). Null when it is not there.
 TextRange? findInText(String text, String quote) {
   if (quote.trim().isEmpty) return null;
-  final exact = text.indexOf(quote);
+  final exact = _bestExact(text, quote);
   if (exact >= 0) return TextRange(start: exact, end: exact + quote.length);
   // (a quote of whole lines often has a line break around it that the text has not: at its end, say)
   final bare = quote.replaceAll(_outerBreaks, '');
@@ -360,6 +360,29 @@ TextRange? findInText(String text, String quote) {
   final start = places[at], top = _lineStart(text, start);
   final marked = lineMarkLength(bare.split('\n').first) > 0 && start == top + lineMarkLength(text.substring(top, _lineEnd(text, start)));
   return TextRange(start: marked ? top : start, end: places[at + needle.length - 1] + 1);
+}
+
+/// Where [quote] stands in [text] word for word, -1 when it does not. Where it is there more than once, a line that says just that comes
+/// before one that has more ("n = " before "$n = \\frac{c}{v}$"), and whole words before parts of one ("5" is not in "15").
+int _bestExact(String text, String quote) {
+  final first = text.indexOf(quote), own = quote.trim();
+  if (first < 0 || own.contains('\n') || text.indexOf(quote, first + 1) < 0) return first;
+  final letter = RegExp(r'[\p{L}\p{N}]', unicode: true), digit = RegExp(r'\d'), point = RegExp(r'[.,]');
+  // ("5" in "1.5")
+  bool decimal(int mark, int beyond) => mark >= 0 && beyond >= 0 && mark < text.length && beyond < text.length && point.hasMatch(text[mark]) && digit.hasMatch(text[beyond]);
+  var best = first, most = -1;
+  for (var at = first; at >= 0; at = text.indexOf(quote, at + 1)) {
+    final line = text.substring(_lineStart(text, at), _lineEnd(text, at)), start = at + quote.length - quote.trimLeft().length, end = start + own.length;
+    final alone = line.trim() == own || line.substring(lineMarkLength(line)).trim() == own;
+    final cut = start > 0 && letter.hasMatch(text[start - 1]) && letter.hasMatch(own[0]) || end < text.length && letter.hasMatch(text[end]) && letter.hasMatch(own[own.length - 1]) || digit.hasMatch(own[0]) && decimal(start - 1, start - 2) || digit.hasMatch(own[own.length - 1]) && decimal(end, end + 1);
+    final worth = alone ? 2 : (cut ? 0 : 1);
+    if (worth > most) {
+      best = at;
+      most = worth;
+    }
+    if (most == 2) break;
+  }
+  return best;
 }
 
 /// The empty lines before a text, and the line breaks after it.

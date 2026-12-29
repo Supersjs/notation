@@ -400,6 +400,12 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.replaceText').run(rocks, {'find': 'Granite is hard, its colour is grey.', 'replacement': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('not in the table: hard'));
       expect(await named('note.insertText').run(rocks, {'text': '- Dune (Herbert), 5 stars', 'after': '- Emma'}), contains('"- Dune (Herbert)" too'));
       expect(await named('note.insertText').run(rocks, {'text': '- Ulysses', 'after': '- Emma'}), isNot(contains(' too. Did')));
+      // (the line that says just that, not the first place that has it in it; whole words, not a part of one)
+      final optics = _Editor(r'$n = \frac{c}{v}$' '\nabout 15 of them\nn = \n5 apples');
+      await named('note.replaceText').run(optics, {'find': 'n =', 'replacement': 'n = 1.5'});
+      await named('note.replaceText').run(optics, {'find': '5', 'replacement': '6'});
+      expect(optics.body.text, r'$n = \frac{c}{v}$' '\nabout 15 of them\nn = 1.5 \n6 apples');
+      expect(stillToDo('Make a table', const [('note.deleteText', {'text': 'Granite is hard and grey.'})], 'note.insertText', {'text': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('hard'));
       // (a day after the other days, and a number that is changed instead of moving the line)
       final trip2 = _Editor('# Trip\n\n## Montag, 4. Mai\n- a\n\n## Dienstag\n- b\n\n## Packliste\n- c');
       expect(await named('note.insertText').run(trip2, {'text': '## Mittwoch\n- 11 Uhr: Abreise'}), contains('"after": "## Dienstag"'));
