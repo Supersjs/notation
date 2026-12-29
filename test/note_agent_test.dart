@@ -329,6 +329,17 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.arrange').run(m, {'text': '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.'}), contains('"## Nucleus (more)" was not in your text and was taken out'));
       expect(m.body.text, '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.');
       await expectLater(named('note.arrange').run(m, {'text': '# Cell\n## ATP\nMitochondria.\n## Nucleus\nMembrane.'}), throwsA(isA<ToldError>()));
+      // (a column that is added row by row: the line under the head goes with it)
+      final w = _Editor('| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km |', 'replacement': '| River | Km | Land |'});
+      expect(w.body.text, '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km | Land |', 'replacement': '| River | Km |'});
+      expect(w.body.text, '| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      // (a sentence deleted to get a section of its own, of which only the heading was written)
+      const gone = ('note.deleteText', {'text': 'The third normal form: every column depends on the key.'});
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form'}), contains('nowhere in the note now'));
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form\nEvery column.'}), '');
+      expect(deletedForHeading([('note.deleteText', {'text': 'Keys'})], 'note.insertText', {'text': '## Views'}), '');
       // (a line that an earlier call of the same request deleted)
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
       expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');

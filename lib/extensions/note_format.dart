@@ -828,6 +828,28 @@ String _tableApart(String t, TextRange found, String replacement) {
   return '${above.trim().isEmpty ? '' : '\n\n'}$table${below.trim().isEmpty ? '' : '\n\n'}';
 }
 
+/// Gives the line under the head of each table of [c] as many columns as the head has: a table that got a column more, row by row, is no
+/// table any more without it.
+void _fitTableRules(RichInlineTextController c) {
+  final lines = c.text.split('\n'), rule = RegExp(r'^\s*\|(?:\s*:?-+:?\s*\|)+\s*$');
+  int cells(String l) => RegExp(r'(?<!\\)\|').allMatches(l.trim()).length - 1;
+  final edits = <({int start, int end, String text})>[];
+  var at = 0;
+  for (final (i, line) in lines.indexed) {
+    if (i > 0 && rule.hasMatch(line) && _isRow(lines[i - 1]) && !rule.hasMatch(lines[i - 1]) && (i < 2 || !_isRow(lines[i - 2]))) {
+      final has = cells(line), wants = cells(lines[i - 1]);
+      if (wants > has) {
+        edits.add((start: at + line.trimRight().length, end: at + line.trimRight().length, text: '---|' * (wants - has)));
+      } else if (wants < has && wants > 0) {
+        final bars = RegExp(r'\|').allMatches(line).toList();
+        edits.add((start: at + bars[wants].end, end: at + line.length, text: ''));
+      }
+    }
+    at += line.length + 1;
+  }
+  c.replaceRanges(edits);
+}
+
 typedef _Numbers = ({List<({int start, int end, int number, String text})> items, bool runsOn});
 
 /// The numbered lists of [t]: their items one below the other, with what is indented under them; and whether each number follows the last.
@@ -862,6 +884,9 @@ List<_Numbers> _numberedLists(String t) {
 T _numbered<T>(List<RichInlineTextController> texts, T Function() change, {bool onlyWhenLinesChange = false}) {
   final before = [for (final c in texts) c.text];
   final result = change();
+  for (final (i, c) in texts.indexed) {
+    if (c.text != before[i]) _fitTableRules(c);
+  }
   final ran = [for (final t in before) ..._numberedLists(t).where((l) => l.runsOn)];
   if (ran.isEmpty) return result;
   for (final (i, c) in texts.indexed) {

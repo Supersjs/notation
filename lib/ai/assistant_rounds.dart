@@ -924,8 +924,9 @@ extension _Rounds on AssistantChat {
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;
       step.state = AgentStepState.done;
+      final lost = deletedForHeading([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)], tool.name, call.args);
       return () {
-        final told = _fit(call.name, result);
+        final told = '${_fit(call.name, result)}$lost';
         if (doc != null) _citable(turn.answer, doc, told);
         return told;
       };

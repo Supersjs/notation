@@ -341,6 +341,21 @@ String deletedBefore(Iterable<(String, Map<String, Object?>)> before, String nam
   return gone.isEmpty ? '' : ' You deleted "${gone.join('", "')}" in this request yourself: it is not in the note any more. If it is to stay, it has to be in what you write now.';
 }
 
+/// What to tell a model that put only a heading into the note, after it had deleted text in the same request ([before]) and written none
+/// of it again: the text was to go under that heading, and is gone. Empty otherwise.
+String deletedForHeading(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  final text = args['text'];
+  if (name != 'note.insertText' || text is! String || !RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim())) return '';
+  var gone = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') gone = [];
+    final deleted = tool == 'note.deleteText' ? sent['text'] ?? sent.values.firstOrNull : null;
+    if (deleted is String && _wordsOf(deleted).split(' ').length > 3) gone.add(deleted.trim());
+    if (tool == 'note.insertText' || tool == 'note.replaceText') gone = [for (final g in gone) if (!'${sent['text'] ?? sent['replacement']}'.contains(_wordsOf(g))) g];
+  }
+  return gone.isEmpty ? '' : '\nYou deleted "${_shortened(gone.last)}" in this request, and it is nowhere in the note now. Was it to stand under this heading? Then add it there now with note.insertText: the user must not lose it.';
+}
+
 /// Whether the call of tool [name] with [args] would delete a text that one of the calls [before] it (those that worked, in this request)
 /// moved: a model that takes a move for a copy "cleans up" the old place, and the only copy would be gone.
 bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
