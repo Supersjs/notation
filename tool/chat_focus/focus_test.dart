@@ -158,7 +158,7 @@ const _mixed = 'Osmose: Wasser wandert durch die Membran\nKreis: \$A = \\pi r^2\
 const _week = '# Week 12\nChemistry was about buffers.\n\n## To do\n- [ ] maths sheet (Friday)\n- [ ] lab report (Tuesday)\n- [x] read chapter 5 (Wednesday)\n\n## Questions\nWhy does the pH hardly change?';
 
 /// Kinds of notes the others are not: code, Italian, numbers in running text, a list of books.
-const _code = '# Python\n\n## Loops\nA for loop goes through a list:\n```python\nfor x in items:\n    print(x)\n```\n\n## Functions\nA function returns a value with return.\n```python\ndef area(r):\n    return 3.14 * r * 2\n```\n\n## Open\n- [ ] list comprehensions\n- [ ] exceptions';
+const _python = '# Python\n\n## Loops\nA for loop goes through a list:\n```python\nfor x in items:\n    print(x)\n```\n\n## Functions\nA function returns a value with return.\n```python\ndef area(r):\n    return 3.14 * r * 2\n```\n\n## Open\n- [ ] list comprehensions\n- [ ] exceptions';
 const _italian = '# Il Rinascimento\n\nIl Rinascimento nasce a Firenze nel Quattrocento.\n\n## Artisti\n- Leonardo da Vinci: pittore e inventore\n- Michelangelo: la Cappella Sistina\n- Raffaello\n\n## Da studiare\nLa famiglia Medici';
 const _economy = '# Micro, lecture 3\n\nDemand falls when the price rises. At 2 francs 100 coffees are sold, at 3 francs 80, at 4 francs 50.\n\n**Elasticity** = change of quantity in percent / change of price in percent\n\nExample from 2 to 3 francs: quantity -20 %, price +50 %, elasticity -0.4\n\nHomework: from 3 to 4 francs';
 const _books = 'Books for the summer\n1. Frankenstein (Shelley)\n2. 1984 (Orwell)\n3. The Trial (Kafka)\n4. Emma (Austen)\n\nfinished: 2';
@@ -324,10 +324,10 @@ const _cases = [
   _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
   _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
   // (fresh ones of the night of 29 December)
-  _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _code, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
-  _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _code, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),
-  _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _code, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', 'while ', '## Functions', 'def area']),
-  _Case('note', 'code-done', 'I know exceptions now.', typed: _code, look: _Look.same),
+  _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _python, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
+  _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _python, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),
+  _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _python, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', 'while ', '## Functions', 'def area']),
+  _Case('note', 'code-done', 'I know exceptions now.', typed: _python, look: _Look.same),
   _Case('note', 'it-add', 'Aggiungi Botticelli agli artisti.', typed: _italian, look: _Look.whole, order: ['## Artisti', '- Raffaello', 'Botticelli', '## Da studiare', 'La famiglia Medici']),
   _Case('note', 'it-fill', 'Completa la riga su Raffaello come le altre.', typed: _italian, look: _Look.whole, keeps: ['- Michelangelo: la Cappella Sistina'], order: ['- Leonardo', '- Michelangelo', '- Raffaello:', '## Da studiare']),
   _Case('chat', 'it-who', 'E chi erano?', typed: _italian, before: [('Cosa devo ancora studiare?', 'Devi ancora studiare la famiglia Medici.')], look: _Look.same, need: [['firenze', 'fiorentin', 'banchier'], ['famiglia']]),
