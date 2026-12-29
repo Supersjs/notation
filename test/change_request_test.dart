@@ -114,6 +114,12 @@ void main() {
     for (final m in ['Method belongs to the main part, at the end.', 'The definition of force should go under the second heading.', 'Methode gehört in den Hauptteil.', 'La méthode va dans la partie principale.', 'El método va en la parte principal.', 'Il metodo va nella parte principale.']) {
       expect(asksForChange(m), isTrue, reason: m);
     }
+    for (final m in ['Steps 2 and 3 are in the wrong order.', 'Jo und Alex tauschen ihre Aufgaben.', 'The exam info should be at the very top.', 'Die Prüfungsinfos sollten ganz nach oben.', 'Die Schritte sind in der falschen Reihenfolge.', 'Les étapes sont dans le mauvais ordre.', 'Los pasos están en el orden equivocado.', 'I passi sono nel posto sbagliato.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Which steps are in the wrong order?', 'Are the steps in the wrong order?', 'What should be at the top?', 'Why do Jo and Alex swap their tasks?', 'Welche Schritte sind in der falschen Reihenfolge?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
     for (final m in ['Add an example with a while loop to the right section.', 'Schreib das dorthin, wo es hingehört.', 'Ajoute un exemple dans la bonne section.', 'Añade un ejemplo en la sección correcta.', 'Aggiungi un esempio nella sezione giusta.']) {
       expect(leavesSection(m), isTrue, reason: m);
     }

@@ -314,6 +314,15 @@ final _phrases = [
   r'^(?:this|that|it|these|those) (?:belongs?|should go|goes|must go|has to go|needs to go) (?:\w+ ){0,2}?(?:under|below|above|in|into|to|at|after|before|on|next)\b',
   r'^(?:das|es|dies|der satz|die zeile|der punkt) (?:gehort|gehoert|kommt|soll|sollte|muss) (?:\w+ ){0,2}?(?:unter|uber|ueber|nach|vor|ans|an den|an das|ganz|zu|zum|zur) (?!pruf|vor\b)',
   r'^(?:ca|cela|ceci) (?:va|doit aller) (?:sous|dans|apres|avant|au|a la)\b|^(?:esto|eso) (?:va|debe ir) (?:debajo|en|al|despues|antes|bajo)\b|^(?:questo|quello) va (?:sotto|in|nella|nel|dopo|prima|alla)\b',
+  // ("The exam info should be at the very top", "Steps 2 and 3 are in the wrong order", "Jo und Alex tauschen ihre Aufgaben")
+  r'^(?!(?:who|what|which|where|why|how|when|does|do|is|are|if)\b)(?:\w+ ){1,8}?(?:should|must|has to|have to|needs? to|ought to) (?:be|go|come|stand|move) (?:right |up |down )?(?:at the (?:very )?(?:top|end|bottom|start|beginning)|first|last)$',
+  r'^(?!(?:wer|was|wo|warum|wie|wann|welche[rsn]?|ob)\b)(?:\w+ ){1,8}?(?:soll|sollte|sollen|sollten|muss|mussen|muessen|gehort|gehoren|gehoert|gehoeren) (?:ganz |noch )?(?:nach oben|nach unten|oben|unten|an den anfang|ans ende|zuoberst|zuunterst)(?: hin| stehen)?$',
+  r'^(?!(?:who|what|which|where|why|how|when|do|are|if)\b)(?:\w+ ){1,8}?(?:is|are) in the wrong (?:order|place)$',
+  r'^(?!(?:wer|was|wo|warum|wie|wann|welche[rsn]?|ob)\b)(?:\w+ ){1,8}?(?:ist|sind|steht|stehen) (?:in der falschen reihenfolge|am falschen ort|an der falschen stelle)$',
+  r'^(?!(?:qui|que|quoi|pourquoi|comment|quand|ou)\b)(?:\w+ ){1,8}?(?:est|sont) (?:dans le mauvais ordre|au mauvais endroit)$',
+  r'^(?!(?:quien|que|por|como|cuando|donde)\b)(?:\w+ ){1,8}?(?:esta|estan) en (?:el orden equivocado|el lugar equivocado|orden equivocado)$',
+  r"^(?!(?:chi|che|perche|come|quando|dove)\b)(?:\w+ ){1,8}?(?:e|sono) (?:nell ordine sbagliato|nel posto sbagliato)$",
+  r'^\w+ (?:and|und|et|y|e) \w+ (?:swap|switch|trade|tauschen|echangent|intercambian|scambiano) (?:their|ihre|leurs|sus|i loro) \w+$',
   // ("I want the section Spread before the example")
   '^i (?:want|would like|d like|need) (?:the|my|this|these) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,4}?(?:to (?:come|be|go|stand) )?(?:before|after|above|below|under|between|next to|first|last|at the)\\b',
   // ("Check my numbers and correct the note if one is wrong")

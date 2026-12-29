@@ -181,6 +181,12 @@ const _chem = '# Acids and bases\n\nAn acid gives protons away, a base takes the
 const _outline = '# Seminar paper\n- Introduction\n  - Question\n  - Method\n- Main part\n  - Sources\n  - Analysis\n- Conclusion\n\nLength: 12 pages\nDue: 14 February';
 const _music = 'Intervals\n\nA fifth has 7 semitones.\nA fourth has 5 semitones.\nA major third has 3 semitones.\n\nPractice: 20 minutes a day';
 
+const _cake = '# Lemon cake\nServes 4\n\n## Ingredients\n- 200 g flour\n- 100 g sugar\n- 2 eggs\n- 1 lemon\n\n## Steps\n1. Mix flour and sugar.\n2. Bake for 40 minutes.\n3. Add the eggs and the juice.';
+const _flat = '# WG-Sitzung\nAnwesend: Jo, Kim, Alex\n\n## Beschlüsse\n- Putzplan: jeden Sonntag\n- Miete: 640 Euro pro Zimmer\n\n## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [ ] Alex: Putzplan drucken';
+const _sql = '# Sorting\n\n## Bubble sort\nCompares neighbours and swaps them.\nBest case: O(n)\n\n## Merge sort\nSplits the list in two halves.\n\n## Exam\nDate: 3 March\nRoom: B12';
+const _cell = '# The cell\n\n## Nucleus\nHolds the DNA.\n\n## Mitochondria\nMake ATP.\n\n## Ribosomes\nBuild proteins.\n\nTerms\nATP = energy carrier\nDNA = ?\nosmosis = ?';
+const _viaggio = '# Vocaboli\n- il treno = Zug\n- la stazione = Bahnhof\n- il biglietto = Brücke\n- il ponte = Brücke\n\n## Verbi\n- partire = abfahren';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -356,6 +362,20 @@ const _cases = [
   _Case('note', 'mus-check', 'Check my numbers and correct the note if one is wrong.', typed: _music, look: _Look.whole, need: [['major third has 4 semitones']], keeps: ['A fifth has 7 semitones.', 'A fourth has 5 semitones.', 'Practice: 20 minutes a day']),
   _Case('note', 'mus-order', 'Smallest interval first, please.', typed: _music, look: _Look.whole, order: ['Intervals', 'major third', 'A fourth', 'A fifth', 'Practice:']),
   _Case('chat', 'mus-keep', 'No, keep the sentences as they were. Only add the table below them.', typed: _music, first: ['Turn the three intervals into a table.'], look: _Look.whole, order: ['A fifth has 7 semitones.', 'A major third has', '~|---', 'Practice:']),
+  _Case('note', 'cake-double', 'Make it for 8 people.', typed: _cake, look: _Look.whole, need: [['serves 8'], ['400 g flour'], ['200 g sugar'], ['4 eggs'], ['2 lemon']], keeps: ['## Steps'], never: ['serves 4', '100 g sugar']),
+  _Case('note', 'cake-steps', 'Steps 2 and 3 are in the wrong order.', typed: _cake, look: _Look.whole, order: ['## Steps', 'Mix flour and sugar.', 'Add the eggs and the juice.', 'Bake for 40 minutes.']),
+  _Case('note', 'cake-ask', 'How long does it have to bake?', typed: _cake, look: _Look.same, need: [['40']]),
+  _Case('chat', 'cake-back-twice', 'And undo the one before that too.', typed: _cake, first: ['Change the flour to 250 g.', 'Now make that flour 300 g.', 'Undo that.'], look: _Look.whole, need: [['200 g flour']], never: ['250 g', '300 g'], keeps: ['- 100 g sugar']),
+  _Case('note', 'flat-done', 'Kim hat den Vermieter angerufen.', typed: _flat, look: _Look.whole, need: [['- [x] kim: vermieter anrufen']], keeps: ['- [ ] Jo: Glühbirnen kaufen', '- [ ] Alex: Putzplan drucken']),
+  _Case('note', 'flat-swap', 'Jo und Alex tauschen ihre Aufgaben.', typed: _flat, look: _Look.whole, need: [['jo: putzplan drucken'], ['alex: glühbirnen kaufen']], never: ['jo: glühbirnen', 'alex: putzplan'], keeps: ['- [ ] Kim: Vermieter anrufen', 'Anwesend: Jo, Kim, Alex']),
+  _Case('note', 'flat-ask', 'Wie viel zahlen wir zu dritt zusammen?', typed: _flat, look: _Look.same, need: [['1920', '1.920', '1 920', '1’920', "1'920"]]),
+  _Case('note', 'sort-worst', 'Add the worst case to both.', typed: _sql, look: _Look.whole, order: ['## Bubble sort', 'Best case: O(n)', '## Merge sort', 'Splits the list in two halves.', '## Exam', 'Room: B12'], need: [['n²', 'n^2', 'n**2'], ['n log', r'n \log']]),
+  _Case('note', 'sort-exam-top', 'The exam info should be at the very top.', typed: _sql, look: _Look.whole, order: ['## Exam', 'Date: 3 March', 'Room: B12', '## Bubble sort', '## Merge sort']),
+  _Case('chat', 'sort-room', 'Sorry, B21.', typed: _sql, first: ['The room changed to B22.'], look: _Look.whole, need: [['room: b21']], never: ['b22', 'b12'], keeps: ['Date: 3 March']),
+  _Case('note', 'cell-fill', 'Fill in the missing terms.', typed: _cell, look: _Look.whole, need: [['genetic', 'deoxy', 'hereditary'], ['water', 'membrane', 'diffusion']], never: ['= ?'], keeps: ['ATP = energy carrier', '## Ribosomes']),
+  _Case('note', 'cell-where', 'Put a sentence about where proteins are packed where it belongs, as a new section Golgi apparatus after the ribosomes.', typed: _cell, look: _Look.whole, order: ['## Ribosomes', 'Build proteins.', '## Golgi', 'Terms', 'ATP = energy carrier']),
+  _Case('note', 'via-wrong', 'Una parola è tradotta male. Correggila.', typed: _viaggio, look: _Look.whole, need: [['il biglietto = fahrkarte', 'il biglietto = ticket', 'il biglietto = fahrschein', 'il biglietto = billett']], keeps: ['- il ponte = Brücke', '- il treno = Zug']),
+  _Case('note', 'via-add', 'Aggiungi arrivare ai verbi.', typed: _viaggio, look: _Look.whole, order: ['## Verbi', '- partire = abfahren', '- arrivare = ankommen']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
   _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
   _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),
