@@ -940,7 +940,8 @@ T _numbered<T>(List<RichInlineTextController> texts, T Function() change, {bool 
       if (was == null) continue;
       // (the second half of a list that was parted goes on from the first; one whose first item is gone begins with its number)
       final first = was.items.first, headless = list.items.first.number > first.number && !c.text.contains(first.text);
-      if (list.runsOn && !headless) continue;
+      // ("0. Dracula" before the first of a list that begins with 1)
+      if (list.runsOn && !headless && !(list.items.first.number == 0 && first.number > 0)) continue;
       for (final (n, item) in list.items.indexed) {
         if (item.number != first.number + n) edits.add((start: item.start, end: item.end, text: '${first.number + n}'));
       }

@@ -596,6 +596,33 @@ String? _numberBefore(String note, String text) {
   return ends.length == 1 ? ends.single : null;
 }
 
+/// The first line of the only numbered list of [note], when [text] is one line that is to be the first of it ("1. Dracula", at the start)
+/// and other lines stand above that list.
+String? _headOfList(String note, String text) {
+  final number = RegExp(r'^(\d{1,3})[.)] ');
+  if (text.contains('\n') || !const {'0', '1'}.contains(number.firstMatch(text)?[1])) return null;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l];
+  final heads = [for (final l in lines) if (number.firstMatch(l)?[1] == '1') l];
+  return heads.length == 1 && heads.single != lines.first ? heads.single : null;
+}
+
+/// Whether all that the calls [done] changed in the note was text that they added and took out again.
+bool onlyAddedAndDeleted(Iterable<(String, Map<String, Object?>)> done) {
+  final own = <String>[];
+  var took = false;
+  for (final (tool, sent) in done) {
+    final text = '${sent['text'] ?? ''}'.trim();
+    if (tool == 'note.insertText') {
+      own.add(text);
+    } else if (tool == 'note.deleteText' && own.remove(text)) {
+      took = true;
+    } else {
+      return false;
+    }
+  }
+  return took && own.isEmpty;
+}
+
 /// Whether the place [quote] is the name over the written text as the model reads it ("[Document]"), which is no line of the note: its top is meant.
 bool _isTop(String? quote) => quote != null && RegExp(r'^\[document\]$', caseSensitive: false).hasMatch(quote.trim());
 
@@ -681,11 +708,12 @@ final agentTools = <AgentTool>[
       }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
+      final head = !named && at == 'start' ? _headOfList(await _noteText(api), text) : null;
       final goesOn = named || at == 'start' ? null : _numberBefore(await _noteText(api), text);
       if (named || at == 'start' || goesOn != null) {
         try {
           // (a line that is named says more than "start")
-          await api.insertTextAt(text, after: goesOn ?? (after is String && after.isNotEmpty ? after : null), before: before is String && before.isNotEmpty ? before : null, atStart: !named && at == 'start');
+          await api.insertTextAt(text, after: goesOn ?? (after is String && after.isNotEmpty ? after : null), before: before is String && before.isNotEmpty ? before : head, atStart: !named && head == null && at == 'start');
         } on TextNotFound catch (e) {
           if (e.quote.trimLeft().startsWith(handwritingMark.trim())) {
             await api.insertText(text);

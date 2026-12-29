@@ -369,6 +369,16 @@ One thing.\n\nAnother, with $\nu$.'''});
       await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
       expect('```'.allMatches(code.body.text), hasLength(2));
       expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (a new first line of a numbered list)
+      final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
+      await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});
+      expect(top.body.text, 'Books\n1. Dracula\n2. Emma\n3. Dune\n\nfinished: 2');
+      await named('note.insertText').run(top, {'text': '0. Ulysses', 'before': '1. Dracula'});
+      expect(top.body.text, 'Books\n1. Ulysses\n2. Dracula\n3. Emma\n4. Dune\n\nfinished: 2');
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'a b'})]), isTrue);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'c'})]), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'a b'}), ('note.insertText', {'text': 'a b'})]), isFalse);
+      expect(onlyAddedAndDeleted(const []), isFalse);
       // (a column for the head of a table alone)
       final rivers = _Editor('| River | Mouth |\n|---|---|\n| Rhine | North Sea |\n\nEnd');
       expect(await named('note.replaceText').run(rivers, {'find': '| River | Mouth |', 'replacement': '| River | Country | Mouth |'}), contains('same number of cells'));

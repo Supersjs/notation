@@ -3557,6 +3557,7 @@ const germanTexts = <String, String>{
   'A picture cannot be added like this': 'Ein Bild kann so nicht hinzugefügt werden',
   'The line that is left out of a change': 'Die Zeile, die von einer Änderung ausgenommen ist',
   'When the assistant is to find the right section': 'Wenn der Assistent den richtigen Abschnitt finden soll',
+  'When the assistant took out its own text again': 'Wenn der Assistent seinen eigenen Text wieder entfernt hat',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

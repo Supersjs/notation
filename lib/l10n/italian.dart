@@ -3387,6 +3387,7 @@ const italianTexts = <String, String>{
   'A picture cannot be added like this': 'Un’immagine non si può aggiungere così',
   'The line that is left out of a change': 'La riga esclusa da una modifica',
   'When the assistant is to find the right section': 'Quando l’assistente deve trovare la sezione giusta',
+  'When the assistant took out its own text again': 'Quando l’assistente ha tolto il proprio testo',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

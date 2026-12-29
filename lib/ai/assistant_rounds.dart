@@ -533,6 +533,17 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
+      // (it added a text, took it out again, and says that it is there)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && saysItChanged(split.text) && onlyAddedAndDeleted([for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)])) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.takenOutAgain.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       // (nothing at all came back, which happens now and then: asked once more, the same way)
       if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
         silent = true;
