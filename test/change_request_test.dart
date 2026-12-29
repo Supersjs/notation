@@ -140,6 +140,15 @@ void main() {
       expect(meansOther(m), isTrue, reason: m);
     }
     expect(meansOther('No, thanks.'), isFalse);
+    const sheet = '- [ ] exercise 12\n- [ ] exercise 13\n- [x] exercise 11';
+    expect(taskReported('Done with 12.', sheet), '- [ ] exercise 12');
+    expect(taskReported('It is 12 now.', '- [ ] exercise 12\n- [ ] page 12'), isNull);
+    for (final m in ['Dana joined the club.', 'Chidi is the captain from now on.', 'Mir fehlt bei den Ursachen noch die Aufklärung.', 'Falta la columna de él.', 'Round 3: we lost 1 to 3.']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    for (final m in ['Thank you, that helped.', 'That is a great answer.', 'Erklär mir den zweiten Punkt.', 'Ich verstehe den Satz nicht.', 'Quiz me on the second part.', 'Dis moi ce que c’est.', 'Shorter, and without the room.', 'how many are there in total', 'I am not sure about this one.']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
     for (final m in ['I also spent 45 on books.', 'Rent went up to 780.', 'Mercredi je fais de la physique.', 'Ich habe am Freitag noch Sport.', 'I will run 10 instead of 5 on Mondays.', 'Da ist ein Beispiel falsch zugeordnet.', 'There is a mistake in the second line.']) {
       expect(tellsFact(m), isTrue, reason: m);
     }

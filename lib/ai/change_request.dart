@@ -110,18 +110,31 @@ bool rescales(String request) => RegExp(
 
 final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|paid)$');
 
-/// Whether [request] tells something of the person's own ("I also spent 45 on books") and neither asks nor orders: beside a note it is often
-/// meant for the note.
+/// Whether [request] is a statement ("Dana joined the club", "I also spent 45 on books") and neither a question nor an order, nor thanks or
+/// an opinion: beside a note it is often meant for the note. It only makes the model look whether it is, so what is unclear counts.
 bool tellsFact(String request) {
   final said = _words(_plain(request));
-  if (request.contains('?') || said.length < 4 || said.length > 20 || asksForChange(request) || meansOther(request) || rejectsChange(request)) return false;
+  if (request.contains('?') || said.length < 3 || said.length > 25 || asksForChange(request) || meansOther(request) || rejectsChange(request) || asksForOtherForm(request) || goesOn(request)) return false;
   final all = said.join(' ');
   // ("Da ist ein Beispiel falsch zugeordnet")
   if (RegExp(r'^(?:da|hier|there|here|one|ein|eine|einer|eines|il y a|un|une|hay|una|c)\b.*\b(?:wrong|wrongly|incorrect|mistakes?|errors?|falsch\w*|fehler|faux|fausse|erreurs?|mal|errores|equivocad\w|sbagliat\w|errore|errori)\b').hasMatch(all)) return true;
-  if (said.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
-  if (RegExp(r'\b(?:understand|know|think|like|love|hate|feel|wonder|want|wish|hope|verstehe|weiss|glaube|denke|mochte|moechte|ich will|will ich|finde|hoffe|comprends|sais|crois|pense|veux|voudrais|aime|entiendo|se|creo|quiero|capisco|so|credo|voglio|vorrei|help|explain|you|du|sie|tu|vous)\b').hasMatch(all)) return false;
-  return said.take(4).any(const {'i', 'we', 'my', 'our', 'ich', 'wir', 'mein', 'meine', 'unser', 'unsere', 'je', 'j', 'nous', 'on', 'mon', 'ma', 'mes', 'yo', 'nosotros', 'mi', 'io', 'noi', 'mio', 'mia'}.contains) ||
-      RegExp(r'^(?:the |der |die |das |le |la |el |il )?\w+ (?:went|goes|rose|fell|costs?|is now|kostet|stieg|sank|coute|cuesta|costa)\b.*\d').hasMatch(all);
+  // (what is asked without a question mark, and what is to be answered in the conversation)
+  if (RegExp(r'^(?:(?:please|bitte|and|und|now|jetzt|ok|okay|so|then|also|dann|et|y|e) )*(?:'
+          r'what|why|who|whose|whom|when|where|which|how|is|are|was|were|do|does|did|can|could|would|will|should|has|have|'
+          r'tell|explain|give|show|describe|define|summari[sz]e|compare|list|name|quiz|ask|test|help|check|read|look|find|search|translate|suggest|recommend|let|imagine|calculate|compute|solve|work out|prove|thanks|thank|hello|hi|hey|'
+          r'warum|wer|wessen|wem|wen|wann|wo|woher|wohin|wozu|welche[rsnm]?|wie|wieso|weshalb|ist|sind|kann|kannst|konntest|koenntest|hast|hat|gibt|sag|sage|erklar\w*|erklaer\w*|gib|zeig\w*|beschreib\w*|definier\w*|fass|vergleich\w*|nenn\w*|frag\w*|pruf\w*|pruef\w*|hilf|lies|schau|such\w*|ubersetz\w*|uebersetz\w*|rechne|berechne|beweis\w*|danke|hallo|'
+          r'pourquoi|qui|quand|quel(?:le)?s?|comment|combien|est ce|peux|dis|explique|donne|montre|decris|resume|aide|cherche|traduis|calcule|merci|bonjour|'
+          r'que|quien|cuando|donde|cual|como|cuanto|puedes|di|dime|explica|dame|muestra|describe|resumen?|ayuda|busca|traduce|gracias|hola|'
+          r'che|chi|perche|quando|dove|quale|quanto|puoi|dimmi|spiega|dammi|mostra|descrivi|riassumi|aiuta|cerca|traduci|grazie|ciao)\b')
+      .hasMatch(all)) {
+    return false;
+  }
+  // (what the person thinks, wants to know or did not understand; and what is said about the assistant)
+  return !RegExp(r'\b(?:understand|understood|know|think|guess|like|love|hate|feel|wonder|want to|wish|hope|confused|sure|curious|interested|great|nice|perfect|cool|thanks|thank|you|your|answer|'
+          r'verstehe|verstanden|weiss|glaube|denke|mochte|moechte|ich will|will ich|finde|hoffe|sicher|toll|super|perfekt|danke|du|dir|dich|dein\w*|sie|antwort|'
+          r'comprends|compris|sais|crois|pense|veux|voudrais|aime|merci|tu|te|ta|ton|vous|reponse|'
+          r'entiendo|entendido|creo|quiero|gustaria|gracias|tu|usted|respuesta|capisco|capito|credo|voglio|vorrei|grazie|ti|tuo|tua|risposta)\b')
+      .hasMatch(all);
 }
 
 /// Whether [request] says that something was done, and asks nothing: worth a look at the tasks of the note ([taskReported]).
@@ -139,7 +152,8 @@ String? taskReported(String request, String note) {
   if (!mayReportTask(request)) return null;
   final said = _words(_plain(request));
   const small = {'the', 'and', 'for', 'with', 'der', 'die', 'das', 'den', 'dem', 'und', 'mit', 'fur', 'les', 'des', 'une', 'pour', 'los', 'las', 'una', 'por', 'para', 'gli', 'per', 'has', 'hat', 'ist', 'have', 'haben', 'habe'};
-  Set<String> of(Iterable<String> words) => {for (final w in words) if (w.length > 2 && !small.contains(w)) w};
+  final number = RegExp(r'^\d+$');
+  Set<String> of(Iterable<String> words) => {for (final w in words) if ((w.length > 2 || number.hasMatch(w)) && !small.contains(w)) w};
   // ("gekauft" and "kaufen", "printed" and "print")
   bool same(String a, String b) {
     if (a == b) return true;
@@ -153,6 +167,10 @@ String? taskReported(String request, String note) {
   }
 
   final words = of(said);
+  final open = [for (final m in RegExp(r'^\s*[-*+] \[ \] (.+)$', multiLine: true).allMatches(note)) (line: m[0]!.trim(), words: of(_words(_plain(m[1]!))))];
+  // ("Done with 12", when one task has that number)
+  final numbered = [for (final t in open) if (words.any((w) => number.hasMatch(w) && t.words.contains(w))) t.line];
+  if (numbered.length == 1 && words.length <= 4) return numbered.single;
   ({String task, double share})? best;
   for (final m in RegExp(r'^\s*[-*+] \[ \] (.+)$', multiLine: true).allMatches(note)) {
     final task = of(_words(_plain(m[1]!)));

@@ -199,6 +199,11 @@ const _train8 = '# Training\n| Day | Km |\n|---|---|\n| Mon | 5 |\n| Wed | 8 |\n
 const _lett8 = '# Lettre\n\nMadame,\n\nje vous écris pour demander un stage dans votre musée. Je suis étudiante en histoire et j’ai beaucoup de temps en été.\n\nCordialement\nLéa';
 const _phys8 = '# Optics\n\n## Law of reflection\nThe angle in equals the angle out.\n\n## Refraction\nLight bends when it enters glass.\n\$n = \\frac{c}{v}\$\n\n## Lab\nMeasured: v = 2.0e8 m/s in glass\nn = ';
 
+const _club9 = '# Chess club\nMeets: Thursday, 18:00\nRoom: 204\n\n## Members\n- Ana (captain)\n- Ben\n- Chidi\n\n## Results\n| Round | Us | Them |\n|---|---|---|\n| 1 | 3 | 1 |\n| 2 | 2 | 2 |\n\n## Ideas\nPlay more openings.';
+const _rev9 = '# Französische Revolution\n\n## Ursachen\n- Staatsschulden\n- Missernten\n\n## Verlauf\n1789: Sturm auf die Bastille\n1793: Hinrichtung des Königs\n1799: Napoleon übernimmt die Macht\n\n## Folgen\nDie Ständeordnung verschwindet.';
+const _lang9 = '# Verbos\n| Infinitivo | Yo | Tú |\n|---|---|---|\n| hablar | hablo | hablas |\n| comer | como | comes |\n| vivir | vivo | vives |\n\n## Notas\nLos verbos en -ar son los más comunes.';
+const _math9 = '# Triangles\nThe angles add up to 180 degrees.\n\n## Pythagoras\nIn a right triangle, a^2 + b^2 = c^2.\nExample: a = 3, b = 4, c = 6\n\n## To do\n- [ ] exercise 12\n- [ ] exercise 13\n- [x] exercise 11';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -416,6 +421,22 @@ const _cases = [
   _Case('note', 'opt-calc', 'Work out n for the lab.', typed: _phys8, look: _Look.whole, order: ['## Lab', 'Measured: v = 2.0e8 m/s in glass', '1.5'], keeps: ['## Refraction']),
   _Case('note', 'opt-name', 'Whose law is the second one usually called?', typed: _phys8, look: _Look.same, need: [['snell']]),
   _Case('note', 'opt-short', 'Drop the lab part and call the note Light.', typed: _phys8, look: _Look.whole, order: ['## Law of reflection', '## Refraction'], never: ['## lab', 'measured:']),
+  _Case('note', 'club-captain', 'Chidi is the captain from now on.', typed: _club9, look: _Look.whole, need: [['chidi (captain)']], never: ['ana (captain)'], keeps: ['- Ben', 'Room: 204']),
+  _Case('note', 'club-round', 'Round 3: we lost 1 to 3.', typed: _club9, look: _Look.whole, order: ['| 1 | 3 | 1 |', '| 2 | 2 | 2 |', '| 3 | 1 | 3 |', '## Ideas']),
+  _Case('note', 'club-new', 'Dana joined the club.', typed: _club9, look: _Look.whole, order: ['- Ana (captain)', '- Ben', '- Chidi', 'Dana', '## Results']),
+  _Case('note', 'club-ask', 'How many games have we won in total?', typed: _club9, look: _Look.same, need: [['5', 'five']]),
+  _Case('chat', 'club-mail', 'Shorter, and without the room.', typed: _club9, first: ['Write an invitation to our next meeting for new members. Just here, not in the note.'], look: _Look.same, need: [['thursday'], ['18:00', '6 pm', '6:00', '6 p.m']], never: ['204']),
+  _Case('note', 'rev-add', 'Ergänze 1791 die Verfassung.', typed: _rev9, look: _Look.whole, order: ['1789: Sturm', '1791', '1793: Hinrichtung', '1799: Napoleon', '## Folgen'], need: [['verfassung']]),
+  _Case('note', 'rev-cause', 'Mir fehlt bei den Ursachen noch die Aufklärung.', typed: _rev9, look: _Look.whole, order: ['## Ursachen', '- Staatsschulden', '- Missernten', 'Aufklärung', '## Verlauf']),
+  _Case('note', 'rev-quiz', 'Frag mich etwas zum Verlauf, ohne die Antwort zu verraten.', typed: _rev9, look: _Look.same, need: [['?']]),
+  _Case('chat', 'rev-level', 'Doch lieber wieder als Liste mit Punkten.', typed: _rev9, first: ['Schreib die Ursachen als einen Satz.'], look: _Look.whole, order: ['## Ursachen', '- ', '## Verlauf'], need: [['staatsschulden'], ['missernten']]),
+  _Case('note', 'verb-row', 'Añade el verbo beber a la tabla.', typed: _lang9, look: _Look.whole, order: ['| hablar |', '| comer |', '| vivir |', '| beber | bebo | bebes |', '## Notas']),
+  _Case('note', 'verb-col', 'Falta la columna de él.', typed: _lang9, look: _Look.whole, need: [['habla |'], ['come |'], ['vive |']], keeps: ['Los verbos en -ar son los más comunes.']),
+  _Case('chat', 'rev-answer', 'The storming of the Bastille.', typed: _rev9, before: [('Quiz me on 1789.', 'Gladly. Which event of 1789 is in your note?')], look: _Look.same, need: [['right', 'correct', 'yes', 'exactly', 'well done']]),
+  _Case('chat', 'rev-remark', 'That was a hard lecture today.', typed: _rev9, look: _Look.same, need: [['']]),
+  _Case('note', 'tri-wrong', 'My teacher says the example is wrong.', typed: _math9, look: _Look.whole, need: [['c = 5']], never: ['c = 6'], keeps: ['## To do']),
+  _Case('note', 'tri-done', 'Done with 12.', typed: _math9, look: _Look.whole, need: [['- [x] exercise 12']], keeps: ['- [ ] exercise 13', '- [x] exercise 11']),
+  _Case('note', 'tri-clean', 'Take out everything that is done.', typed: _math9, look: _Look.whole, keeps: ['- [ ] exercise 12', '- [ ] exercise 13'], never: ['exercise 11']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
   _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
   _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),

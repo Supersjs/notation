@@ -231,7 +231,7 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_ofChatOnly) AiTexts.otherFormHere.fill(), if (note.isEmpty && mayEdit && !_tutoring && tellsFact(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.toldFact.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_ofChatOnly) AiTexts.otherFormHere.fill(), if (note.isEmpty && mayEdit && !_tutoring && !_justAsked && tellsFact(messages.where((m) => m.fromUser).lastOrNull?.text ?? '')) AiTexts.toldFact.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
 
   /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
   /// may take an older one. Null when there is none, or none that may be shown.
@@ -273,6 +273,12 @@ extension AssistantTutor on AssistantChat {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
+  }
+
+  /// Whether the answer before ended with a question: what the person says now answers it, and is no news for the note.
+  bool get _justAsked {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    return answers.length > 1 && RegExp(r'\?\W*$').hasMatch(answers[answers.length - 2].text.trimRight());
   }
 
   /// Whether another form is wanted ("a bit friendlier") of an answer that stands in the conversation only.
