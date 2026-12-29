@@ -97,7 +97,7 @@ bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|b
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
-        r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
+        r"^\W*(?:done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
@@ -297,10 +297,14 @@ final _phrases = [
   r'^(?:this|that|it|these|those) (?:belongs?|should go|goes|must go|has to go|needs to go) (?:\w+ ){0,2}?(?:under|below|above|in|into|to|at|after|before|on|next)\b',
   r'^(?:das|es|dies|der satz|die zeile|der punkt) (?:gehort|gehoert|kommt|soll|sollte|muss) (?:\w+ ){0,2}?(?:unter|uber|ueber|nach|vor|ans|an den|an das|ganz|zu|zum|zur) (?!pruf|vor\b)',
   r'^(?:ca|cela|ceci) (?:va|doit aller) (?:sous|dans|apres|avant|au|a la)\b|^(?:esto|eso) (?:va|debe ir) (?:debajo|en|al|despues|antes|bajo)\b|^(?:questo|quello) va (?:sotto|in|nella|nel|dopo|prima|alla)\b',
+  // ("Das Forum machen wir doch erst am Dienstag", "we are doing the museum on Tuesday instead": a plan that changed)
+  r'^(?!(?:was|wann|wo|wer|wie|warum|wieso|welche|welcher|welches)\b)(?:\w+ ){1,6}?(?:wir|ich) (?:\w+ ){0,3}?(?:doch|lieber|stattdessen|erst|schon) (?:\w+ ){0,3}?(?:am|um|an|im|nachsten?|naechsten?|morgen|ubermorgen)\b',
+  r'^(?:we|i) (?:are|re|will|ll|m|am) (?:\w+ ){1,8}?(?:on|at|in|next) (?:\w+ ){1,4}?instead$',
   // ("Smallest interval first, please")
   r'^(?:the )?(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first(?: please)?$',
   r'^(?:der |die |das )?(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst(?: bitte)?$',
   r'^(?:le|la|les) plus (?:recente?|ancienne?|court|courte|long|longue|petit|petite|grand|grande)s? (?:\w+ ){0,2}?(?:d abord|en premier)(?: \w+){0,4}$',
+  r'^i (?:d like|would like|want) (?:the|my|this) (?:note|text|page|document) to (?:have|be|start|end|begin|include|contain|use)\b',
   r'^balance .*\bin (?:the|my|this) note$',
   // ("Method belongs to the main part, at the end": a line of the note that is named, and where it is to be)
   '^(?!(?:who|what|which|where|why|how|when|does|do|is|are|i|you|we|say|tell|explain)\\b)(?:\\w+ ){1,6}?(?:belongs?|should go|has to go|must go|needs to go) (?:to|in|into|under|below|above|at|after|before|with|on) (?:\\w+ ){0,5}?(?:$_part|parts?|end|top|bottom|start|beginning)\$',

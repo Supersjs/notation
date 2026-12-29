@@ -361,6 +361,16 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.arrange').run(o, {'text': '- a\n- b\nhome 34\nhome 41\ntodo\nexam'}), contains('2 lines changed their place: "home 34", "todo"'));
       final one = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
       expect(await named('note.arrange').run(one, {'text': '- a\n- b\nhome 34\ntodo\nhome 41\nexam'}), isNot(contains('changed their place')));
+      // (a table without the signs at its ends, and code that was named with the marks around it)
+      final open = _Editor('Prices');
+      await named('note.insertText').run(open, {'text': 'Price | Sold\n--- | ---\n2 | 100\n\na | b', 'after': 'Prices'});
+      expect(open.body.text, contains('| Price | Sold |\n| --- | --- |\n| 2 | 100 |\n\na | b'));
+      final code = _Editor('Adds:\n\n```python\ndef f(x):\n    return x - 1\n```\n\nDone');
+      await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
+      expect('```'.allMatches(code.body.text), hasLength(2));
+      expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (put in again after all was taken back)
+      expect(stillToDo('Go back to how it was at the beginning', const [('note.undo', {'all': true})], 'note.insertText', {'text': 'x'}), contains('only wanted back'));
       // (a new section that ended up last, in a note with others like it)
       final days = _Editor('# Trip\n\n## Monday\nForum\n\n## Tuesday\nMuseum\n\n## To pack\nPass');
       expect(await named('note.insertText').run(days, {'text': '## Wednesday\nLeave at 11', 'at': 'end'}), contains('in this order: ## Monday, ## Tuesday, ## To pack, ## Wednesday'));

@@ -475,6 +475,37 @@ bool _cutLines(RichInlineTextController c, int start, int end) {
 int replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false, bool keepNumbers = false}) =>
     keepNumbers ? _numbered(texts, () => _replaceNoteText(texts, find, replacement, all: all), onlyWhenLinesChange: true) : _replaceNoteText(texts, find, replacement, all: all);
 
+/// [found] with the marks of the code block around it, when [find] was written with them and they were passed over in finding it: what
+/// takes its place has them too, and they would be there twice.
+TextRange _withFences(String text, TextRange found, String find) {
+  var TextRange(:start, :end) = found;
+  final at = text.substring(start, end).trim(), said = find.trim();
+  if (said.startsWith('```') && !at.startsWith('```')) {
+    if (RegExp(r'```[^\n`]*\s*$').firstMatch(text.substring(0, start)) case final m?) start = m.start;
+  }
+  if (said.length > 3 && said.endsWith('```') && !at.endsWith('```')) {
+    if (RegExp(r'^\s*```[ \t]*(?=\n|$)').firstMatch(text.substring(end)) case final m?) end += m.end;
+  }
+  return TextRange(start: start, end: end);
+}
+
+/// [text] with a sign at both ends of the rows of its tables: some leave these out ("River | Km" over "--- | ---"), and the rows are no
+/// table then.
+String pipedTables(String text) {
+  if (!text.contains('|') || text.contains('```')) return text;
+  final lines = text.split('\n'), rule = RegExp(r'^\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+$');
+  bool open(String l) => l.contains('|') && !l.trimLeft().startsWith('|');
+  String closed(String l) => '| ${l.trim()}${l.trimRight().endsWith('|') ? '' : ' |'}';
+  for (var i = 1; i < lines.length; i++) {
+    if (!rule.hasMatch(lines[i]) || !open(lines[i - 1])) continue;
+    lines[i - 1] = closed(lines[i - 1]);
+    for (var j = i; j < lines.length && open(lines[j]); j++) {
+      lines[j] = closed(lines[j]);
+    }
+  }
+  return lines.join('\n');
+}
+
 int _replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
   if (find.isEmpty) throw ExtensionError('"find" is empty.');
   var count = 0;
@@ -495,8 +526,9 @@ int _replaceNoteText(List<RichInlineTextController> texts, String find, String r
     if (count > 0) return count;
   }
   for (final c in texts) {
-    final found = findInText(c.text, find);
-    if (found == null) continue;
+    final match = findInText(c.text, find);
+    if (match == null) continue;
+    final found = _withFences(c.text, match, find);
     // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
     if (replacement.isEmpty && _cutLines(c, found.start, found.end)) return 1;
     final put = _tableApart(c.text, found, replacement);
@@ -936,7 +968,7 @@ bool _standsAlone(String t, int at, {required bool after}) {
 bool _headingAt(String t, int at) => _headingLevel(t.substring(at, _lineEnd(t, at))) > 0;
 
 /// [text] as it is put on lines of its own: without the line breaks a model writes around it, and without a lone space before it.
-String asOwnLines(String text) => text.trim().isEmpty ? text : _fencesApart(text.replaceAll(_outerBreaks, '').replaceFirst(RegExp(r'^ (?=[^\s\-*+>\d])'), ''));
+String asOwnLines(String text) => text.trim().isEmpty ? text : _fencesApart(pipedTables(text).replaceAll(_outerBreaks, '').replaceFirst(RegExp(r'^ (?=[^\s\-*+>\d])'), ''));
 
 /// [text] with the marks of its code blocks on lines of their own ("Example: ```sql" and what follows would be no code).
 String _fencesApart(String text) => text.contains('\n') && text.contains('```')

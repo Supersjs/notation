@@ -233,7 +233,7 @@ String _replacementOf(Map<String, Object?> args) {
   final given = args['replacement'], to = given is String ? _realBreaks(given) : given;
   if (to is! String) throw ExtensionError('"replacement" has to be text.');
   // (the handwriting stays: a copy of it is not put beside it)
-  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _plainHeadings(_unmarked(to));
+  return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : pipedTables(_plainHeadings(_unmarked(to)));
 }
 
 const _inkStays = ' Only the typed lines: the handwritten ones (✎) were not moved, changed or deleted, they stand where they stood. Tell the user in a few words that the handwriting stayed.';
@@ -362,6 +362,10 @@ String deletedForHeading(Iterable<(String, Map<String, Object?>)> before, String
 /// meant for something else and stopped there. Empty otherwise.
 String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
   if (name == 'note.undo') return meansOther(request) && args['all'] != true ? '\nThis only took your change back. The user meant another text or another place: do the same there now, before you answer.' : '';
+  // (what was taken back, all of it, and is put in again)
+  if (name == 'note.insertText' && wantsBack(request) && !meansOther(request) && before.any((b) => b.$1 == 'note.undo')) {
+    return '\nThe user only wanted back what was there before, and this put something into the note again. Take it out now with note.deleteText.';
+  }
   if (name != 'note.deleteText') return '';
   final text = args['text'] ?? args.values.firstOrNull;
   if (text is! String) return '';
