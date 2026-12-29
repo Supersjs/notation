@@ -1118,6 +1118,14 @@ bool _moveNoteText(List<RichInlineTextController> texts, String what, {String? a
   final first = placed.values.reduce(math.min), last = placed.values.reduce(math.max), named = placed.values.toSet();
   final missing = [for (var i = first; i <= last; i++) if (old[i].trim().isNotEmpty && !named.contains(i)) old[i].trim()];
   // (the title and the names of the parts, which only stand in what the model read)
+  // (a part whose headings are all sent one level up, while the title above it stays: they keep theirs, and new ones go with them)
+  final sent = [for (final e in placed.entries) if (_headingLevel(lines[e.key]) > 0 && _headingLevel(old[e.value]) > 0) _headingLevel(old[e.value]) - _headingLevel(lines[e.key])];
+  final up = sent.isEmpty ? 0 : sent.reduce(math.min);
+  if (up > 0 && old.take(first).any((l) => _headingLevel(l) == 1)) {
+    for (final (i, l) in lines.indexed) {
+      if (_headingLevel(l) > 0) lines[i] = '${'#' * math.min(up, 6 - _headingLevel(l))}$l';
+    }
+  }
   bool label(int i) => i == 0 && lines[i].startsWith('Title: ') || RegExp(r'^\[[^\]]+\]$').hasMatch(lines[i].trim());
   final added = [for (final (i, l) in lines.indexed) if (l.trim().isNotEmpty && !placed.containsKey(i) && _headingLevel(l) == 0 && !label(i)) l.trim()];
   if (missing.isNotEmpty || added.isNotEmpty) throw ArrangeError(missing: missing, added: added);

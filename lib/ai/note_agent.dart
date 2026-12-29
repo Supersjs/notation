@@ -948,7 +948,9 @@ final agentTools = <AgentTool>[
     permission: ExtensionPermission.noteWrite,
     describe: (args) => AgentAction(tr('Change the title to "{title}"', {'title': _text(args, 'title', max: 200, lone: true)})),
     run: (api, args) async {
-      await api.setTitle(_text(args, 'title', max: 200, lone: true));
+      final title = _text(args, 'title', max: 200, lone: true);
+      if (api is PlacingApi && '${(await api.note())['title']}'.trim() == title.trim()) return 'Nothing changed: the note has this title already. Say nothing about the title unless the user asked for it.';
+      await api.setTitle(title);
       return 'Done: the title was changed.';
     },
   ),

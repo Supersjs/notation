@@ -91,6 +91,12 @@ void main() {
     expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
     expect(asksToCalculate('Add the solution'), isFalse);
     expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
+    for (final m in ["Non, remets l'ancien titre.", 'Put the old title back', 'Stell das bitte wieder her', 'Undo that', 'Oh no, please put it back.']) {
+      expect(wantsBack(m), isTrue, reason: m);
+    }
+    for (final m in ['Put it under Keys', 'Shorter please', 'And the same for joins']) {
+      expect(wantsBack(m), isFalse, reason: m);
+    }
     expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
     expect(asksForOtherForm('Under keys please'), isFalse);
     for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {

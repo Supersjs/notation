@@ -3384,6 +3384,7 @@ const spanishTexts = <String, String>{
   'When a note is to be put in order': 'Cuando hay que ordenar una nota',
   'When a change was not wanted': 'Cuando un cambio no era deseado',
   'When what was written is to be shorter, longer or simpler': 'Cuando lo escrito debe ser más corto, más largo o más sencillo',
+  'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated': 'Cuando hay que calcular algo',
   'When mistakes are to be corrected': 'Cuando hay que corregir errores',

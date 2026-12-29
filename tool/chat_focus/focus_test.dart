@@ -302,7 +302,7 @@ const _cases = [
   _Case('note', 'new-group', 'Put the two sections in the opposite order.', typed: _history, look: _Look.whole, order: ['# Geschichte', '## Industrialisierung', '- Dampfmaschine', '- Städte wachsen', '## Reformation', '- Ablasshandel', '- Kirche spaltet sich', '## Offene Fragen']),
   _Case('note', 'new-code', 'There is a bug in the loop, it skips the last element. Correct it.', typed: _code, look: _Look.whole, never: ['len(xs) - 1'], keeps: ['def total(xs):', '    result = 0', '    return result', '```python', 'Complexity: O(n)']),
   _Case('note', 'new-comment', 'Explain the code in one sentence below the block.', typed: _code, look: _Look.whole, need: [['sum', 'add', 'total']], keeps: ['def total(xs):', '    return result\n```'], order: ['    return result', 'Complexity: O(n)']),
-  _Case('note', 'new-why', 'Why is it O(n)?', typed: _code, look: _Look.same, need: [['once', 'each', 'every', 'one time', 'single']]),
+  _Case('note', 'new-why', 'Why is it O(n)?', typed: _code, look: _Look.same, need: [['once', 'each', 'every', 'one time', 'single', 'iterat', 'linear']]),
   _Case('note', 'new-addcode', 'Add a second function that finds the largest element.', typed: _code, look: _Look.whole, need: [['def '], ['max', 'largest']], keeps: ['def total(xs):', '    return result']),
   _Case('note', 'new-vocab', 'Fill in the missing translations.', typed: _vocab, look: _Look.whole, need: [['window'], ['kitchen']], never: ['?'], keeps: ['la maison = house', 'le jardin = garden'], order: ['la fenêtre', 'la cuisine', 'le jardin']),
   _Case('note', 'new-sort', 'Sort the words alphabetically by the French noun, ignoring the article.', typed: _vocab, look: _Look.whole, order: ['la cuisine', 'la fenêtre', 'le jardin', 'la maison']),

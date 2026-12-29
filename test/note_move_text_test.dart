@@ -156,6 +156,15 @@ void main() {
     expect(d.text, '- Ball\n- Auto: 20 m/s');
   });
 
+  test('headings sent a level up keep theirs while the title above them stays', () {
+    final c = _text('# Cell\n\n## ATP\nPower.\n\n## Nucleus\nDNA.');
+    arrangeNoteText([c], '# Nucleus\nDNA.\n# New\n# ATP\nPower.');
+    expect(c.text, '# Cell\n\n## Nucleus\nDNA.\n## New\n## ATP\nPower.');
+    final d = _text('## A\none\n\n## B\ntwo');
+    arrangeNoteText([d], '# B\ntwo\n## A\none');
+    expect(d.text, '# B\ntwo\n## A\none', reason: 'asked for like that');
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

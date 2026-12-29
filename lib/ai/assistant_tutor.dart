@@ -263,7 +263,7 @@ extension AssistantTutor on AssistantChat {
   String? get _aboutLastChange {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : null);
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? AiTexts.putBack.fill() : null));
   }
 
   /// Whether the answer before the one that is being written changed the open note.

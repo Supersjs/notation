@@ -49,6 +49,13 @@ bool meansOther(String request) => _other.hasMatch(_words(_plain(request)).join(
 final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\w+ )?one|wrong (?:one|line|row|section|paragraph|word|place|heading|title)|ich mein(?:t)?e|meinte ich|gemeint|falsche[nrs]?|je voulais dire|je parlais de|pas (?:le|la|celui|celle)|'
     r'me referia|queria decir|no (?:el|la) (?:primer|segund|otr)\w*|intendevo|volevo dire|non (?:il|la) (?:prim|second|altr)\w*)\b');
 
+/// Whether [request] wants back what was there before the last change ("put the old title back").
+bool wantsBack(String request) => RegExp(
+        r'\b(?:(?:put|bring|get|want|give me) (?:\w+ ){0,5}?back\b|restore|revert|undo|as it was|like it was|how it was|(?:the|my) (?:old|previous|original) (?:\w+ ){0,2}?(?:back|again)|'
+        r'ruckgangig|rueckgaengig|wiederherstell\w*|stell\w* (?:\w+ ){0,5}?wieder her|zuruck|zurueck|(?:den|die|das) alte[nr]? \w+|wie (?:es )?vorher|'
+        r'remets|remettre|retablis|retablir|annule|comme avant|(?:l )?ancien(?:ne)? \w+|restaura|deshaz|como antes|(?:el|la) anterior|vuelve a poner|ripristina|annulla|rimetti|come prima)\b')
+    .hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [request] is short and points back to what was just said ("write that down", "more about it").
 bool pointsBack(String request) {
   final words = _words(_plain(request));
