@@ -936,7 +936,12 @@ bool _standsAlone(String t, int at, {required bool after}) {
 bool _headingAt(String t, int at) => _headingLevel(t.substring(at, _lineEnd(t, at))) > 0;
 
 /// [text] as it is put on lines of its own: without the line breaks a model writes around it, and without a lone space before it.
-String asOwnLines(String text) => text.trim().isEmpty ? text : text.replaceAll(_outerBreaks, '').replaceFirst(RegExp(r'^ (?=[^\s\-*+>\d])'), '');
+String asOwnLines(String text) => text.trim().isEmpty ? text : _fencesApart(text.replaceAll(_outerBreaks, '').replaceFirst(RegExp(r'^ (?=[^\s\-*+>\d])'), ''));
+
+/// [text] with the marks of its code blocks on lines of their own ("Example: ```sql" and what follows would be no code).
+String _fencesApart(String text) => text.contains('\n') && text.contains('```')
+    ? text.replaceAllMapped(RegExp(r'^([^`\n]*[^`\s])[ \t]*(```[\w+#-]*)[ \t]*$', multiLine: true), (m) => '${m[1]}\n${m[2]}')
+    : text;
 
 /// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
 /// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.

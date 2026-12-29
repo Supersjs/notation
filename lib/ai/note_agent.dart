@@ -479,6 +479,25 @@ List<String> _movedLines(String before, String after) {
   return moved;
 }
 
+/// Fails when [text] has the mark of a picture that is not in [note]: a model that has none writes one that shows nothing, and says it is there.
+void _noPicture(String text, String note) {
+  for (final m in RegExp(r'!\[[^\]\n]*\]\(([^)\n]*)\)').allMatches(text)) {
+    if (note.contains(m[0]!) || RegExp(r'^\s*https?://').hasMatch(m[1]!)) continue;
+    throw ToldError(tr('A picture cannot be added like this'), 'Nothing was changed: "${m[0]}" shows no picture. You cannot add a picture that you were not given: tell the user so, and that they can put it into the note themselves.');
+  }
+}
+
+/// Fails when the whole line [find] of [note] would become a line that stands somewhere else in it already: who swaps two lines like that
+/// has one of them twice and has lost the other.
+void _notInPlaceOf(String note, String find, String to) {
+  final from = find.trim(), line = to.trim(), words = _wordsOf(line);
+  if (line.length < 5 || words.length < 3 || from.contains('\n') || line.contains('\n') || line.startsWith('|') || _wordsOf(from) == words) return;
+  final lines = [for (final l in note.split('\n')) l.trim()];
+  if (!lines.any((l) => _wordsOf(l) == _wordsOf(from)) || !lines.any((l) => _wordsOf(l) == words)) return;
+  throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was changed: "${_shortened(line)}" is in the note already. It would stand there twice, and "${_shortened(from)}" would be lost. '
+      'To swap or move lines, call note.arrange with all the lines in the new order. If the other place is a change of yours that was not meant, call note.undo first. If the line is to stand there twice, call this again with "twice": true.');
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -605,6 +624,7 @@ final agentTools = <AgentTool>[
     },
     run: (api, args) async {
       final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
+      _noPicture(text, await _noteText(api));
       final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
       final after = top ? null : args['after'], before = top ? null : args['before'], at = top ? 'start' : args['at'];
       if (args['twice'] != true) {
@@ -773,6 +793,7 @@ final agentTools = <AgentTool>[
       'find': _string('The text to replace, copied exactly from the note.'),
       'replacement': _string('What to put there instead.'),
       'all': _flag('Replace it everywhere, not only the first place.'),
+      'twice': _flag('Only when the new line is in the note already and is to stand there twice.'),
     }, required: ['find', 'replacement']),
     preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true, keepNumbers: true)),
     permission: ExtensionPermission.noteWrite,
@@ -786,7 +807,9 @@ final agentTools = <AgentTool>[
     },
     run: (api, args) async {
       final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
+      _noPicture(to, await _noteText(api));
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
+      if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;

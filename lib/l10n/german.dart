@@ -3554,6 +3554,7 @@ const germanTexts = <String, String>{
   'When a note is to be put in order': 'Wenn eine Notiz geordnet werden soll',
   'When a change was not wanted': 'Wenn eine Änderung nicht gewollt war',
   'When what was written is to be shorter, longer or simpler': 'Wenn das Geschriebene kürzer, länger oder einfacher sein soll',
+  'A picture cannot be added like this': 'Ein Bild kann so nicht hinzugefügt werden',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated': 'Wenn etwas berechnet werden soll',

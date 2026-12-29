@@ -123,6 +123,9 @@ void main() {
       insertNoteText([c], added, after: after);
       expect(c.text, '## Loops\nA for loop:\n```python\nfor x in y:\n    print(x)\n```\n$added\n\n## Next', reason: after);
     }
+    expect(asOwnLines('Example: ```sql\nSELECT 1;\n```'), 'Example:\n```sql\nSELECT 1;\n```');
+    expect(asOwnLines('```sql\nSELECT 1;```'), '```sql\nSELECT 1;\n```');
+    expect(asOwnLines('Write `x` or\n```y``` here'), 'Write `x` or\n```y``` here');
     final closing = _text(loops);
     insertNoteText([closing], '\n```\nA while loop:\n$added', after: 'print(x)');
     expect(closing.text, '## Loops\nA for loop:\n```python\nfor x in y:\n    print(x)\n```\nA while loop:\n$added\n\n## Next');

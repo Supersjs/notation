@@ -379,7 +379,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       final h = _Editor('## Noyau\nADN.\n\n## Noyau (suite)\nMembrane.');
       expect(await named('note.moveText').run(h, {'text': 'Membrane.', 'after': 'ADN.'}), contains('"## Noyau (suite)" has no lines under it'));
       final c = _Editor(books);
-      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
+      await expectLater(named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.arrange'))));
+      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma', 'twice': true}), contains('twice now'));
+      final tick = _Editor('- [ ] free fall\n- [ ] sheet 3');
+      expect(await named('note.replaceText').run(tick, {'find': '- [ ] free fall', 'replacement': '- [x] free fall'}), startsWith('Done'));
+      await expectLater(named('note.insertText').run(tick, {'text': '![blackboard]()'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('shows no picture'))));
     });
 
     test('the note is put in order in one call, and the model is told which lines it lost', () async {

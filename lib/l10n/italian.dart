@@ -3384,6 +3384,7 @@ const italianTexts = <String, String>{
   'When a note is to be put in order': 'Quando una nota va messa in ordine',
   'When a change was not wanted': 'Quando una modifica non era voluta',
   'When what was written is to be shorter, longer or simpler': 'Quando ciò che è stato scritto deve essere più breve, più lungo o più semplice',
+  'A picture cannot be added like this': 'Un’immagine non si può aggiungere così',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated': 'Quando c’è qualcosa da calcolare',

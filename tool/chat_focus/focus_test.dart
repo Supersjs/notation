@@ -292,7 +292,7 @@ const _cases = [
   _Case('note', 'real-expand', 'Make the second sentence a bit longer with an example.', typed: _typos, look: _Look.whole, need: [['1789'], ['tax']], never: ['very little. in july'], order: ['1789', 'In July']),
   _Case('note', 'real-empty', 'Write a short overview of photosynthesis with three headings.', typed: '', look: _Look.whole, need: [['# '], ['light'], ['calvin', 'dark', 'glucose', 'sugar']]),
   _Case('note', 'real-nothing', 'What is in this note?', typed: '', look: _Look.same, need: [['empty', 'nothing', 'no text', "n't", 'not', 'no ']]),
-  _Case('chat', 'real-below', 'No, directly below the line about ribosomes.', typed: _biology, first: ['Add a line at the end that says what lysosomes do.'], look: _Look.whole, order: ['Seite 34', 'Ribosomen', 'ysosom', 'Seite 41', 'Prüfung am']),
+  _Case('chat', 'real-below', 'No, directly below the line about ribosomes.', typed: _biology, first: ['Add a line at the end that says what lysosomes do.'], look: _Look.whole, order: ['Seite 34', 'Ribosomen', 'Lyso', 'Seite 41', 'Prüfung am']),
   _Case('chat', 'real-lastonly', 'Undo only the last change.', typed: _physics, first: ['Tick off free fall.', 'Rename the heading To do to Tasks.'], look: _Look.whole, order: ['### To do', '- [x] repeat free fall', '- [x] hand in sheet 3']),
   // (some words of the note are selected)
   _Case('note', 'mark-shorter', 'Make this shorter.', selected: 'The third normal form: every column depends on the key.', look: _Look.whole, need: [['normal form', '3nf', 'depend']], never: ['third normal form: every column depends on the key.'], keeps: ['A primary key names each row', 'A join combines the rows', '## Transactions']),
@@ -360,7 +360,7 @@ const _cases = [
   _Case('note', 'tab-ask', 'Which of them does not flow into a sea in the north?', typed: _table, look: _Look.same, need: [['danube'], ['rhone']]),
   _Case('note', 'meet-tasks', 'Turn the three lines about who does what into tasks.', typed: _meeting, look: _Look.whole, need: [['- [ ] jonas'], ['- [ ] lea'], ['- [ ] mia']], keeps: ['Topic is water in cities', 'Next meeting: 10 December, 14:00']),
   _Case('note', 'meet-move', 'The next meeting is one day later, same time.', typed: _meeting, look: _Look.whole, need: [['11 december, 14:00']], keeps: ['Group project, 3 December'], never: ['10 december']),
-  _Case('chat', 'meet-mail', 'A bit friendlier, and mention the maps.', typed: _meeting, first: ['Write a short message to the group with the next date. Here in the chat.'], look: _Look.same, need: [['map'], ['december']]),
+  _Case('chat', 'meet-mail', 'A bit friendlier, and mention the maps.', typed: _meeting, first: ['Write a short message to the group with the next date. Here in the chat.'], look: _Look.same, need: [['map'], ['december', '10 dec']]),
   _Case('note', 'fr-merge', 'Mets les deux parties sur le noyau ensemble.', typed: _cours, look: _Look.whole, keeps: ["Le noyau contient l'ADN."], order: ['## Noyau', "d'une double membrane.", '## Mitochondries', "Elles produisent l'ATP.", '## A revoir'], never: ['(suite)']),
   _Case('note', 'fr-quiz', 'Pose-moi une question sur les mitochondries.', typed: _cours, look: _Look.same, need: [['?']]),
   _Case('chat', 'fr-undo', "Non, remets l'ancien titre.", typed: _cours, first: ['Change le titre de la section "A revoir" en "Devoirs".'], look: _Look.whole, keeps: ['## A revoir\nLa mitose'], never: ['devoirs']),
