@@ -4,7 +4,7 @@ const _tell = {
       'add put make write change delete remove move rename explain tell give show please fix correct translate summarise summarize more again shorter longer all about into below above after before under undo '
       'in if only every each one two three first last same other opposite there here no yes but so than any some missing fill sort order ignoring use take leave keep words word line lines sentence sentences heading headings title list need want help start me example summary bring thanks',
   'German': 'der die das und ist sind war waren nicht mit von zu den dem des ein eine einen einer eines im auf für als auch sich bei oder wird werden dass aus nach zum zur sie es ich du mir mich mein meine meiner '
-      'meinen was warum wieso wie wann wer wo welche welcher kann kannst könntest soll bitte füge schreib schreibe mach mache lösche ändere entferne verschiebe erkläre erklär erzähl gib zeig nimm ergänze ersetze '
+      'meinen einheit beispiel beispiele aufgabe aufgaben hausaufgabe hausaufgaben was warum wieso wie wann wer wo welche welcher kann kannst könntest soll bitte füge schreib schreibe mach mache lösche ändere entferne verschiebe erkläre erklär erzähl gib zeig nimm ergänze ersetze '
       'übersetze fasse zusammen mehr nochmal kürzer länger darüber davon noch hier alle rückgängig unter über nur machen fertig seite '
       'in wenn jede jeden jedes jeder zwei drei erste ersten letzte letzten alles kein keine hat habe haben wurde ja nein aber so dann da dort abschnitt absatz satz zeile überschrift liste sortiere beantworte bring stelle',
   'French': 'le la les et de des du est sont un une que qui dans pour avec sur pas par au aux ce cette ses son sa en il elle je tu moi mon ma mes me quoi pourquoi comment quand où quel quelle peux pourrais '
@@ -21,7 +21,15 @@ final _words = {for (final e in _tell.entries) e.key: e.value.split(' ').toSet()
 
 /// The language of what a person asks, by its English name: that of the first of [messages] (the newest first) that shows one. Words
 /// in quotation marks are not counted, since they are often the note's. Null when none of them is clear.
-String? requestLanguage(Iterable<String> messages) {
+String? requestLanguage(Iterable<String> messages) => _languageOf(messages, surely: false);
+
+/// The language a note is written in, by its English name. Formulas, code and single letters say nothing about it, and it is only named
+/// when it is clear: a note taken for one in another language is gone on with in that language. Null otherwise.
+String? noteLanguage(String note) => _languageOf([
+      note.replaceAll(RegExp(r'^\s*(```|~~~)[\s\S]*?^\s*\1', multiLine: true), ' ').replaceAll(RegExp(r'\$\$[^$]*\$\$|\$[^$\n]*\$|`[^`\n]*`|\\[a-zA-Z]+|https?://\S+'), ' ').replaceAll(RegExp(r'(?<!\p{L})\p{L}(?!\p{L})', unicode: true), ' '),
+    ], surely: true);
+
+String? _languageOf(Iterable<String> messages, {required bool surely}) {
   for (final message in messages) {
     final text = message.toLowerCase().replaceAll(RegExp('"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»'), ' ');
     final count = {for (final l in _words.keys) l: 0};
@@ -32,6 +40,7 @@ String? requestLanguage(Iterable<String> messages) {
     }
     final ranked = count.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final most = ranked[0].value, next = ranked[1].value;
+    if (surely) return most >= 2 && most >= next * 2 || most >= 6 && most >= next + 3 ? ranked[0].key : null;
     if (most >= 1 && next == 0 || most >= next + 2 || most >= 3 && most > next) return ranked[0].key;
   }
   return null;

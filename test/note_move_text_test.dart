@@ -143,6 +143,16 @@ void main() {
     expect('---'.allMatches(c.text), hasLength(2), reason: 'rows of a table that is there');
   });
 
+  test('a row goes on with the table above it, and the words of a list line go with their mark', () {
+    final c = _text('| T | t |\n|---|---|\n| 50 | 7 |\n\nSource: atlas');
+    insertNoteText([c], '| 60 | 5 |', before: 'Source: atlas');
+    expect(c.text, '| T | t |\n|---|---|\n| 50 | 7 |\n| 60 | 5 |\n\nSource: atlas');
+    expect(gapAtEnd('| T | t |\n|---|---|\n| 50 | 7 |', '| 60 | 5 |'), '\n');
+    final d = _text('- Auto: 20 m/s\n- Ball\n- Auto: 20 m/s');
+    replaceNoteText([d], 'Auto: 20 m/s', '');
+    expect(d.text, '- Ball\n- Auto: 20 m/s');
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

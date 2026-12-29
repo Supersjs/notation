@@ -461,6 +461,9 @@ bool _cutLines(RichInlineTextController c, int start, int end) {
   while (end > start && t[end - 1] == '\n') {
     end--;
   }
+  // (all the words of a line of a list: its mark goes with them)
+  final top = _lineStart(t, start);
+  if (start > top && start == top + lineMarkLength(t.substring(top, _lineEnd(t, start)))) start = top;
   if (start == end || _lineStart(t, start) != start || _lineEnd(t, end) != end) return false;
   _cut(c, start, end, lines: true);
   return true;
@@ -772,6 +775,8 @@ String gapAtEnd(String now, String text) {
   // ("la porte = ?" is a word to learn too)
   bool short(String l) => l.trim().isNotEmpty && l.length <= 60 && !RegExp(r'^\s*(?:[#|>$`{\[]|---)|[.!:;|`$]\s*$|(?<![=:\u2013-]\s?)\?\s*$').hasMatch(l);
   final mark = _listKind(lines.last);
+  // (another row of the table)
+  if (_isRow(lines.last) && _isRow(first) && !RegExp(r'^[\s|:\-]+$').hasMatch(text.trimLeft().split('\n').skip(1).firstOrNull ?? 'x') && !apart) return now.endsWith('\n') ? '' : '\n';
   final goesOn = mark != null ? mark == _listKind(first) : lines.length > 2 && !text.trim().contains('\n') && _listKind(first) == null && short(first) && lines.sublist(lines.length - 3).every(short);
   if (goesOn && !apart) return now.endsWith('\n') ? '' : '\n';
   return now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n');
@@ -928,6 +933,15 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
   final t = gap.c.text;
   text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
   if (!t.substring(gap.after ? _lineStart(t, gap.at) : gap.at).trimLeft().startsWith('|')) text = _withTableRule(text);
+  // (rows named by what stands below or beside the table: they go on with it, or they would be no table)
+  if (text.split('\n').every(_isRow) && !text.contains(RegExp(r'^[\s|:\-]+$', multiLine: true))) {
+    final above = t.substring(0, gap.at).trimRight(), row = above.substring(_lineStart(above, above.length));
+    int cells(String l) => RegExp(r'(?<!\\)\|').allMatches(l.trim()).length;
+    if (_isRow(row) && cells(row) == cells(text.split('\n').first) && above.length < gap.at) {
+      gap.c.replaceRanges([(start: above.length, end: above.length, text: '\n$text')]);
+      return;
+    }
+  }
   // (a paragraph next to one that has empty lines around it gets one too)
   final apart = _standsAlone(t, gap.at, after: gap.after) && _plainLine(text.trimLeft().split('\n').first);
   final space = apart || (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';

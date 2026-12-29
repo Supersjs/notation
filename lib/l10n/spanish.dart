@@ -3383,6 +3383,7 @@ const spanishTexts = <String, String>{
   'Assistant: a change was asked for and none was made': 'Asistente: se pidió un cambio y no se hizo ninguno',
   'When a note is to be put in order': 'Cuando hay que ordenar una nota',
   'When a change was not wanted': 'Cuando un cambio no era deseado',
+  'When what was written is to be shorter, longer or simpler': 'Cuando lo escrito debe ser más corto, más largo o más sencillo',
   'When mistakes are to be corrected': 'Cuando hay que corregir errores',
   'When something else was meant than what was changed': 'Cuando se quería decir otra cosa que lo cambiado',
   'When handwriting is to be changed': 'Cuando hay que cambiar texto escrito a mano',

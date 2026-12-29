@@ -77,6 +77,20 @@ void main() {
     }
     expect(correctsChange('Sorry, I meant the title of the second section, not the first.'), isTrue);
     expect(correctsChange('Sorry, shorter please'), isTrue);
+    for (final m in ['And now in the note, please.', 'Und jetzt in die Notiz, bitte', 'Et maintenant dans la note', 'The next meeting is one day later, same time.', 'Das Treffen ist um eine Stunde verschoben']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Is it in the note?', 'What is in the note', 'The exam is in one week', 'The second train is faster than the first']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
+    expect(asksForOtherForm('Under keys please'), isFalse);
+    for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {
+      expect(saysItChanged(a), isTrue, reason: a);
+    }
+    for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
+      expect(saysItChanged(a), isFalse, reason: a);
+    }
     expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
     expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
     expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);

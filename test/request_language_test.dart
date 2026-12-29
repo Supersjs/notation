@@ -38,6 +38,13 @@ void main() {
     expect(requestLanguage(['# Kinematics\nA car brakes from 20 m/s with a = -4 m/s^2.\nStopping time: t = 5 s\n- [ ] repeat free fall']), isNot(anyOf('German', 'French', 'Spanish', 'Italian')));
   });
 
+  test('formulas, code and single letters are no language, and a doubtful one is not named', () {
+    expect(noteLanguage('# Mechanik\n\n## Kraft\n\$F = m \\cdot a\$\n\n## Energie\n\$E_{kin} = m v^2\$\n- Ball: 0.5 kg'), isNull);
+    expect(noteLanguage('# Mechanik\n\$E_{kin} = m v^2\$\nEinheit: Joule\n\n## Beispiele\n- Auto: 1000 kg'), 'German');
+    expect(noteLanguage('```python\nfor x in the_list:\n    if x is not y: do()\n```\nZeta'), isNull);
+    expect(noteLanguage('Il Rinascimento nasce a Firenze nel Quattrocento, e non è solo una questione di arte.'), 'Italian');
+  });
+
   test('words quoted from the note do not count, and a message without a language takes that of the one before', () {
     expect(requestLanguage(['Delete "Die Prüfung ist im April und nicht im Mai".']), 'English');
     expect(requestLanguage(['Übersetze „the cat is on the mat“']), 'German');

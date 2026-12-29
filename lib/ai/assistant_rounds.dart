@@ -519,6 +519,17 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
+      // (no change was asked for in words the app knows, but the answer says that one was made, and none was)
+      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingTried.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       // (nothing at all came back, which happens now and then: asked once more, the same way)
       if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
         silent = true;

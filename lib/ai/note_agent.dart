@@ -394,6 +394,32 @@ String? _completes(String note, String text, List<Object?> place) {
   return null;
 }
 
+/// The headings of [note] that have nothing under them.
+Set<String> _emptyHeadings(String note) {
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  final heading = RegExp(r'^(#{1,6}) ');
+  return {
+    for (final (i, l) in lines.indexed)
+      if (heading.firstMatch(l) case final m? when i + 1 >= lines.length || (heading.firstMatch(lines[i + 1])?[1]!.length ?? 9) <= m[1]!.length) l,
+  };
+}
+
+/// Fails when lines of [to] stand in [note] outside of [find] already, while [to] is several lines: more was written anew than is
+/// replaced (the whole table for its first row), and the rest would be there twice.
+void _notBeside(String note, String find, String to) {
+  final lines = [for (final l in to.split('\n')) if (l.trim().length >= 12 && !RegExp(r'^[\s|:\-]+$').hasMatch(l)) l.trim()], from = note.indexOf(find.trim());
+  if (from < 0 || lines.length < 2) return;
+  final rest = [for (final l in '${note.substring(0, from)}\n${note.substring(from + find.trim().length)}'.split('\n')) l.trim()];
+  String cell(String l) => l.split('|')[1].trim().toLowerCase();
+  bool row(String l) => l.startsWith('|') && l.endsWith('|') && l.length > 2 && cell(l).length > 1;
+  final again = [for (final l in lines) if (rest.contains(l) || row(l) && !find.contains(l) && row(find.trim().split('\n').first) && rest.any((r) => row(r) && cell(r) == cell(l))) l];
+  if (again.isEmpty) return;
+  throw ToldError(
+    tr('This line is in the note already: "{text}"', {'text': _shortened(again.first)}),
+    'Nothing was replaced: "${_shortened(again.first)}" is in the note below or above the text you named, and would be there twice. "find" has to be all the lines that the new text takes the place of (for a table: all of its rows), or "replacement" only what takes the place of "find".',
+  );
+}
+
 /// How many lines of [note] say in plain text what a row of the table [text] says.
 int _linesAsRows(String note, String text) {
   String plain(String l) => RegExp(r'[\p{L}\p{N}?]+', unicode: true).allMatches(l.toLowerCase()).map((m) => m[0]).join(' ');
@@ -513,6 +539,10 @@ final agentTools = <AgentTool>[
         await api.insertText(text);
       }
       final told = await _withPlace(api, 'Done: the text was added.', text);
+      // (a few words put under a line of a list, which were to complete it)
+      if (after is String && !text.contains('\n') && text.length < 60 && RegExp(r'^\p{Ll}', unicode: true).hasMatch(text) && RegExp(r'^\s*(?:[-*+]|\d+[.)]) ', multiLine: true).hasMatch((await _noteText(api)).split('\n').where((l) => _wordsOf(l) == _wordsOf(after)).firstOrNull ?? '')) {
+        return '$told\nIt is a line of its own below "${_shortened(after)}" now, and not in that line. Was it to complete that line? Then call note.undo or delete it, and write the whole line with note.replaceText.';
+      }
       if (_linesAsRows(await _noteText(api), text) case final n when n > 1) {
         return '$told\n$n lines of the note say the same as this table, in plain text, and are still there. Is the table to be in their place? Then delete those lines now with note.deleteText.';
       }
@@ -606,8 +636,10 @@ final agentTools = <AgentTool>[
       if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
       final (:text, :ink) = _typedOf(_text(args, 'text'));
       final to = _moveTo(args);
+      final bare = _emptyHeadings(await _noteText(api));
       final moved = await _told(() => (api as PlacingApi).moveText(text, after: to.after, before: to.before, atStart: to.start, atEnd: to.end));
-      return _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
+      final left = _emptyHeadings(await _noteText(api)).difference(bare);
+      return _withPlace(api, moved ? 'Done: the text was moved: it stands at the new place only, nothing is left to delete at the old one.${left.isEmpty ? '' : ' The heading "${left.first}" has no lines under it any more: if it is not needed now, delete it with note.deleteText.'}${ink ? _inkStays : ''}' : 'Nothing changed: the text stands there already.', text);
     },
   ),
   AgentTool(
@@ -630,6 +662,7 @@ final agentTools = <AgentTool>[
     },
     run: (api, args) async {
       final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
+      if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;

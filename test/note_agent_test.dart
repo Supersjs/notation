@@ -326,6 +326,12 @@ void main() {
       await expectLater(named('note.insertText').run(d, {'text': 'Raffaello: a painter', 'after': 'Raffaello'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.replaceText'))));
       expect(await named('note.insertText').run(d, {'text': '- Botticelli: a painter', 'after': 'Raffaello'}), startsWith('Done'));
       expect(await named('note.insertText').run(d, {'text': '| F | E |\n|---|---|\n| la maison | house |\n| le jardin | garden |'}), contains('2 lines of the note say the same'));
+      // (the whole table written for its first row, and a heading that is left alone)
+      final t = _Editor('| River | Km |\n|---|---|\n| Rhine | 1230 |\n| Rhone | 812 |\n\nSource: atlas');
+      await expectLater(named('note.replaceText').run(t, {'find': '| River | Km |', 'replacement': '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 | CH |\n| Rhone | 812 | F |'}), throwsA(isA<ToldError>()));
+      expect(await named('note.replaceText').run(t, {'find': '| River | Km |\n|---|---|\n| Rhine | 1230 |\n| Rhone | 812 |', 'replacement': '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 | CH |\n| Rhone | 812 | F |'}), startsWith('Done'));
+      final h = _Editor('## Noyau\nADN.\n\n## Noyau (suite)\nMembrane.');
+      expect(await named('note.moveText').run(h, {'text': 'Membrane.', 'after': 'ADN.'}), contains('"## Noyau (suite)" has no lines under it'));
       final c = _Editor(books);
       expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
     });

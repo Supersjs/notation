@@ -58,6 +58,16 @@ bool pointsBack(String request) {
 /// Whether [request] asks for the spelling or the grammar of what is there to be corrected.
 bool asksForSpelling(String request) => RegExp(r'\b(?:spellings?|typos?|grammar|misspell\w*|rechtschreib\w*|tippfehler\w*|schreibfehler\w*|grammatik\w*|orthographe|fautes?|ortograf\w*|ortografic\w*|errori di (?:battitura|ortografia)|faltas)\b').hasMatch(_plain(request));
 
+/// Whether [request] wants what was just written in another form: shorter, longer, simpler.
+bool asksForOtherForm(String request) => _words(_plain(request)).length <= 16 && RegExp(r'\b(?:shorter|longer|simpler|clearer|shorten|simplify|less detail|more detail|kurzer|kuerzer|langer|laenger|einfacher|ausfuhrlicher|ausfuehrlicher|plus (?:court|long|simple|clair)\w*|mas (?:cort|larg|breve|sencill|simple|clar)\w*|piu (?:cort|brev|lung|semplic|chiar)\w*)\b').hasMatch(_plain(request));
+
+/// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
+bool saysItChanged(String answer) => RegExp(
+        r"^\W*(?:done\W*$|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written)\b[^.\n]{0,160}\b(?:note|section|list|table)\b|"
+        r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
+        caseSensitive: false)
+    .hasMatch(answer.trim());
+
 /// Whether [request] speaks of handwriting.
 bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
 
@@ -193,6 +203,13 @@ final _phrases = [
   // ("the section about transactions should come first")
   '^(?:the|this|that|my) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:should|must|has to|needs to|ought to|belongs) (?:come |go |be |stand |sit |move )?(?:first|last|before|after|above|below|under|at the (?:very )?(?:top|end|start|bottom|beginning))\\b',
   '^(?:der|die|das|dieser|diese|dieses) (?:\\w+ ){0,3}?$_part (?:\\w+ ){0,5}?(?:soll|sollte|muss|gehort|gehoert) (?:\\w+ ){0,3}?(?:zuerst|zuletzt|nach oben|nach unten|an den anfang|ans ende|vor|nach|uber|ueber|unter)\\b',
+  // ("and now in the note, please")
+  r'^(?:(?:and|but|now|then|also|please|put|write) )*(?:in|into|to) (?:the|my|this) (?:note|notes|document)(?: (?:please|now|too|as well|then|instead))*$',
+  r'^(?:(?:und|aber|jetzt|nun|dann|auch|bitte) )*(?:in|zu) (?:die|der|meine|meiner|diese|dieser) notiz(?: (?:bitte|jetzt|auch|dann))*$',
+  r'^(?:(?:et|mais|maintenant|aussi) )*dans (?:la|ma|cette) note(?: (?:maintenant|aussi|s il te plait|stp|svp))*$|^(?:(?:y|pero|ahora|tambien) )*en (?:la|mi|esta) nota(?: (?:ahora|tambien|por favor))*$|^(?:(?:e|ma|ora|anche) )*(?:nella|in) (?:mia |questa )?nota(?: (?:ora|adesso|anche|per favore))*$',
+  // ("the next meeting is one day later", "das Treffen ist um eine Stunde verschoben")
+  r'^(?:the|our|my) (?:\w+ ){1,4}?(?:is|was|has been|got|will be) (?:now )?(?:(?:moved|postponed|cancelled|canceled|rescheduled|brought forward|pushed back)\b|(?:\w+ ){1,2}(?:minutes?|hours?|days?|weeks?) (?:later|earlier)\b)',
+  r'^(?:der|die|das|unser|unsere|mein|meine) (?:\w+ ){1,4}?(?:ist|wird|wurde|findet) (?:\w+ ){0,5}?(?:verschoben|abgesagt|vorverlegt|(?:minuten?|stunden?|tage?|wochen?) (?:spater|spaeter|fruher|frueher))(?: \w+)?$',
   r'^there should be (?:a|an|another) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph)\b',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part (?:should|must|needs to|has to|ought to) be (?:called|named|renamed|deleted|removed|moved|$_than)\\b|^the title (?:should|must) be ',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part needs? (?:a |an |some |more |better )*(?:heading|title|structure|order|table|example)s?\\b',

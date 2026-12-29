@@ -252,6 +252,7 @@ extension AssistantTutor on AssistantChat {
     if (note.isEmpty) return const [];
     return [
       if (_aboutLastChange case final about?) about else if (asksForOrder(said)) AiTexts.inOrder.fill(),
+      if (_lastChangedNote && asksForOtherForm(said)) AiTexts.otherForm.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
@@ -271,7 +272,7 @@ extension AssistantTutor on AssistantChat {
   }
 
   String? _writeIn(String note) {
-    final language = requestLanguage([note.length > 6000 ? note.substring(0, 6000) : note]);
+    final language = noteLanguage(note.length > 6000 ? note.substring(0, 6000) : note);
     return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
   }
 
