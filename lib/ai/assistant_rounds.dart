@@ -519,8 +519,8 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
-      // (no change was asked for in words the app knows, but the answer says that one was made, and none was)
-      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer)) {
+      // (no change was asked for in words the app knows, but the answer says that one was made, and none was. A bare "Done." after a search is about the search)
+      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer) && (split.text.trim().length > 8 || answer.steps.isEmpty)) {
         reminded = true;
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
