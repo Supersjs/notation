@@ -453,6 +453,32 @@ String? _completes(String note, String text, List<Object?> place) {
   return null;
 }
 
+/// The lines that stand elsewhere in [after] than in [before], beside the lines that kept their order: what a new order moved.
+List<String> _movedLines(String before, String after) {
+  List<String> lines(String t) => [for (final l in t.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  final a = lines(before), b = lines(after);
+  if (a.length > 300 || b.length > 300) return const [];
+  final longest = [for (var i = 0; i <= a.length; i++) List.filled(b.length + 1, 0)];
+  for (var i = a.length - 1; i >= 0; i--) {
+    for (var j = b.length - 1; j >= 0; j--) {
+      longest[i][j] = a[i] == b[j] ? longest[i + 1][j + 1] + 1 : (longest[i + 1][j] >= longest[i][j + 1] ? longest[i + 1][j] : longest[i][j + 1]);
+    }
+  }
+  final moved = <String>[];
+  var i = 0, j = 0;
+  while (i < a.length) {
+    if (j < b.length && a[i] == b[j]) {
+      i++;
+      j++;
+    } else if (j < b.length && longest[i][j + 1] > longest[i + 1][j]) {
+      j++;
+    } else {
+      moved.add(a[i++]);
+    }
+  }
+  return moved;
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -672,9 +698,13 @@ final agentTools = <AgentTool>[
       if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
       final (:text, :ink) = _orderOf(args);
       try {
+        final was = await _noteText(api);
         final (:changed, :apart) = await (api as PlacingApi).arrangeText(text);
+        final moved = changed ? _movedLines(was, await _noteText(api)) : const <String>[];
+        // (a line that was moved along, which nobody asked for: a model sees it when it is named)
+        final along = moved.length == 2 || moved.length == 3 ? ' ${moved.length} lines changed their place: ${moved.map((l) => '"${_shortened(l)}"').join(', ')}. If the user named only one of them, the others were to stay: put them back with note.moveText.' : '';
         final rest = apart.isEmpty ? '' : ' These lines were not in your text and stand where they stood, above or below it:\n${apart.take(15).map((l) => '- ${_shortened(l)}').join('\n')}${apart.length > 15 ? '\n- ...' : ''}\n';
-        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$rest${ink ? _inkStays : ''}';
+        return '${changed ? 'Done: the lines stand in the new order, none is lost.' : 'Nothing changed: the lines stand in this order already.'}$along$rest${ink ? _inkStays : ''}';
       } on ArrangeError catch (e) {
         // (a line or two that are new, and all the others are there: the order is made, and the new ones are put in)
         if (_newIn(text, e) case final split?) {

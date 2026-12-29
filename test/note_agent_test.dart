@@ -356,6 +356,11 @@ One thing.\n\nAnother, with $\nu$.'''});
       await expectLater(named('note.insertText').run(v, {'text': 'la cuisine = kitchen', 'after': 'le jardin'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('"la cuisine = ?" as "find"'))));
       expect(await named('note.insertText').run(v, {'text': 'When was it? In 1517.', 'after': 'When was it?', 'twice': true}), startsWith('Done'));
       expect(await named('note.insertText').run(v, {'text': 'la porte = door', 'after': 'la cuisine'}), startsWith('Done'));
+      // (lines that were moved along are named; one that was moved alone, or many, are not)
+      final o = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
+      expect(await named('note.arrange').run(o, {'text': '- a\n- b\nhome 34\nhome 41\ntodo\nexam'}), contains('2 lines changed their place: "home 34", "todo"'));
+      final one = _Editor('- a\nhome 34\ntodo\n- b\nhome 41\nexam');
+      expect(await named('note.arrange').run(one, {'text': '- a\n- b\nhome 34\ntodo\nhome 41\nexam'}), isNot(contains('changed their place')));
       // (a heading without its mark)
       final p = _Editor('- cell\n- page 34');
       expect(await named('note.arrange').run(p, {'text': '- cell\nHomework\n- page 34'}), contains('"Homework" is a line of plain text now'));

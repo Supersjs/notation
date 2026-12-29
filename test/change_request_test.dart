@@ -91,6 +91,12 @@ void main() {
     expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
     expect(asksToCalculate('Add the solution'), isFalse);
     expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
+    for (final m in ['Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', 'Responde en la nota a la pregunta.', 'Answer the question right below.', 'Réponds à la question juste en dessous.', 'Rispondi nella nota alla domanda.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Beantworte die Frage in der Notiz', 'Explain the line below', 'Erkläre den Satz darunter', 'Answer the question']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
     for (final m in ["Non, remets l'ancien titre.", 'Put the old title back', 'Stell das bitte wieder her', 'Undo that', 'Oh no, please put it back.']) {
       expect(wantsBack(m), isTrue, reason: m);
     }
