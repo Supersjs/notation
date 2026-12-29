@@ -56,6 +56,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "available" -> result.success(fastInk.available())
                 "begin" -> result.success(
                     fastInk.begin(
+                        call.argument<Number>("line")?.toInt() ?: 0,
                         call.argument<Number>("color")?.toInt() ?: 0,
                         call.argument<Double>("width") ?: 1.0,
                         call.argument<Double>("scale") ?: 1.0,
@@ -66,7 +67,7 @@ class MainActivity : FlutterFragmentActivity() {
                     ),
                 )
                 "end" -> {
-                    fastInk.end()
+                    fastInk.end(call.argument<Number>("line")?.toInt() ?: 0)
                     result.success(null)
                 }
                 "cancel" -> {

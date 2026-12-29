@@ -6,8 +6,7 @@ import android.opengl.EGL14
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.ViewGroup
@@ -35,15 +34,18 @@ import kotlin.math.pow
  *
  * A line begins with a DOWN (which native sees before Flutter has told it anything), so the points of the stylus line are kept from
  * the DOWN on and drawn when Flutter's `begin` arrives with colour and width. After the pen is up, the line stays on the overlay
- * (committed to the multi buffered layer) until `end`, which Flutter sends after the frame that has the finished line.
+ * (committed to the multi buffered layer) until `end`, which Flutter sends when it has drawn the frame that has the finished line. A
+ * next line may begin before that: the one before then stays on the screen under it, or it would blink.
  */
 class FastInk(private val activity: Activity) {
     private class Style(val color: Int, val width: Float, val sensitivity: Float, val curve: Float, val tilt: Float)
 
-    /** One picture of the line to draw: the points so far (x, y, pressure 0..1, lean 0..1), what is predicted, and how it looks. */
-    private class Frame(val points: FloatArray, val count: Int, val predicted: FloatArray, val predictedCount: Int, val style: Style)
+    /**
+     * One picture of the line to draw: the points so far (x, y, pressure 0..1, lean 0..1), what is predicted, and how it looks. A
+     * finished line also has the lines [before] it that Flutter does not show yet (the picture of the multi buffered layer replaces them).
+     */
+    private class Frame(val points: FloatArray, val count: Int, val predicted: FloatArray, val predictedCount: Int, val style: Style, val before: List<Frame> = emptyList())
 
-    private val ui = Handler(Looper.getMainLooper())
     private var surface: SurfaceView? = null
     private var renderer: GLFrontBufferedRenderer<Frame>? = null
     private var predictor: MotionEventPredictor? = null
@@ -51,13 +53,13 @@ class FastInk(private val activity: Activity) {
 
     // the stylus line being watched (all on the main thread)
     private var tracking = false
-    private var generation = 0
-    private var beganGeneration = -1
     private var points = FloatArray(4 * 256)
     private var count = 0
-    private var style: Style? = null
-    private var penUp = false
-    private var showing = false
+    private var style: Style? = null // (of the line being drawn here; null when there is none)
+    private var line = 0
+
+    // the finished lines that Flutter does not show yet, by their numbers
+    private val waiting = LinkedHashMap<Int, Frame>()
     private val origin = IntArray(2)
 
     /** Whether this device can draw the layer (Android 10, OpenGL ES 2); also makes the overlay, so that the first line is not slowed by it. */
@@ -87,22 +89,26 @@ class FastInk(private val activity: Activity) {
     }
 
     /** Flutter starts a line: how it looks. True when this layer draws it. */
-    fun begin(color: Int, width: Double, scale: Double, pixelRatio: Double, sensitivity: Double, curve: Double, tilt: Double): Boolean {
+    fun begin(line: Int, color: Int, width: Double, scale: Double, pixelRatio: Double, sensitivity: Double, curve: Double, tilt: Double): Boolean {
         if (!available() || !tracking) return false
         style = Style(color, (width * scale * pixelRatio).toFloat(), sensitivity.toFloat(), curve.toFloat(), tilt.toFloat())
-        beganGeneration = generation
-        showing = true
-        draw(final = penUp)
+        this.line = line
+        draw(final = false)
         return true
     }
 
-    /** Flutter has painted the line (or dropped it): after one more frame, so that Flutter's picture is on the screen, the overlay goes. */
-    fun end() {
-        val gen = generation
-        ui.postDelayed({
-            // (a line begun since is not this one's to clear)
-            if (gen == generation && beganGeneration == generation) clearNow()
-        }, 24)
+    /**
+     * Flutter has drawn the frame with the finished line. That frame may still wait behind the ones before it, so the line goes from the
+     * overlay some refreshes of the screen later: a little too long is not seen (the two lie on each other), too short is a blink.
+     */
+    fun end(line: Int) = afterRefreshes(REFRESHES) {
+        // (while the next line is being drawn nothing is cleared, that would hide it for a moment: its commit replaces the picture)
+        if (waiting.remove(line) != null && waiting.isEmpty() && style == null) renderer?.clear()
+    }
+
+    private fun afterRefreshes(n: Int, then: () -> Unit) {
+        if (n <= 0) return then()
+        Choreographer.getInstance().postFrameCallback { afterRefreshes(n - 1, then) }
     }
 
     /** Flutter dropped or cancelled the line before it finished: clears the overlay immediately. */
@@ -111,9 +117,8 @@ class FastInk(private val activity: Activity) {
     }
 
     private fun clearNow() {
-        showing = false
         style = null
-        beganGeneration = -1
+        waiting.clear()
         renderer?.clear()
     }
 
@@ -135,10 +140,8 @@ class FastInk(private val activity: Activity) {
                     tracking = false
                     return
                 }
-                if (showing) clearNow() // (the line before is gone from the overlay: Flutter has had its time)
-                generation++
+                if (style != null) clearNow() // (a line that never ended; a finished one stays until its `end`)
                 tracking = true
-                penUp = false
                 count = 0
                 predictor?.record(ev)
                 addPoint(ev, ev.x, ev.y)
@@ -155,14 +158,12 @@ class FastInk(private val activity: Activity) {
                 predictor?.record(ev)
                 addPoint(ev, ev.x, ev.y)
                 tracking = false
-                penUp = true
                 if (style != null) draw(final = true)
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (!tracking) return
                 tracking = false
-                penUp = true
-                if (showing) clearNow()
+                if (style != null) clearNow()
             }
             else -> {}
         }
@@ -210,8 +211,13 @@ class FastInk(private val activity: Activity) {
                 p.recycle()
             }
         }
-        r.renderFrontBufferedLayer(Frame(points.copyOf(count * 4), count, predicted, predictedCount, s))
-        if (final) r.commit() // (the finished line moves to the multi buffered layer, which keeps it on the screen until `end`)
+        val drawn = points.copyOf(count * 4)
+        r.renderFrontBufferedLayer(Frame(drawn, count, predicted, predictedCount, s, if (final) waiting.values.toList() else emptyList()))
+        if (final) {
+            r.commit() // (the finished line moves to the multi buffered layer, which keeps it on the screen until `end`)
+            waiting[line] = Frame(drawn, count, predicted, predictedCount, s)
+            style = null
+        }
     }
 
     /** The GL side. The front buffer keeps what was drawn, so every call clears it and draws the whole line again (with the guess at the end). */
@@ -228,7 +234,8 @@ class FastInk(private val activity: Activity) {
 
         override fun onDrawMultiBufferedLayer(eglManager: EGLManager, width: Int, height: Int, bufferInfo: BufferInfo, transform: FloatArray, params: Collection<Frame>) {
             // (only the last picture of the line is the whole line; its guess is empty, it was committed final)
-            paint(width, height, transform, params.toList().takeLast(1), clear = true)
+            val last = params.lastOrNull()
+            paint(width, height, transform, if (last == null) emptyList() else last.before + last, clear = true)
         }
 
         private fun paint(width: Int, height: Int, transform: FloatArray, frames: List<Frame>, clear: Boolean) {
@@ -368,5 +375,10 @@ class FastInk(private val activity: Activity) {
             GLES20.glCompileShader(shader)
             return shader
         }
+    }
+
+    private companion object {
+        /** Flutter has at most two frames on their way to the screen, and the one shown takes a refresh itself. */
+        const val REFRESHES = 3
     }
 }
