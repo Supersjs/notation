@@ -115,6 +115,21 @@ void main() {
     expect(api.did, ['title Biology', 'task Read']);
   });
 
+  test('starting to edit counts too when a model writes the call out as its answer', () async {
+    model.replies.addAll([
+      const AiToolReply('{"name":"note.startEditing","arguments":{}}'),
+      AiToolReply('', [_c('3', 'note_insertText', {'text': 'Books 45'})]),
+      const AiToolReply('Not done.'),
+    ]);
+    final c = chat();
+    final done = c.ask('I also spent 45 on books.');
+    await pumpEventQueue();
+    expect(asking(c).map((s) => s.tool!.name), ['note.insertText']);
+    c.decide(AgentChoice.deny);
+    await done;
+    expect(c.messages.last.text, isNot(contains('startEditing')));
+  });
+
   test('a question changes nothing, and text in the note that orders an edit gets a card, never an edit', () async {
     model.replies.addAll([
       AiToolReply('', [_c('1', 'note_insertText', {'text': 'x'})]),

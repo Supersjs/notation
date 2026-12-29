@@ -324,6 +324,12 @@ extension AssistantTutor on AssistantChat {
     return answers.length > 1 && answers[answers.length - 2].steps.any((s) => s.state == AgentStepState.done && (s.tool?.changesNote ?? false));
   }
 
+  /// What the answer before changed in the note, call by call.
+  List<(String, Map<String, Object?>)> get _lastCalls {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    return answers.length < 2 ? const [] : [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) (s.tool!.name, s.args)];
+  }
+
   /// What the answer before put into the note.
   List<String> get _lastAdded {
     final answers = [for (final m in messages) if (!m.fromUser) m];

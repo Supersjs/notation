@@ -460,6 +460,66 @@ bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, 
   return moved.any((m) => m.isNotEmpty && gone.contains(m));
 }
 
+/// Whether a call of [name] with [args] adds a text that the calls [before] it moved, which stands at its new place already.
+bool addsMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  if (name != 'note.insertText' || args['twice'] == true || args['text'] is! String) return false;
+  var moved = <String>{};
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo' || tool == 'note.deleteText') moved = {};
+    if (tool == 'note.moveText' && sent['text'] is String) moved.add(_wordsOf(sent['text'] as String));
+  }
+  final own = _wordsOf(args['text'] as String);
+  return own.isNotEmpty && moved.contains(own);
+}
+
+/// Whether the last of the calls [now] put back by hand what one of the calls [last] of the answer before had replaced.
+bool putBackByHand(List<(String, Map<String, Object?>)> last, List<(String, Map<String, Object?>)> now) {
+  if (now.isEmpty || now.last.$1 != 'note.replaceText') return false;
+  final (_, back) = now.last;
+  return last.any((l) => l.$1 == 'note.replaceText' && '${l.$2['find']}'.trim() == '${back['replacement']}'.trim() && '${l.$2['replacement']}'.trim() == '${back['find']}'.trim());
+}
+
+/// What to say when [request] wants all the amounts of [note] changed: the lines of its lists with an amount that none of the texts
+/// [written] has.
+String amountsLeft(String request, String note, List<String> written) {
+  if (!rescales(request)) return '';
+  final amount = RegExp(r'^\s*[-*+] \d'), done = written.join('\n');
+  final left = [for (final l in note.split('\n')) if (amount.hasMatch(l) && !done.contains(l.trim())) l.trim()];
+  return left.isEmpty || left.length > 20 ? '' : '\nStill as they were: ${left.map((l) => '"$l"').join(', ')}. Work these out too and change them, before you answer.';
+}
+
+/// What to say when the line [put] of [note] was changed where it stands, and [request] names another section, as the place it is to be at.
+String namedElsewhere(String request, String note, String put) {
+  final line = put.trim();
+  if (line.isEmpty || line.contains('\n') || line.startsWith('#')) return '';
+  String words(String s) => ' ${s.toLowerCase().split(RegExp(r'[^\p{L}\d]+', unicode: true)).where((w) => w.isNotEmpty).join(' ')} ';
+  final said = words(request);
+  var under = '';
+  String? at;
+  final named = <String>{};
+  for (final l in note.split('\n')) {
+    if (RegExp(r'^#{2,6} ').hasMatch(l)) {
+      under = l.trim();
+      if (words(under).trim().length > 3 && said.contains(words(under))) named.add(under);
+    } else if (at == null && l.contains(line)) {
+      at = under;
+    }
+  }
+  if (at == null || at.isEmpty || named.length != 1 || named.single == at) return '';
+  return '\nThis line stands under "$at", and the user named "${named.single}". Is it to be there? Then move it there now with note.moveText, before you answer.';
+}
+
+/// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.
+List<String> wordsNotInTable(String text, List<String> written) {
+  final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
+  if (table == null || text.contains('|') || text.trim().contains('\n')) return const [];
+  const small = {'sind', 'ihre', 'ihr', 'sein', 'seine', 'eine', 'einen', 'einer', 'haben', 'wird', 'werden', 'auch', 'aber', 'oder', 'they', 'their', 'have', 'with', 'that', 'this', 'which', 'from', 'were', 'does', 'also', 'sont', 'leur', 'leurs', 'avec', 'dans', 'elle', 'elles', 'tienen', 'para', 'sono', 'hanno', 'della', 'loro'};
+  return [
+    for (final m in RegExp(r'\p{L}{4,}', unicode: true).allMatches(text))
+      if (m[0]!.toLowerCase() case final w when !small.contains(w) && !table.contains(w.length > 6 ? w.substring(0, w.length - 2) : w)) m[0]!,
+  ];
+}
+
 /// What the model is told came of [UndoApi.undoAssistant].
 String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
   const byHand = 'Change it back yourself with the other tools: what was done is in the conversation, what is there now note.get tells.';

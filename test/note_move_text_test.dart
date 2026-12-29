@@ -91,6 +91,21 @@ void main() {
     expect(isTotal('- total freedom'), isFalse);
   });
 
+  test('what is still to be done after a change is seen in the note', () {
+    const cake = 'Serves 8\n- 400 g flour\n- 2 eggs\n\n1. Bake for 40 minutes.';
+    expect(amountsLeft('Make it for 8 people.', cake, ['Serves 8', '- 400 g flour']), allOf(contains('- 2 eggs'), isNot(contains('flour')), isNot(contains('Bake'))));
+    expect(amountsLeft('Fix the typo.', cake, const []), isEmpty);
+    const trip = '## Montag\n- 15 Uhr: Forum\n\n## Dienstag\n- 10 Uhr: Museen';
+    expect(namedElsewhere('Das Forum machen wir erst am Dienstag, um 15 Uhr.', trip, '15 Uhr: Forum'), contains('"## Dienstag"'));
+    expect(namedElsewhere('Das Forum am Montag ist um 15 Uhr.', trip, '15 Uhr: Forum'), isEmpty);
+    expect(addsMoved([('note.moveText', {'text': '  - Method', 'after': 'Analysis'})], 'note.insertText', {'text': '- Method'}), isTrue);
+    expect(addsMoved([('note.moveText', {'text': '- Method'}), ('note.undo', {})], 'note.insertText', {'text': '- Method'}), isFalse);
+    expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], [('note.replaceText', {'find': '## B', 'replacement': '## A'})]), isTrue);
+    expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
+    expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
+    expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+  });
+
   test('a line that is in the table above it too, and a column that is only a copy, are said', () {
     const table = '| Vulkan | Form | Lava |\n|---|---|---|\n| Schildvulkane | flach | dünnflüssig |\n| Schichtvulkane | steil | zäh |';
     expect(leftBesideTable('# Vulkane\n$table\nSchichtvulkane sind steil, ihre Lava ist zäh.\n\n## Beispiele', table), contains('"Schichtvulkane sind steil, ihre Lava ist zäh."'));

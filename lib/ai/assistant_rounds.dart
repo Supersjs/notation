@@ -494,7 +494,10 @@ extension _Rounds on AssistantChat {
         stopped();
         return false;
       }
-      if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
+      if (native && mayStart && (calls.any((c) => c.name == startEditing.name) || calls.isEmpty && RegExp('^\\W*(?:"name"\\s*:\\s*")?(?:${RegExp.escape(startEditing.name)}|${RegExp.escape(startEditing.wire)})\\b').hasMatch(split.text))) {
+        answer.text = '';
+        return true;
+      }
       // (a call that stands in the answer as text was not made, whatever the answer says)
       if (native && calls.isEmpty && !wroteCall && !cancel.cutOff && round + 1 < rounds && _writesCall(split.text, [...usable(), if (_followsChat) ...agentTools])) {
         wroteCall = true;
@@ -765,7 +768,7 @@ extension _Rounds on AssistantChat {
 
   /// Whether [text] has the call of one of [tools] in it that would change something ("note.replaceText {...}").
   static bool _writesCall(String text, List<AgentTool> tools) =>
-      tools.any((t) => !t.onlyReads && RegExp('(?:${RegExp.escape(t.name)}|${RegExp.escape(t.wire)})`?\\s*[({]').hasMatch(text));
+      tools.any((t) => !t.onlyReads && RegExp('(?:${RegExp.escape(t.name)}|${RegExp.escape(t.wire)})(?:`?\\s*[({]|"\\s*,\\s*"(?:arguments|parameters)")').hasMatch(text));
 
   /// Whether nothing that changes or makes something was tried in this turn: the note was only read, if anything.
   /// Whether all that [answer] did was to take a request back.
@@ -807,6 +810,18 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && turnsInto(turn.request) && !turn.answer.steps.any((s) => s.state == AgentStepState.done && const {'note.insertText', 'note.replaceText'}.contains(s.tool?.name)) && (done.add('turn 1') || done.add('turn 2') || done.add('turn 3'))) {
       return not(null, '${call.name}: nothing was deleted. Do it in one step, so that it stands where these lines stand now: call note.replaceText with all of the lines as "find" and what they are to become as "replacement". Everything the lines say has to be in it.');
     }
+    final made = [for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)];
+    if (addsMoved(made, tool.name, call.args)) return not(null, '${call.name}: nothing was added. You moved this text in this same request: it stands at its new place already, and would be there twice.');
+    if (tool.name == 'note.undo' && putBackByHand(_lastCalls, made)) {
+      return not(null, '${call.name}: nothing was taken back. You put back by hand already what your last answer had changed, and this would undo just that. Go on: do what the user meant now.');
+    }
+    // (a sentence that became a row of a table: what the table does not say would be lost with it. Said once)
+    if (tool.name == 'note.deleteText' && turnsInto(turn.request)) {
+      final lost = wordsNotInTable('${call.args['text'] ?? ''}', [for (final (_, a) in made) for (final k in const ['text', 'replacement']) if (a[k] is String) a[k] as String]);
+      if (lost.isNotEmpty && done.add('not in table')) {
+        return not(null, '${call.name}: nothing was deleted yet. The table does not say what this line says: ${lost.join(', ')} would be lost. Put that into the table first (a column more, for every row) with note.replaceText, then delete the line.');
+      }
+    }
     // (the same is wanted for something else as well: what was added before stays)
     if (const {'note.replaceText', 'note.deleteText'}.contains(tool.name) && wantsSameFor(turn.request)) {
       final find = '${call.args['find'] ?? call.args['text'] ?? ''}'.trim();
@@ -815,7 +830,7 @@ extension _Rounds on AssistantChat {
       }
     }
     // (text was to be added, and a line of the person would go for it. Said once, in case that is meant)
-    if (tool.name == 'note.replaceText' && turn.directly && asksToAdd(turn.request) && wipesLine('${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}') && done.add('adds')) {
+    if (tool.name == 'note.replaceText' && turn.directly && asksToAdd(turn.request) && wipesLine('${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}') && (done.add('adds') || done.add('adds 2'))) {
       return not(null, '${call.name}: not done yet. The user asked for text to be added, and this would take their own line "${call.args['find']}" out of the note. Leave it there: call note.insertText with your text and "after" that line. Only if they wanted that line gone, call note.replaceText again.');
     }
     // (asking the person the same thing twice is no use: the model is going round in circles)
@@ -1039,7 +1054,7 @@ extension _Rounds on AssistantChat {
       if (const {'note.undo', 'note.deleteText'}.contains(tool.name)) turn.done.removeWhere((k) => k != key && RegExp(r'^\["note\.(?:insertText|replaceText|moveText|arrange|setTitle|format)"').hasMatch(k));
       step.state = AgentStepState.done;
       final before = [for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)];
-      final lost = '${deletedForHeading(before, tool.name, call.args)}${stillToDo(turn.request, before, tool.name, call.args)}';
+      final lost = '${deletedForHeading(before, tool.name, call.args)}${stillToDo(turn.request, before, tool.name, call.args)}${await _afterwards(agent, turn, before, tool.name, call.args)}';
       return () {
         final told = '${_fit(call.name, result)}$lost';
         if (doc != null) _citable(turn.answer, doc, told);
@@ -1054,6 +1069,22 @@ extension _Rounds on AssistantChat {
       return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}$lost';
     } finally {
       _notify();
+    }
+  }
+
+  /// What is still to be done after the call of [name] with [args], as the note is now.
+  Future<String> _afterwards(NoteAgent agent, _Turn turn, List<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) async {
+    if (!turn.openNote) return '';
+    if (name == 'note.undo') {
+      final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
+      return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
+    }
+    if (name != 'note.replaceText' || args['replacement'] is! String) return '';
+    try {
+      final note = '${(await agent.api.note())['text']}', put = args['replacement'] as String;
+      return '${amountsLeft(turn.request, note, [put, for (final (_, a) in before) if (a['replacement'] is String) a['replacement'] as String])}${namedElsewhere(turn.request, note, put)}';
+    } catch (_) {
+      return '';
     }
   }
 
