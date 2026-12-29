@@ -87,6 +87,10 @@ class _MarginOverlayState extends State<MarginOverlay> {
   void initState() {
     super.initState();
     widget.model.wanted.addListener(_wanted);
+    // SizeChangedLayoutNotifier only fires when the size changes after initial layout; re-snapshot once after frame 1.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
