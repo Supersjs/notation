@@ -7,6 +7,7 @@ import 'package:notes/models/align_snap.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'close_editor.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -137,10 +138,14 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
-      await tester.pumpAndSettle();
+      // (a slow machine needs longer than any fixed wait to load the note)
+      for (var i = 0; i < 200 && find.text('Mover').evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      await settleEditor(tester);
 
       double left(String text) => tester.getTopLeft(find.text(text)).dx;
       final g = await tester.startGesture(
@@ -177,6 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(left('Mover') == left('Fixed'), snaps);
       expect(find.byKey(const ValueKey('align-lines')), findsNothing);
+      await closeEditor(tester); // (and the save of the moved box is done)
     }
 
     testWidgets(
