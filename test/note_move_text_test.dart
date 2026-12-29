@@ -74,6 +74,15 @@ void main() {
     expect(d.text, contains('every row.\nA right join keeps the others.\n\n## Keys'));
   });
 
+  test('a row written without the bars around it goes into the table all the same', () {
+    final c = _text('| T | t |\n|---|---|\n| 50 | 7,2 |\n\nEnd.');
+    insertNoteText([c], '60 | 4,8', after: '50 | 7,2');
+    insertNoteText([c], '| 70 | 2,9 |', after: '60 | 4,8');
+    expect(c.text, '| T | t |\n|---|---|\n| 50 | 7,2 |\n| 60 | 4,8 |\n| 70 | 2,9 |\n\nEnd.');
+    insertNoteText([c], 'Measured twice.', after: '70 | 2,9');
+    expect(c.text, contains('| 70 | 2,9 |\nMeasured twice.'));
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

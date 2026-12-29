@@ -25,8 +25,9 @@ bool goesOn(String request) {
 /// only asked right after an answer that changed the note because the person wanted it.
 bool correctsChange(String request) {
   if (request.contains('?')) return false;
-  final words = _words(_plain(request));
+  final said = _plain(request), words = _words(said);
   if (words.isEmpty || words.length > 14) return false;
+  if (_notWanted.hasMatch(words.join(' '))) return true;
   if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
@@ -34,6 +35,7 @@ bool correctsChange(String request) {
 
 const _pleasant = {'oh', 'hm', 'hmm', 'ok', 'okay', 'good', 'great', 'nice', 'please', 'a', 'bit', 'much', 'gut', 'schon', 'super', 'bitte', 'etwas', 'viel', 'bien', 'un', 'peu', 'poco', 'mucho', 'molto', 'bene', 'por', 'favor', 'per', 'favore', 'stp', 'svp'};
 const _knowing = {'what', 'why', 'who', 'when', 'where', 'which', 'tell', 'mean', 'means', 'thanks', 'thank', 'danke', 'merci', 'gracias', 'grazie', 'pourquoi', 'quoi', 'quel', 'quelle', 'que', 'porque', 'cual', 'perche', 'cosa', 'quale'};
+final _notWanted = RegExp(r'^(?:(?:no|but|nein|aber|non|mais) )?(?:i (?:did not|didn t|never) (?:want|ask for|mean) (?:that|this|it|you to)\b|(?:that|this|it) (?:was not|wasn t|is not|isn t) (?:what i (?:wanted|asked|meant)|supposed to)|das (?:wollte ich|sollte) (?:\w+ )?nicht\b|ich wollte (?:das |es )?(?:\w+ )?nicht\b)');
 const _corrects = {
   'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
   'under', 'below', 'above', 'after', 'before', 'at', 'in', 'further', 'higher', 'lower', //
@@ -148,6 +150,9 @@ final _phrases = [
   r'^(?:use|clarify|summari[sz]e|include) .*\bin (?:this|my) note$',
   r'^i (?:d like|would like|want|need) (?:a|an|another|some) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph|box)s? (?:\w+ ){0,6}?(?:above|below|under|before|after|at the (?:end|start|top|bottom)|in (?:the|my|this) note)\b',
   r'^i (?:d like|would like|want|need) (?:the|my|this|these|it) (?:\w+ ){0,5}?(?:to be )?(?:sorted|shorter|longer|simpler|clearer|deleted|removed|gone|moved|bold|numbered|underlined|corrected|fixed)$',
+  // ("I want this as a table"; "I need a table of this for tomorrow" is none)
+  r'^i (?:d like|would like|want) (?:this|that|it|these|them|everything|all (?:of )?(?:this|that|it)|the (?:note|words|lines|text|list)) as (?:a|an|one) (?:\w+ ){0,2}(?:table|list|paragraph|text|checklist)\b',
+  r'^ich (?:will|mochte|moechte|hatte|haette) (?:das|es|alles|dies|die (?:notiz|liste|zeilen|worter|woerter)) (?:hier )?(?:gern |gerne |lieber )?als (?:\w+ )?(?:tabelle|liste|stichpunkte|text|absatz|checkliste)\b',
   r'^there should be (?:a|an|another) (?:\w+ ){0,2}(?:heading|title|table|list|line|section|sentence|example|paragraph)\b',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part (?:should|must|needs to|has to|ought to) be (?:called|named|renamed|deleted|removed|moved|$_than)\\b|^the title (?:should|must) be ',
   '^(?:the|this|my) (?:\\w+ ){0,3}?$_part needs? (?:a |an |some |more |better )*(?:heading|title|structure|order|table|example)s?\\b',

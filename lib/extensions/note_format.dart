@@ -777,6 +777,15 @@ String? _listKind(String line) {
   return m == null ? null : (m[3] != null ? 'number' : (m[2] != null ? 'task' : 'bullet'));
 }
 
+/// [text] as rows of the table that the row [next] beside it is of, when it is written as such but for the bars around it ("60 | 4,8").
+String _asRows(String text, {required String next}) {
+  int cells(String l) => RegExp(r'(?<!\\)\|').allMatches(l.trim().replaceAll(RegExp(r'^\||(?<!\\)\|$'), '')).length + 1;
+  final lines = text.split('\n');
+  final row = next.trim();
+  if (!row.startsWith('|') || cells(row) < 2 || lines.any((l) => !l.contains('|') || cells(l) != cells(row))) return text;
+  return [for (final l in lines) '| ${l.trim().replaceAll(RegExp(r'^\||(?<!\\)\|$'), '').trim()} |'].join('\n');
+}
+
 /// Whether [line] is running text, whole sentences: no heading, list, quote, table, rule or formula, and no word on a line of its own.
 bool _plainLine(String line) => RegExp(r'[.!?\u2026][*"\u201c\u201d\u00bb)]*\s*$').hasMatch(line) && lineMarkLength(line) == 0 && _headingLevel(line) == 0 && !RegExp(r'^\s*(?:[|>`$\[{\\]|---)').hasMatch(line);
 
@@ -806,6 +815,7 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
   final gap = _gapFor(texts, text, after: after, before: before);
   // (a new section has an empty line around it where the sections of the note have one)
   final t = gap.c.text;
+  text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
   // (a paragraph next to one that has empty lines around it gets one too)
   final apart = _standsAlone(t, gap.at, after: gap.after) && _plainLine(text.trimLeft().split('\n').first);
   final space = apart || (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';

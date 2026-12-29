@@ -57,10 +57,10 @@ void main() {
   });
 
   test('a short correction right after a change', () {
-    for (final m in ['Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
+    for (final m in ['I did not want that in my note.', 'Das wollte ich nicht.', 'Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
       expect(correctsChange(m), isTrue, reason: m);
     }
-    for (final m in ['No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
+    for (final m in ['I did not understand that.', 'No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
       expect(correctsChange(m), isFalse, reason: m);
     }
   });
@@ -320,6 +320,8 @@ void main() {
       r'Bring back the old version.',
       r'Undo that.',
       r'Go back to the previous version.',
+      r'I want this as a table with two columns.',
+      r'Ich hätte das gern als Tabelle.',
       r'Actually, go back to how it was at the very beginning.',
       r'Put everything back to the way it was.',
       r'Mach alles wieder so wie am Anfang.',
@@ -495,6 +497,7 @@ void main() {
       r'Take the derivative of x squared.',
       r'Take a guess.',
       r'Go back to the previous question.',
+      r'I need a table of this for tomorrow, what would you put in it?',
       r'Get to how it was discovered.',
       r'Wie war es am Anfang?',
       r'Was it like that at the beginning?',
