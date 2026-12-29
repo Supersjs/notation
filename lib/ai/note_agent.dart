@@ -654,43 +654,56 @@ String _lostInTable(String from, String to) {
       if (!there.contains(m[0]!.toLowerCase().substring(0, m[0]!.length > 6 ? m[0]!.length - 2 : m[0]!.length))) m[0]!,
   };
   if (lost.isEmpty || lost.length > 12) return '';
-  return '\nWords of the lines you replaced that are not in the table: ${lost.join(', ')}. If one of them says something the lines were about, it is lost now: put it into the table (a column more, if it needs one) before you answer.';
+  return '\nWords of the lines you replaced that are not in the table: ${lost.join(', ')}. If one of them says something the lines were about, it is lost now: put it into the table (a column more, if it needs one) before you answer. The lines are gone, so "find" is the table now, all its rows as they are in the note.';
 }
 
-/// What to say when the line [text] was taken out of [before] at one place, and stands at another in [now]: which of the two went.
-String stillElsewhere(String before, String now, String text) {
-  final words = _wordsOf(text);
-  if (text.trim().contains('\n') || words.length < 3) return '';
-  List<({int at, String under})> places(String note) {
-    var under = '';
-    final found = <({int at, String under})>[];
-    for (final (i, l) in note.split('\n').indexed) {
-      if (RegExp(r'^#{1,6} ').hasMatch(l)) under = l.trim();
-      if (_wordsOf(l) == words) found.add((at: i, under: under));
-    }
-    return found;
+/// The headings of [note] under which the line [text] stands ('' above the first heading), when that is more than one.
+List<String> headingsOver(String note, String text) {
+  final words = _wordsOf(text), found = <String>{};
+  if (text.trim().contains('\n') || words.length < 3) return const [];
+  var under = '';
+  for (final l in note.split('\n')) {
+    if (RegExp(r'^#{1,6} ').hasMatch(l)) under = l.trim();
+    if (_wordsOf(l) == words) found.add(under);
   }
+  return found.length > 1 ? found.toList() : const [];
+}
 
-  final old = places(before), left = places(now);
-  if (left.isEmpty || old.length != left.length + 1) return '';
-  // (what stands before the line that went is where it was)
-  final went = [for (final (i, p) in old.indexed) if (i >= left.length || left[i].at != p.at || left[i].under != p.under) p].firstOrNull;
-  if (went == null || went.under == left.first.under) return '';
-  String named(String under) => under.isEmpty ? 'at the top' : 'under "$under"';
-  return '\nThe one ${named(went.under)} was deleted. The same line is still there ${named(left.first.under)}. If the other one was to go: call note.undo first, then note.deleteText with the line before it and this line together as "text".';
+/// The line [text] under the heading [under] of [note], with as many lines before it as make it the only place, and those lines alone.
+/// Null when it is not there.
+({String find, String keep})? lineUnder(String note, String text, String under) {
+  final lines = note.split('\n'), words = _wordsOf(text), title = _wordsOf(under);
+  var here = false;
+  for (final (i, l) in lines.indexed) {
+    if (RegExp(r'^#{1,6} ').hasMatch(l)) here = _wordsOf(l) == title;
+    if (!here || _wordsOf(l) != words) continue;
+    for (var from = i - 1; from >= 0; from--) {
+      final find = lines.sublist(from, i + 1).join('\n');
+      if (lines[from].trim().isNotEmpty && note.indexOf(find) == note.lastIndexOf(find)) return (find: find, keep: lines.sublist(from, i).join('\n'));
+    }
+  }
+  return null;
 }
 
 /// What to say when [text] was added to [note] and only says that something is on another day now ("The exam was moved by a week"), and
 /// the line above it has the day it was on.
 String oldDateStays(String note, String text) {
   final own = text.trim();
-  if (own.contains('\n') || !RegExp(r'\b(?:verschoben|verlegt|vorverlegt|postponed|rescheduled|(?:moved|pushed|put) (?:back|forward|by|to)|delayed|brought forward|report[ée]e?s?|repouss[ée]e?s?|avanc[ée]e?s?|aplazad[oa]s?|pospuest[oa]s?|adelantad[oa]s?|rinviat[oa]|spostat[oa]|posticipat[oa]|anticipat[oa])\b', caseSensitive: false).hasMatch(own)) return '';
+  if (own.contains('\n') || !_shifted.hasMatch(own)) return '';
   final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.lastIndexOf(own);
   if (at < 1) return '';
-  final day = RegExp(r'\b\d{1,2}[.:/]\s?(?:\d{1,2}|\p{L}{3,})|\b\d{1,2}(?:st|nd|rd|th)?\s(?:de\s)?\p{L}{3,}|\b\p{L}{3,}\s\d{1,2}\b', unicode: true);
-  if (!day.hasMatch(lines[at - 1])) return '';
+  if (!_day.hasMatch(lines[at - 1])) return '';
   return '\nThe line above it, "${lines[at - 1]}", still has the old day. If that is what was moved: work out the new day, write it into that line with note.replaceText, and delete the line you added, before you answer.';
 }
+
+/// What to say when the day in [from] was not changed but dropped in [to] ("The exam was moved by a week").
+String dayDropped(String from, String to) {
+  if (from.trim().contains('\n') || !_shifted.hasMatch(to) || !_day.hasMatch(from) || _day.hasMatch(to)) return '';
+  return '\nThe day is gone from this line now: it was "${from.trim()}". Work out the new day from it and write the line again with that day in place of the old one, before you answer.';
+}
+
+final _day = RegExp(r'\b\d{1,2}[.:/]\s?(?:\d{1,2}|\p{L}{3,})|\b\d{1,2}(?:st|nd|rd|th)?\s(?:de\s)?\p{L}{3,}|\b\p{L}{3,}\s\d{1,2}\b', unicode: true);
+final _shifted = RegExp(r'\b(?:verschoben|verlegt|vorverlegt|postponed|rescheduled|(?:moved|pushed|put) (?:back|forward|by|to)|delayed|brought forward|report[ée]e?s?|repouss[ée]e?s?|avanc[ée]e?s?|aplazad[oa]s?|pospuest[oa]s?|adelantad[oa]s?|rinviat[oa]|spostat[oa]|posticipat[oa]|anticipat[oa])\b', caseSensitive: false);
 
 /// What to say when the table [put] has a row for the line of [note] right below it too: only the line above was replaced by it.
 String leftBesideTable(String note, String put) {
@@ -913,7 +926,7 @@ bool _hasInk(String note, String heading) {
 }
 
 /// The typed text note.deleteText is to delete.
-({String text, bool ink}) _toDelete(Map<String, Object?> args) => _typedOf(_text(args, 'text', lone: args.keys.every((k) => k != 'section' && k != 'all')));
+({String text, bool ink}) _toDelete(Map<String, Object?> args) => _typedOf(_text(args, 'text', lone: args.keys.every((k) => k != 'section' && k != 'all' && k != 'under')));
 
 /// Where note.moveText is to put the text: exactly one place.
 ({String? after, String? before, bool start, bool end}) _moveTo(Map<String, Object?> args) {
@@ -1179,19 +1192,23 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${leftBesideTable(await _noteText(api), to)}${sameColumns(find.text, to)}${await _tableNow(api, to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${leftBesideTable(await _noteText(api), to)}${sameColumns(find.text, to)}${dayDropped(find.text, to)}${await _tableNow(api, to)}';
     },
   ),
   AgentTool(
     name: 'note.deleteText',
-    usage: 'note.deleteText {"text", "section"?, "all"?} : deletes text of the note: words, a line, or a whole section. "text" is copied '
+    usage: 'note.deleteText {"text", "section"?, "under"?, "all"?} : deletes text of the note: words, a line, or a whole section. "text" is copied '
         'exactly from the note; for a section it is the heading, with "section": true, which takes all the lines under it too; "all": true deletes it everywhere.',
     parameters: _schema({
       'text': _string('The text to delete, copied exactly from the note. For a section: its heading, with "section": true.'),
       'section': _flag('With a heading as the text: true deletes the heading and all the lines under it, false the heading alone.'),
+      'under': _string('Only when the same line is in the note more than once: the heading under which it is to be deleted.'),
       'all': _flag('Delete it everywhere, not only the first place.'),
     }, required: ['text']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true, keepNumbers: true)),
+    preview: (copies, args) => _changed(copies, () {
+      final place = args['under'] is String && args['all'] != true ? lineUnder(copies.map((c) => c.text).join('\n\n'), _toDelete(args).text, args['under'] as String) : null;
+      place != null ? replaceNoteText(copies, place.find, place.keep, keepNumbers: true) : replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true, keepNumbers: true);
+    }),
     permission: ExtensionPermission.noteWrite,
     describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_toDelete(args).text)})),
     run: (api, args) async {
@@ -1205,8 +1222,18 @@ final agentTools = <AgentTool>[
       }
       final all = args['all'] == true, whole = args['section'] == true ? section : null, written = whole != null && _hasInk(await _noteText(api), whole.split('\n').first);
       final lines = text.trim().split('\n'), was = await _noteText(api);
+      final place = !all && whole == null && args['under'] is String ? lineUnder(was, text, args['under'] as String) : null;
+      // (the same line at two places: the wrong one would go, or both one after the other)
+      if (!all && whole == null && place == null) {
+        final over = headingsOver(was, text);
+        if (over.isNotEmpty) {
+          throw ToldError(tr('This line is in the note more than once: "{text}"', {'text': _shortened(text)}), 'Nothing was deleted yet: "${_shortened(text)}" is in the note ${over.length} times, ${[for (final h in over) h.isEmpty ? 'above the first heading' : 'under "$h"'].join(' and ')}. '
+              'Which one is to go? Call note.deleteText again with "under": the heading of the one to delete. The others stay.');
+        }
+      }
       final n = await _told(() async {
         try {
+          if (place != null) return await api.replaceText(place.find, place.keep);
           return await api.replaceText(whole ?? text, '', all: all);
         } on TextNotFound {
           // (a section whose heading was deleted before: the rest of it is what is left to delete)
@@ -1214,7 +1241,7 @@ final agentTools = <AgentTool>[
           return api.replaceText(lines.skip(1).join('\n').trim(), '', all: all);
         }
       });
-      return 'Done: ${whole != null ? 'the whole section was deleted, the heading and all the lines under it' : 'deleted in $n ${n == 1 ? 'place' : 'places'}'}.${section != null && whole == null ? ' That was the heading alone: the lines under it are still there.' : ''}${all || whole != null ? '' : stillElsewhere(was, await _noteText(api), text)}${ink || written ? _inkStays : ''}';
+      return 'Done: ${whole != null ? 'the whole section was deleted, the heading and all the lines under it' : 'deleted in $n ${n == 1 ? 'place' : 'places'}'}.${section != null && whole == null ? ' That was the heading alone: the lines under it are still there.' : ''}${place == null ? '' : ' It was the one under "${args['under']}"; the same line elsewhere is still there, as it was.'}${ink || written ? _inkStays : ''}';
     },
   ),
   AgentTool(

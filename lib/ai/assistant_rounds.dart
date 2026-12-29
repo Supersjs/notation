@@ -807,6 +807,10 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && turnsInto(turn.request) && !turn.answer.steps.any((s) => s.state == AgentStepState.done && const {'note.insertText', 'note.replaceText'}.contains(s.tool?.name)) && (done.add('turn 1') || done.add('turn 2') || done.add('turn 3'))) {
       return not(null, '${call.name}: nothing was deleted. Do it in one step, so that it stands where these lines stand now: call note.replaceText with all of the lines as "find" and what they are to become as "replacement". Everything the lines say has to be in it.');
     }
+    // (text was to be added, and a line of the person would go for it. Said once, in case that is meant)
+    if (tool.name == 'note.replaceText' && turn.directly && asksToAdd(turn.request) && wipesLine('${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}') && done.add('adds')) {
+      return not(null, '${call.name}: not done yet. The user asked for text to be added, and this would take their own line "${call.args['find']}" out of the note. Leave it there: call note.insertText with your text and "after" that line. Only if they wanted that line gone, call note.replaceText again.');
+    }
     // (asking the person the same thing twice is no use: the model is going round in circles)
     // (the same text for the note is the same call, wherever it is to go: a text that was added is not added once more elsewhere)
     final key = jsonEncode([call.name, tool.name == 'note.insertText' && call.args['text'] is String ? (call.args['text'] as String).trim() : call.args]);

@@ -223,6 +223,12 @@ void main() {
     for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
       expect(saysItChanged(a), isFalse, reason: a);
     }
+    expect(asksToAdd('Write an opening for my part and put it there.'), isTrue);
+    expect(asksToAdd('Rewrite the opening of my part.'), isFalse);
+    expect(asksToAdd('Schreib den Satz um.'), isFalse);
+    expect(wipesLine('I open the debate. Two minutes.', 'Good morning, everyone. Phones belong in schools.'), isTrue);
+    expect(wipesLine('I open the debate. Two minutes.', 'I open the debate. Two minutes.\nGood morning.'), isFalse);
+    expect(wipesLine('My opening goes here:', 'Good morning, everyone.'), isFalse);
     expect(asksForChange('Group the plants by how often they need water.'), isTrue);
     expect(asksForChange('Group theory in one sentence'), isFalse);
     expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);

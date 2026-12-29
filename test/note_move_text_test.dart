@@ -75,11 +75,15 @@ void main() {
     expect(d.text, contains('every row.\nA right join keeps the others.\n\n## Keys'));
   });
 
-  test('of two equal lines it is said which one went, and a day that is over is named', () {
-    const before = '## For\n- quick\n- parents can call\n\n## Against\n- parents can call\n- cheating';
-    expect(stillElsewhere(before, '## For\n- quick\n\n## Against\n- parents can call\n- cheating', 'parents can call'), allOf(contains('under "## For" was deleted'), contains('still there under "## Against"')));
-    expect(stillElsewhere(before, '## For\n- quick\n- parents can call\n\n## Against\n- cheating', 'parents can call'), contains('under "## Against" was deleted'));
-    expect(stillElsewhere(before, '## For\n- parents can call\n\n## Against\n- parents can call\n- cheating', '- quick'), isEmpty);
+  test('of equal lines the place of each is known, and a day that is over is named', () {
+    const note = '## For\n- quick\n- parents can call\n\n## Against\n- parents can call\n- cheating';
+    expect(headingsOver(note, 'parents can call'), ['## For', '## Against']);
+    expect(headingsOver(note, '- quick'), isEmpty);
+    expect(headingsOver('## For\n- quick\n- quick', '- quick'), isEmpty);
+    expect(lineUnder(note, 'parents can call', 'Against'), (find: '## Against\n- parents can call', keep: '## Against'));
+    expect(lineUnder(note, 'parents can call', '## My part'), isNull);
+    expect(dayDropped('Prüfung am 14. Januar, Raum HG 12', 'Prüfung wurde verschoben, Raum HG 12'), contains('14. Januar'));
+    expect(dayDropped('Prüfung am 14. Januar', 'Prüfung am 21. Januar (verschoben)'), isEmpty);
     expect(oldDateStays('Prüfung am 14. Januar, Raum HG 12\nDie Prüfung wurde verschoben.', 'Die Prüfung wurde verschoben.'), contains('14. Januar'));
     expect(oldDateStays('Exam: 3 May\nBring a pen.', 'Bring a pen.'), isEmpty);
     expect(oldDateStays('Fast unbegrenzt.\nThe class was moved to Friday.', 'The class was moved to Friday.'), isEmpty);

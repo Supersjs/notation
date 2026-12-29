@@ -3401,6 +3401,7 @@ const spanishTexts = <String, String>{
   'When the user answers a question of the assistant': 'Cuando se responde a una pregunta del asistente',
   '{question} is the question the latest answer ended with': '{question} es la pregunta con la que terminó la última respuesta',
   'Assistant: a change that is only claimed': 'Asistente: un cambio que solo se afirma',
+  'This line is in the note more than once: "{text}"': 'Esta línea está más de una vez en la nota: «{text}»',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

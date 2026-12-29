@@ -241,6 +241,21 @@ bool saysItChanged(String answer) => RegExp(
         caseSensitive: false)
     .hasMatch(answer.trim());
 
+/// Whether [request] asks for text to be written or added, and not for what is there to become something else.
+bool asksToAdd(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return RegExp(r'\b(?:write|add|insert|schreib\w*|erganz\w*|ergaenz\w*|fug\w*|ecris|ecrivez|ajoute\w*|escribe|anade|agrega|scrivi|aggiungi)\b').hasMatch(said) &&
+      !RegExp(r'\b(?:rewrite|re write|instead|replace\w*|translat\w*|reword\w*|rephras\w*|better|shorter|longer|simpler|clearer|change|correct|fix|again|new version|out|as|anew|differently|statt|stattdessen|ersetz\w*|ubersetz\w*|uebersetz\w*|um|neu|anders|besser|kurzer|kuerzer|als|remplace\w*|traduis\w*|reecris|mieux|comme|reemplaza|traduce|mejor|como|sostituisci|traduci|riscrivi|meglio|come)\b').hasMatch(said);
+}
+
+/// Whether putting [to] in the place of the line [from] leaves nothing of what it said.
+bool wipesLine(String from, String to) {
+  Set<String> of(String s) => {for (final w in _words(_plain(s))) if (w.length > 3) w};
+  final was = of(from);
+  if (from.trim().contains('\n') || was.length < 2 || _words(from).length < 4 || to.trim().isEmpty || RegExp(r'(?:[:=?]|\.\.\.|\u2026)\W*$|\b(?:todo|tbd|xxx)\b', caseSensitive: false).hasMatch(from.trim())) return false;
+  return was.intersection(of(to)).length * 3 < was.length;
+}
+
 /// Whether [request] speaks of handwriting.
 bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
 
