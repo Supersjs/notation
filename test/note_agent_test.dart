@@ -45,7 +45,7 @@ class _Note extends ExtensionApi {
   @override
   Future<void> insertTextAt(String t, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], t, after: after, before: before, atStart: atStart);
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all, keepNumbers: true);
   @override
   Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
   @override
@@ -291,6 +291,12 @@ void main() {
       expect(await tool.run(two, {'text': '- railways'}), contains('in the section "## Questions". Was it meant for another section?'));
       expect(await tool.run(two, {'text': '- steam', 'after': '- coal'}), isNot(contains('another section')));
       expect(await tool.run(_Editor('# History\nCoal.'), {'text': 'Steam.'}), isNot(contains('another section')));
+      // (line breaks written as two characters are line breaks, but not in a formula or in code)
+      final broken = _Editor('One.');
+      await tool.run(broken, {'text': r'A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'});
+      expect(broken.body.text, endsWith('A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'));
+      await tool.run(broken, {'text': r'$a \neq b$ and $\nabla f$, print("a\n")'});
+      expect(broken.body.text, endsWith(r'$a \neq b$ and $\nabla f$, print("a\n")'));
       // (the name over the text, as the model reads it, is its top)
       final top = _Editor('One.\nTwo.');
       await tool.run(top, {'text': 'Zero.', 'after': '[Document]'});

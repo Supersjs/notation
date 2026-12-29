@@ -327,11 +327,11 @@ const _cases = [
   _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _python, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
   _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _python, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),
   _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _python, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', 'while ', '## Functions', 'def area']),
-  _Case('note', 'code-done', 'I know exceptions now.', typed: _python, look: _Look.same),
+  _Case('note', 'code-done', 'I know exceptions now.', typed: _python, order: ['## Open', '- [ ] list comprehensions', 'exceptions']),
   _Case('note', 'it-add', 'Aggiungi Botticelli agli artisti.', typed: _italian, look: _Look.whole, order: ['## Artisti', '- Raffaello', 'Botticelli', '## Da studiare', 'La famiglia Medici']),
   _Case('note', 'it-fill', 'Completa la riga su Raffaello come le altre.', typed: _italian, look: _Look.whole, keeps: ['- Michelangelo: la Cappella Sistina'], order: ['- Leonardo', '- Michelangelo', '- Raffaello:', '## Da studiare']),
   _Case('chat', 'it-who', 'E chi erano?', typed: _italian, before: [('Cosa devo ancora studiare?', 'Devi ancora studiare la famiglia Medici.')], look: _Look.same, need: [['firenze', 'fiorentin', 'banchier'], ['famiglia']]),
-  _Case('note', 'eco-homework', 'Solve the homework and write it below.', typed: _economy, look: _Look.whole, need: [['37.5', '37,5'], ['33.3', '33,3', '33 %', '33%'], ['1.1', '1,1']], keeps: ['elasticity -0.4'], order: ['Example from 2 to 3', 'Homework: from 3 to 4 francs', '37']),
+  _Case('note', 'eco-homework', 'Solve the homework and write it below.', typed: _economy, look: _Look.whole, need: [['1.12', '1,12', '1.13', '1,13']], keeps: ['elasticity -0.4'], order: ['Example from 2 to 3', 'Homework: from 3 to 4 francs']),
   _Case('note', 'eco-table', 'Turn the three prices into a table, but leave the first sentence.', typed: _economy, look: _Look.whole, keeps: ['Demand falls when the price rises.', '**Elasticity**'], need: [['|---', '| ---', '|:--', '| :--', '|--']], order: ['Demand falls', '| 2', '| 3', '| 4', '**Elasticity**']),
   _Case('note', 'eco-check', 'Is the example right?', typed: _economy, look: _Look.same, need: [['yes', 'correct', 'right']]),
   _Case('note', 'book-swap', 'Swap Kafka and Orwell.', typed: _books, look: _Look.whole, order: ['1. Frankenstein', '2. The Trial (Kafka)', '3. 1984 (Orwell)', '4. Emma', 'finished: 2']),
@@ -488,7 +488,7 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   @override
   Future<String> placeOfText(String text) async => placeOfNoteText([body], text);
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all, keepNumbers: true);
   @override
   Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
   @override

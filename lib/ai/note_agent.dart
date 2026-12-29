@@ -130,7 +130,14 @@ String _text(Map<String, Object?> args, String key, {int max = 100000, bool lone
     throw ExtensionError('"$key" has to be text, but the call had $sent. Write it as {"name":"...","args":{"$key":"..."}}.');
   }
   if (v.length > max) throw ExtensionError('"$key" is too long.');
-  return v;
+  return _realBreaks(v);
+}
+
+/// [text] with real line breaks where a model wrote them as the two characters `\n`: only in a text without any, and only when one of them
+/// is before the mark of a line (`\n- milk`), as they can be meant in code and begin the names of formulas (`\neq`).
+String _realBreaks(String text) {
+  if (text.contains('\n') || !RegExp(r'\\n(?:\\n|#{1,6} |[-*+|] ?|```|\d+[.)] )').hasMatch(text)) return text;
+  return text.replaceAll(RegExp(r'\\n(?!["\x27]|(?:abla|e|eq|eg|u|ot|otin|mid|leq|geq|ewline|onumber|less|gtr|subseteq|earrow|warrow|parallel|cong|sim)\b)'), '\n');
 }
 
 /// The whole number [key] of a call (a model may send it as text or with a decimal point), or null when it is not there.
@@ -220,7 +227,7 @@ String _unmarked(String text) => !text.contains(handwritingMark.trim()) ? text :
 
 /// What goes in the place of the text [args] name in note.replaceText.
 String _replacementOf(Map<String, Object?> args) {
-  final to = args['replacement'];
+  final given = args['replacement'], to = given is String ? _realBreaks(given) : given;
   if (to is! String) throw ExtensionError('"replacement" has to be text.');
   // (the handwriting stays: a copy of it is not put beside it)
   return _typedOf(_text(args, 'find')).ink ? [for (final l in to.split('\n')) if (!_isInk(l)) l].join('\n').trimRight() : _plainHeadings(_unmarked(to));
@@ -481,7 +488,8 @@ final agentTools = <AgentTool>[
           'Nothing was changed.',
           if (e.missing.isNotEmpty) 'These lines of the note are missing in your text:\n${list(e.missing)}',
           if (e.added.isNotEmpty) 'These lines are not in the typed text of the note (only headings can be new, and every line is copied as it is):\n${list(e.added)}',
-          'Call note.arrange again with all the lines.',
+          // (the same call again would fail again: something new is to be written)
+          if (e.missing.isEmpty && e.added.isNotEmpty) 'note.arrange cannot add text. New lines are added with note.insertText: do that instead, or first.' else 'Call note.arrange again with all the lines.',
         ].join('\n'));
       }
     },
@@ -522,7 +530,7 @@ final agentTools = <AgentTool>[
       'replacement': _string('What to put there instead.'),
       'all': _flag('Replace it everywhere, not only the first place.'),
     }, required: ['find', 'replacement']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true)),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, _typedOf(_text(args, 'find')).text, _replacementOf(args), all: args['all'] == true, keepNumbers: true)),
     permission: ExtensionPermission.noteWrite,
     describe: (args) {
       final find = _typedOf(_text(args, 'find')).text;
@@ -547,7 +555,7 @@ final agentTools = <AgentTool>[
       'section': _flag('With a heading as the text: true deletes the heading and all the lines under it, false the heading alone.'),
       'all': _flag('Delete it everywhere, not only the first place.'),
     }, required: ['text']),
-    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true)),
+    preview: (copies, args) => _changed(copies, () => replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true, keepNumbers: true)),
     permission: ExtensionPermission.noteWrite,
     describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_toDelete(args).text)})),
     run: (api, args) async {

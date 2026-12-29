@@ -467,8 +467,12 @@ bool _cutLines(RichInlineTextController c, int start, int end) {
 }
 
 /// Replaces [find] in [texts] with [replacement], where it is first found (with [all]: everywhere it is written like that), and says
-/// how many times. Fails with [ExtensionError] when it is not there.
-int replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
+/// how many times. Fails with [ExtensionError] when it is not there. Numbered lists that gain or lose lines are numbered on
+/// ([keepNumbers], see [_numbered]).
+int replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false, bool keepNumbers = false}) =>
+    keepNumbers ? _numbered(texts, () => _replaceNoteText(texts, find, replacement, all: all), onlyWhenLinesChange: true) : _replaceNoteText(texts, find, replacement, all: all);
+
+int _replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
   if (find.isEmpty) throw ExtensionError('"find" is empty.');
   var count = 0;
   if (all) {
@@ -492,7 +496,8 @@ int replaceNoteText(List<RichInlineTextController> texts, String find, String re
     if (found == null) continue;
     // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
     if (replacement.isEmpty && _cutLines(c, found.start, found.end)) return 1;
-    c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, replacement), selection: TextSelection.collapsed(offset: found.start + replacement.length));
+    final put = _tableApart(c.text, found, replacement);
+    c.value = TextEditingValue(text: c.text.replaceRange(found.start, found.end, put), selection: TextSelection.collapsed(offset: found.start + put.length));
     return 1;
   }
   throw TextNotFound(find, texts);
@@ -772,6 +777,104 @@ String gapAtEnd(String now, String text) {
   return now.endsWith('\n\n') ? '' : (now.endsWith('\n') ? '\n' : '\n\n');
 }
 
+final _fence = RegExp(r'^\s*(?:```|~~~)', multiLine: true);
+
+/// Where a text with a block of code of its own goes that was to go to [at] of [t]: not into the block that is there, and not between
+/// a line that announces it ("A loop:") and the block.
+int _outsideCode(String t, int at, {required bool after}) {
+  int? open;
+  var start = 0;
+  for (final line in t.split('\n')) {
+    final end = start + line.length;
+    if (_fence.hasMatch(line)) {
+      if (open == null) {
+        open = start;
+      } else {
+        final announced = open > 0 && at == open - 1 && t.substring(_lineStart(t, at), at).trimRight().endsWith(':');
+        if (after && (announced || at > open && at < end)) return end;
+        if (!after && at > open && at <= start) return open;
+        open = null;
+      }
+    }
+    start = end + 1;
+  }
+  return at;
+}
+
+bool _isRow(String line) => line.trim().length > 2 && line.trim().startsWith('|') && line.trim().endsWith('|');
+
+/// [text] with the line under its first row that makes a table of rows, when that was left out.
+String _withTableRule(String text) {
+  final lines = text.split('\n'), first = lines.indexWhere(_isRow);
+  if (first < 0 || first + 1 >= lines.length || !_isRow(lines[first + 1]) || RegExp(r'^[\s|:\-]+$').hasMatch(lines[first + 1])) return text;
+  final cells = RegExp(r'(?<!\\)\|').allMatches(lines[first].trim()).length - 1;
+  return (lines..insert(first + 1, '|${' --- |' * cells}')).join('\n');
+}
+
+/// [replacement] as it goes in the place of [found] in [t]: a table that takes the place of running text needs lines of its own.
+String _tableApart(String t, TextRange found, String replacement) {
+  if (!_isRow(replacement.trim().split('\n').first) || t.substring(_lineStart(t, found.start), _lineEnd(t, found.end)).contains('|')) return replacement;
+  final above = t.substring(_lineStart(t, found.start), found.start), below = t.substring(found.end, _lineEnd(t, found.end));
+  final beside = found.start > 0 && above.isEmpty && _isRow(t.substring(_lineStart(t, found.start - 1), found.start - 1));
+  final table = beside ? replacement : _withTableRule(replacement);
+  return '${above.trim().isEmpty ? '' : '\n\n'}$table${below.trim().isEmpty ? '' : '\n\n'}';
+}
+
+typedef _Numbers = ({List<({int start, int end, int number, String text})> items, bool runsOn});
+
+/// The numbered lists of [t]: their items one below the other, with what is indented under them; and whether each number follows the last.
+List<_Numbers> _numberedLists(String t) {
+  final lists = <_Numbers>[];
+  var items = <({int start, int end, int number, String text})>[];
+  int? indent;
+  var fenced = false;
+  void close() {
+    if (items.length > 1) lists.add((items: items, runsOn: [for (var i = 1; i < items.length; i++) items[i].number == items[i - 1].number + 1].every((ok) => ok)));
+    items = [];
+    indent = null;
+  }
+
+  var at = 0;
+  for (final line in t.split('\n')) {
+    if (_fence.hasMatch(line)) fenced = !fenced;
+    final m = fenced ? null : RegExp(r'^([ \t]*)(\d{1,4})[.)] ').firstMatch(line), depth = line.length - line.trimLeft().length;
+    if (m != null && (indent == null || depth == indent)) {
+      indent = depth;
+      items.add((start: at + m[1]!.length, end: at + m[1]!.length + m[2]!.length, number: int.parse(m[2]!), text: line.substring(m[1]!.length + m[2]!.length).trim()));
+    } else if (indent == null || line.trim().isEmpty || depth <= indent!) {
+      close();
+    }
+    at += line.length + 1;
+  }
+  close();
+  return lists;
+}
+
+/// Does [change] and numbers on the lists it added to, took from or put in another order: only those whose numbers ran on before.
+T _numbered<T>(List<RichInlineTextController> texts, T Function() change, {bool onlyWhenLinesChange = false}) {
+  final before = [for (final c in texts) c.text];
+  final result = change();
+  final ran = [for (final t in before) ..._numberedLists(t).where((l) => l.runsOn)];
+  if (ran.isEmpty) return result;
+  for (final (i, c) in texts.indexed) {
+    if (c.text == before[i] || onlyWhenLinesChange && '\n'.allMatches(c.text).length == '\n'.allMatches(before[i]).length) continue;
+    final edits = <({int start, int end, String text})>[];
+    for (final list in _numberedLists(c.text)) {
+      final now = {for (final item in list.items) item.text};
+      final was = ran.where((l) => l.items.where((item) => now.contains(item.text)).length * 2 >= math.min(l.items.length, now.length)).firstOrNull;
+      if (was == null) continue;
+      // (the second half of a list that was parted goes on from the first; one whose first item is gone begins with its number)
+      final first = was.items.first, headless = list.items.first.number > first.number && !c.text.contains(first.text);
+      if (list.runsOn && !headless) continue;
+      for (final (n, item) in list.items.indexed) {
+        if (item.number != first.number + n) edits.add((start: item.start, end: item.end, text: '${first.number + n}'));
+      }
+    }
+    c.replaceRanges(edits);
+  }
+  return result;
+}
+
 String? _listKind(String line) {
   final m = RegExp(r'^\s*(?:([-*+]) (\[[ xX]\] )?|(\d+)[.)] )').firstMatch(line);
   return m == null ? null : (m[3] != null ? 'number' : (m[2] != null ? 'task' : 'bullet'));
@@ -804,7 +907,10 @@ String asOwnLines(String text) => text.trim().isEmpty ? text : text.replaceAll(_
 
 /// Puts [text] into the first of [texts] that has the line [after] or [before] is on (see [_placeOf]), on a line of its own after or
 /// before that line; or at the start of the first text ([atStart]). Fails with [TextNotFound] when the line is not there.
-void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
+void insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) =>
+    _numbered(texts, () => _insertNoteText(texts, text, after: after, before: before, atStart: atStart));
+
+void _insertNoteText(List<RichInlineTextController> texts, String text, {String? after, String? before, bool atStart = false}) {
   // (it gets a line of its own here: line breaks written around it would tear a list apart)
   text = asOwnLines(text);
   if (atStart) {
@@ -812,10 +918,12 @@ void insertNoteText(List<RichInlineTextController> texts, String text, {String? 
     c.replaceRanges([(start: 0, end: 0, text: c.text.isEmpty ? text : '$text\n')]);
     return;
   }
-  final gap = _gapFor(texts, text, after: after, before: before);
+  var gap = _gapFor(texts, text, after: after, before: before);
+  if (_fence.hasMatch(text)) gap = (c: gap.c, at: _outsideCode(gap.c.text, gap.at, after: gap.after), after: gap.after);
   // (a new section has an empty line around it where the sections of the note have one)
   final t = gap.c.text;
   text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
+  if (!t.substring(gap.after ? _lineStart(t, gap.at) : gap.at).trimLeft().startsWith('|')) text = _withTableRule(text);
   // (a paragraph next to one that has empty lines around it gets one too)
   final apart = _standsAlone(t, gap.at, after: gap.after) && _plainLine(text.trimLeft().split('\n').first);
   final space = apart || (_headingLevel(text.trimLeft().split('\n').first) > 0 || !gap.after && _headingAt(t, gap.at)) && RegExp(r'\n\n#{1,6} ').hasMatch(t) ? '\n\n' : '\n';
@@ -873,7 +981,10 @@ void _cut(RichInlineTextController c, int start, int end, {required bool lines})
 /// Moves the passage of [texts] that [what] names (see [_passageAt]) after or before the line that is named, or to the start or the end
 /// of the text it is in, with its formatting. False when it stands there already. When something is not there it fails with an
 /// [ExtensionError], and nothing has changed.
-bool moveNoteText(List<RichInlineTextController> texts, String what, {String? after, String? before, bool atStart = false, bool atEnd = false}) {
+bool moveNoteText(List<RichInlineTextController> texts, String what, {String? after, String? before, bool atStart = false, bool atEnd = false}) =>
+    _numbered(texts, () => _moveNoteText(texts, what, after: after, before: before, atStart: atStart, atEnd: atEnd));
+
+bool _moveNoteText(List<RichInlineTextController> texts, String what, {String? after, String? before, bool atStart = false, bool atEnd = false}) {
   bool move(List<RichInlineTextController> texts) {
     var from = -1;
     TextRange? found;
@@ -943,7 +1054,9 @@ bool moveNoteText(List<RichInlineTextController> texts, String what, {String? af
 /// the list mark or indentation of a line that had none. Every line between the first and the last one that is named has to be there, and
 /// nothing but headings may be new: otherwise it fails with an [ArrangeError], and nothing has changed. Lines above and below that were
 /// not named stay where they are, and are given back ([apart]).
-({bool changed, List<String> apart}) arrangeNoteText(List<RichInlineTextController> texts, String wanted) {
+({bool changed, List<String> apart}) arrangeNoteText(List<RichInlineTextController> texts, String wanted) => _numbered(texts, () => _arrangeNoteText(texts, wanted));
+
+({bool changed, List<String> apart}) _arrangeNoteText(List<RichInlineTextController> texts, String wanted) {
   final lines = wanted.trim().split('\n').map((l) => l.trimRight()).toList();
   RichInlineTextController? c;
   var most = 0;

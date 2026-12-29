@@ -669,7 +669,7 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
 
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) =>
-      _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all)));
+      _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all, keepNumbers: true)));
 
   /// (not marked as written by the AI: the words are the person's, they only stand elsewhere)
   @override

@@ -83,6 +83,60 @@ void main() {
     expect(c.text, contains('| 70 | 2,9 |\nMeasured twice.'));
   });
 
+  test('a numbered list that gains, loses or swaps lines is numbered on', () {
+    const books = 'Books\n1. Frankenstein\n2. 1984\n3. The Trial\n4. Emma\n\nfinished: 2';
+    final swapped = _text(books);
+    moveNoteText([swapped], '1984', after: 'The Trial');
+    expect(swapped.text, 'Books\n1. Frankenstein\n2. The Trial\n3. 1984\n4. Emma\n\nfinished: 2');
+    final longer = _text(books);
+    insertNoteText([longer], '1. Dracula', after: 'Books');
+    expect(longer.text, 'Books\n1. Dracula\n2. Frankenstein\n3. 1984\n4. The Trial\n5. Emma\n\nfinished: 2');
+    final shorter = _text(books);
+    replaceNoteText([shorter], '2. 1984', '', keepNumbers: true);
+    expect(shorter.text, contains('1. Frankenstein\n2. The Trial\n3. Emma'));
+    replaceNoteText([shorter], '1. Frankenstein', '', keepNumbers: true);
+    expect(shorter.text, contains('1. The Trial\n2. Emma'));
+    // (an extension that replaces text gets what it asked for)
+    final asked = _text(books);
+    replaceNoteText([asked], '2. 1984', '');
+    expect(asked.text, contains('1. Frankenstein\n3. The Trial'));
+    // (a number the person wants, a list whose numbers mean something else, a list that is parted, and code: left alone)
+    final own = _text(books);
+    replaceNoteText([own], '4. Emma', '7. Emma', keepNumbers: true);
+    expect(own.text, contains('3. The Trial\n7. Emma'));
+    final years = _text('1789. Revolution\n1804. Empire\n1815. Vienna');
+    insertNoteText([years], '1792. Republic', after: 'Revolution');
+    expect(years.text, '1789. Revolution\n1792. Republic\n1804. Empire\n1815. Vienna');
+    final parted = _text('1. a\n2. b\n3. c\n4. d');
+    insertNoteText([parted], 'Then:', after: '2. b');
+    expect(parted.text, '1. a\n2. b\nThen:\n3. c\n4. d');
+    final nested = _text('1. a\n   1. x\n2. b\n3. c');
+    moveNoteText([nested], 'c', before: '1. a');
+    expect(nested.text, '1. c\n2. a\n   1. x\n3. b');
+  });
+
+  test('code goes below the code that is there, not into it', () {
+    const loops = '## Loops\nA for loop:\n```python\nfor x in y:\n    print(x)\n```\n\n## Next';
+    const added = '```python\nwhile a:\n    b()\n```';
+    for (final after in ['A for loop:', '```python', 'print(x)', '```']) {
+      final c = _text(loops);
+      insertNoteText([c], added, after: after);
+      expect(c.text, '## Loops\nA for loop:\n```python\nfor x in y:\n    print(x)\n```\n$added\n\n## Next', reason: after);
+    }
+    final line = _text(loops);
+    insertNoteText([line], '    print(2)', after: 'print(x)');
+    expect(line.text, contains('print(x)\n'), reason: 'a line of code goes into it');
+    expect(line.text.indexOf('print(2)'), lessThan(line.text.lastIndexOf('```')));
+  });
+
+  test('a table in the place of running text stands on lines of its own, with the line under its head', () {
+    final c = _text('Demand falls. At 2 francs 100, at 3 francs 80. Then more.');
+    replaceNoteText([c], 'At 2 francs 100, at 3 francs 80.', '| Price | Sold |\n| 2 | 100 |\n| 3 | 80 |');
+    expect(c.text.split('\n').map((l) => l.trim()).join('\n'), 'Demand falls.\n\n| Price | Sold |\n| --- | --- |\n| 2 | 100 |\n| 3 | 80 |\n\nThen more.');
+    replaceNoteText([c], '| 3 | 80 |', '| 3 | 80 |\n| 4 | 50 |');
+    expect('---'.allMatches(c.text), hasLength(2), reason: 'rows of a table that is there');
+  });
+
   test('text moves from one text of the note to another', () {
     final a = _text('Alpha\nBeta'), b = _text('Gamma');
     moveNoteText([a, b], 'Beta', after: 'Gamma');

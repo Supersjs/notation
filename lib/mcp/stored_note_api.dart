@@ -201,7 +201,7 @@ class StoredNoteApi extends ExtensionApi {
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) => _changing(() async {
         final t = await _texts();
-        final n = replaceNoteText(t.texts, find, replacement, all: all);
+        final n = replaceNoteText(t.texts, find, replacement, all: all, keepNumbers: true);
         await t.save();
         return n;
       });
