@@ -217,6 +217,16 @@ void main() {
     }
     expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
     expect(asksForOtherForm('Under keys please'), isFalse);
+    for (final m in ['Another one please, with a word.', 'And another example?', 'Noch eins, bitte.', 'Encore un exemple', 'Otro ejemplo, por favor']) {
+      expect(wantsAnother(m), isTrue, reason: m);
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    for (final m in ['Another row for iron', 'One more section about joins', 'Noch eine Zeile für Eisen', 'I have another exam in May']) {
+      expect(wantsAnother(m), isFalse, reason: m);
+    }
+    expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
+    expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
+    expect(asksForChange('Answer the question in the note'), isFalse);
     for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {
       expect(saysItChanged(a), isTrue, reason: a);
     }
@@ -228,6 +238,8 @@ void main() {
     expect(asksToAdd('Schreib den Satz um.'), isFalse);
     expect(wipesLine('I open the debate. Two minutes.', 'Good morning, everyone. Phones belong in schools.'), isTrue);
     expect(wipesLine('I open the debate. Two minutes.', 'I open the debate. Two minutes.\nGood morning.'), isFalse);
+    expect(wipesLine('I open the debate. Two minutes.', 'Good morning, I would like to open the debate on phones.'), isTrue);
+    expect(wipesLine('- 1789: storming of the Bastille', '- 1789: storming of the Bastille on 14 July'), isFalse);
     expect(wipesLine('My opening goes here:', 'Good morning, everyone.'), isFalse);
     expect(asksForChange('Group the plants by how often they need water.'), isTrue);
     expect(asksForChange('Group theory in one sentence'), isFalse);

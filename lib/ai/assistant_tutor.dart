@@ -295,10 +295,10 @@ extension AssistantTutor on AssistantChat {
     return switch (_lastQuestion) { final question? => AiTexts.answersYou.fill({'question': question}), null => null };
   }
 
-  /// Whether another form is wanted ("a bit friendlier") of an answer that stands in the conversation only.
+  /// Whether another form ("a bit friendlier") or one more ("another example") is wanted of an answer that stands in the conversation only.
   bool get _ofChatOnly {
     final answers = [for (final m in messages) if (!m.fromUser) m], said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    return answers.length > 1 && !answers[answers.length - 2].acted && !_lastChangedNote && !said.contains('?') && !asksForChange(said) && asksForOtherForm(said);
+    return answers.length > 1 && !answers[answers.length - 2].acted && !_lastChangedNote && !said.contains('?') && !asksForChange(said) && (asksForOtherForm(said) || wantsAnother(said));
   }
 
   /// Whether the open note has an open task that [said] reports as done, or a line left open for what [said] wants worked out.

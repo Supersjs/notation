@@ -10,6 +10,8 @@ bool asksForChange(String request) {
   if (goesOn(request)) return false;
   // ("Group the plants by how often they need water." The same as a question is about the words, and may be answered)
   if (!request.contains('?') && RegExp(r'^(?:(?:please|now|then) )*(?:re)?group (?:the|my|these|those|all) [\w ]{2,60} (?:by|into|under|according to)\b').hasMatch(_words(_plain(request)).join(' '))) return true;
+  // ("Answer what is unclear to me, in the note.": after a comma it is where the answer goes, not where the question is)
+  if (RegExp(r'^\W*(?:please |bitte )?(?:answer|solve|explain|translate|summari[sz]e|beantworte|l\u00f6se|erkl\u00e4re|\u00fcbersetze|r\u00e9ponds|explique|traduis|responde|explica|traduce|rispondi|spiega|traduci)\b[^?]*,\s*(?:please |bitte )?(?:right |directly |direkt |gleich |directement |directamente |direttamente )?(?:in|into|dans|en|nella) (?:(?:the|my|this|der|die|meiner|meine|la|ma|mi|mia) )?(?:note|notiz|nota)(?:,? (?:please|bitte))?\W*$', caseSensitive: false).hasMatch(request)) return true;
   for (final clause in _clauses(request)) {
     if (_asks(clause)) return true;
   }
@@ -101,6 +103,14 @@ bool asksForSpelling(String request) => RegExp(r'\b(?:spellings?|typos?|grammar|
 /// Whether [request] wants what was just written in another form: shorter, longer, simpler.
 bool asksForOtherForm(String request) => _words(_plain(request)).length <= 16 && RegExp(r'\b(?:shorter|longer|simpler|clearer|friendlier|politer|(?:more|less) (?:friendly|polite|formal|casual|personal)|freundlicher|hoflicher|hoeflicher|formeller|lockerer|plus (?:amical|poli|formel)\w*|mas (?:amable|formal|cordial)|piu (?:gentile|cordiale|formale)|shorten|simplify|less detail|more detail|kurzer|kuerzer|langer|laenger|einfacher|ausfuhrlicher|ausfuehrlicher|plus (?:court|long|simple|clair)\w*|mas (?:cort|larg|breve|sencill|simple|clar)\w*|piu (?:cort|brev|lung|semplic|chiar)\w*)\b').hasMatch(_plain(request));
 
+/// Whether [request] wants one more of what was just given ("Another one please"), and names nothing of the note.
+bool wantsAnother(String request) {
+  final said = _words(_plain(request));
+  return said.length <= 9 &&
+      RegExp(r'^(?:(?:and|now|ok|okay|please|und|bitte|et|y|e) )*(?:another|one more|a (?:second|different) one|noch (?:ein\w*|mal eins?)|ein(?:e|en|s)? (?:andere[srn]?|weitere[srn]?)|(?:un|une) autre|encore une?|otr[oa]|un[oa]? mas|un altr[oa]|ancora un[oa]?)\b').hasMatch(said.join(' ')) &&
+      !RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|title|row|column|line|list|table|page|task|point|bullet|box|abschnitt|titel|uberschrift|ueberschrift|zeile|spalte|liste|tabelle|seite|aufgabe|punkt|stichpunkt|titre|ligne|colonne|tableau|tache|seccion|titulo|fila|linea|lista|tabla|tarea|sezione|titolo|riga|tabella|below|under|after|unter|nach|sous|debajo|sotto)\b').hasMatch(said.join(' '));
+}
+
 /// Whether [request] names a place between two others ("a section about momentum between force and energy").
 bool namesBetween(String request) => RegExp(r'\b(?:between (?:\w+ ){1,6}?and|zwischen (?:\w+ ){1,6}?und|entre (?:\w+ ){1,6}?(?:et|y)|tra (?:\w+ ){1,6}?e) \w').hasMatch(_words(_plain(request)).join(' '));
 
@@ -131,7 +141,7 @@ final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|p
 /// an opinion: beside a note it is often meant for the note. It only makes the model look whether it is, so what is unclear counts.
 bool tellsFact(String request) {
   final said = _words(_plain(request));
-  if (request.contains('?') || said.length < 3 || said.length > 25 || asksForChange(request) || meansOther(request) || rejectsChange(request) || asksForOtherForm(request) || goesOn(request)) return false;
+  if (request.contains('?') || said.length < 3 || said.length > 25 || asksForChange(request) || meansOther(request) || rejectsChange(request) || asksForOtherForm(request) || wantsAnother(request) || goesOn(request)) return false;
   final all = said.join(' ');
   // ("Da ist ein Beispiel falsch zugeordnet")
   if (RegExp(r'^(?:da|hier|there|here|one|ein|eine|einer|eines|il y a|un|une|hay|una|c)\b.*\b(?:wrong|wrongly|incorrect|mistakes?|errors?|falsch\w*|fehler|faux|fausse|erreurs?|mal|errores|equivocad\w|sbagliat\w|errore|errori)\b').hasMatch(all)) return true;
@@ -248,12 +258,12 @@ bool asksToAdd(String request) {
       !RegExp(r'\b(?:rewrite|re write|instead|replace\w*|translat\w*|reword\w*|rephras\w*|better|shorter|longer|simpler|clearer|change|correct|fix|again|new version|out|as|anew|differently|statt|stattdessen|ersetz\w*|ubersetz\w*|uebersetz\w*|um|neu|anders|besser|kurzer|kuerzer|als|remplace\w*|traduis\w*|reecris|mieux|comme|reemplaza|traduce|mejor|como|sostituisci|traduci|riscrivi|meglio|come)\b').hasMatch(said);
 }
 
-/// Whether putting [to] in the place of the line [from] leaves nothing of what it said.
+/// Whether putting [to] in the place of the line [from] loses a good part of what it said.
 bool wipesLine(String from, String to) {
   Set<String> of(String s) => {for (final w in _words(_plain(s))) if (w.length > 3) w};
   final was = of(from);
   if (from.trim().contains('\n') || was.length < 2 || _words(from).length < 4 || to.trim().isEmpty || RegExp(r'(?:[:=?]|\.\.\.|\u2026)\W*$|\b(?:todo|tbd|xxx)\b', caseSensitive: false).hasMatch(from.trim())) return false;
-  return was.intersection(of(to)).length * 3 < was.length;
+  return was.intersection(of(to)).length * 3 <= was.length * 2;
 }
 
 /// Whether [request] speaks of handwriting.
