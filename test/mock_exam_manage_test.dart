@@ -185,6 +185,13 @@ void main() {
       expect(find.byKey(ValueKey(key)), findsOneWidget);
     }
 
+    Future<void> until(bool Function() there) async {
+      for (var i = 0; i < 40 && !there(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
     Future<void> tap(String key) async {
       await shows(key);
       await tester.ensureVisible(find.byKey(ValueKey(key)));
@@ -229,11 +236,13 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('exam-title')), 'South America');
     await tester.pump();
     await tap('exam-title-confirm');
+    await until(() => find.byKey(const ValueKey('exam-title')).evaluate().isEmpty && find.text('South America').evaluate().length == 1);
     expect(find.text('South America'), findsOneWidget);
 
     await tap('hub-mock-menu-${exam.id}');
     await tap('mock-delete');
     await tap('mock-delete-confirm');
+    await until(() => find.byKey(ValueKey('hub-mock-${exam.id}')).evaluate().isEmpty);
     expect(find.byKey(ValueKey('hub-mock-${exam.id}')), findsNothing);
     expect((await tester.runAsync(() => d.cards.all()))!.length, 2, reason: 'the written question went with the exam');
     expect(tester.takeException(), isNull);
