@@ -297,6 +297,9 @@ void main() {
       expect(broken.body.text, endsWith('A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'));
       await tool.run(broken, {'text': r'$a \neq b$ and $\nabla f$, print("a\n")'});
       expect(broken.body.text, endsWith(r'$a \neq b$ and $\nabla f$, print("a\n")'));
+      await tool.run(broken, {'text': r'''## New
+One thing.\n\nAnother, with $\nu$.'''});
+      expect(broken.body.text, endsWith('One thing.\n\nAnother, with \$\\nu\$.'));
       // (the name over the text, as the model reads it, is its top)
       final top = _Editor('One.\nTwo.');
       await tool.run(top, {'text': 'Zero.', 'after': '[Document]'});
@@ -321,6 +324,25 @@ void main() {
       expect(b.body.text, 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n4. Dracula\n\nfinished: 2');
       await named('note.insertText').run(b, {'text': '1. Dune', 'before': '1. Frankenstein', 'at': 'start'});
       expect(b.body.text, startsWith('Books\n1. Dune\n2. Frankenstein\n'));
+      // (two sections put together: the heading that was left out goes; a line of text that was left out is still told)
+      final m = _Editor('# Cell\n\n## Nucleus\nDNA.\n\n## ATP\nMitochondria.\n\n## Nucleus (more)\nMembrane.');
+      expect(await named('note.arrange').run(m, {'text': '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.'}), contains('"## Nucleus (more)" was not in your text and was taken out'));
+      expect(m.body.text, '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.');
+      await expectLater(named('note.arrange').run(m, {'text': '# Cell\n## ATP\nMitochondria.\n## Nucleus\nMembrane.'}), throwsA(isA<ToldError>()));
+      // (a column that is added row by row: the line under the head goes with it)
+      final w = _Editor('| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km |', 'replacement': '| River | Km | Land |'});
+      expect(w.body.text, '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km | Land |', 'replacement': '| River | Km |'});
+      expect(w.body.text, '| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      // (a sentence deleted to get a section of its own, of which only the heading was written)
+      const gone = ('note.deleteText', {'text': 'The third normal form: every column depends on the key.'});
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form'}), contains('nowhere in the note now'));
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form\nEvery column.'}), '');
+      expect(deletedForHeading([('note.deleteText', {'text': 'Keys'})], 'note.insertText', {'text': '## Views'}), '');
+      // (a line that an earlier call of the same request deleted)
+      expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
+      expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');
       // (a line said again with more to it is to be completed; a table of lines that are there is told so)
       final d = _Editor('## Painters\n- Raffaello\n\nla maison = house\nle jardin = garden');
       await expectLater(named('note.insertText').run(d, {'text': 'Raffaello: a painter', 'after': 'Raffaello'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.replaceText'))));

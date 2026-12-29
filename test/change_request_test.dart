@@ -83,6 +83,14 @@ void main() {
     for (final m in ['Is it in the note?', 'What is in the note', 'The exam is in one week', 'The second train is faster than the first']) {
       expect(asksForChange(m), isFalse, reason: m);
     }
+    expect(asksForChange('Ein Beispiel steht doppelt da, nimm eines weg.'), isTrue);
+    expect(asksForChange('One example is there twice, take one away.'), isTrue);
+    expect(asksForChange('One of them is faster, which one?'), isFalse);
+    expect(namesBetween('Füge einen Abschnitt über den Impuls zwischen Kraft und Energie ein.'), isTrue);
+    expect(namesBetween('Add a section about keys'), isFalse);
+    expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
+    expect(asksToCalculate('Add the solution'), isFalse);
+    expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
     expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
     expect(asksForOtherForm('Under keys please'), isFalse);
     for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {

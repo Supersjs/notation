@@ -136,6 +136,8 @@ String _text(Map<String, Object?> args, String key, {int max = 100000, bool lone
 /// [text] with real line breaks where a model wrote them as the two characters `\n`: only in a text without any, and only when one of them
 /// is before the mark of a line (`\n- milk`), as they can be meant in code and begin the names of formulas (`\neq`).
 String _realBreaks(String text) {
+  // (two of them in a row are an empty line, also in a text that has real ones: no formula begins like that)
+  if (!text.contains('```')) text = text.replaceAll(RegExp(r'(?<!["\x27])(?:\\n){2,}(?!["\x27])'), '\n\n');
   if (text.contains('\n') || !RegExp(r'\\n(?:\\n|#{1,6} |[-*+|] ?|```|\d+[.)] )').hasMatch(text)) return text;
   return text.replaceAll(RegExp(r'\\n(?!["\x27]|(?:abla|e|eq|eg|u|ot|otin|mid|leq|geq|ewline|onumber|less|gtr|subseteq|earrow|warrow|parallel|cong|sim)\b)'), '\n');
 }
@@ -325,6 +327,35 @@ Future<void> _notATitle(ExtensionApi api, String text, List<Object?> beside) asy
   }
 }
 
+/// What to tell a model whose call of [name] with [args] found nothing, when a line it named was deleted by one of its own calls [before]
+/// (several calls are often sent at once): it goes on without that line, and the line would be lost. Empty otherwise.
+String deletedBefore(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  if (name != 'note.replaceText' || args['find'] is! String) return '';
+  final wanted = {for (final l in (args['find'] as String).split('\n')) if (_wordsOf(l).length > 2) _wordsOf(l)};
+  final gone = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') gone.clear();
+    final text = tool == 'note.deleteText' ? sent['text'] ?? sent.values.firstOrNull : (tool == 'note.replaceText' && sent['replacement'] == '' ? sent['find'] : null);
+    if (text is String) gone.addAll([for (final l in text.split('\n')) if (wanted.contains(_wordsOf(l))) l.trim()]);
+  }
+  return gone.isEmpty ? '' : ' You deleted "${gone.join('", "')}" in this request yourself: it is not in the note any more. If it is to stay, it has to be in what you write now.';
+}
+
+/// What to tell a model that put only a heading into the note, after it had deleted text in the same request ([before]) and written none
+/// of it again: the text was to go under that heading, and is gone. Empty otherwise.
+String deletedForHeading(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
+  final text = args['text'];
+  if (name != 'note.insertText' || text is! String || !RegExp(r'^#{1,6} [^\n]+$').hasMatch(text.trim())) return '';
+  var gone = <String>[];
+  for (final (tool, sent) in before) {
+    if (tool == 'note.undo') gone = [];
+    final deleted = tool == 'note.deleteText' ? sent['text'] ?? sent.values.firstOrNull : null;
+    if (deleted is String && _wordsOf(deleted).split(' ').length > 3) gone.add(deleted.trim());
+    if (tool == 'note.insertText' || tool == 'note.replaceText') gone = [for (final g in gone) if (!'${sent['text'] ?? sent['replacement']}'.contains(_wordsOf(g))) g];
+  }
+  return gone.isEmpty ? '' : '\nYou deleted "${_shortened(gone.last)}" in this request, and it is nowhere in the note now. Was it to stand under this heading? Then add it there now with note.insertText: the user must not lose it.';
+}
+
 /// Whether the call of tool [name] with [args] would delete a text that one of the calls [before] it (those that worked, in this request)
 /// moved: a model that takes a move for a copy "cleans up" the old place, and the only copy would be gone.
 bool deletesMoved(Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
@@ -355,6 +386,14 @@ String toldUndone(({int undone, int stay, int mixed}) r, {bool all = false}) {
 ({String text, bool ink}) _orderOf(Map<String, Object?> args) {
   final (:text, :ink) = _typedOf(_text(args, 'text', lone: true));
   return (text: _plainHeadings(text), ink: ink);
+}
+
+/// The headings that the order [text] leaves out, when nothing else is wrong with it ([e]): two sections that are put together need one
+/// heading less. Null when more is missing, or when such a heading cannot be told from other text of the [note].
+List<String>? _headingsLeftOut(String note, ArrangeError e) {
+  if (e.added.isNotEmpty || e.missing.isEmpty || e.missing.length > 2 || !e.missing.every((l) => RegExp(r'^#{2,6} ').hasMatch(l))) return null;
+  final lines = [for (final l in note.split('\n')) l.trim()];
+  return e.missing.every((l) => l.allMatches(note).length == 1 && lines.contains(l)) ? e.missing : null;
 }
 
 /// When the order [text] has all the lines of the note and up to three new ones ([e]): the order without those, and where each of them
@@ -573,6 +612,13 @@ final agentTools = <AgentTool>[
       try {
         arrangeNoteText(copies, text);
       } on ArrangeError catch (e) {
+        if (_headingsLeftOut(copies.map((c) => c.text).join('\n'), e) case final headings?) {
+          for (final h in headings) {
+            replaceNoteText(copies, h, '');
+          }
+          arrangeNoteText(copies, text);
+          return;
+        }
         final split = _newIn(text, e);
         if (split == null) rethrow;
         arrangeNoteText(copies, split.text);
@@ -600,6 +646,14 @@ final agentTools = <AgentTool>[
             await _told(() => api.insertTextAt(a.line, after: a.after, before: a.before));
           }
           return 'Done: the lines stand in the new order, none is lost, and what was not in the note was added: ${split.added.map((a) => '"${_shortened(a.line)}"').join(', ')}. Were the lines only to be put in order? Then delete what was added.${ink ? _inkStays : ''}';
+        }
+        // (two sections put together: the heading that is not needed any more goes)
+        if (_headingsLeftOut(await _noteText(api), e) case final headings?) {
+          for (final h in headings) {
+            await _told(() => api.replaceText(h, ''));
+          }
+          await (api as PlacingApi).arrangeText(text);
+          return 'Done: the lines stand in the new order. ${headings.map((h) => '"$h"').join(' and ')} was not in your text and was taken out; every other line is there. Was the heading to stay? Then put it back over its lines now.${ink ? _inkStays : ''}';
         }
         String list(List<String> lines) => '${lines.take(20).map((l) => '- $l').join('\n')}${lines.length > 20 ? '\n- ... (${lines.length - 20} more)' : ''}';
         throw ToldError(e.message, [

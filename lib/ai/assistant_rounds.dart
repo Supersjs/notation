@@ -519,8 +519,8 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
-      // (no change was asked for in words the app knows, but the answer says that one was made, and none was)
-      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer)) {
+      // (no change was asked for in words the app knows, but the answer says that one was made, and none was. A bare "Done." after a search is about the search)
+      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer) && (split.text.trim().length > 8 || answer.steps.isEmpty)) {
         reminded = true;
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
@@ -924,8 +924,9 @@ extension _Rounds on AssistantChat {
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;
       step.state = AgentStepState.done;
+      final lost = deletedForHeading([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)], tool.name, call.args);
       return () {
-        final told = _fit(call.name, result);
+        final told = '${_fit(call.name, result)}$lost';
         if (doc != null) _citable(turn.answer, doc, told);
         return told;
       };
@@ -934,7 +935,8 @@ extension _Rounds on AssistantChat {
         ..state = AgentStepState.failed
         ..result = userMessage(e);
       turn.done.remove(key);
-      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}';
+      final lost = deletedBefore([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null) (s.tool!.name, s.args)], call.name, call.args);
+      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}$lost';
     } finally {
       _notify();
     }
