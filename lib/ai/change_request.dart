@@ -33,6 +33,9 @@ bool correctsChange(String request) {
   // ("those two as well", "die beiden auch")
   if (_asWell.hasMatch(words.join(' '))) return true;
   if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
+  // ("Sorry, B21.", "B21, not B22")
+  if (const {'sorry', 'oops', 'ups', 'entschuldigung', 'pardon', 'perdon', 'scusa'}.contains(words.first) && words.length <= 6 && words.any((w) => !_pleasant.contains(w))) return true;
+  if (words.length <= 6 && RegExp(r'^(?!(?:i|ich|je|yo|io|we|wir|it|that|this|das)\b)(?:\w+ ){1,3}(?:not|nicht|pas|no|non) \w+').hasMatch(words.join(' '))) return true;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
 }
@@ -78,7 +81,7 @@ bool pointsBack(String request) {
 bool asksForSpelling(String request) => RegExp(r'\b(?:spellings?|typos?|grammar|misspell\w*|rechtschreib\w*|tippfehler\w*|schreibfehler\w*|grammatik\w*|orthographe|fautes?|ortograf\w*|ortografic\w*|errori di (?:battitura|ortografia)|faltas)\b').hasMatch(_plain(request));
 
 /// Whether [request] wants what was just written in another form: shorter, longer, simpler.
-bool asksForOtherForm(String request) => _words(_plain(request)).length <= 16 && RegExp(r'\b(?:shorter|longer|simpler|clearer|shorten|simplify|less detail|more detail|kurzer|kuerzer|langer|laenger|einfacher|ausfuhrlicher|ausfuehrlicher|plus (?:court|long|simple|clair)\w*|mas (?:cort|larg|breve|sencill|simple|clar)\w*|piu (?:cort|brev|lung|semplic|chiar)\w*)\b').hasMatch(_plain(request));
+bool asksForOtherForm(String request) => _words(_plain(request)).length <= 16 && RegExp(r'\b(?:shorter|longer|simpler|clearer|friendlier|politer|(?:more|less) (?:friendly|polite|formal|casual|personal)|freundlicher|hoflicher|hoeflicher|formeller|lockerer|plus (?:amical|poli|formel)\w*|mas (?:amable|formal|cordial)|piu (?:gentile|cordiale|formale)|shorten|simplify|less detail|more detail|kurzer|kuerzer|langer|laenger|einfacher|ausfuhrlicher|ausfuehrlicher|plus (?:court|long|simple|clair)\w*|mas (?:cort|larg|breve|sencill|simple|clar)\w*|piu (?:cort|brev|lung|semplic|chiar)\w*)\b').hasMatch(_plain(request));
 
 /// Whether [request] names a place between two others ("a section about momentum between force and energy").
 bool namesBetween(String request) => RegExp(r'\b(?:between (?:\w+ ){1,6}?and|zwischen (?:\w+ ){1,6}?und|entre (?:\w+ ){1,6}?(?:et|y)|tra (?:\w+ ){1,6}?e) \w').hasMatch(_words(_plain(request)).join(' '));
@@ -104,14 +107,36 @@ bool rescales(String request) => RegExp(
       r'per (?:\d+|due|tre|quattro|cinque|sei|otto|dieci) (?:persone|porzioni)|raddoppia\w*|dimezza\w*)\b',
     ).hasMatch(_words(_plain(request)).join(' '));
 
+final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|paid)$');
+
+/// Whether [request] says that something was done, and asks nothing: worth a look at the tasks of the note ([taskReported]).
+bool mayReportTask(String request) {
+  final said = _words(_plain(request));
+  if (request.contains('?') || said.length < 2 || said.length > 25) return false;
+  // (something was done, and is not still to do)
+  if (!said.any(const {'has', 'have', 'did', 'done', 'is', 'was', 'were', 'finished', 've', 's', 'hat', 'haben', 'habe', 'ist', 'sind', 'erledigt', 'fertig', 'wurde', 'a', 'ai', 'ont', 'est', 'fait', 'ha', 'he', 'han', 'hecho', 'esta', 'ho', 'hanno', 'fatto', 'e'}.contains)) return false;
+  if (said.any(const {'still', 'not', 'must', 'need', 'needs', 'should', 'yet', 'never', 'to', 'add', 'why', 'what', 'who', 'when', 'how', 'if', 'noch', 'nicht', 'muss', 'mussen', 'soll', 'warum', 'was', 'wer', 'wann', 'wie', 'wenn', 'pas', 'encore', 'doit', 'todavia', 'aun', 'no', 'debe', 'tiene', 'ancora', 'non', 'deve'}.contains) && !_doneIsPast.hasMatch(said.join(' '))) return false;
+  return true;
+}
+
 /// The open task of [note] ("- [ ] Kim: call the landlord") that [request], which asks nothing, may say is done; null when there is none.
 String? taskReported(String request, String note) {
+  if (!mayReportTask(request)) return null;
   final said = _words(_plain(request));
-  if (request.contains('?') || said.length < 2 || said.length > 25) return null;
   const small = {'the', 'and', 'for', 'with', 'der', 'die', 'das', 'den', 'dem', 'und', 'mit', 'fur', 'les', 'des', 'une', 'pour', 'los', 'las', 'una', 'por', 'para', 'gli', 'per', 'has', 'hat', 'ist', 'have', 'haben', 'habe'};
   Set<String> of(Iterable<String> words) => {for (final w in words) if (w.length > 2 && !small.contains(w)) w};
-  // ("angerufen" and "anrufen", "printed" and "print")
-  bool same(String a, String b) => a == b || a.length > 3 && b.length > 3 && (a.startsWith(b.substring(0, b.length - 1)) || b.startsWith(a.substring(0, a.length - 1)));
+  // ("gekauft" and "kaufen", "printed" and "print")
+  bool same(String a, String b) {
+    if (a == b) return true;
+    final x = a.replaceFirst(RegExp(r'^ge(?=.{4})'), ''), y = b.replaceFirst(RegExp(r'^ge(?=.{4})'), '');
+    final least = x.length < y.length ? x.length : y.length;
+    var n = 0;
+    while (n < least && x[n] == y[n]) {
+      n++;
+    }
+    return n >= 4 && n >= least - 2;
+  }
+
   final words = of(said);
   ({String task, double share})? best;
   for (final m in RegExp(r'^\s*[-*+] \[ \] (.+)$', multiLine: true).allMatches(note)) {
@@ -143,7 +168,8 @@ String? exceptedLine(String request, String note) {
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
-        r"^\W*(?:done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
+        // ("Room updated to B21.")
+        r"^\W*(?:(?:the )?(?:[\w-]+ ){1,4}(?:has been |was |is now )?(?:updated|changed|set|corrected|renamed) to [^.\n]{1,40}\.?$|done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write|edit|rearrange|reorder|swap|sort)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",

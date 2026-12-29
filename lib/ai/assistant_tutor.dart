@@ -231,7 +231,7 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_ofChatOnly) AiTexts.otherFormHere.fill(), if (messages.where((m) => m.fromUser).lastOrNull?.text case final said? when asksToCalculate(said) || asksToCheck(said)) AiTexts.rightFormula.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
 
   /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
   /// may take an older one. Null when there is none, or none that may be shown.
@@ -271,6 +271,21 @@ extension AssistantTutor on AssistantChat {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
+  }
+
+  /// Whether another form is wanted ("a bit friendlier") of an answer that stands in the conversation only.
+  bool get _ofChatOnly {
+    final answers = [for (final m in messages) if (!m.fromUser) m], said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    return answers.length > 1 && !answers[answers.length - 2].acted && !_lastChangedNote && !said.contains('?') && !asksForChange(said) && asksForOtherForm(said);
+  }
+
+  /// Whether the open note has an open task that [said] reports as done.
+  Future<bool> _hasTask(NoteAgent agent, String said) async {
+    try {
+      return taskReported(said, '${(await agent.api.note())['text']}') != null;
+    } on ExtensionError {
+      return false; // (no note is open)
+    }
   }
 
   /// Whether all that the answer before did to the note was to take a request back.

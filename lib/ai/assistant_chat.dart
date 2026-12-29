@@ -939,6 +939,9 @@ class AssistantChat extends ChangeNotifier {
           edit = TurnEdit.asked;
         } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && (goesOn(raw) || last.acted && correctsChange(raw))) {
           edit = last.edit;
+        } else if (!plain && !_tutoring && knowledge == null && mayReportTask(raw) && await _hasTask(agent, raw)) {
+          // ("Kim called the landlord", which the note has as an open task: ticking it off is offered)
+          edit = TurnEdit.started;
         }
       }
       Future<void> change(NoteAgent agent, TurnEdit edit) async {

@@ -130,6 +130,18 @@ void main() {
     expect(rescales('Add a note for people who are late.'), isFalse);
     const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
     expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    expect(asksForOtherForm('A bit friendlier, and mention the maps.'), isTrue);
+    expect(mayReportTask('go on then'), isFalse);
+    expect(taskReported('Kim muss den Vermieter noch anrufen.', jobs), isNull);
+    expect(taskReported('Ich habe die Glühbirnen gekauft.', '- [ ] Glühbirnen kaufen'), '- [ ] Glühbirnen kaufen');
+    for (final m in ['Sorry, B21.', 'B21, not B22.', 'Oops, 3 March.']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Oh, great.', 'I do not know.', 'Thanks!', 'Sorry, what does that mean?']) {
+      expect(correctsChange(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Room updated to B21.'), isTrue);
+    expect(saysItChanged('The capital was changed to Bonn in 1949, when the west of the country became a state of its own.'), isFalse);
     expect(taskReported('Hat Kim den Vermieter angerufen?', jobs), isNull);
     expect(taskReported('Alex hat den Putzplan gedruckt.', jobs), isNull);
     expect(taskReported('Erzähl mir etwas über Kim.', jobs), isNull);

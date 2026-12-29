@@ -379,6 +379,8 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'c'})]), isFalse);
       expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a b'}), ('note.deleteText', {'text': 'a b'}), ('note.insertText', {'text': 'a b'})]), isFalse);
       expect(onlyAddedAndDeleted(const []), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.undo', {})]), isFalse);
+      expect(onlyAddedAndDeleted(const [('note.insertText', {'text': 'a'}), ('note.moveText', {'text': 'a'}), ('note.undo', {'all': true})]), isTrue);
       // (a column for the head of a table alone)
       final rivers = _Editor('| River | Mouth |\n|---|---|\n| Rhine | North Sea |\n\nEnd');
       expect(await named('note.replaceText').run(rivers, {'find': '| River | Mouth |', 'replacement': '| River | Country | Mouth |'}), contains('same number of cells'));

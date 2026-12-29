@@ -3391,6 +3391,7 @@ const frenchTexts = <String, String>{
   'When amounts are to be changed for another number': 'Quand des quantités doivent être adaptées à un autre nombre',
   'When the user reports that a task is done': 'Quand tu signales qu’une tâche est faite',
   'When one more change is to be taken back': 'Quand une modification de plus doit être annulée',
+  'When the last answer is wanted in another form': 'Quand la dernière réponse est voulue sous une autre forme',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',

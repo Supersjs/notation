@@ -187,6 +187,12 @@ const _sql = '# Sorting\n\n## Bubble sort\nCompares neighbours and swaps them.\n
 const _cell = '# The cell\n\n## Nucleus\nHolds the DNA.\n\n## Mitochondria\nMake ATP.\n\n## Ribosomes\nBuild proteins.\n\nTerms\nATP = energy carrier\nDNA = ?\nosmosis = ?';
 const _viaggio = '# Vocaboli\n- il treno = Zug\n- la stazione = Bahnhof\n- il biglietto = Brücke\n- il ponte = Brücke\n\n## Verbi\n- partire = abfahren';
 
+const _budget = '# Budget March\n| Item | CHF |\n|---|---|\n| Rent | 750 |\n| Food | 320 |\n| Train | 85 |\n\nTotal: 1155 CHF\n\n## Ideas to save\n- cook on Sundays\n- cancel the gym';
+const _essay = '# Essay: city trees\n\nTrees cools the streets in summer.\n\nThey also store water.\n\nFirst, a definition: a city tree is a tree that stands in a paved area.\n\n## Sources\n- Muster 2021\n- Beispiel 2019';
+const _bio = '# Photosynthese\nOrt: Chloroplasten\n\n## Lichtreaktion\n- braucht Licht\n- macht ATP\n\n## Calvin-Zyklus\n- braucht CO2\n- macht Zucker\n\n## Prüfung\n- [ ] Schema zeichnen\n- [ ] Begriffe lernen';
+const _plan = '# Semaine 7\nLundi : maths\nMardi : chimie\nMercredi : libre\nJeudi : histoire\n\nÀ faire\n- [ ] exercices de maths\n- [ ] lire le chapitre 4';
+const _code = '# Git\n\n## Commands\n- git add: stages a file\n- git commit: saves the staged files\n- git push: gets commits from the server\n\n## Example\n```bash\ngit add notes.txt\ngit commit -m "first"\n```';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -376,6 +382,20 @@ const _cases = [
   _Case('note', 'cell-where', 'Put a sentence about where proteins are packed where it belongs, as a new section Golgi apparatus after the ribosomes.', typed: _cell, look: _Look.whole, order: ['## Ribosomes', 'Build proteins.', '## Golgi']),
   _Case('note', 'via-wrong', 'Una parola è tradotta male. Correggila.', typed: _viaggio, look: _Look.whole, need: [['il biglietto = fahrkarte', 'il biglietto = ticket', 'il biglietto = fahrschein', 'il biglietto = billett']], keeps: ['- il ponte = Brücke', '- il treno = Zug']),
   _Case('note', 'via-add', 'Aggiungi arrivare ai verbi.', typed: _viaggio, look: _Look.whole, order: ['## Verbi', '- partire = abfahren', '- arrivare = ankommen']),
+  _Case('note', 'bud-row', 'I also spent 45 on books.', typed: _budget, look: _Look.whole, order: ['| Rent | 750 |', '| Food | 320 |', '| Train | 85 |', 'Total: 1200', '## Ideas'], need: [['| books | 45 |']], never: ['1155']),
+  _Case('note', 'bud-sum', 'Is the total right?', typed: _budget, look: _Look.same, need: [['yes', 'correct', 'right', '1155', '1,155']]),
+  _Case('note', 'bud-most', 'What costs me the most after rent?', typed: _budget, look: _Look.same, need: [['food']]),
+  _Case('chat', 'bud-other', 'And the train is 95 now.', typed: _budget, first: ['Rent went up to 780.'], look: _Look.whole, need: [['| rent | 780 |'], ['| train | 95 |'], ['total: 1195']], keeps: ['| Food | 320 |']),
+  _Case('note', 'ess-grammar', 'Fix the grammar mistake, nothing else.', typed: _essay, look: _Look.whole, need: [['trees cool the streets in summer.']], keeps: ['They also store water.', '- Muster 2021'], never: ['trees cools']),
+  _Case('note', 'ess-first', 'The definition has to come first.', typed: _essay, look: _Look.whole, order: ['# Essay', 'First, a definition', 'in summer.', 'They also store water.', '## Sources', '- Muster 2021']),
+  _Case('note', 'ess-sources', 'Alphabetical sources, please.', typed: _essay, look: _Look.whole, order: ['## Sources', '- Beispiel 2019', '- Muster 2021']),
+  _Case('note', 'bio-drawn', 'Das Schema habe ich gezeichnet.', typed: _bio, look: _Look.whole, need: [['- [x] schema zeichnen']], keeps: ['- [ ] Begriffe lernen']),
+  _Case('note', 'bio-both', 'Schreib bei beiden Phasen dazu, wo sie stattfinden.', typed: _bio, look: _Look.whole, order: ['## Lichtreaktion', 'hylakoid', '## Calvin-Zyklus', 'troma', '## Prüfung']),
+  _Case('note', 'bio-why', 'Wozu braucht es die zweite Phase überhaupt?', typed: _bio, look: _Look.same, need: [['zucker', 'glucose', 'glukose']]),
+  _Case('note', 'sem-free', 'Mercredi je fais de la physique.', typed: _plan, look: _Look.whole, order: ['Lundi : maths', 'Mardi : chimie', 'Mercredi :', 'hysique', 'Jeudi : histoire'], never: ['libre']),
+  _Case('chat', 'sem-swap', 'Non, avec jeudi.', typed: _plan, first: ['Échange lundi et mardi.'], look: _Look.whole, need: [['lundi : histoire'], ['mardi : chimie'], ['jeudi : maths']], keeps: ['Mercredi : libre']),
+  _Case('note', 'git-wrong', 'One of the commands is explained wrongly, fix it.', typed: _code, look: _Look.whole, need: [['git push: s', 'git push: u', 'git push: p', 'git push: t']], never: ['gets commits'], keeps: ['- git add: stages a file', 'git commit -m "first"']),
+  _Case('note', 'git-step', 'The example is missing the push at the end.', typed: _code, look: _Look.whole, order: ['## Example', '```bash', 'git add notes.txt', 'git commit -m "first"', '\ngit push', '\n```']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
   _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
   _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),

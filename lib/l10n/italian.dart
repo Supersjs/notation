@@ -3391,6 +3391,7 @@ const italianTexts = <String, String>{
   'When amounts are to be changed for another number': 'Quando le quantità vanno adattate a un altro numero',
   'When the user reports that a task is done': 'Quando segnali che un compito è fatto',
   'When one more change is to be taken back': 'Quando va annullata un’altra modifica',
+  'When the last answer is wanted in another form': 'Quando si vuole l’ultima risposta in un’altra forma',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

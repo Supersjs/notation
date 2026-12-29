@@ -3561,6 +3561,7 @@ const germanTexts = <String, String>{
   'When amounts are to be changed for another number': 'Wenn Mengen für eine andere Anzahl geändert werden sollen',
   'When the user reports that a task is done': 'Wenn du meldest, dass eine Aufgabe erledigt ist',
   'When one more change is to be taken back': 'Wenn noch eine Änderung rückgängig gemacht werden soll',
+  'When the last answer is wanted in another form': 'Wenn die letzte Antwort in anderer Form gewünscht ist',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

@@ -606,8 +606,10 @@ String? _headOfList(String note, String text) {
   return heads.length == 1 && heads.single != lines.first ? heads.single : null;
 }
 
-/// Whether all that the calls [done] changed in the note was text that they added and took out again.
+/// Whether all that the calls [done] changed in the note was taken out again by them: text that they added and deleted, or all of it by a
+/// note.undo at the end.
 bool onlyAddedAndDeleted(Iterable<(String, Map<String, Object?>)> done) {
+  if (done.length > 1 && done.last.$1 == 'note.undo' && done.first.$1 != 'note.undo') return true;
   final own = <String>[];
   var took = false;
   for (final (tool, sent) in done) {
