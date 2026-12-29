@@ -95,6 +95,35 @@ bool saysMixedUp(String request) => RegExp(r'\b(?:wrong way (?:a)?round|mixed up
 /// Whether [request] leaves something out of what it asks for ("every line except the first one").
 bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|but the (?:first|last)|ausser|bis auf|nur nicht|sauf|excepte|a part|excepto|salvo|menos (?:el|la)|tranne|eccetto)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [request] wants amounts for another number of people, or doubled or halved: all that depends on it changes too.
+bool rescales(String request) => RegExp(
+      r'\b(?:for (?:\d+|two|three|four|five|six|eight|ten|twelve) (?:people|persons?|servings|portions|guests)|double (?:the|my|this|it|all|everything)|halve|(?:twice|half) the (?:amounts?|recipe|quantit\w+)|triple (?:the|this|it)|'
+      r'fur (?:\d+|zwei|drei|vier|funf|sechs|acht|zehn|zwolf) (?:personen|leute|portionen|gaste)|verdopp\w*|halbier\w*|verdreifach\w*|(?:doppelte|halbe) menge|'
+      r'pour (?:\d+|deux|trois|quatre|cinq|six|huit|dix) (?:personnes|portions|gens)|doubl(?:e|er|ez) (?:les|la|le|tout)|divise\w* par deux|'
+      r'para (?:\d+|dos|tres|cuatro|cinco|seis|ocho|diez) (?:personas|porciones|raciones)|duplica\w*|reduce a la mitad|'
+      r'per (?:\d+|due|tre|quattro|cinque|sei|otto|dieci) (?:persone|porzioni)|raddoppia\w*|dimezza\w*)\b',
+    ).hasMatch(_words(_plain(request)).join(' '));
+
+/// The open task of [note] ("- [ ] Kim: call the landlord") that [request], which asks nothing, may say is done; null when there is none.
+String? taskReported(String request, String note) {
+  final said = _words(_plain(request));
+  if (request.contains('?') || said.length < 2 || said.length > 25) return null;
+  const small = {'the', 'and', 'for', 'with', 'der', 'die', 'das', 'den', 'dem', 'und', 'mit', 'fur', 'les', 'des', 'une', 'pour', 'los', 'las', 'una', 'por', 'para', 'gli', 'per', 'has', 'hat', 'ist', 'have', 'haben', 'habe'};
+  Set<String> of(Iterable<String> words) => {for (final w in words) if (w.length > 2 && !small.contains(w)) w};
+  // ("angerufen" and "anrufen", "printed" and "print")
+  bool same(String a, String b) => a == b || a.length > 3 && b.length > 3 && (a.startsWith(b.substring(0, b.length - 1)) || b.startsWith(a.substring(0, a.length - 1)));
+  final words = of(said);
+  ({String task, double share})? best;
+  for (final m in RegExp(r'^\s*[-*+] \[ \] (.+)$', multiLine: true).allMatches(note)) {
+    final task = of(_words(_plain(m[1]!)));
+    final shared = task.where((t) => words.any((w) => same(t, w))).length;
+    if (shared == 0 || shared < 2 && task.length > 1 || shared * 2 < task.length) continue;
+    final share = shared / task.length;
+    if (best == null || share > best.share) best = (task: m[0]!.trim(), share: share);
+  }
+  return best?.task;
+}
+
 /// Whether [request] leaves it to the assistant to find the section ("to the right section", "wo es hingehört").
 bool leavesSection(String request) => RegExp(
       r'\b(?:(?:right|correct|fitting|matching|appropriate|proper|suitable|best) (?:section|part|place|heading|spot)|where (?:it|this|that|they) (?:belongs?|fits?)'
@@ -332,6 +361,14 @@ final _phrases = [
   // ("Das Forum machen wir doch erst am Dienstag", "we are doing the museum on Tuesday instead": a plan that changed)
   r'^(?!(?:was|wann|wo|wer|wie|warum|wieso|welche|welcher|welches)\b)(?:\w+ ){1,6}?(?:wir|ich) (?:\w+ ){0,3}?(?:doch|lieber|stattdessen|erst|schon) (?:\w+ ){0,3}?(?:am|um|an|im|nachsten?|naechsten?|morgen|ubermorgen)\b',
   r'^(?:we|i) (?:are|re|will|ll|m|am) (?:\w+ ){1,8}?(?:on|at|in|next) (?:\w+ ){1,4}?instead$',
+  // ("The room changed to B22", "Der Termin ist jetzt am Freitag": something the note has is another now)
+  r'^(?:the|my|our) (?:\w+ ){1,4}?(?:has |have |was |were |got |is |are )?(?:been )?(?:changed|moved|postponed|rescheduled|renamed) (?:to|by|until|from) \w+',
+  r'^(?:the|my|our) (?:deadline|exam|test|room|date|time|meeting|lecture|class|appointment|address|price|due date) (?:is|are) now \w+',
+  r'^(?:der|die|das|mein|meine|unser|unsere) (?:\w+ ){1,4}?(?:wurde|wurden) (?:auf|nach|in|um) (?:\w+ ){1,5}?(?:verschoben|verlegt|geandert|geaendert)$',
+  r'^(?:der|die|das|mein|meine|unser|unsere) (?:termin|prufung|pruefung|raum|zimmer|datum|abgabe|sitzung|vorlesung|test|adresse|preis) (?:ist|findet) (?:jetzt|neu|nun) \w+',
+  r'^(?:le|la|les|l|mon|ma|notre) (?:\w+ ){1,4}?(?:a ete|est) (?:deplacee?|reportee?|changee?|repoussee?) (?:a|au|en|pour|dans) \w+',
+  r'^(?:el|la|los|las|mi|nuestr[oa]) (?:\w+ ){1,4}?(?:se ha (?:cambiado|movido|aplazado)|ha cambiado|cambio|se cambio) (?:a|al|para) \w+',
+  r'^(?:il|lo|la|l|il mio|la mia) (?:\w+ ){1,4}?(?:e stat[oa]|e) (?:spostat[oa]|cambiat[oa]|rinviat[oa]) (?:a|al|alla|in) \w+',
   // ("Smallest interval first, please")
   r'^(?:the )?(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first(?: please)?$',
   r'^(?:der |die |das )?(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst(?: bitte)?$',

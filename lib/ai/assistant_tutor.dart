@@ -256,6 +256,8 @@ extension AssistantTutor on AssistantChat {
       if (namesBetween(said)) AiTexts.betweenTwo.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (saysMixedUp(said)) AiTexts.bothWays.fill(),
+      if (rescales(said)) AiTexts.rescale.fill(),
+      if (taskReported(said, note) case final task?) AiTexts.taskDone.fill({'task': task}),
       if (leavesSection(said)) if (_headingsOf(note) case final headings when headings.length > 1) AiTexts.rightSection.fill({'headings': headings.take(30).map((h) => '"$h"').join(', ')}),
       if (exceptedLine(said, note) case final line?) AiTexts.exceptionLine.fill({'line': line.length > 120 ? line.substring(0, 120) : line}) else if (namesException(said)) AiTexts.exception.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
@@ -268,7 +270,14 @@ extension AssistantTutor on AssistantChat {
   String? get _aboutLastChange {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? AiTexts.putBack.fill() : null));
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
+  }
+
+  /// Whether all that the answer before did to the note was to take a request back.
+  bool get _lastTookBack {
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    final did = answers.length < 2 ? const <AgentStep>[] : [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
+    return did.isNotEmpty && did.every((s) => s.tool!.name == 'note.undo');
   }
 
   /// Whether the answer before the one that is being written changed the open note.

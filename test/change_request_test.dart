@@ -124,6 +124,21 @@ void main() {
       expect(leavesSection(m), isTrue, reason: m);
     }
     expect(leavesSection('Is the right side of the equation correct?'), isFalse);
+    for (final m in ['Make it for 8 people.', 'Double the recipe.', 'Rechne das auf für 6 Personen um.', 'Mets la recette pour 8 personnes.', 'Raddoppia le dosi.']) {
+      expect(rescales(m), isTrue, reason: m);
+    }
+    expect(rescales('Add a note for people who are late.'), isFalse);
+    const jobs = '## Aufgaben\n- [ ] Jo: Glühbirnen kaufen\n- [ ] Kim: Vermieter anrufen\n- [x] Alex: Putzplan drucken';
+    expect(taskReported('Kim hat den Vermieter angerufen.', jobs), '- [ ] Kim: Vermieter anrufen');
+    expect(taskReported('Hat Kim den Vermieter angerufen?', jobs), isNull);
+    expect(taskReported('Alex hat den Putzplan gedruckt.', jobs), isNull);
+    expect(taskReported('Erzähl mir etwas über Kim.', jobs), isNull);
+    for (final m in ['The room changed to B22.', 'The exam has been moved to Friday.', 'Die Prüfung wurde auf den 3. Mai verschoben.', 'Der Termin ist jetzt am Freitag.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Has the room changed to B22?', 'When was the exam moved to Friday?', 'The empire moved.']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
     const words = '[Document]\nVocabulaire\nla maison = house';
     expect(exceptedLine('Make every line a bullet point except the first one.', words), 'Vocabulaire');
     expect(exceptedLine('Make every section shorter except the first.', words), isNull);

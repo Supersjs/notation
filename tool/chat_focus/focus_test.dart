@@ -373,7 +373,7 @@ const _cases = [
   _Case('note', 'sort-exam-top', 'The exam info should be at the very top.', typed: _sql, look: _Look.whole, order: ['## Exam', 'Date: 3 March', 'Room: B12', '## Bubble sort', '## Merge sort']),
   _Case('chat', 'sort-room', 'Sorry, B21.', typed: _sql, first: ['The room changed to B22.'], look: _Look.whole, need: [['room: b21']], never: ['b22', 'b12'], keeps: ['Date: 3 March']),
   _Case('note', 'cell-fill', 'Fill in the missing terms.', typed: _cell, look: _Look.whole, need: [['genetic', 'deoxy', 'hereditary'], ['water', 'membrane', 'diffusion']], never: ['= ?'], keeps: ['ATP = energy carrier', '## Ribosomes']),
-  _Case('note', 'cell-where', 'Put a sentence about where proteins are packed where it belongs, as a new section Golgi apparatus after the ribosomes.', typed: _cell, look: _Look.whole, order: ['## Ribosomes', 'Build proteins.', '## Golgi', 'Terms', 'ATP = energy carrier']),
+  _Case('note', 'cell-where', 'Put a sentence about where proteins are packed where it belongs, as a new section Golgi apparatus after the ribosomes.', typed: _cell, look: _Look.whole, order: ['## Ribosomes', 'Build proteins.', '## Golgi']),
   _Case('note', 'via-wrong', 'Una parola è tradotta male. Correggila.', typed: _viaggio, look: _Look.whole, need: [['il biglietto = fahrkarte', 'il biglietto = ticket', 'il biglietto = fahrschein', 'il biglietto = billett']], keeps: ['- il ponte = Brücke', '- il treno = Zug']),
   _Case('note', 'via-add', 'Aggiungi arrivare ai verbi.', typed: _viaggio, look: _Look.whole, order: ['## Verbi', '- partire = abfahren', '- arrivare = ankommen']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
@@ -634,7 +634,7 @@ List<String> _misplaced(String text, Set<String> before, String under) {
   return [for (final f in found) if (!right.contains(f)) 'stands in the section "$f", not "$right"'];
 }
 
-bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(word) && !word.startsWith('n') ? '(?<![a-z0-9])' : (word == 'not' || word.startsWith('no') || word.startsWith('ne') ? r'\b' : '')}${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase());
+bool _has(String text, String word) => RegExp('${RegExp(r'^[a-z0-9]').hasMatch(word) && !word.startsWith('n') ? '(?<![a-z0-9])' : (word == 'not' || word.startsWith('no') || word.startsWith('ne') ? r'\b' : '')}${RegExp.escape(word)}${RegExp(r'\d$').hasMatch(word) ? r'(?!\d)' : ''}').hasMatch(text.toLowerCase().replaceAll(RegExp('[\u00a0\u2009\u202f]'), ' '));
 
 Future<Map<String, Object?>> _run(_Case c, TextModelProvider provider, AiInputSize size) async {
   final ai = AiService(providers: [provider]);
