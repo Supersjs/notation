@@ -952,6 +952,9 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
     return;
   }
   var gap = _gapFor(texts, text, after: after, before: before);
+  // (a mark that was to close the code above, which is closed already, would open it again for all that follows)
+  final own = text.split('\n');
+  if (_fence.allMatches(text).length.isOdd && RegExp(r'^\s*(?:```|~~~)\s*$').hasMatch(own.first) && own.length > 1) text = asOwnLines(own.skip(1).join('\n'));
   // (a sentence about the code does not go into it either)
   if (_fence.hasMatch(text) || _aboutCode(text)) gap = (c: gap.c, at: _outsideCode(gap.c.text, gap.at, after: gap.after), after: gap.after);
   // (a new section has an empty line around it where the sections of the note have one)
