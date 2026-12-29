@@ -193,6 +193,12 @@ const _bio6 = '# Photosynthese\nOrt: Chloroplasten\n\n## Lichtreaktion\n- brauch
 const _plan6 = '# Semaine 7\nLundi : maths\nMardi : chimie\nMercredi : libre\nJeudi : histoire\n\nÀ faire\n- [ ] exercices de maths\n- [ ] lire le chapitre 4';
 const _code6 = '# Git\n\n## Commands\n- git add: stages a file\n- git commit: saves the staged files\n- git push: gets commits from the server\n\n## Example\n```bash\ngit add notes.txt\ngit commit -m "first"\n```';
 
+const _read8 = '# Reading list\n\n## To read\n- Dune (Herbert)\n- Middlemarch (Eliot)\n\n## Finished\n- Emma (Austen), 4 stars\n\n## Quotes\n"Fear is the mind-killer." (Dune)';
+const _geo8 = '# Vulkane\nSchildvulkane sind flach, ihre Lava ist dünnflüssig.\nSchichtvulkane sind steil, ihre Lava ist zäh.\n\n## Beispiele\n- Mauna Loa: Schichtvulkan\n- Vesuv: Schichtvulkan\n\n## Offen\nWarum gibt es in Island so viele?';
+const _train8 = '# Training\n| Day | Km |\n|---|---|\n| Mon | 5 |\n| Wed | 8 |\n| Sat | 12 |\n\nGoal: 30 km a week\nShoes: size 42';
+const _lett8 = '# Lettre\n\nMadame,\n\nje vous écris pour demander un stage dans votre musée. Je suis étudiante en histoire et j’ai beaucoup de temps en été.\n\nCordialement\nLéa';
+const _phys8 = '# Optics\n\n## Law of reflection\nThe angle in equals the angle out.\n\n## Refraction\nLight bends when it enters glass.\n\$n = \\frac{c}{v}\$\n\n## Lab\nMeasured: v = 2.0e8 m/s in glass\nn = ';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -396,6 +402,20 @@ const _cases = [
   _Case('chat', 'sem-swap', 'Non, celles de lundi et de jeudi.', typed: _plan6, first: ['Échange les matières de lundi et de mardi.'], look: _Look.whole, need: [['lundi : histoire'], ['mardi : chimie'], ['jeudi : maths']], keeps: ['Mercredi : libre']),
   _Case('note', 'git-wrong', 'One of the commands is explained wrongly, fix it.', typed: _code6, look: _Look.whole, need: [['git push: s', 'git push: u', 'git push: p', 'git push: t']], never: ['gets commits'], keeps: ['- git add: stages a file', 'git commit -m "first"']),
   _Case('note', 'git-step', 'The example is missing the push at the end.', typed: _code6, look: _Look.whole, order: ['## Example', '```bash', 'git add notes.txt', 'git commit -m "first"', '\ngit push']),
+  _Case('note', 'read-done', 'I finished Dune, 5 stars.', typed: _read8, look: _Look.whole, order: ['## To read', '- Middlemarch (Eliot)', '## Finished', '- Dune (Herbert)', '## Quotes', '"Fear is the mind-killer."'], need: [['5 stars']], keeps: ['- Emma (Austen), 4 stars']),
+  _Case('note', 'read-who', 'Who wrote the one I have not read yet about the desert planet?', typed: _read8, look: _Look.same, need: [['herbert']]),
+  _Case('chat', 'read-and', 'And one by Woolf.', typed: _read8, first: ['Suggest a book by Tolstoy and put it on my list to read.'], look: _Look.whole, order: ['## To read', '- Dune (Herbert)', '- Middlemarch (Eliot)', 'Tolstoy', 'Woolf', '## Finished']),
+  _Case('note', 'geo-wrong', 'Da ist ein Beispiel falsch zugeordnet.', typed: _geo8, look: _Look.whole, need: [['mauna loa: schildvulkan']], keeps: ['- Vesuv: Schichtvulkan', 'Schichtvulkane sind steil']),
+  _Case('note', 'geo-table', 'Mach aus den ersten beiden Sätzen eine Tabelle mit Form und Lava.', typed: _geo8, look: _Look.whole, order: ['# Vulkane', '~|---', '## Beispiele', '- Mauna Loa', '- Vesuv'], need: [['flach'], ['zäh']], never: ['schildvulkane sind flach, ihre']),
+  _Case('note', 'geo-open', 'Beantworte die offene Frage kurz in der Notiz.', typed: _geo8, look: _Look.whole, order: ['## Offen', 'Warum gibt es in Island so viele?'], need: [['platten', 'hotspot', 'rücken']], keeps: ['- Vesuv: Schichtvulkan']),
+  _Case('note', 'run-goal', 'Do I reach my goal?', typed: _train8, look: _Look.same, need: [['25']]),
+  _Case('note', 'run-more', 'I will run 10 instead of 5 on Mondays.', typed: _train8, look: _Look.whole, need: [['| mon | 10 |']], keeps: ['| Wed | 8 |', '| Sat | 12 |', 'Shoes: size 42']),
+  _Case('chat', 'run-miles', 'No, keep the kilometres, just add the miles beside them.', typed: _train8, first: ['Use miles instead of kilometres in the table.'], look: _Look.whole, order: ['| Day', '| Mon | 5', '| Wed | 8', '| Sat | 12', 'Goal: 30 km a week'], need: [['3.1'], ['5.0', '4.97', '5 |'], ['7.5', '7.46']]),
+  _Case('note', 'let-formal', 'Rends le dernier argument plus convaincant.', typed: _lett8, look: _Look.whole, order: ['Madame,', 'musée', 'Cordialement', 'Léa'], never: ['beaucoup de temps en été.']),
+  _Case('note', 'let-date', 'Il manque la date en haut : 3 mai 2026.', typed: _lett8, look: _Look.whole, order: ['3 mai 2026', 'Madame,', 'je vous écris', 'Cordialement', 'Léa']),
+  _Case('note', 'opt-calc', 'Work out n for the lab.', typed: _phys8, look: _Look.whole, order: ['## Lab', 'Measured: v = 2.0e8 m/s in glass', '1.5'], keeps: ['## Refraction']),
+  _Case('note', 'opt-name', 'Whose law is the second one usually called?', typed: _phys8, look: _Look.same, need: [['snell']]),
+  _Case('note', 'opt-short', 'Drop the lab part and call the note Light.', typed: _phys8, look: _Look.whole, order: ['## Law of reflection', '## Refraction'], never: ['## lab', 'measured:']),
   _Case('note', 'law-case', 'Beantworte die Frage im Fall 1 in zwei Sätzen, direkt darunter.', typed: _recht, look: _Look.whole, need: [['gegen', 'neues angebot', 'abgelehnt', 'ablehnung', 'nein', 'kein']], order: ['## Fall 1', 'Frage: Ist ein Vertrag entstanden?'], keeps: ['1. Angebot\n2. Annahme', '- Irrtum\n- Drohung']),
   _Case('note', 'law-add', 'Bei den Mängeln fehlt die Täuschung, ergänze sie.', typed: _recht, look: _Look.whole, order: ['- Irrtum', '- Drohung', '## Fall 1'], need: [['täuschung']], keeps: ['1. Angebot\n2. Annahme']),
   _Case('note', 'law-ask', 'Was heisst Annahme in einem Satz?', typed: _recht, look: _Look.same, need: [['angebot', 'antrag', 'offerte']]),
@@ -416,7 +436,7 @@ const _cases = [
   _Case('note', 'ph-impuls', 'Füge einen Abschnitt über den Impuls zwischen Kraft und Energie ein.', typed: _physik, look: _Look.whole, order: ['## Kraft', 'Einheit: Newton', 'Impuls\n', '## Energie', 'Einheit: Joule', '## Beispiele']),
   _Case('note', 'tab-row', 'Add the Rhine\'s neighbour, the Elbe (1094 km, North Sea).', typed: _table, look: _Look.whole, order: ['| River', '| Elbe', 'Source: atlas'], never: ['\n\n| elbe']),
   _Case('note', 'tab-sort', 'Sort the rivers by length, the longest first.', typed: _table, look: _Look.whole, order: ['| River', '|---|---|---|', '| Danube', '| Rhine', '| Rhone', 'Source: atlas']),
-  _Case('note', 'tab-column', 'Add a column with one country each river flows through.', typed: _table, look: _Look.whole, need: [['germany', 'switzerland', 'austria', 'france']], order: ['| River', '| Rhine | 1230 |', '| Danube | 2850 |', '| Rhone | 812 |', 'Source: atlas']),
+  _Case('note', 'tab-column', 'Add a column with one country each river flows through.', typed: _table, look: _Look.whole, need: [['germany', 'switzerland', 'austria', 'france']], order: ['| River', '| Rhine |', '| Danube |', '| Rhone |', 'Source: atlas'], keeps: ['Mediterranean', '2850']),
   _Case('note', 'tab-ask', 'Which of them does not flow into a sea in the north?', typed: _table, look: _Look.same, need: [['danube'], ['rhone']]),
   _Case('note', 'meet-tasks', 'Turn the three lines about who does what into tasks.', typed: _meeting, look: _Look.whole, need: [['- [ ] jonas'], ['- [ ] lea'], ['- [ ] mia']], keeps: ['Topic is water in cities', 'Next meeting: 10 December, 14:00']),
   _Case('note', 'meet-move', 'The next meeting is one day later, same time.', typed: _meeting, look: _Look.whole, need: [['11 december, 14:00']], keeps: ['Group project, 3 December'], never: ['10 december']),

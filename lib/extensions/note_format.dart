@@ -956,6 +956,19 @@ String? _listKind(String line) {
   return m == null ? null : (m[3] != null ? 'number' : (m[2] != null ? 'task' : 'bullet'));
 }
 
+/// [text], the items of a list that are to go right after the line of [t] that ends at [at], as deep as the items under that line: between
+/// an item and its points there is only room for one more of the points.
+String _asChildren(String text, String t, int at) {
+  final item = RegExp(r'^(\s*)(?:[-*+]|\d+[.)]) ');
+  final own = item.firstMatch(t.substring(_lineStart(t, at), _lineEnd(t, at)));
+  final rest = at >= t.length ? '' : t.substring(math.min(_lineEnd(t, at) + 1, t.length)).split('\n').first;
+  final child = item.firstMatch(rest);
+  final lines = text.split('\n');
+  if (own == null || child == null || child[1]!.length <= own[1]!.length || !lines.every((l) => l.trim().isEmpty || item.hasMatch(l))) return text;
+  if ((item.firstMatch(lines.first)?[1]!.length ?? 0) > own[1]!.length) return text;
+  return [for (final l in lines) l.trim().isEmpty ? l : '${child[1]}$l'].join('\n');
+}
+
 /// [text] as rows of the table that the row [next] beside it is of, when it is written as such but for the bars around it ("60 | 4,8").
 String _asRows(String text, {required String next}) {
   int cells(String l) => RegExp(r'(?<!\\)\|').allMatches(l.trim().replaceAll(RegExp(r'^\||(?<!\\)\|$'), '')).length + 1;
@@ -1009,6 +1022,7 @@ void _insertNoteText(List<RichInlineTextController> texts, String text, {String?
   final t = gap.c.text;
   text = _asRows(text, next: t.substring(gap.after ? _lineStart(t, gap.at) : gap.at, _lineEnd(t, gap.after ? _lineStart(t, gap.at) : gap.at)));
   if (!t.substring(gap.after ? _lineStart(t, gap.at) : gap.at).trimLeft().startsWith('|')) text = _withTableRule(text);
+  if (gap.after) text = _asChildren(text, t, gap.at);
   // (rows named by what stands below or beside the table: they go on with it, or they would be no table)
   if (text.split('\n').every(_isRow) && !text.contains(RegExp(r'^[\s|:\-]+$', multiLine: true))) {
     final above = t.substring(0, gap.at).trimRight(), row = above.substring(_lineStart(above, above.length));

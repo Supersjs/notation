@@ -361,7 +361,7 @@ String deletedForHeading(Iterable<(String, Map<String, Object?>)> before, String
 /// calls [before] it: it took out what it had put in itself, deleted only the heading of a section, or took back a change that was
 /// meant for something else and stopped there. Empty otherwise.
 String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before, String name, Map<String, Object?> args) {
-  if (name == 'note.undo') return meansOther(request) && args['all'] != true ? '\nThis only took your change back. The user meant another text or another place: do the same there now, before you answer.' : '';
+  if (name == 'note.undo') return meansOther(request) ? '\nThis only took your change back. The user meant another text or another place: do the same there now, before you answer.' : '';
   // (what was taken back, all of it, and is put in again)
   if (name == 'note.insertText' && wantsBack(request) && !meansOther(request) && before.any((b) => b.$1 == 'note.undo')) {
     return '\nThe user only wanted back what was there before, and this put something into the note again. Take it out now with note.deleteText.';
@@ -551,6 +551,35 @@ String _totalStays(String note, String? from, String to) {
     return '\nIt stands below the total "$line" now. If it is one more item: take it out, add it to the table or list that is added up, above the total, in the form of its other lines, and correct the total.';
   }
   return '\nThe note has a line with a total: "$line". Does it add up what you changed? Then work it out again from the numbers in the note now, and correct that line too before you answer.';
+}
+
+/// What to say when the line [text], which begins with a time of day, stands among lines of [note] that were in the order of their times
+/// and are not with it.
+String _outOfTime(String note, String text) {
+  final time = RegExp(r'^\W*(?:\[[ xX]\] )?(\d{1,2})(?:[:.h](\d{2}))?\s*(?:uhr|h\b|[ap]m\b|:|\u2013|-)', caseSensitive: false);
+  int? at(String l) {
+    final m = time.firstMatch(l);
+    if (m == null || m[2] == null && !RegExp(r'uhr|h\b|[ap]m\b', caseSensitive: false).hasMatch(m[0]!)) return null;
+    final pm = m[0]!.toLowerCase().contains('pm') && m[1] != '12';
+    return (int.parse(m[1]!) + (pm ? 12 : 0)) * 60 + int.parse(m[2] ?? '0');
+  }
+
+  final own = text.trim();
+  if (own.contains('\n') || at(own) == null) return '';
+  final lines = note.split('\n').map((l) => l.trim()).toList(), here = lines.lastIndexOf(own);
+  if (here < 0) return '';
+  var from = here, to = here;
+  while (from > 0 && at(lines[from - 1]) != null) {
+    from--;
+  }
+  while (to + 1 < lines.length && at(lines[to + 1]) != null) {
+    to++;
+  }
+  bool sorted(List<String> l) => [for (var i = 1; i < l.length; i++) at(l[i - 1])! <= at(l[i])!].every((x) => x);
+  final all = lines.sublist(from, to + 1), others = [...all]..removeAt(here - from);
+  if (others.isEmpty || sorted(all) || !sorted(others)) return '';
+  final before = others.where((l) => at(l)! <= at(own)!).lastOrNull;
+  return '\nThe lines there are in the order of their times, and this one is not at its place. Move it there now with note.moveText, ${before == null ? '"before": "${others.first}"' : '"after": "$before"'}, unless the user wanted it where it is.';
 }
 
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
@@ -745,7 +774,7 @@ final agentTools = <AgentTool>[
       } else {
         await api.insertText(text);
       }
-      final told = '${await _withPlace(api, 'Done: the text was added.', text)}${_totalStays(await _noteText(api), null, text)}';
+      final told = '${await _withPlace(api, 'Done: the text was added.', text)}${_totalStays(await _noteText(api), null, text)}${_outOfTime(await _noteText(api), text)}';
       // (a few words put under a line of a list, which were to complete it)
       if (after is String && !text.contains('\n') && text.length < 60 && RegExp(r'^\p{Ll}', unicode: true).hasMatch(text) && RegExp(r'^\s*(?:[-*+]|\d+[.)]) ', multiLine: true).hasMatch((await _noteText(api)).split('\n').where((l) => _wordsOf(l) == _wordsOf(after)).firstOrNull ?? '')) {
         return '$told\nIt is a line of its own below "${_shortened(after)}" now, and not in that line. Was it to complete that line? Then call note.undo or delete it, and write the whole line with note.replaceText.';

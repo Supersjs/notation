@@ -379,6 +379,15 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.replaceText').run(budget, {'find': 'Food', 'replacement': 'Meals'}), isNot(contains('add up')));
       expect(await named('note.insertText').run(budget, {'text': 'Books | 45', 'after': '| Meals'}), contains('"Total: 1100"'));
       expect(await named('note.insertText').run(budget, {'text': 'Pens: 12', 'after': 'Total: 1100'}), contains('one more item'));
+      // (a point right under an item that has points is one of them)
+      final outline = _Editor('- Main part\n  - Sources\n- Conclusion');
+      await named('note.insertText').run(outline, {'text': '- Theory', 'after': 'Main part'});
+      await named('note.insertText').run(outline, {'text': '- Appendix', 'after': 'Conclusion'});
+      expect(outline.body.text, '- Main part\n  - Theory\n  - Sources\n- Conclusion\n- Appendix');
+      // (a time among times)
+      final trip = _Editor('## Dienstag\n- 10 Uhr: Museum\n- 18 Uhr: Essen\n\n## Liste');
+      expect(await named('note.insertText').run(trip, {'text': '- 15 Uhr: Forum', 'after': '## Dienstag'}), contains('"after": "- 10 Uhr: Museum"'));
+      expect(await named('note.insertText').run(trip, {'text': '- 20 Uhr: Kino', 'after': '- 18 Uhr'}), isNot(contains('order of their times')));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});
