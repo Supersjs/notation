@@ -300,9 +300,11 @@ extension _Rounds on AssistantChat {
     // (only reading: the tools that need no more than what the assistant reads anyway)
     bool reads(AgentTool t) => !t.changesNote && t.permission != ExtensionPermission.assistantTool && (t.permission == null || t.permission == ExtensionPermission.noteRead || granted.contains(t.permission));
     // ([startEditing] only goes with the request: a model that writes its calls as text is not offered it)
+    // (the person wanted no search: the tool for it is not offered any more in this turn)
+    bool offered(AgentTool t) => t.name != _webSearchName || !(_webTurn?.refused ?? false);
     List<AgentTool> usable() => readOnly
-        ? [for (final t in all) if (reads(t) && groupOf(t.name) == null) t, if (mayStart && !_textCalls && ai.canCallTools) startEditing]
-        : [for (final t in all) if (groupOf(t.name) == null || open.contains(groupOf(t.name))) t, if (agentToolGroups.keys.any(closed)) more];
+        ? [for (final t in all) if (offered(t) && reads(t) && groupOf(t.name) == null) t, if (mayStart && !_textCalls && ai.canCallTools) startEditing]
+        : [for (final t in all) if (offered(t) && (groupOf(t.name) == null || open.contains(groupOf(t.name)))) t, if (agentToolGroups.keys.any(closed)) more];
     String moreText() => readOnly ? '' : agentMoreTools(open, only: names);
     final userSystem = ai.template(AiTask.assistant).system;
     final canView = ai.canSeeImages && (!allNotes || openToo) && (pageImages != null || imageById != null);
@@ -546,8 +548,22 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
+      // (text was taken out to go under a new heading, and stands nowhere: the person must not lose it)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds) {
+        final made = [for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)];
+        final gone = made.isEmpty ? '' : deletedForHeading(made.sublist(0, made.length - 1), made.last.$1, made.last.$2);
+        if (gone.isNotEmpty) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = gone.trim();
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (it added a text, took it out again, and says that it is there)
-      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && saysItChanged(split.text) && onlyAddedAndDeleted([for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)])) {
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && (saysItChanged(split.text) || directly && !split.text.trim().endsWith('?') && !wantsBack(request) && !rejectsChange(request) && !meansOther(request)) && onlyAddedAndDeleted([for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)])) {
         reminded = true;
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
@@ -658,12 +674,13 @@ extension _Rounds on AssistantChat {
         user = readOnly ? 'Results:\n${results.join('\n')}\n\nRead more if you need to, otherwise answer the question.' : agentResults(results);
         userImages = List.of(roundImages);
       }
-      // (going round in circles: twice in a row nothing but the same again. It gets no tools any more, and answers with what it has)
-      circles = results.isNotEmpty && results.every((r) => r.endsWith(AiTexts.repeatedTool.fill())) ? circles + 1 : 0;
-      if (circles == 2) break;
+      // (going round in circles: three times in a row nothing but the same again, or a search that is not wanted. It gets no tools any more, and
+      // answers with what it has)
+      circles = results.isNotEmpty && results.every((r) => r.endsWith(AiTexts.repeatedTool.fill()) || r.endsWith(AiTexts.webSaidNo.fill())) ? circles + 1 : 0;
+      if (circles == 3) break;
     }
     // the rounds are used up: once more without tools, to say what was done and what is left
-    answer.unfinished = circles < 2;
+    answer.unfinished = circles < 3;
     answer.text = '';
     status = tr('Writing...');
     _notify();
@@ -672,7 +689,7 @@ extension _Rounds on AssistantChat {
       cancel.cutOff = false;
       final flat = _continuePrompt(systemFor(!_textCalls && ai.canCallTools), user, turns, userImages);
       final reply = await ai.generate(
-        AiPrompt(system: flat.system, user: '${flat.user}\n\n${(circles < 2 ? AiTexts.outOfRounds : AiTexts.inCircles).fill()}', history: flat.history, exact: true, images: flat.images),
+        AiPrompt(system: flat.system, user: '${flat.user}\n\n${(circles < 3 ? AiTexts.outOfRounds : AiTexts.inCircles).fill()}', history: flat.history, exact: true, images: flat.images),
         maxTokens: math.max(1200, ai.answerTokens),
         cancel: cancel,
         whole: false,
@@ -684,6 +701,19 @@ extension _Rounds on AssistantChat {
       final split = follow ? _splitNext(visibleAnswer(reply)) : (text: visibleAnswer(reply), next: const <String>[], cut: false);
       said = split.text.trim();
       answer.next = split.next;
+      // (a model that has called tools all along may call one even now, which leaves no words: asked again without a trace of the calls, only
+      // with what came of them)
+      if (said.isEmpty && !cancel.cancelled) {
+        final asked = first < turns.length ? turns[first].text : user;
+        final cameOf = <String>{for (final t in turns.skip(first)) if (t.resultOf != null && !t.text.endsWith(AiTexts.repeatedTool.fill())) t.text}.join('\n');
+        final once = await ai.generate(
+          AiPrompt(system: systemFor(!_textCalls && ai.canCallTools), user: [asked, if (cameOf.isNotEmpty) 'What was done and found so far:\n${fitText(cameOf, math.max(2000, ai.contextChars ~/ 4))}', (circles < 3 ? AiTexts.outOfRounds : AiTexts.inCircles).fill()].join('\n\n'), history: turns.sublist(0, math.min(first, turns.length)), exact: true),
+          maxTokens: math.max(1200, ai.answerTokens),
+          cancel: cancel,
+          whole: false,
+        );
+        said = visibleAnswer(once).trim();
+      }
     } catch (e) {
       debugPrint('what was done could not be said: $e');
     }
@@ -691,7 +721,7 @@ extension _Rounds on AssistantChat {
       answer.text = said;
     } else if (cancel.cancelled) {
       stopped();
-    } else if (circles == 2) {
+    } else if (circles == 3) {
       answer.text = tr('The model gave no answer.');
       answer.failed = true;
     } else {

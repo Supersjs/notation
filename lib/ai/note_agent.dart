@@ -525,8 +525,8 @@ void _notOnceMore(String note, String find, String to) {
 
 /// Fails when [text] has the mark of a picture that is not in [note]: a model that has none writes one that shows nothing, and says it is there.
 void _noPicture(String text, String note) {
-  for (final m in RegExp(r'!\[[^\]\n]*\]\(([^)\n]*)\)').allMatches(text)) {
-    if (note.contains(m[0]!) || RegExp(r'^\s*https?://').hasMatch(m[1]!)) continue;
+  for (final m in RegExp(r'!\[[^\]\n]*\]\(([^)\n]*)\)|\[[^\]\n]*\]\(((?:file:|(?!https?:)[^)\n]*\.(?:jpe?g|png|gif|webp|heic|svg)\b)[^)\n]*)\)', caseSensitive: false).allMatches(text)) {
+    if (note.contains(m[0]!) || RegExp(r'^\s*https?://').hasMatch(m[1] ?? m[2]!)) continue;
     throw ToldError(tr('A picture cannot be added like this'), 'Nothing was changed: "${m[0]}" shows no picture. You cannot add a picture that you were not given: tell the user so, and that they can put it into the note themselves.');
   }
 }
@@ -927,6 +927,13 @@ final agentTools = <AgentTool>[
       // (a few words put under a line of a list, which were to complete it)
       if (after is String && !text.contains('\n') && text.length < 60 && RegExp(r'^\p{Ll}', unicode: true).hasMatch(text) && RegExp(r'^\s*(?:[-*+]|\d+[.)]) ', multiLine: true).hasMatch((await _noteText(api)).split('\n').where((l) => _wordsOf(l) == _wordsOf(after)).firstOrNull ?? '')) {
         return '$told\nIt is a line of its own below "${_shortened(after)}" now, and not in that line. Was it to complete that line? Then call note.undo or delete it, and write the whole line with note.replaceText.';
+      }
+      // (a sentence right under the last point of a list, without the mark of a point)
+      if (after is String && !text.trim().contains('\n') && RegExp(r'^[\p{L}\d"„“]', unicode: true).hasMatch(text.trim()) && !RegExp(r'^\d+[.)] ').hasMatch(text.trim())) {
+        final lines = (await _noteText(api)).split('\n'), at = lines.indexWhere((l) => l.trim() == text.trim());
+        if (at > 0 && RegExp(r'^\s*[-*+] \S').hasMatch(lines[at - 1])) {
+          return '$told\nIt stands right below a list, but not as a point of it. If it is to be one, call note.replaceText now with "${_shortened(text.trim())}" as "find" and the same text with "- " before it as "replacement".';
+        }
       }
       if (_linesAsRows(await _noteText(api), text) case final n when n > 1) {
         return '$told\n$n lines of the note say the same as this table, in plain text, and are still there. Is the table to be in their place? Then delete those lines now with note.deleteText.';

@@ -239,9 +239,17 @@ void main() {
     final model = _Model(answer: (prompt, _, _) async => prompt.user.contains(AiTexts.inCircles.standard) ? const AiToolReply('Here is what I know.') : AiToolReply('', [_c('${n++}', 'note.get', 'a')]));
     final chat = _chat(model, tools: [_tool('note.get', (a) async => 'nothing there')]);
     await chat.ask('What does it say?');
-    expect(model.withTools, [true, true, true, false]);
+    expect(model.withTools, [true, true, true, true, false]);
     expect(chat.messages.last.text, 'Here is what I know.');
     expect(chat.messages.last.unfinished, isFalse);
+
+    // (nothing but another call comes even then: asked once more, without a trace of the calls)
+    final stubborn = _Model(answer: (prompt, _, _) async => !prompt.user.contains(AiTexts.inCircles.standard) ? AiToolReply('', [_c('${n++}', 'note.get', 'a')]) : AiToolReply(prompt.user.contains('found so far') ? 'It says nothing.' : ''));
+    final again = _chat(stubborn, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await again.ask('What does it say?');
+    expect(again.messages.last.text, 'It says nothing.');
+    expect(again.messages.last.failed, isFalse);
+    expect(stubborn.prompts.last.user, allOf(contains('What does it say?'), contains('nothing there')));
   });
 
   test('the same text is not added a second time at another place, but may be tried again when it did not work', () async {
