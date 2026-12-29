@@ -3385,6 +3385,7 @@ const spanishTexts = <String, String>{
   'When a change was not wanted': 'Cuando un cambio no era deseado',
   'When what was written is to be shorter, longer or simpler': 'Cuando lo escrito debe ser más corto, más largo o más sencillo',
   'A picture cannot be added like this': 'Una imagen no se puede añadir así',
+  'The line that is left out of a change': 'La línea que queda fuera de un cambio',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

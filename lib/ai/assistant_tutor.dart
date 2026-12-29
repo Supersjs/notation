@@ -256,7 +256,7 @@ extension AssistantTutor on AssistantChat {
       if (namesBetween(said)) AiTexts.betweenTwo.fill(),
       if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (saysMixedUp(said)) AiTexts.bothWays.fill(),
-      if (namesException(said)) AiTexts.exception.fill(),
+      if (exceptedLine(said, note) case final line?) AiTexts.exceptionLine.fill({'line': line.length > 120 ? line.substring(0, 120) : line}) else if (namesException(said)) AiTexts.exception.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
   }

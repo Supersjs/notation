@@ -475,6 +475,16 @@ bool _cutLines(RichInlineTextController c, int start, int end) {
 int replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false, bool keepNumbers = false}) =>
     keepNumbers ? _numbered(texts, () => _replaceNoteText(texts, find, replacement, all: all), onlyWhenLinesChange: true) : _replaceNoteText(texts, find, replacement, all: all);
 
+/// [found] with the mark of a list or a heading before it, when [replacement] has one of its own: the line would have two.
+TextRange _withMark(String text, TextRange found, String replacement) {
+  final mark = RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |#{1,6} )');
+  if (!mark.hasMatch(replacement.trimLeft())) return found;
+  final from = text.lastIndexOf('\n', math.max(found.start - 1, 0)) + 1;
+  final before = found.start > from ? text.substring(from, found.start) : '';
+  if (before.trimLeft().isEmpty || mark.firstMatch(before.trimLeft())?[0] != before.trimLeft()) return found;
+  return TextRange(start: found.start - before.trimLeft().length, end: found.end);
+}
+
 /// [found] with the marks of the code block around it, when [find] was written with them and they were passed over in finding it: what
 /// takes its place has them too, and they would be there twice.
 TextRange _withFences(String text, TextRange found, String find) {
@@ -528,7 +538,7 @@ int _replaceNoteText(List<RichInlineTextController> texts, String find, String r
   for (final c in texts) {
     final match = findInText(c.text, find);
     if (match == null) continue;
-    final found = _withFences(c.text, match, find);
+    final found = _withMark(c.text, _withFences(c.text, match, find), replacement);
     // (whole lines that are deleted leave no empty line behind, whether their line breaks were quoted with them or not)
     if (replacement.isEmpty && _cutLines(c, found.start, found.end)) return 1;
     final put = _tableApart(c.text, found, replacement);

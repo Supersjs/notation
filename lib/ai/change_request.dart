@@ -95,6 +95,14 @@ bool saysMixedUp(String request) => RegExp(r'\b(?:wrong way (?:a)?round|mixed up
 /// Whether [request] leaves something out of what it asks for ("every line except the first one").
 bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|but the (?:first|last)|ausser|bis auf|nur nicht|sauf|excepte|a part|excepto|salvo|menos (?:el|la)|tranne|eccetto)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// The line of [note] that [request] leaves out when it says that all but the first line, or the title, are to be changed; null otherwise.
+String? exceptedLine(String request, String note) {
+  final said = _words(_plain(request)).join(' ');
+  if (!namesException(request) || !RegExp(r'\b(?:lines?|zeilen?|lignes?|lineas?|righe|riga)\b').hasMatch(said)) return null;
+  if (!RegExp(r'\b(?:first|title|erste[nrs]?|titel|premiere?|titre|primera?|titulo|prim[ao]|titolo)\b').hasMatch(said)) return null;
+  return note.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty && !RegExp(r'^\[[^\]]*\]$|^Title: ').hasMatch(l)).firstOrNull;
+}
+
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
         r"^\W*(?:done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
@@ -297,6 +305,10 @@ final _phrases = [
   r'^(?:this|that|it|these|those) (?:belongs?|should go|goes|must go|has to go|needs to go) (?:\w+ ){0,2}?(?:under|below|above|in|into|to|at|after|before|on|next)\b',
   r'^(?:das|es|dies|der satz|die zeile|der punkt) (?:gehort|gehoert|kommt|soll|sollte|muss) (?:\w+ ){0,2}?(?:unter|uber|ueber|nach|vor|ans|an den|an das|ganz|zu|zum|zur) (?!pruf|vor\b)',
   r'^(?:ca|cela|ceci) (?:va|doit aller) (?:sous|dans|apres|avant|au|a la)\b|^(?:esto|eso) (?:va|debe ir) (?:debajo|en|al|despues|antes|bajo)\b|^(?:questo|quello) va (?:sotto|in|nella|nel|dopo|prima|alla)\b',
+  // ("Check my numbers and correct the note if one is wrong")
+  r'^(?:check|verify|proofread|review|reread|read|go through|look through) .*\band (?:correct|fix|change|update|adjust|repair) (?!me\b)',
+  r'^(?:prufe?|pruefe?|kontrolliere?|lies|geh|uberprufe?|ueberpruefe?) .*\bund (?:korrigiere?|verbessere?|berichtige?|andere|aendere) (?!mich\b)',
+  r'^(?:verifie|verifiez|relis|relisez|controle|controlez) .*\bet (?:corrige|corrigez|change|changez|modifie|modifiez) |^(?:revisa|comprueba|verifica|repasa) .*\by (?:corrige|cambia|arregla) |^(?:controlla|verifica|rivedi|rileggi) .*\be (?:correggi|cambia|sistema) ',
   // ("Das Forum machen wir doch erst am Dienstag", "we are doing the museum on Tuesday instead": a plan that changed)
   r'^(?!(?:was|wann|wo|wer|wie|warum|wieso|welche|welcher|welches)\b)(?:\w+ ){1,6}?(?:wir|ich) (?:\w+ ){0,3}?(?:doch|lieber|stattdessen|erst|schon) (?:\w+ ){0,3}?(?:am|um|an|im|nachsten?|naechsten?|morgen|ubermorgen)\b',
   r'^(?:we|i) (?:are|re|will|ll|m|am) (?:\w+ ){1,8}?(?:on|at|in|next) (?:\w+ ){1,4}?instead$',

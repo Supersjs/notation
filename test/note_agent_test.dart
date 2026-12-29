@@ -369,6 +369,14 @@ One thing.\n\nAnother, with $\nu$.'''});
       await named('note.replaceText').run(code, {'find': '```python\n\ndef f(x):\n    return x - 1\n```\n', 'replacement': '```python\ndef f(x):\n    return x\n```\n'});
       expect('```'.allMatches(code.body.text), hasLength(2));
       expect(code.body.text, contains('```python\ndef f(x):\n    return x\n```'));
+      // (a line that has its mark already does not get a second one)
+      final marked = _Editor('Words\n- la maison\n  - [ ] le toit\n3. rue');
+      await named('note.replaceText').run(marked, {'find': 'la maison', 'replacement': '- la maison = house'});
+      await named('note.replaceText').run(marked, {'find': 'le toit', 'replacement': '- [x] le toit'});
+      expect(marked.body.text, 'Words\n- la maison = house\n  - [x] le toit\n3. rue');
+      const ph = {'find': 'pH below 7: basic', 'replacement': 'pH below 7: acidic'};
+      expect(stillToDo('Something is the wrong way round. Correct it.', const [], 'note.replaceText', ph), contains('The other one'));
+      expect(stillToDo('Something is the wrong way round. Correct it.', const [('note.replaceText', {})], 'note.replaceText', ph), '');
       // (put in again after all was taken back)
       expect(stillToDo('Go back to how it was at the beginning', const [('note.undo', {'all': true})], 'note.insertText', {'text': 'x'}), contains('only wanted back'));
       // (a new section that ended up last, in a note with others like it)
