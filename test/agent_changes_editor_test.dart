@@ -92,7 +92,7 @@ void main() {
   testWidgets('something else was meant: what was changed is taken back first, also when the model forgets it', (tester) async {
     const other = '<tool>{"name":"note.replaceText","args":{"find":"Alpha","replacement":"Gamma"}}</tool>';
     final at = await _assistantDoes(tester, (note) => note.documentText = 'Alpha stays.\n\nBeta is old.',
-        [_replace, 'Changed.', other, '<tool>{"name":"note.undo","args":{}}</tool>', other, 'All right now.']);
+        [_replace, 'Changed.', other, '<tool>{"name":"note.undo","args":{}}</tool>', 'It is as it was.', other, 'All right now.']);
     await tester.enterText(find.byKey(const ValueKey('assistant-input')), 'No, I meant the first line.');
     await tester.tap(find.byKey(const ValueKey('assistant-send')));
     for (var i = 0; i < 100 && find.text('All right now.').evaluate().isEmpty; i++) {

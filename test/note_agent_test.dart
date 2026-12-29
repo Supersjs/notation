@@ -400,6 +400,15 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(await named('note.replaceText').run(rocks, {'find': 'Granite is hard, its colour is grey.', 'replacement': '| Rock | Colour |\n|---|---|\n| Granite | grey |'}), contains('not in the table: hard'));
       expect(await named('note.insertText').run(rocks, {'text': '- Dune (Herbert), 5 stars', 'after': '- Emma'}), contains('"- Dune (Herbert)" too'));
       expect(await named('note.insertText').run(rocks, {'text': '- Ulysses', 'after': '- Emma'}), isNot(contains(' too. Did')));
+      // (a day after the other days, and a number that is changed instead of moving the line)
+      final trip2 = _Editor('# Trip\n\n## Montag, 4. Mai\n- a\n\n## Dienstag\n- b\n\n## Packliste\n- c');
+      expect(await named('note.insertText').run(trip2, {'text': '## Mittwoch\n- 11 Uhr: Abreise'}), contains('"after": "## Dienstag"'));
+      await named('note.moveText').run(trip2, {'text': '## Mittwoch', 'after': '## Dienstag'});
+      expect(trip2.body.text.indexOf('## Mittwoch'), lessThan(trip2.body.text.indexOf('## Packliste')));
+      expect(await named('note.insertText').run(trip2, {'text': '## Donnerstag\n- frei', 'after': '## Mittwoch'}), isNot(contains('stands apart')));
+      expect(await named('note.insertText').run(trip2, {'text': '## Fragen\n- keine'}), isNot(contains('stands apart')));
+      final shelf = _Editor('1. Emma\n2. Dune\n3. Ulysses');
+      await expectLater(named('note.replaceText').run(shelf, {'find': '2. Dune', 'replacement': '3. Dune'}), throwsA(isA<ToldError>()));
       // (a new first line of a numbered list)
       final top = _Editor('Books\n1. Emma\n2. Dune\n\nfinished: 2');
       await named('note.insertText').run(top, {'text': '1. Dracula', 'at': 'start'});
@@ -432,7 +441,7 @@ One thing.\n\nAnother, with $\nu$.'''});
       expect(stillToDo('Go back to how it was at the beginning', const [('note.undo', {'all': true})], 'note.insertText', {'text': 'x'}), contains('only wanted back'));
       // (a new section that ended up last, in a note with others like it)
       final days = _Editor('# Trip\n\n## Monday\nForum\n\n## Tuesday\nMuseum\n\n## To pack\nPass');
-      expect(await named('note.insertText').run(days, {'text': '## Wednesday\nLeave at 11', 'at': 'end'}), contains('in this order: ## Monday, ## Tuesday, ## To pack, ## Wednesday'));
+      expect(await named('note.insertText').run(days, {'text': '## Wednesday\nLeave at 11', 'at': 'end'}), contains('"after": "## Tuesday"'));
       expect(await named('note.moveText').run(days, {'text': '## Wednesday\nLeave at 11', 'before': '## To pack'}), startsWith('Done'));
       expect(days.body.text, contains('Museum\n\n## Wednesday\nLeave at 11\n\n## To pack'));
       // (a heading without its mark)

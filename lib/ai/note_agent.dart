@@ -620,6 +620,47 @@ String _alsoThere(String note, String text) {
   return '';
 }
 
+const _rows = [
+  ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'],
+  ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'],
+  ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'],
+  ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'],
+  ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'],
+];
+
+/// What to say when the section [text] is a day (or has a number: "Week 3") that follows another section of [note], and stands elsewhere.
+String _outOfRow(String note, String text) {
+  final heading = RegExp(r'^(#{1,6}) +(.+?)\s*$'), own = heading.firstMatch(text.trim().split('\n').first);
+  if (own == null) return '';
+  (String, int)? placeOf(String title) {
+    final words = title.toLowerCase().split(RegExp(r'[^\p{L}\d]+', unicode: true)).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return null;
+    for (final (i, row) in _rows.indexed) {
+      if (row.contains(words.first)) return ('day $i', row.indexOf(words.first));
+    }
+    final n = words.length > 1 ? int.tryParse(words[1]) : null;
+    return n == null ? null : (words.first, n);
+  }
+
+  final mine = placeOf(own[2]!);
+  if (mine == null) return '';
+  final all = [for (final l in note.split('\n')) if (heading.firstMatch(l.trim()) case final m? when m[1]!.length <= own[1]!.length) (line: l.trim(), level: m[1]!.length, at: placeOf(m[2]!))];
+  final at = all.lastIndexWhere((h) => h.line == text.trim().split('\n').first.trim());
+  final row = [for (final (i, h) in all.indexed) if (i != at && h.level == own[1]!.length && h.at?.$1 == mine.$1) (i: i, line: h.line, n: h.at!.$2)];
+  if (at < 0 || row.isEmpty || [for (var i = 1; i < row.length; i++) row[i - 1].n < row[i].n].contains(false)) return '';
+  final before = row.where((r) => r.n < mine.$2).lastOrNull, next = row.where((r) => r.n > mine.$2).firstOrNull;
+  if (before != null ? before.i == at - 1 : next!.i == at + 1) return '';
+  return '\nThis section goes on with ${before != null ? '"${before.line}"' : 'the ones before "${next!.line}"'}, and stands apart from it now. Unless the user wanted it here, move it now, before you answer: note.moveText with "text": "${all[at].line}", ${before != null ? '"after": "${before.line}"' : '"before": "${next!.line}"'}.';
+}
+
+/// Fails when only the number of an item of a list is to be another: the lines are to change places, and the numbers follow by themselves.
+void _notItsNumber(String find, String to) {
+  final item = RegExp(r'^(\d{1,3})[.)] +(\S.*)$'), a = item.firstMatch(find.trim()), b = item.firstMatch(to.trim());
+  if (a == null || b == null || a[1] == b[1] || a[2] != b[2]) return;
+  throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(find.trim())}),
+      'Nothing was changed: only the number would be another, and the line would stay where it is. The numbers of a list follow by themselves. To put the line at another place, call note.moveText with it, or note.arrange with all the lines in their new order.');
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -813,6 +854,7 @@ final agentTools = <AgentTool>[
         await api.insertText(text);
       }
       final told = '${await _withPlace(api, 'Done: the text was added.', text)}${_totalStays(await _noteText(api), null, text)}${_outOfTime(await _noteText(api), text)}${_alsoThere(await _noteText(api), text)}';
+      if (_outOfRow(await _noteText(api), text) case final row when row.isNotEmpty) return '$told$row';
       // (a few words put under a line of a list, which were to complete it)
       if (after is String && !text.contains('\n') && text.length < 60 && RegExp(r'^\p{Ll}', unicode: true).hasMatch(text) && RegExp(r'^\s*(?:[-*+]|\d+[.)]) ', multiLine: true).hasMatch((await _noteText(api)).split('\n').where((l) => _wordsOf(l) == _wordsOf(after)).firstOrNull ?? '')) {
         return '$told\nIt is a line of its own below "${_shortened(after)}" now, and not in that line. Was it to complete that line? Then call note.undo or delete it, and write the whole line with note.replaceText.';
@@ -968,6 +1010,7 @@ final agentTools = <AgentTool>[
       _noPicture(to, await _noteText(api));
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
+      _notItsNumber(find.text, to);
       if (args['twice'] != true) _notOnceMore(await _noteText(api), find.text, to);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)

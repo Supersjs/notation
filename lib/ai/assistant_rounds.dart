@@ -544,6 +544,17 @@ extension _Rounds on AssistantChat {
         answer.text = '';
         continue;
       }
+      // (something else was meant: it took its change back, and leaves it at that)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && meansOther(request) && _onlyTookBack(answer)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.meantOtherNow.fill({'request': request.length > 300 ? request.substring(0, 300) : request});
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
       // (nothing at all came back, which happens now and then: asked once more, the same way)
       if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
         silent = true;
@@ -706,6 +717,12 @@ extension _Rounds on AssistantChat {
       tools.any((t) => !t.onlyReads && RegExp('(?:${RegExp.escape(t.name)}|${RegExp.escape(t.wire)})`?\\s*[({]').hasMatch(text));
 
   /// Whether nothing that changes or makes something was tried in this turn: the note was only read, if anything.
+  /// Whether all that [answer] did was to take a request back.
+  static bool _onlyTookBack(ChatMessage answer) {
+    final did = [for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) s.tool!.name];
+    return did.isNotEmpty && did.every((n) => n == 'note.undo');
+  }
+
   static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
