@@ -395,6 +395,10 @@ final _phrases = [
   r'^(?:le|la|les|l|mon|ma|notre) (?:\w+ ){1,4}?(?:a ete|est) (?:deplacee?|reportee?|changee?|repoussee?) (?:a|au|en|pour|dans) \w+',
   r'^(?:el|la|los|las|mi|nuestr[oa]) (?:\w+ ){1,4}?(?:se ha (?:cambiado|movido|aplazado)|ha cambiado|cambio|se cambio) (?:a|al|para) \w+',
   r'^(?:il|lo|la|l|il mio|la mia) (?:\w+ ){1,4}?(?:e stat[oa]|e) (?:spostat[oa]|cambiat[oa]|rinviat[oa]) (?:a|al|alla|in) \w+',
+  // ("Échange lundi et mardi", "Alphabetical sources, please", "The example is missing the push at the end")
+  r'^(?:echange|echangez|inverse|inversez|intervertis|intercambia|scambia|inverti) (?:\w+ ){1,4}?(?:et|y|e) \w+',
+  r'^alphabetical(?:ly)? (?:\w+ ){0,3}\w+$',
+  r'^(?!(?:who|what|which|where|why|how|when|if)\b)(?:the|my|this) (?:\w+ ){0,3}?(?:example|list|table|section|note|summary|paragraph|definition|formula) (?:is|are) (?:still )?missing (?:the|a|an|its) \w+',
   // ("Smallest interval first, please")
   r'^(?:the )?(?:newest|oldest|latest|earliest|shortest|longest|smallest|largest|biggest|highest|lowest|easiest|hardest) (?:\w+ ){0,2}?first(?: please)?$',
   r'^(?:der |die |das )?(?:neueste|alteste|aelteste|kurzeste|kuerzeste|langste|laengste|kleinste|grosste|groesste|hochste|hoechste)[nrs]? (?:\w+ ){0,2}?zuerst(?: bitte)?$',
