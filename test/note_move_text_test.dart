@@ -106,6 +106,12 @@ void main() {
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
   });
 
+  test('a number that is replaced everywhere is not replaced inside of another one', () {
+    final body = RichInlineTextController()..text = '| Mon | 5 |\n| Sat | 15 |\nabout 1.5 or 5.2\n5';
+    expect(replaceNoteText([body], '5', '3.1', all: true), 2);
+    expect(body.text, '| Mon | 3.1 |\n| Sat | 15 |\nabout 1.5 or 5.2\n3.1');
+  });
+
   test('a line that is in the table above it too, and a column that is only a copy, are said', () {
     const table = '| Vulkan | Form | Lava |\n|---|---|---|\n| Schildvulkane | flach | dünnflüssig |\n| Schichtvulkane | steil | zäh |';
     expect(leftBesideTable('# Vulkane\n$table\nSchichtvulkane sind steil, ihre Lava ist zäh.\n\n## Beispiele', table), contains('"Schichtvulkane sind steil, ihre Lava ist zäh."'));

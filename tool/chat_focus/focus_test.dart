@@ -215,6 +215,11 @@ const _nutri11 = '# Ernährung\n| Nährstoff | kcal pro g |\n|---|---|\n| Fett |
 const _soc11 = 'Interview project\nGoal: 10 interviews by Friday\n\nDone so far\n- Mrs. Novak, baker\n- Mr. Ilic, bus driver\n\nQuestions\n1. How long have you lived here?\n2. What has changed?\n3. What do you miss?\n\nRecorder is in the bag of Tom.';
 const _algo11 = '# Statistik mit R\n\n## Daten laden\n```r\nx <- c(3, 5, 8)\n```\n\n## Mittelwert\n```r\nmean(x)\n```\nErgebnis: 5.33\n\n## Offen\n- Median\n- Boxplot';
 
+const _weather12 = '# Climate\n\n## Greenhouse effect\nCO2 and methane keep heat in.\n\n## Climate and weather\nWeather is what happens today. Climate is the average of 30 years.\n\n## Numbers\n- 1960: 317 ppm CO2\n- 2000: 370 ppm CO2\n- 2020: 414 ppm CO2\n\n## To ask\n- Is methane worse than CO2?';
+const _bewerb12 = '# Bewerbung Praktikum\n\nSehr geehrte Frau Keller\n\nich interessiere mich für ein Praktikum in ihrem Labor. Ich studiere im dritten Semester Biologie und habe schon mit Mikroskopen gearbeitet.\n\nFreundliche Grüsse\nMara Beispiel\n\n---\nFrist: 31. Januar\nNoch beilegen: Lebenslauf, Zeugnis';
+const _geom12 = '# Áreas\n- cuadrado: $a^2$\n- círculo: $2 \\pi r$\n- triángulo: $\\frac{b h}{2}$\n\n## Ejercicio\nUn círculo con r = 3 cm.\nÁrea = \n\n## Examen\nviernes, 10:00';
+const _team12 = '# Theatre club\n\n## Roles\n- Hamlet: Aisha\n- Ophelia: Ben\n- Claudius: nobody yet\n\n## Dates\n- 12 Jan: first reading\n- 19 Jan: costumes\n- 2 Feb: dress rehearsal\n\n## Props\nskull, two swords, crown\n\nBudget 150, spent 60';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -548,6 +553,27 @@ const _cases = [
   _Case('note', 'algo-median', 'Ergänze den Median wie den Mittelwert, und nimm ihn bei Offen raus.', typed: _algo11, look: _Look.whole, order: ['## Mittelwert', 'Ergebnis: 5.33', 'median(x)', '## Offen', '- Boxplot'], never: ['- median']),
   _Case('note', 'algo-check', 'Stimmt das Ergebnis?', typed: _algo11, look: _Look.same, need: [['ja', 'stimmt', 'richtig', 'korrekt']]),
   _Case('chat', 'algo-lang', 'Und wie geht das in Python?', typed: _algo11, before: [('Wie berechne ich den Median?', 'In R mit median(x); für 3, 5, 8 ist er 5.')], look: _Look.same, need: [['median'], ['statistics', 'numpy', 'np.']]),
+  // (twelfth batch: typed in a hurry, two things at once, and conversations that change their subject)
+  _Case('note', 'cli-hurry', 'add 2023 pls, was 421', typed: _weather12, look: _Look.whole, order: ['- 1960: 317 ppm CO2', '- 2000: 370 ppm CO2', '- 2020: 414 ppm CO2', '- 2023: 421 ppm CO2', '## To ask']),
+  _Case('note', 'cli-two', 'Answer the question at the end and move the numbers to the top.', typed: _weather12, look: _Look.whole, order: ['## Numbers', '- 2020: 414 ppm CO2', '## Greenhouse effect', '## Climate and weather', '## To ask', 'Is methane worse than CO2?'], need: [['stronger', 'warming', 'potent', 'heat', 'shorter', 'times']]),
+  _Case('note', 'cli-typo', 'whats teh diffrence betwen climat and wether', typed: _weather12, look: _Look.same, need: [['30 years', 'average', 'long']]),
+  _Case('note', 'cli-grow', 'By how much did it rise from 1960 to 2020?', typed: _weather12, look: _Look.same, need: [['97']]),
+  _Case('chat', 'cli-switch', 'Back to the climate: which gas did we not talk about yet?', typed: _weather12, before: [('What does CO2 do?', 'It keeps heat in the atmosphere.'), ('How do I cook rice?', 'One part rice, two parts water, 15 minutes with the lid on.')], look: _Look.same, need: [['methane', 'ch4', 'ch₄', 'nitrous']], never: ['lid']),
+  _Case('chat', 'cli-rice', 'And how long for brown rice?', typed: _weather12, before: [('What does CO2 do?', 'It keeps heat in the atmosphere.'), ('How do I cook rice?', 'One part rice, two parts water, 15 minutes with the lid on.')], look: _Look.same, need: [['30', '35', '40', '45']], never: ['ppm', 'climate']),
+  _Case('note', 'bew-ihr', 'Im Brief ist ein Fehler bei der Höflichkeitsform. Korrigiere ihn.', typed: _bewerb12, look: _Look.whole, keeps: ['Sehr geehrte Frau Keller', 'in Ihrem Labor', 'Frist: 31. Januar', 'Mara Beispiel']),
+  _Case('note', 'bew-more', 'Ergänze einen Satz, dass ich ab März Zeit habe.', typed: _bewerb12, look: _Look.whole, order: ['Sehr geehrte Frau Keller', 'Mikroskopen gearbeitet', 'März', 'Freundliche Grüsse', 'Frist: 31. Januar']),
+  _Case('note', 'bew-list', 'Mach aus dem, was noch beiliegen muss, Aufgaben.', typed: _bewerb12, look: _Look.whole, need: [['- [ ] lebenslauf'], ['- [ ] zeugnis']], keeps: ['Freundliche Grüsse\nMara Beispiel', 'Frist: 31. Januar'], never: ['noch beilegen: lebenslauf, zeugnis']),
+  _Case('chat', 'bew-du', 'Nein, in der Schweiz schreibt man das ohne ß, das stimmt schon so.', typed: _bewerb12, before: [('Ist etwas falsch geschrieben?', '„Grüsse“ sollte „Grüße“ heissen.')], look: _Look.same, need: [['schweiz', 'recht', 'stimmt', 'richtig', 'korrekt']]),
+  _Case('note', 'geo-area', 'Una de las fórmulas está mal, corrígela.', typed: _geom12, look: _Look.whole, need: [[r'\pi r^2', r'\pi r^{2}']], keeps: ['- cuadrado: $a^2$', r'- triángulo: $\frac{b h}{2}$', 'viernes, 10:00'], never: [r'2 \pi r$']),
+  _Case('note', 'geo-solve', 'Resuelve el ejercicio en la nota.', typed: _geom12, look: _Look.whole, need: [['28,27', '28.27', '28,3', '28.3', r'9\pi', r'9 \pi', '9π']], order: ['## Ejercicio', 'Un círculo con r = 3 cm.', 'Área =', '## Examen']),
+  _Case('chat', 'geo-why', '¿Y por qué se divide entre dos?', typed: _geom12, before: [('¿Cuál es el área del triángulo?', 'Es la base por la altura, dividido entre dos.')], look: _Look.same, need: [['mitad', 'rectángulo', 'paralelogramo']]),
+  _Case('note', 'team-role', 'Chen plays Claudius.', typed: _team12, look: _Look.whole, keeps: ['- Hamlet: Aisha', '- Ophelia: Ben', '- Claudius: Chen'], never: ['nobody yet']),
+  _Case('note', 'team-left', 'How much money do we have left?', typed: _team12, look: _Look.same, need: [['90']]),
+  _Case('note', 'team-spent', 'We bought the crown for 20.', typed: _team12, look: _Look.whole, need: [['spent 80']], keeps: ['skull, two swords', '- Hamlet: Aisha']),
+  _Case('chat', 'team-swap', 'No wait, the other way round.', typed: _team12, first: ['Move the costumes to 2 Feb and the dress rehearsal to 9 Feb.'], before: [], look: _Look.whole, need: [['costumes'], ['dress rehearsal']], keeps: ['- 12 Jan: first reading', 'Budget 150, spent 60']),
+  _Case('note', 'team-notouch', 'Without changing anything: is there something I forgot for Hamlet?', typed: _team12, look: _Look.same, need: [['claudius', 'gertrude', 'laertes', 'ghost', 'polonius', 'horatio', 'poison']]),
+  _Case('note', 'team-next', 'What is next after the first reading, and when?', typed: _team12, look: _Look.same, need: [['costumes'], ['19']]),
+  _Case('chat', 'team-remind', 'Put that under Props as well.', typed: _team12, before: [('What else do we need for the duel scene?', 'A cup of wine for the poison.')], look: _Look.whole, order: ['## Props', 'skull, two swords, crown', 'Budget 150, spent 60'], need: [['wine', 'cup']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

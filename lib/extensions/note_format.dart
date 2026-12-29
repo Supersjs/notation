@@ -545,9 +545,16 @@ int _replaceNoteText(List<RichInlineTextController> texts, String find, String r
   // ("n =" to "n = 1.5": the line that waits for it is filled in, and not every place that has it in it)
   final fills = RegExp(r'[=:]\s*$').hasMatch(find) && replacement.startsWith(find.trim());
   if (all && !(fills && texts.any((c) => c.text.split('\n').any((l) => l.trim() == find.trim())))) {
+    // ("5" to "3.1" everywhere: not the 5 of 15 or of 1.5)
+    final number = RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(find);
+    bool within(String t, int at) => number && (RegExp(r'(?:\d|\d[.,])$').hasMatch(t.substring(math.max(0, at - 2), at)) || RegExp(r'^(?:\d|[.,]\d)').hasMatch(t.substring(at + find.length)));
     for (final c in texts) {
       var at = c.text.lastIndexOf(find);
       while (at >= 0) {
+        if (within(c.text, at)) {
+          at = at < 1 ? -1 : c.text.lastIndexOf(find, at - 1);
+          continue;
+        }
         if (replacement.isEmpty && _cutLines(c, at, at + find.length)) {
           count++;
           at = at < find.length ? -1 : c.text.lastIndexOf(find, at - find.length);
