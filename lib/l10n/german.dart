@@ -3552,6 +3552,8 @@ const germanTexts = <String, String>{
   'Assistant: a tool was written into the answer and not called': 'Assistent: Ein Werkzeug stand in der Antwort, statt aufgerufen zu werden',
   'Assistant: a change was asked for and none was made': 'Assistent: Eine Änderung war gewünscht, und keine wurde gemacht',
   'When a note is to be put in order': 'Wenn eine Notiz geordnet werden soll',
+  'When a change was not wanted': 'Wenn eine Änderung nicht gewollt war',
+  'When mistakes are to be corrected': 'Wenn Fehler korrigiert werden sollen',
   'When something else was meant than what was changed': 'Wenn etwas anderes gemeint war als das Geänderte',
   'When handwriting is to be changed': 'Wenn Handschrift geändert werden soll',
   'The language of the note, when it is not that of the message': 'Die Sprache der Notiz, wenn sie nicht die der Nachricht ist',

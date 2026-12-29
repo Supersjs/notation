@@ -27,7 +27,7 @@ bool correctsChange(String request) {
   if (request.contains('?')) return false;
   final said = _plain(request), words = _words(said);
   if (words.isEmpty || words.length > 14) return false;
-  if (_notWanted.hasMatch(words.join(' '))) return true;
+  if (rejectsChange(request)) return true;
   if (words.any((w) => _asking.contains(w) || _knowing.contains(w))) return false;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
@@ -50,13 +50,27 @@ final _other = RegExp(r'\b(?:i meant|i mean|meant the|not (?:the|that|this) (?:\
 /// Whether [request] is short and points back to what was just said ("write that down", "more about it").
 bool pointsBack(String request) {
   final words = _words(_plain(request));
-  return words.length <= 16 && words.any(const {'that', 'this', 'it', 'these', 'those', 'them', 'more', 'das', 'dies', 'dieses', 'es', 'davon', 'daruber', 'darueber', 'dazu', 'mehr', 'ca', 'cela', 'ceci', 'en', 'plus', 'eso', 'esto', 'lo', 'mas', 'questo', 'quello', 'ne', 'piu'}.contains);
+  return words.length <= 16 && words.any(const {'that', 'this', 'it', 'these', 'those', 'them', 'more', 'one', 'ones', 'second', 'third', 'last', 'das', 'dies', 'dieses', 'es', 'davon', 'daruber', 'darueber', 'dazu', 'mehr', 'ca', 'cela', 'ceci', 'en', 'plus', 'eso', 'esto', 'lo', 'mas', 'questo', 'quello', 'ne', 'piu'}.contains);
 }
+
+/// Whether [request] asks for the spelling or the grammar of what is there to be corrected.
+bool asksForSpelling(String request) => RegExp(r'\b(?:spellings?|typos?|grammar|misspell\w*|rechtschreib\w*|tippfehler\w*|schreibfehler\w*|grammatik\w*|orthographe|fautes?|ortograf\w*|ortografic\w*|errori di (?:battitura|ortografia)|faltas)\b').hasMatch(_plain(request));
 
 /// Whether [request] speaks of handwriting.
 bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
 
 final _notWanted = RegExp(r'^(?:(?:no|but|nein|aber|non|mais) )?(?:i (?:did not|didn t|never) (?:want|ask for|mean) (?:that|this|it|you to)\b|(?:that|this|it) (?:was not|wasn t|is not|isn t) (?:what i (?:wanted|asked|meant)|supposed to)|das (?:wollte ich|sollte) (?:\w+ )?nicht\b|ich wollte (?:das |es )?(?:\w+ )?nicht\b)');
+
+/// Whether [request] says that the note was not to be changed ("leave the note alone, I only wanted to know"). Only asked right after an
+/// answer that changed it.
+bool rejectsChange(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return _notWanted.hasMatch(said) || _leaveIt.hasMatch(said);
+}
+
+final _leaveIt = RegExp(r'\b(?:leave (?:the|my|this) (?:note|text|page) (?:alone|as it (?:is|was)|unchanged)|(?:do not|don t|not to|without) (?:change|changing|touch|touching|edit|editing) (?:the|my) note(?! (?:title|heading))|i (?:only|just) (?:wanted|want) to (?:know|ask|understand)|(?:only|just) (?:a question|asking|for me to know)|'
+    r'lass (?:die|meine) notiz (?:in ruhe|wie sie (?:ist|war)|so)|(?:die|meine) notiz nicht (?:andern|aendern|verandern|veraendern)|(?:wollte|will) (?:es |das )?(?:nur|bloss) wissen|nur eine frage|'
+    r'laisse (?:la|ma) note|je voulais (?:juste|seulement) savoir|ne (?:change|modifie|touche) pas (?:a )?(?:la|ma) note|deja (?:la|mi) nota|solo queria saber|no (?:cambies|toques) (?:la|mi) nota|lascia (?:stare )?(?:la|la mia) nota|volevo solo sapere|non (?:cambiare|toccare) la (?:mia )?nota)\b');
 const _corrects = {
   'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
   'under', 'below', 'above', 'after', 'before', 'at', 'in', 'further', 'higher', 'lower', //

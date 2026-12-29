@@ -514,7 +514,7 @@ extension _Rounds on AssistantChat {
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
         if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
-        user = AiTexts.nothingTried.fill();
+        user = [AiTexts.nothingTried.fill(), ?_aboutLastChange].join('\n\n');
         userImages = [];
         answer.text = '';
         continue;

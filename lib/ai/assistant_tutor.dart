@@ -251,9 +251,17 @@ extension AssistantTutor on AssistantChat {
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     if (note.isEmpty) return const [];
     return [
-      if (_lastChangedNote && meansOther(said)) AiTexts.meantOther.fill() else if (asksForOrder(said)) AiTexts.inOrder.fill(),
+      if (_aboutLastChange case final about?) about else if (asksForOrder(said)) AiTexts.inOrder.fill(),
+      if (asksForSpelling(said)) AiTexts.everyWord.fill(),
       if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
     ];
+  }
+
+  /// What is to be done about the change the last answer made, when the person says that it was not wanted or meant for something else.
+  String? get _aboutLastChange {
+    if (!_lastChangedNote) return null;
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : null);
   }
 
   /// Whether the answer before the one that is being written changed the open note.

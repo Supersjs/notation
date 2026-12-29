@@ -766,8 +766,8 @@ final agentTools = <AgentTool>[
   ),
   AgentTool(
     name: 'note.setTitle',
-    usage: 'note.setTitle {"title"} : changes the title of the note.',
-    parameters: _schema({'title': _string('The new title.')}, required: ['title']),
+    usage: 'note.setTitle {"title"} : changes the title of the note. A title says in a few words what the note is about (its subject, not "Notes").',
+    parameters: _schema({'title': _string('The new title: what the note is about, in a few words.')}, required: ['title']),
     permission: ExtensionPermission.noteWrite,
     describe: (args) => AgentAction(tr('Change the title to "{title}"', {'title': _text(args, 'title', max: 200, lone: true)})),
     run: (api, args) async {

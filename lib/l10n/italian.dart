@@ -3382,6 +3382,8 @@ const italianTexts = <String, String>{
   'Assistant: a tool was written into the answer and not called': 'Assistente: uno strumento era scritto nella risposta invece di essere chiamato',
   'Assistant: a change was asked for and none was made': 'Assistente: è stata chiesta una modifica e non ne è stata fatta nessuna',
   'When a note is to be put in order': 'Quando una nota va messa in ordine',
+  'When a change was not wanted': 'Quando una modifica non era voluta',
+  'When mistakes are to be corrected': 'Quando ci sono errori da correggere',
   'When something else was meant than what was changed': 'Quando si intendeva altro rispetto a ciò che è stato cambiato',
   'When handwriting is to be changed': 'Quando va cambiato il testo scritto a mano',
   'The language of the note, when it is not that of the message': 'La lingua della nota, quando non è quella del messaggio',

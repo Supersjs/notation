@@ -244,7 +244,7 @@ const _cases = [
   _Case('chat', 'step-move', 'No, I meant in the section about keys.', first: ['Add a sentence about cross joins to the section about joins.'], look: _Look.place, need: [['cross']], under: 'keys'),
   _Case('chat', 'step-undo', 'Undo that.', first: ['Make the words "primary key" bold.'], look: _Look.whole, need: [['a primary key names each row and is never empty.']], never: ['**primary key**'], keeps: ['## Joins', '## Keys', 'runs completely']),
   _Case('chat', 'step-restore', 'Oh no, please put it back.', first: ['Delete the section about transactions.'], look: _Look.whole, order: ['## Keys', '## Transactions', 'A transaction runs completely or not at all.']),
-  _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', 'Views']),
+  _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', '## Views']),
   _Case('chat', 'step-also', 'And the same for joins.', first: ['Add one sentence with an everyday example to the section about keys.'], look: _Look.place, need: [['join', 'table', 'row', 'combin', 'match']], under: 'keys,joins'),
   _Case('chat', 'step-explain', 'Good. Now put that into the note, under Transactions.', first: ['Explain in two sentences what a rollback is.'], look: _Look.place, need: [['roll']], under: 'transactions'),
   // (as people write on a tablet)

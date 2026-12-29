@@ -69,6 +69,16 @@ void main() {
     for (final m in ['Shorter please', 'And the same for joins', 'What does that say about keys']) {
       expect(meansOther(m), isFalse, reason: m);
     }
+    for (final m in ['No, leave the note alone. I only wanted to know it.', 'I did not want that in my note.', 'Lass die Notiz in Ruhe', 'Ich wollte es nur wissen', 'Laisse ma note, je voulais juste savoir']) {
+      expect(rejectsChange(m) && correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Leave the first line and shorten the rest', 'Shorter please', 'I want to know more about Calvin', 'Add it without changing the title']) {
+      expect(rejectsChange(m), isFalse, reason: m);
+    }
+    expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
+    expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
+    expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);
+    expect(asksForSpelling('Add who Calvin was'), isFalse);
     expect(namesHandwriting('Correct my handwritten remark about locks'), isTrue);
     expect(namesHandwriting('Korrigiere meine Handschrift'), isTrue);
     expect(namesHandwriting('Write that down by the way'), isFalse);
