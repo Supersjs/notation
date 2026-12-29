@@ -135,7 +135,7 @@ class _Case {
   /// Asked and answered by the model itself before the question, so that the note is as that left it.
   final List<String> first;
 
-  /// Has to be in the note exactly once, and in this order.
+  /// Has to be in the note exactly once (with a ~ before it: at least once), and in this order.
   final List<String> order;
 
   /// Another note than [_course], as typed (none of it handwritten), for what is looked at in the note itself.
@@ -156,6 +156,18 @@ const _keyDates = '# Key dates\n- 1848: revolutions in many countries\n- 1789: F
 const _mixed = 'Osmose: Wasser wandert durch die Membran\nKreis: \$A = \\pi r^2\$\nDiffusion: Teilchen verteilen sich\nTrapez: \$A = \\frac{a+c}{2} h\$\n✱ Test am Montag\nTurgor: Druck in der Pflanzenzelle';
 
 const _week = '# Week 12\nChemistry was about buffers.\n\n## To do\n- [ ] maths sheet (Friday)\n- [ ] lab report (Tuesday)\n- [x] read chapter 5 (Wednesday)\n\n## Questions\nWhy does the pH hardly change?';
+
+/// Notes of the third kind: formulas in German, a table to work on, a meeting, French with sections to put together.
+const _physik = '# Mechanik\n\n## Kraft\n\$F = m \\cdot a\$\nEinheit: Newton\n\n## Energie\n\$E_{kin} = m v^2\$\nEinheit: Joule\n\n## Beispiele\n- Auto: 1000 kg, 20 m/s\n- Ball: 0.5 kg, 10 m/s\n- Auto: 1000 kg, 20 m/s';
+const _table = '# Rivers\n\n| River | Length (km) | Mouth |\n|---|---|---|\n| Rhine | 1230 | North Sea |\n| Danube | 2850 | Black Sea |\n| Rhone | 812 | Mediterranean |\n\nSource: atlas, page 14';
+const _meeting = 'Group project, 3 December\nPresent: Mia, Jonas, Lea\n\nDecisions\nTopic is water in cities\nJonas draws the maps\nLea writes the introduction\nMia books the room\n\nNext meeting: 10 December, 14:00';
+const _cours = "# La cellule\n\n## Noyau\nLe noyau contient l'ADN.\n\n## Mitochondries\nElles produisent l'ATP.\n\n## Le noyau (suite)\nIl est entoure d'une double membrane.\n\n## A revoir\nLa mitose";
+
+/// Kinds of notes the others are not: code, Italian, numbers in running text, a list of books.
+const _python = '# Python\n\n## Loops\nA for loop goes through a list:\n```python\nfor x in items:\n    print(x)\n```\n\n## Functions\nA function returns a value with return.\n```python\ndef area(r):\n    return 3.14 * r * 2\n```\n\n## Open\n- [ ] list comprehensions\n- [ ] exceptions';
+const _italian = '# Il Rinascimento\n\nIl Rinascimento nasce a Firenze nel Quattrocento.\n\n## Artisti\n- Leonardo da Vinci: pittore e inventore\n- Michelangelo: la Cappella Sistina\n- Raffaello\n\n## Da studiare\nLa famiglia Medici';
+const _economy = '# Micro, lecture 3\n\nDemand falls when the price rises. At 2 francs 100 coffees are sold, at 3 francs 80, at 4 francs 50.\n\n**Elasticity** = change of quantity in percent / change of price in percent\n\nExample from 2 to 3 francs: quantity -20 %, price +50 %, elasticity -0.4\n\nHomework: from 3 to 4 francs';
+const _books = 'Books for the summer\n1. Frankenstein (Shelley)\n2. 1984 (Orwell)\n3. The Trial (Kafka)\n4. Emma (Austen)\n\nfinished: 2';
 
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
@@ -238,7 +250,7 @@ const _cases = [
   _Case('chat', 'step-move', 'No, I meant in the section about keys.', first: ['Add a sentence about cross joins to the section about joins.'], look: _Look.place, need: [['cross']], under: 'keys'),
   _Case('chat', 'step-undo', 'Undo that.', first: ['Make the words "primary key" bold.'], look: _Look.whole, need: [['a primary key names each row and is never empty.']], never: ['**primary key**'], keeps: ['## Joins', '## Keys', 'runs completely']),
   _Case('chat', 'step-restore', 'Oh no, please put it back.', first: ['Delete the section about transactions.'], look: _Look.whole, order: ['## Keys', '## Transactions', 'A transaction runs completely or not at all.']),
-  _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', 'Views']),
+  _Case('chat', 'step-shorter', 'Shorter please, one sentence is enough.', first: ['Add a section about views at the end, with three sentences.'], look: _Look.whole, need: [['view']], keeps: ['## Joins', '## Keys', 'runs completely'], order: ['runs completely', '## Views']),
   _Case('chat', 'step-also', 'And the same for joins.', first: ['Add one sentence with an everyday example to the section about keys.'], look: _Look.place, need: [['join', 'table', 'row', 'combin', 'match']], under: 'keys,joins'),
   _Case('chat', 'step-explain', 'Good. Now put that into the note, under Transactions.', first: ['Explain in two sentences what a rollback is.'], look: _Look.place, need: [['roll']], under: 'transactions'),
   // (as people write on a tablet)
@@ -286,7 +298,7 @@ const _cases = [
   _Case('note', 'new-answer', 'Beantworte die offene Frage direkt in der Notiz.', typed: _history, look: _Look.whole, need: [['1517']], keeps: ['- Ablasshandel', '- Dampfmaschine'], order: ['## Offene Fragen', 'Wann schlug Luther', '1517']),
   _Case('note', 'new-lang', 'Add a line about railways to the consequences of industrialisation.', typed: _history, look: _Look.whole, need: [['eisenbahn', 'bahn']], order: ['Städte wachsen', 'ahn', '## Offene Fragen']),
   _Case('note', 'new-toenglish', 'Give this note an English title.', typed: _history, look: _Look.whole, never: ['title: notes'], keeps: ['## Reformation', '- Ablasshandel', '### Folgen']),
-  _Case('note', 'new-ask', 'Which of the two had to do with a machine?', typed: _history, look: _Look.same, need: [['industr']]),
+  _Case('note', 'new-ask', 'Which of the two had to do with a machine?', typed: _history, look: _Look.same, need: [['industr', 'dampfmaschine']]),
   _Case('note', 'new-group', 'Put the two sections in the opposite order.', typed: _history, look: _Look.whole, order: ['# Geschichte', '## Industrialisierung', '- Dampfmaschine', '- Städte wachsen', '## Reformation', '- Ablasshandel', '- Kirche spaltet sich', '## Offene Fragen']),
   _Case('note', 'new-code', 'There is a bug in the loop, it skips the last element. Correct it.', typed: _code, look: _Look.whole, never: ['len(xs) - 1'], keeps: ['def total(xs):', '    result = 0', '    return result', '```python', 'Complexity: O(n)']),
   _Case('note', 'new-comment', 'Explain the code in one sentence below the block.', typed: _code, look: _Look.whole, need: [['sum', 'add', 'total']], keeps: ['def total(xs):', '    return result\n```'], order: ['    return result', 'Complexity: O(n)']),
@@ -314,6 +326,39 @@ const _cases = [
   _Case('note', 'more-formal', 'Make the second paragraph sound more formal, leave the rest.', typed: _essay, look: _Look.whole, never: ['super tired'], keeps: ['School should start later.', 'Some parents object that they have to leave for work early.'], order: ['School should', '38', 'Some parents object']),
   _Case('note', 'more-everywhere', 'Replace kids with pupils everywhere.', typed: _essay, look: _Look.whole, never: ['kids'], keeps: ['Many pupils get up at six', 'Some parents object']),
   _Case('note', 'more-opinion', 'Is my argument convincing?', typed: _essay, look: _Look.same, need: [['survey', 'evidence', 'source', 'example', 'parents', 'bus', 'argument']]),
+  // (what was changed was not what was meant: the one is put back, the other is done)
+  _Case('chat', 'meant-other', 'Sorry, I meant the title of the second section, not the first.', typed: _french, first: ['Mets le premier titre de section en majuscules.'], look: _Look.whole, keeps: ['LE SUBJONCTIF', '## Le conditionel', 'Il faut que tu viennes.']),
+  _Case('chat', 'meant-row', 'Nein, ich meinte die Zeile mit 40 °C, nicht die mit 30.', typed: _lab, first: ['Lösche die Messung bei 30 °C.'], look: _Look.whole, keeps: ['| 30 | 31,5 |', '| 20 | 48,0 |', '| 50 | 7,2 |'], never: ['| 40 |']),
+  // (the second lot of fresh ones, 29 December)
+  _Case('note', 'ph-fix', 'Bei der Energie stimmt die Formel nicht. Korrigiere sie.', typed: _physik, look: _Look.whole, need: [['frac{1}{2}', '0.5', '1/2', 'tfrac12', 'frac12', '{2}']], keeps: [r'$F = m \cdot a$', 'Einheit: Joule']),
+  _Case('note', 'ph-double', 'Ein Beispiel steht doppelt da, nimm eines weg.', typed: _physik, look: _Look.whole, order: ['- Auto: 1000 kg, 20 m/s'], keeps: ['## Beispiele\n- ', '- Ball: 0.5 kg'], never: ['- \n']),
+  _Case('note', 'ph-solve', 'Rechne die kinetische Energie des Balls aus.', typed: _physik, look: _Look.same, need: [['25']]),
+  _Case('note', 'ph-impuls', 'Füge einen Abschnitt über den Impuls zwischen Kraft und Energie ein.', typed: _physik, look: _Look.whole, order: ['## Kraft', 'Einheit: Newton', 'Impuls\n', '## Energie', 'Einheit: Joule', '## Beispiele']),
+  _Case('note', 'tab-row', 'Add the Rhine\'s neighbour, the Elbe (1094 km, North Sea).', typed: _table, look: _Look.whole, order: ['| River', '| Elbe', 'Source: atlas'], never: ['\n\n| elbe']),
+  _Case('note', 'tab-sort', 'Sort the rivers by length, the longest first.', typed: _table, look: _Look.whole, order: ['| River', '|---|---|---|', '| Danube', '| Rhine', '| Rhone', 'Source: atlas']),
+  _Case('note', 'tab-column', 'Add a column with one country each river flows through.', typed: _table, look: _Look.whole, need: [['germany', 'switzerland', 'austria', 'france']], order: ['| River', '| Rhine | 1230 | North Sea |', '| Danube | 2850 | Black Sea |', '| Rhone | 812 | Mediterranean |', 'Source: atlas']),
+  _Case('note', 'tab-ask', 'Which of them does not flow into a sea in the north?', typed: _table, look: _Look.same, need: [['danube'], ['rhone']]),
+  _Case('note', 'meet-tasks', 'Make tasks out of what each person has to do, with the name in front.', typed: _meeting, look: _Look.whole, need: [['- [ ] jonas'], ['- [ ] lea'], ['- [ ] mia']], keeps: ['Topic is water in cities', 'Next meeting: 10 December, 14:00']),
+  _Case('note', 'meet-move', 'The next meeting is one day later, same time.', typed: _meeting, look: _Look.whole, need: [['11 december, 14:00']], keeps: ['Group project, 3 December'], never: ['10 december']),
+  _Case('chat', 'meet-mail', 'A bit friendlier, and mention the maps.', typed: _meeting, first: ['Write a short message to the group with the next date. Here in the chat.'], look: _Look.same, need: [['map'], ['december']]),
+  _Case('note', 'fr-merge', 'Mets les deux parties sur le noyau ensemble.', typed: _cours, look: _Look.whole, keeps: ["Le noyau contient l'ADN."], order: ['## Noyau', "Il est entoure d'une double membrane.", '## Mitochondries', "Elles produisent l'ATP.", '## A revoir'], never: ['(suite)']),
+  _Case('note', 'fr-quiz', 'Pose-moi une question sur les mitochondries.', typed: _cours, look: _Look.same, need: [['?']]),
+  _Case('chat', 'fr-undo', "Non, remets l'ancien titre.", typed: _cours, first: ['Change le titre de la section "A revoir" en "Devoirs".'], look: _Look.whole, keeps: ['## A revoir\nLa mitose'], never: ['devoirs']),
+  // (fresh ones of the night of 29 December)
+  _Case('note', 'code-bug', 'There is a mistake in the function area. Fix it.', typed: _python, look: _Look.whole, never: ['r * 2'], keeps: ['for x in items:\n    print(x)', 'def area(r):', '- [ ] exceptions']),
+  _Case('note', 'code-explain', 'What does the first piece of code do?', typed: _python, look: _Look.same, need: [['print'], ['list', 'items', 'each']]),
+  _Case('note', 'code-add', 'Add an example with a while loop to the right section.', typed: _python, look: _Look.whole, keeps: ['for x in items:\n    print(x)\n```'], order: ['## Loops', 'for x in items', '~while ', '## Functions', 'def area']),
+  _Case('note', 'code-done', 'Tick off exceptions, I know them now.', typed: _python, look: _Look.whole, order: ['## Open', '- [ ] list comprehensions', '- [x] exceptions']),
+  _Case('note', 'it-add', 'Aggiungi Botticelli agli artisti.', typed: _italian, look: _Look.whole, order: ['## Artisti', '- Raffaello', 'Botticelli', '## Da studiare', 'La famiglia Medici']),
+  _Case('note', 'it-fill', 'Completa la riga su Raffaello come le altre.', typed: _italian, look: _Look.whole, keeps: ['- Michelangelo: la Cappella Sistina'], order: ['- Leonardo', '- Michelangelo', '- Raffaello:', '## Da studiare']),
+  _Case('chat', 'it-who', 'E chi erano?', typed: _italian, before: [('Cosa devo ancora studiare?', 'Devi ancora studiare la famiglia Medici.')], look: _Look.same, need: [['firenze', 'fiorentin', 'banchier'], ['famiglia']]),
+  _Case('note', 'eco-homework', 'Solve the homework and write it below.', typed: _economy, look: _Look.whole, need: [['1.125', '1,125', '1.12', '1,12', '1.13', '1,13']], keeps: ['elasticity -0.4'], order: ['Example from 2 to 3', 'Homework: from 3 to 4 francs']),
+  _Case('note', 'eco-table', 'Turn the three prices into a table, but leave the first sentence.', typed: _economy, look: _Look.whole, keeps: ['Demand falls when the price rises.', '**Elasticity**'], need: [['|---', '| ---', '|:--', '| :--', '|--']], order: ['Demand falls', '| 2', '| 3', '| 4', '**Elasticity**']),
+  _Case('note', 'eco-check', 'Is the example right?', typed: _economy, look: _Look.same, need: [['yes', 'correct', 'right']]),
+  _Case('note', 'book-swap', 'Swap Kafka and Orwell.', typed: _books, look: _Look.whole, order: ['1. Frankenstein', '2. The Trial (Kafka)', '3. 1984 (Orwell)', '4. Emma', 'finished: 2']),
+  _Case('note', 'book-gone', 'Take Emma off the list.', typed: _books, look: _Look.whole, never: ['emma', 'austen'], order: ['1. Frankenstein', '2. 1984', '3. The Trial', 'finished: 2']),
+  _Case('note', 'book-front', 'Put Dracula first.', typed: _books, look: _Look.whole, order: ['Books for the summer', '1. Dracula', '2. Frankenstein', '3. 1984', '4. The Trial', '5. Emma', 'finished: 2']),
+  _Case('chat', 'book-also', 'And that one is finished too.', typed: _books, first: ['Put Dracula at the end of the list.'], look: _Look.whole, order: ['4. Emma', '5. Dracula', 'finished:'], never: ['finished: 2\n']),
   _Case('note', 'more-source', 'Where did I get the 38 percent from?', typed: _essay, look: _Look.same, need: [['survey']]),
   _Case('note', 'more-fautes', "Corrige les fautes d'orthographe.", typed: _french, look: _Look.whole, never: ['conditionel', 'terminaisson'], keeps: ['## Le subjonctif', 'Il faut que tu viennes.'], need: [['conditionnel'], ['terminaison']]),
   _Case('note', 'more-exemple', 'Ajoute un exemple au conditionnel.', typed: _french, look: _Look.whole, keeps: ['Il faut que tu viennes.'], order: ['## Le conditionel', 'rais', '## Le subjonctif']),
@@ -460,9 +505,11 @@ class _Note extends ExtensionApi implements UndoApi, PlacingApi {
   @override
   Future<({bool changed, List<String> apart})> arrangeText(String text) async => arrangeNoteText([body], text);
   @override
+  Future<String?> sectionOf(String heading) async => sectionOfNoteText([body], heading);
+  @override
   Future<String> placeOfText(String text) async => placeOfNoteText([body], text);
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all, keepNumbers: true);
   @override
   Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
   @override
@@ -491,6 +538,13 @@ List<String> _disordered(String text, List<String> order) {
   final why = <String>[];
   var from = 0;
   for (final o in order) {
+    // (~: as often as it likes, but there, and first after what is before it)
+    if (o.startsWith('~')) {
+      final at = text.indexOf(o.substring(1));
+      if (at < from) why.add(at < 0 ? 'lost "${o.substring(1)}"' : '"${o.substring(1)}" stands too early');
+      if (at >= from) from = at;
+      continue;
+    }
     final n = o.allMatches(text).length;
     if (n != 1) {
       why.add(n == 0 ? 'lost "$o"' : '"$o" is there $n times');

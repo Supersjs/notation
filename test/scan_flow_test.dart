@@ -88,7 +88,8 @@ void main() {
     await wait(() => find.text('Syllabus').evaluate().isNotEmpty);
     await tester.tap(find.text('Syllabus').first);
     await wait(() => service.all.single.lastResult != null);
-    await tester.pump();
+    // (the message comes after the result is kept: on a slow machine some frames later)
+    await wait(() => find.textContaining('Added the task').evaluate().isNotEmpty);
     expect((await tester.runAsync(tasks.listTasks))!.map((t) => t.title), ['14:30 Final exam, room B12']);
     expect(find.textContaining('Added the task'), findsOneWidget); // told on screen
 

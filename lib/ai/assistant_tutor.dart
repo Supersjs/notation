@@ -231,7 +231,39 @@ extension AssistantTutor on AssistantChat {
   /// [passages] with what is known of the student after them, and that the message goes on from what was said, when something was, and
   /// in which language to answer (said last, since a model tends to take that of the note it has just read).
   /// [note] is the text of the note that may be written into: its language is named too when it is another one.
-  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), if (_lastChangedNote) AiTexts.noteChanged.fill(), _answerIn, ?_writeIn(note)].join('\n\n');
+  String _withStudent(String passages, {String note = ''}) => [passages, if (_studentText.isNotEmpty) _studentText, if (_followsChat) AiTexts.chatAbove.fill(), ?_latestAnswer, if (_lastChangedNote) AiTexts.noteChanged.fill(), ..._aboutRequest(note), _answerIn, ?_writeIn(note)].join('\n\n');
+
+  /// How the answer before this request begins, when the request points back to it ("write that down"): after a change of subject a model
+  /// may take an older one. Null when there is none, or none that may be shown.
+  String? get _latestAnswer {
+    if (!_followsChat) return null;
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2 || !pointsBack(said)) return null;
+    final last = answers[answers.length - 2];
+    if (last.hidden != null || last.failed) return null;
+    final text = last.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return text.length < 20 ? null : AiTexts.latestAnswer.fill({'answer': text.length > 160 ? '${text.substring(0, 160)}...' : text});
+  }
+
+  /// What this very request needs to be done right, where models go wrong without it. Only about a note that may be written into ([note]).
+  List<String> _aboutRequest(String note) {
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (note.isEmpty) return const [];
+    return [
+      if (_aboutLastChange case final about?) about else if (asksForOrder(said)) AiTexts.inOrder.fill(),
+      if (_lastChangedNote && asksForOtherForm(said)) AiTexts.otherForm.fill(),
+      if (asksForSpelling(said)) AiTexts.everyWord.fill(),
+      if (note.contains(handwritingMark.trim()) && namesHandwriting(said)) AiTexts.inkStays.fill(),
+    ];
+  }
+
+  /// What is to be done about the change the last answer made, when the person says that it was not wanted or meant for something else.
+  String? get _aboutLastChange {
+    if (!_lastChangedNote) return null;
+    final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : null);
+  }
 
   /// Whether the answer before the one that is being written changed the open note.
   bool get _lastChangedNote {
@@ -240,7 +272,7 @@ extension AssistantTutor on AssistantChat {
   }
 
   String? _writeIn(String note) {
-    final language = requestLanguage([note.length > 6000 ? note.substring(0, 6000) : note]);
+    final language = noteLanguage(note.length > 6000 ? note.substring(0, 6000) : note);
     return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
   }
 

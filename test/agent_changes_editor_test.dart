@@ -63,6 +63,15 @@ AgentChanges _changes(WidgetTester tester) => debugAgentChanges(tester.state(fin
 
 const _replace = '<tool>{"name":"note.replaceText","args":{"find":"old","replacement":"new"}}</tool>';
 
+/// Until the assistant is done: after taking something back it reads the note as it is saved, which takes real time.
+Future<void> _finished(WidgetTester tester) async {
+  for (var i = 0; i < 100 && tester.hasRunningAnimations; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(AppDatabase.initFfi);
 
@@ -75,7 +84,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump();
     }
-    await tester.pumpAndSettle();
+    await _finished(tester);
     expect(_changes(tester).open, isEmpty);
     expect((await _saved(tester, at.repo, at.id)).documentText, 'Alpha stays.\n\nBeta is old.');
   });
@@ -92,7 +101,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await tester.pump();
     }
-    await tester.pumpAndSettle();
+    await _finished(tester);
     expect((await _saved(tester, at.repo, at.id)).documentText, text);
   });
 

@@ -176,7 +176,24 @@ void main() {
       }
     }
 
+    // (what a tap set off reads and writes the database: on a slow machine that takes longer than one settle)
+    Future<void> shows(String key) async {
+      for (var i = 0; i < 40 && find.byKey(ValueKey(key)).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
+
+    Future<void> until(bool Function() there) async {
+      for (var i = 0; i < 40 && !there(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
     Future<void> tap(String key) async {
+      await shows(key);
       await tester.ensureVisible(find.byKey(ValueKey(key)));
       await tester.pump();
       await tester.tap(find.byKey(ValueKey(key)));
@@ -202,9 +219,9 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('card-editor-back')), 'Santiago');
     await tester.pump();
     await tap('card-editor-save');
-    expect(find.byKey(const ValueKey('exam-pick-1')), findsOneWidget);
+    await shows('exam-pick-1');
     await tap('exam-questions-save');
-    expect(find.byKey(const ValueKey('exam-clock')), findsOneWidget);
+    await shows('exam-clock');
     var exam = (await tester.runAsync(() => d.exams.all()))!.single;
     expect(exam.courseId, isNull);
     expect(exam.cardIds.length, 2);
@@ -219,11 +236,13 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('exam-title')), 'South America');
     await tester.pump();
     await tap('exam-title-confirm');
+    await until(() => find.byKey(const ValueKey('exam-title')).evaluate().isEmpty && find.text('South America').evaluate().length == 1);
     expect(find.text('South America'), findsOneWidget);
 
     await tap('hub-mock-menu-${exam.id}');
     await tap('mock-delete');
     await tap('mock-delete-confirm');
+    await until(() => find.byKey(ValueKey('hub-mock-${exam.id}')).evaluate().isEmpty);
     expect(find.byKey(ValueKey('hub-mock-${exam.id}')), findsNothing);
     expect((await tester.runAsync(() => d.cards.all()))!.length, 2, reason: 'the written question went with the exam');
     expect(tester.takeException(), isNull);

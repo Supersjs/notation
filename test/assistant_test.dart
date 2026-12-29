@@ -481,6 +481,16 @@ void main() {
       expect(provider.prompts.last.user, isNot(contains('Acids donate protons.')), reason: 'only for the question that names it');
     });
 
+    test('a request that points back is told how the latest answer begins', () async {
+      final provider = _Provider(chars: 200000, answer: 'Magma rises because it is lighter than the rock.');
+      final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
+      await c.ask('How does a volcano erupt?');
+      await c.ask('Tell me more about that');
+      expect(provider.prompts.last.user, contains('begins: "Magma rises because'));
+      await c.ask('When is the final exam?');
+      expect(provider.prompts.last.user, isNot(contains('begins: "Magma')));
+    });
+
     test('a conversation that goes on: the model is told so, and an answer that is cut says so', () async {
       final provider = _Provider(chars: 200000, answer: 'word ' * 1000);
       final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());

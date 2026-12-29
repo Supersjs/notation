@@ -178,6 +178,13 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, Plac
   }
 
   @override
+  Future<String?> sectionOf(String heading) async {
+    _check(null);
+    final api = inner;
+    return api is PlacingApi ? (api as PlacingApi).sectionOf(heading) : null;
+  }
+
+  @override
   Future<String> placeOfText(String text) async {
     _check(null);
     final api = inner;

@@ -669,7 +669,7 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
 
   @override
   Future<int> replaceText(String find, String replacement, {bool all = false}) =>
-      _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all)));
+      _wrote(() async => _editor._agentEdit(() => replaceNoteText(_editor._agentTexts(), find, replacement, all: all, keepNumbers: true)));
 
   /// (not marked as written by the AI: the words are the person's, they only stand elsewhere)
   @override
@@ -679,6 +679,9 @@ class _EditorAgentApi extends ExtensionApi with LibraryApi, NotesReadApi, Manage
   /// (not marked as written by the AI either, for the same reason)
   @override
   Future<({bool changed, List<String> apart})> arrangeText(String text) async => _editor._agentEdit(() => arrangeNoteText(_editor._agentTexts(), text));
+
+  @override
+  Future<String?> sectionOf(String heading) async => _editor.mounted ? sectionOfNoteText(_editor._agentTexts(), heading) : null;
 
   @override
   Future<String> placeOfText(String text) async => _editor.mounted ? placeOfNoteText(_editor._agentTexts(), text) : '';

@@ -56,11 +56,55 @@ void main() {
     expect([for (final m in doesNotAsk) if (asksForChange(m)) m], isEmpty);
   });
 
+  test('what a request needs a word about: order, something else that was meant, handwriting', () {
+    for (final m in ['Bring some order into this note with headings', 'Put the to-dos in the order of their due dates', 'Sort this by date please.', 'No, newest first.', 'Ordne meine Notizen nach Themen.', 'Mets ça dans le bon ordre', 'Räum die Notiz auf']) {
+      expect(asksForOrder(m), isTrue, reason: m);
+    }
+    for (final m in ['Add a heading above the first line', 'In order to pass, what should I learn?', 'Delete the section about joins', 'Fix the spelling']) {
+      expect(asksForOrder(m), isFalse, reason: m);
+    }
+    for (final m in ['I meant the third paragraph, not the second one.', 'Nein, ich meinte die Zeile mit 40 °C', 'Wrong section!', 'Non, pas le premier']) {
+      expect(meansOther(m), isTrue, reason: m);
+    }
+    for (final m in ['Shorter please', 'And the same for joins', 'What does that say about keys']) {
+      expect(meansOther(m), isFalse, reason: m);
+    }
+    for (final m in ['No, leave the note alone. I only wanted to know it.', 'I did not want that in my note.', 'Lass die Notiz in Ruhe', 'Ich wollte es nur wissen', 'Laisse ma note, je voulais juste savoir']) {
+      expect(rejectsChange(m) && correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Leave the first line and shorten the rest', 'Shorter please', 'I want to know more about Calvin', 'Add it without changing the title']) {
+      expect(rejectsChange(m), isFalse, reason: m);
+    }
+    expect(correctsChange('Sorry, I meant the title of the second section, not the first.'), isTrue);
+    expect(correctsChange('Sorry, shorter please'), isTrue);
+    for (final m in ['And now in the note, please.', 'Und jetzt in die Notiz, bitte', 'Et maintenant dans la note', 'The next meeting is one day later, same time.', 'Das Treffen ist um eine Stunde verschoben']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Is it in the note?', 'What is in the note', 'The exam is in one week', 'The second train is faster than the first']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
+    expect(asksForOtherForm('Under keys please'), isFalse);
+    for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {
+      expect(saysItChanged(a), isTrue, reason: a);
+    }
+    for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
+      expect(saysItChanged(a), isFalse, reason: a);
+    }
+    expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
+    expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
+    expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);
+    expect(asksForSpelling('Add who Calvin was'), isFalse);
+    expect(namesHandwriting('Correct my handwritten remark about locks'), isTrue);
+    expect(namesHandwriting('Korrigiere meine Handschrift'), isTrue);
+    expect(namesHandwriting('Write that down by the way'), isFalse);
+  });
+
   test('a short correction right after a change', () {
-    for (final m in ['Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
+    for (final m in ['I did not want that in my note.', 'Das wollte ich nicht.', 'Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
       expect(correctsChange(m), isTrue, reason: m);
     }
-    for (final m in ['No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
+    for (final m in ['I did not understand that.', 'No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
       expect(correctsChange(m), isFalse, reason: m);
     }
   });
@@ -320,6 +364,10 @@ void main() {
       r'Bring back the old version.',
       r'Undo that.',
       r'Go back to the previous version.',
+      r'I want this as a table with two columns.',
+      r'The section about transactions should come first.',
+      r'Der Abschnitt über Transaktionen soll an den Anfang.',
+      r'Ich hätte das gern als Tabelle.',
       r'Actually, go back to how it was at the very beginning.',
       r'Put everything back to the way it was.',
       r'Mach alles wieder so wie am Anfang.',
@@ -495,6 +543,8 @@ void main() {
       r'Take the derivative of x squared.',
       r'Take a guess.',
       r'Go back to the previous question.',
+      r'I need a table of this for tomorrow, what would you put in it?',
+      r'The section about joins should be in the exam, right?',
       r'Get to how it was discovered.',
       r'Wie war es am Anfang?',
       r'Was it like that at the beginning?',
