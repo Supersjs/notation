@@ -39,6 +39,7 @@ class AutomationTriggers {
 
   /// Runs the automations of an event announced on the bus.
   Future<void> onEvent(AppEvent e) async {
+    if (e.noteId != null && await _hub.notes.locks.lockModeOf(e.noteId!) != 0) return;
     if (e.type == tickEvent.id) {
       await checkStale();
       await checkMirrors();
@@ -66,6 +67,7 @@ class AutomationTriggers {
   /// Reads the words and the handwriting (as far as it was read for the search) of note [noteId] for lines that ask for something to
   /// be done, and runs the "to-do line found" automations for each one that is new. Returns what they did, a line for each.
   Future<List<String>> scanTodos(String noteId, {String title = '', String? folderId}) async {
+    if (await _hub.notes.locks.lockModeOf(noteId) != 0) return const [];
     if (!_hub.rules.any((a) => a.enabled && a.event == AutomationEvent.todoFound)) return const [];
     final lines = <String>[
       ...(await _hub.notes.text.noteText(noteId, limit: 200000)).split('\n'),
@@ -81,6 +83,7 @@ class AutomationTriggers {
   /// Reads the text of the PDF in [editor] and runs the "date found" automations
   /// for each date in it that has not been acted on before. Says what happened.
   Future<ScanReport> scanForDates(NoteEditorHandle editor, {required String noteId, String? folderId}) async {
+    if (await _hub.notes.locks.lockModeOf(noteId) != 0) return const ScanReport.nothing();
     final all = _hub.rules;
     final wanted = all.where((a) => a.enabled && a.event == AutomationEvent.dateFound && (a.folderId == null || a.folderId == folderId));
     if (wanted.isEmpty) return const ScanReport.nothing();
@@ -161,6 +164,7 @@ class AutomationTriggers {
         final key = '${e.uid}|${e.start.millisecondsSinceEpoch}';
         final noteId = (await _hub.calendarActions.meetingNotes())[key];
         if (noteId == null) continue; // no note was made for this meeting
+        if (await _hub.notes.locks.lockModeOf(noteId) != 0) continue;
         final info = await _hub.notes.noteInfo(noteId);
         if (info == null || (a.folderId != null && a.folderId != info.folderId)) continue;
         if (!_hub.fired.add('${a.id}|ended|$key')) continue;
@@ -208,6 +212,7 @@ class AutomationTriggers {
       var acted = 0;
       String? last;
       for (final n in notes) {
+        if (await _hub.notes.locks.lockModeOf(n.id) != 0) continue;
         if (a.folderId != null && a.folderId != n.folderId) continue;
         if (!nameMatches(a.contains, [n.title, n.pdfName])) continue;
         // a note that was opened since is new again; one that stays untouched is acted on once

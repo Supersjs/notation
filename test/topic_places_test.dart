@@ -37,6 +37,23 @@ void main() {
     expect(bestGraphFor([factsNew, factsOld], unit)?.id, 4, reason: 'the order of the list does not matter');
   });
 
+  test('a graph of concepts counts where they are defined and their relations stated, each place once', () {
+    GraphNode concept(String id, int page, String definition) => GraphNode(
+        id: id, kind: GraphNodeKind.concept, label: id, detail: definition, noteId: 'n', page: page, cluster: 0, places: [GraphPlace(noteId: 'n', page: page, name: id, definition: definition), const GraphPlace(noteId: 'n', page: 7, name: 'seen')]);
+    final g = KnowledgeGraph(
+      mode: 'concepts',
+      builtAt: DateTime(2026),
+      nodes: [concept('a', 1, 'one'), concept('b', 1, 'two')],
+      edges: const [GraphEdge(0, 1, 0.7, GraphEdgeKind.relation, [GraphRelation(ConceptRelation.requires, evidence: [GraphEvidence(noteId: 'n', page: 3, quote: 'needs')])])],
+      clusters: const [GraphCluster(0, 'Topic', 2)],
+    );
+    expect(TopicPlaces(g).placesCovered(unit), 2, reason: 'a page where they are only named is not one');
+    expect(citedSpotsOf(g, 0, const {'n': 'N'}).map((s) => s.page), [1, 3]);
+    expect(nextFactPage(g, 'n', 1), 3);
+    final facts = kept(1, 'facts', [fact('a', 0, 1), fact('b', 1, 3)]);
+    expect(bestGraphFor([(id: 2, graph: g, places: TopicPlaces(g)), facts], unit)?.id, 1, reason: 'facts before concepts');
+  });
+
   test('no graph with anything in the part gives none', () {
     expect(bestGraphFor([kept(1, 'facts', [fact('far', 0, 15)])], unit), isNull);
     expect(bestGraphFor(const [], unit), isNull);

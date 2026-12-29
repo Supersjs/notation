@@ -323,12 +323,21 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
     List<String> others() => [for (final o in _ink?.othersOf(keys[i]) ?? const <String>[]) if (!sameReading(o, latex[i] ?? '')) o];
     _showLineAbove(m);
     var whole = false;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      barrierColor: Colors.black12,
-      builder: (sheet) => StatefulBuilder(
+    var sheetBuilt = false;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        barrierColor: Colors.black12,
+        builder: (sheet) {
+          sheetBuilt = true;
+          return _DisposeOnUnmount(
+            onDispose: () {
+              later?.cancel();
+              edit.dispose();
+            },
+            child: StatefulBuilder(
         builder: (sheet, setCard) {
           final c = checks[i];
           final other = others();
@@ -413,10 +422,14 @@ extension _EditorMathCheck on _FixedPageNoteEditorState {
             ),
           );
         },
-      ),
-    );
-    later?.cancel();
-    Future<void>.delayed(const Duration(milliseconds: 600), edit.dispose); // (the card is still sliding out)
+            ),
+          );
+        },
+      );
+    } finally {
+      later?.cancel();
+      if (!sheetBuilt) edit.dispose();
+    }
     if (whole && mounted) {
       await _checkSheet(latex: latex, keys: keys, page: m.page, focus: i);
     }

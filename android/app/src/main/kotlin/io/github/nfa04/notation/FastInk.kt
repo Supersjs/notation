@@ -105,6 +105,11 @@ class FastInk(private val activity: Activity) {
         }, 24)
     }
 
+    /** Flutter dropped or cancelled the line before it finished: clears the overlay immediately. */
+    fun cancel() {
+        clearNow()
+    }
+
     private fun clearNow() {
         showing = false
         style = null

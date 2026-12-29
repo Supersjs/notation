@@ -849,7 +849,16 @@ mixin _EditorWideApi on ExtensionApi, LibraryApi, NotesReadApi, ManageNotesApi {
   Future<int> addCards(List<Map<String, String>> cards) async {
     final repository = _editor.widget.cards;
     if (repository == null) throw ExtensionError('Flashcards cannot be made here.');
-    return repository.addAll(_editor.widget.noteId, [for (final c in cards) Flashcard(c['front']!, c['back']!)]);
+    final validated = <Flashcard>[];
+    for (final c in cards) {
+      final front = c['front'];
+      final back = c['back'];
+      if (front == null || back == null) {
+        throw ExtensionError('Each flashcard needs "front" and "back" strings.');
+      }
+      validated.add(Flashcard(front, back));
+    }
+    return repository.addAll(_editor.widget.noteId, validated);
   }
 
   // ---- text boxes, pictures, drawing and the paper

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -373,6 +374,47 @@ void main() {
       expect(LoopbackRedirect.isReturn(Uri.parse('/favicon.ico')), isFalse);
       expect(LoopbackRedirect.isReturn(Uri.parse('/?code=a')), isFalse); // no state: not ours
       expect(LoopbackRedirect.isReturn(Uri.parse('/other?code=a&state=b')), isFalse);
+      expect(LoopbackRedirect.isLoopbackHost('127.0.0.1:8080'), isTrue);
+      expect(LoopbackRedirect.isLoopbackHost('localhost:8080'), isTrue);
+      expect(LoopbackRedirect.isLoopbackHost('[::1]:8080'), isTrue);
+      expect(LoopbackRedirect.isLoopbackHost('::1'), isTrue);
+      expect(LoopbackRedirect.isLoopbackHost('evil.example:8080'), isFalse);
+      expect(LoopbackRedirect.isLoopbackHost('127.0.0.1.evil.example'), isFalse);
+    });
+
+    test('the loopback listener checks Host and expectedState and sets security headers', () async {
+      final listener = await LoopbackRedirect.start(expectedState: 'good-state', wait: const Duration(seconds: 10));
+      addTearDown(listener.close);
+      final client = HttpClient();
+      addTearDown(client.close);
+
+      // Non-loopback Host is rejected with 403 and does not complete redirect.
+      final badHostReq = await client.get('127.0.0.1', listener.port, '/?code=1&state=good-state');
+      badHostReq.headers.set(HttpHeaders.hostHeader, 'evil.example');
+      final badHostRes = await badHostReq.close();
+      await badHostRes.drain<void>();
+      expect(badHostRes.statusCode, HttpStatus.forbidden);
+      expect(badHostRes.headers.value(HttpHeaders.cacheControlHeader), 'no-store');
+      expect(badHostRes.headers.value('content-security-policy'), "default-src 'none'");
+
+      // Wrong state is rejected with 400 and does not complete redirect.
+      final badStateReq = await client.get('127.0.0.1', listener.port, '/?code=1&state=wrong-state');
+      final badStateRes = await badStateReq.close();
+      await badStateRes.drain<void>();
+      expect(badStateRes.statusCode, HttpStatus.badRequest);
+      expect(badStateRes.headers.value(HttpHeaders.cacheControlHeader), 'no-store');
+      expect(badStateRes.headers.value('content-security-policy'), "default-src 'none'");
+
+      // Matching state succeeds and completes redirect.
+      final okReq = await client.get('127.0.0.1', listener.port, '/?code=abc&state=good-state');
+      final okRes = await okReq.close();
+      await okRes.drain<void>();
+      expect(okRes.statusCode, HttpStatus.ok);
+      expect(okRes.headers.value(HttpHeaders.cacheControlHeader), 'no-store');
+      expect(okRes.headers.value('content-security-policy'), "default-src 'none'");
+      final result = await listener.redirect;
+      expect(result.queryParameters['code'], 'abc');
+      expect(result.queryParameters['state'], 'good-state');
     });
   });
 

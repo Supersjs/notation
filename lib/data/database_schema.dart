@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 90;
+const int schemaVersion = 92;
 
 const List<String> createStatements = [
   _createFolders,
@@ -156,6 +156,7 @@ const List<String> createStatements = [
   _createFacts,
   _indexFacts,
   _createFactState,
+  ..._conceptTables,
   _createSavedGraphs,
   _createGraphVersions,
   _createGraphVersionsIndex,
@@ -205,6 +206,7 @@ const List<String> createStatements = [
   ..._noteLinkIndexes,
   _createCitedPlaces,
   ..._citedPlaceExtras,
+  ..._v90Indexes,
 ];
 
 /// Flashcards kept for spaced repetition: the card and where it is in its schedule (see `CardSchedule`). [source] is the note
@@ -479,6 +481,67 @@ const String _createFactState = '''
     extractor TEXT NOT NULL                         -- 'llm' or 'text'
   )
 ''';
+
+/// What `ConceptExtractor` found in the notes (version 92): the places a concept is mentioned (`norm` is the name as it is compared),
+/// the relations a note states, what a note was read from, the kept yes or no to whether two names are one concept (`scope_*` tells
+/// homonyms apart) and the relations the person took out (`concept_wrong`; no foreign key in the last two, so that locking takes out the names no unlocked note uses any more, see `ConceptRepository`).
+const List<String> _conceptTables = [
+  '''
+  CREATE TABLE IF NOT EXISTS concept_mentions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    page       INTEGER,                              -- zero-based; null: no page
+    name       TEXT NOT NULL,
+    norm       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'concept',
+    definition TEXT NOT NULL DEFAULT '',
+    quote      TEXT NOT NULL DEFAULT '',
+    vector     BLOB                                  -- packed little-endian float32
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_concept_mentions_note ON concept_mentions(note_id)',
+  'CREATE INDEX IF NOT EXISTS idx_concept_mentions_norm ON concept_mentions(norm)',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_relations (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    note_id   TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    page      INTEGER,
+    from_name TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    to_name   TEXT NOT NULL,
+    quote     TEXT NOT NULL DEFAULT ''
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_concept_relations_note ON concept_relations(note_id)',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_state (
+    note_id   TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+    text_hash INTEGER NOT NULL,
+    model     TEXT NOT NULL,                        -- the sentence model (or 'lexical')
+    extractor TEXT NOT NULL
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_same (
+    name_a  TEXT NOT NULL,
+    scope_a TEXT NOT NULL DEFAULT '',
+    name_b  TEXT NOT NULL,
+    scope_b TEXT NOT NULL DEFAULT '',
+    same    INTEGER NOT NULL,
+    PRIMARY KEY (name_a, scope_a, name_b, scope_b)
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_wrong (
+    from_name  TEXT NOT NULL,                        -- as concept_same has names
+    from_scope TEXT NOT NULL DEFAULT '',
+    kind       TEXT NOT NULL,
+    to_name    TEXT NOT NULL,
+    to_scope   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (from_name, from_scope, kind, to_name, to_scope)
+  )
+  ''',
+];
 
 /// The graphs the person made and kept (see `GraphService`), with their layout, to show at once; one row each, shown as tabs.
 /// `folder_id` is the folder the graph was made of (NULL: all notes), to make it again the same way. `uid` is the same on every device
@@ -1166,8 +1229,24 @@ const List<String> _citedPlaceExtras = [
   "CREATE TRIGGER IF NOT EXISTS cited_places_item_removed AFTER UPDATE OF removed ON learning_items WHEN NEW.removed != 0 BEGIN DELETE FROM cited_places WHERE made_kind IN ('quiz', 'course') AND made_id = OLD.id; END",
 ];
 
+const List<String> _v90Indexes = [
+  'CREATE INDEX IF NOT EXISTS idx_strokes_note_uid ON strokes(note_id, uid) WHERE uid IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_sync_marks_kind_id ON sync_marks(kind, id)',
+  'CREATE INDEX IF NOT EXISTS idx_tasks_active_due ON tasks(due_date) WHERE deleted_at IS NULL AND trashed_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_reminders_at ON reminders(at) WHERE trashed_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_native_share_items_item ON native_share_items(kind, id)',
+  'CREATE INDEX IF NOT EXISTS idx_notes_pdf_path ON notes(pdf_path) WHERE pdf_path IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_theme_image ON notes(theme_image) WHERE theme_image IS NOT NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_fav_updated ON notes(favorite DESC, updated_at DESC) WHERE deleted_at IS NULL',
+  'CREATE INDEX IF NOT EXISTS idx_notes_folder_fav_updated ON notes(folder_id, favorite DESC, updated_at DESC) WHERE deleted_at IS NULL',
+];
+
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
+  // the concepts of the notes, their relations and the kept answers to which names are one
+  91: _conceptTables,
+  // indexes for sync, tasks, reminders, sharing, file GC, and note sorting
+  90: _v90Indexes,
   // what is kept by page number follows its page: every change of the pages is written down
   89: [_createPageMoves, _indexPageMoves],
   // the version of a note that is changed has a random part; and every other device is asked once for all it has (`got_hlc` 0: nothing of it was

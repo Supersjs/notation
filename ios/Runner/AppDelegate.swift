@@ -15,6 +15,7 @@ import WidgetKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    _ = installNotationWindow()
     GeneratedPluginRegistrant.register(with: self)
     // reminders (flutter_local_notifications): lets a notification show while the app is open
     if #available(iOS 10.0, *) {
@@ -27,25 +28,29 @@ import WidgetKit
     return launched
   }
 
+  // swaps the storyboard UIWindow for NotationWindow so plugins and FastInk see it consistently
+  private func installNotationWindow() -> NotationWindow? {
+    guard let existingWindow = self.window else { return nil }
+    if let existing = existingWindow as? NotationWindow {
+      return existing
+    }
+    let root = existingWindow.rootViewController
+    let replacement = NotationWindow(frame: existingWindow.frame)
+    replacement.windowScene = existingWindow.windowScene
+    replacement.backgroundColor = existingWindow.backgroundColor
+    replacement.tintColor = existingWindow.tintColor
+    existingWindow.rootViewController = nil
+    existingWindow.isHidden = true
+    replacement.rootViewController = root
+    self.window = replacement
+    replacement.makeKeyAndVisible()
+    return replacement
+  }
+
   // installs NotationWindow (for observing raw Apple Pencil touches without consuming them), the Metal FastInk overlay
   // (lib/ink/fast_ink.dart), and UIPencilInteraction gestures (lib/ink/apple_pencil.dart)
   private func installPenSupport() {
-    guard let existingWindow = self.window else { return }
-    let notationWindow: NotationWindow
-    if let existing = existingWindow as? NotationWindow {
-      notationWindow = existing
-    } else {
-      let root = existingWindow.rootViewController
-      let replacement = NotationWindow(frame: existingWindow.frame)
-      replacement.windowScene = existingWindow.windowScene
-      replacement.backgroundColor = existingWindow.backgroundColor
-      replacement.tintColor = existingWindow.tintColor
-      existingWindow.rootViewController = nil
-      replacement.rootViewController = root
-      self.window = replacement
-      replacement.makeKeyAndVisible()
-      notationWindow = replacement
-    }
+    guard let notationWindow = installNotationWindow() else { return }
 
     guard let flutterVC = notationWindow.rootViewController as? FlutterViewController else { return }
     let messenger = flutterVC.binaryMessenger
@@ -79,6 +84,16 @@ import WidgetKit
           let sensitivity = (args["sensitivity"] as? NSNumber)?.doubleValue ?? 0.0
           let curve = (args["curve"] as? NSNumber)?.doubleValue ?? 0.0
           let tilt = (args["tilt"] as? NSNumber)?.doubleValue ?? 0.0
+          var clipRect: CGRect?
+          if let clip = args["clipRect"] as? [String: Any],
+             let x = (clip["x"] as? NSNumber)?.doubleValue,
+             let y = (clip["y"] as? NSNumber)?.doubleValue,
+             let w = (clip["width"] as? NSNumber)?.doubleValue,
+             let h = (clip["height"] as? NSNumber)?.doubleValue,
+             x.isFinite, y.isFinite, w.isFinite, h.isFinite,
+             w > 0, h > 0 {
+            clipRect = CGRect(x: x * pixelRatio, y: y * pixelRatio, width: w * pixelRatio, height: h * pixelRatio)
+          }
           result(
             fastInk.begin(
               color: color,
@@ -87,7 +102,8 @@ import WidgetKit
               pixelRatio: pixelRatio,
               sensitivity: sensitivity,
               curve: curve,
-              tilt: tilt
+              tilt: tilt,
+              clipRect: clipRect
             )
           )
         case "end":

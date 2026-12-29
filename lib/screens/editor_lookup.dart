@@ -176,6 +176,7 @@ extension _EditorLookup on _FixedPageNoteEditorState {
   /// A web page from a link in the note: in the panel beside (or over) the note
   /// where the platform can show one, else in the browser.
   Future<void> _openPage(Uri url) async {
+    if (!isAllowedWebUrl(url)) return;
     if (!(widget.webPage != null || webViewSupported)) {
       await openInBrowser(url);
       return;

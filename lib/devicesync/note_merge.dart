@@ -168,19 +168,37 @@ class NoteMerge {
     // the properties go key by key, the newer version of each wins (what both devices set for the same key is not a conflict)
     final properties = mergeProperties(onLocal ? l.properties : t.properties, onLocal ? t.properties : l.properties);
     final propertiesChanged = !_sameProperties(properties, start.properties);
-    // what the AI made goes one by one, the newer of each wins
+    // what the AI made goes one by one, the newer of each wins; items added on either side are kept symmetrically
     final ai = {for (final r in start.ai) (r.kind, r.key): r};
+    final baseAi = {for (final r in b.ai) (r.kind, r.key): r};
+    final otherAiKeys = {for (final r in other.ai) (r.kind, r.key)};
     var aiChanged = false;
     for (final r in other.ai) {
-      final there = ai[(r.kind, r.key)];
-      if (there != null ? !r.createdAt.isAfter(there.createdAt) : !(onLocal || r.userMade)) continue;
-      ai[(r.kind, r.key)] = r;
+      final key = (r.kind, r.key);
+      final there = ai[key];
+      if (there != null) {
+        if (!r.createdAt.isAfter(there.createdAt)) continue;
+      } else {
+        final inBase = baseAi[key];
+        if (inBase != null && !r.userMade && !r.createdAt.isAfter(inBase.createdAt)) continue;
+      }
+      ai[key] = r;
       aiChanged = true;
     }
-    if (ops.isEmpty && !propertiesChanged && !aiChanged) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
+    for (final key in [...ai.keys]) {
+      final inStart = ai[key]!;
+      final inBase = baseAi[key];
+      if (inBase != null && !otherAiKeys.contains(key) && !inStart.userMade && !inStart.createdAt.isAfter(inBase.createdAt)) {
+        ai.remove(key);
+        aiChanged = true;
+      }
+    }
+    final inkMerged = _mergeInk(start.ink, other.ink);
+    if (ops.isEmpty && !propertiesChanged && !aiChanged && !inkMerged.changed) return NoteMergeResult(onLocal ? local : theirs, conflicts, isTheirs: !onLocal);
     final raw = Replica('merge');
     for (final op in ops) {
       raw.apply(start.note, op,
+          ownPictures: true,
           makeBox: (id) => TextBoxWidgetModel(id: id, position: Offset.zero),
           saveImage: (id, bytes, ext) {
             extra[id] = (bytes: bytes, extension: ext);
@@ -213,11 +231,37 @@ class NoteMerge {
       imageExtensions: extensions,
       documentImages: {...other.documentImages, ...start.documentImages},
       ai: [...ai.values],
-      ink: start.ink,
+      ink: inkMerged.ink,
       audio: start.audio,
       properties: properties,
     );
     return NoteMergeResult(runEncode(parts), conflicts);
+  }
+
+  static ({InkReadingParts ink, bool changed}) _mergeInk(InkReadingParts start, InkReadingParts other) {
+    final texts = {for (final t in start.texts) t.key: t};
+    final reads = {for (final r in start.reads) r.key: r};
+    var changed = false;
+    for (final t in other.texts) {
+      final have = texts[t.key];
+      if (have == null) {
+        texts[t.key] = t;
+        changed = true;
+      } else if (t.corrected && (!have.corrected || t.correctedAt > have.correctedAt)) {
+        texts[t.key] = t;
+        changed = true;
+      }
+    }
+    for (final r in other.reads) {
+      if (!reads.containsKey(r.key)) {
+        reads[r.key] = r;
+        changed = true;
+      }
+    }
+    return (
+      ink: changed ? InkReadingParts(texts: [...texts.values], reads: [...reads.values]) : start,
+      changed: changed,
+    );
   }
 
   static bool _sameProperties(List<NoteProperty> a, List<NoteProperty> b) {

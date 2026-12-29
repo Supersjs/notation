@@ -118,4 +118,34 @@ void main() {
     layoutGraph(f);
     expect([for (final n in g.nodes) (n.x, n.y)], [for (final n in f.nodes) (n.x, n.y)]);
   });
+
+  /// [topics] topics of [each] nodes, each topic a ring, with a line from every topic to the next; the first two share a theme.
+  KnowledgeGraph topical(int topics, int each) {
+    final nodes = [for (var i = 0; i < topics * each; i++) GraphNode(id: 'n$i', kind: GraphNodeKind.fact, label: 'n$i', cluster: i ~/ each, size: 1.5)];
+    final edges = [
+      for (var c = 0; c < topics; c++)
+        for (var i = 0; i < each; i++) GraphEdge(c * each + i, c * each + (i + 1) % each, 0.9, GraphEdgeKind.similar),
+      for (var c = 0; c + 1 < topics; c++) GraphEdge(c * each, (c + 1) * each, 0.5, GraphEdgeKind.similar),
+    ];
+    return KnowledgeGraph(mode: 'facts', builtAt: DateTime(2026), nodes: nodes, edges: edges, clusters: [for (var c = 0; c < topics; c++) GraphCluster(c, 'c$c', each, theme: c < 2 ? 0 : c)]);
+  }
+
+  test('a graph laid out afresh keeps its topics apart', () {
+    final g = topical(6, 20);
+    layoutGraph(g);
+    final xs = List<double>.filled(6, 0), ys = List<double>.filled(6, 0);
+    for (final n in g.nodes) {
+      xs[n.cluster] += n.x / 20;
+      ys[n.cluster] += n.y / 20;
+    }
+    for (final n in g.nodes) {
+      double far(int c) => math.pow(n.x - xs[c], 2) + math.pow(n.y - ys[c], 2).toDouble();
+      final nearest = [for (var c = 0; c < 6; c++) c].reduce((a, b) => far(a) <= far(b) ? a : b);
+      expect(nearest, n.cluster, reason: n.id);
+    }
+    expect(_gap(g), greaterThanOrEqualTo(0));
+    final again = topical(6, 20);
+    layoutGraph(again);
+    expect([for (final n in again.nodes) (n.x, n.y)], [for (final n in g.nodes) (n.x, n.y)]);
+  });
 }

@@ -10,23 +10,7 @@ extension _EditorStamps on _FixedPageNoteEditorState {
     if (lines.isEmpty) return;
     final name = await showDialog<String>(
       context: context,
-      builder: (context) {
-        final controller = TextEditingController();
-        return PlatformAlertDialog(
-          title: Text(tr('Save as a stamp')),
-          content: TextField(
-            key: const ValueKey('stamp-name'),
-            controller: controller,
-            autofocus: true,
-            decoration: InputDecoration(hintText: tr('Name')),
-            onSubmitted: (v) => Navigator.pop(context, v.trim()),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-            FilledButton(key: const ValueKey('stamp-save'), onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text(tr('Save'))),
-          ],
-        );
-      },
+      builder: (context) => const _SaveStampDialog(),
     );
     if (name == null || !mounted) return;
     final stamp = Stamp.of(NoteRepository.newId(), name, lines);
@@ -97,4 +81,37 @@ extension _EditorStamps on _FixedPageNoteEditorState {
       ));
     });
   }
+}
+
+class _SaveStampDialog extends StatefulWidget {
+  const _SaveStampDialog();
+
+  @override
+  State<_SaveStampDialog> createState() => _SaveStampDialogState();
+}
+
+class _SaveStampDialogState extends State<_SaveStampDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(tr('Save as a stamp')),
+        content: TextField(
+          key: const ValueKey('stamp-name'),
+          controller: _controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: tr('Name')),
+          onSubmitted: (v) => Navigator.pop(context, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(key: const ValueKey('stamp-save'), onPressed: () => Navigator.pop(context, _controller.text.trim()), child: Text(tr('Save'))),
+        ],
+      );
 }

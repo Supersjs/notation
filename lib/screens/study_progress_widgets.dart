@@ -315,6 +315,7 @@ class _DiagramPainter extends CustomPainter {
   void _text(Canvas canvas, String t, Offset o, {Color? color, bool centre = false, bool right = false, bool middle = false}) {
     final p = TextPainter(text: TextSpan(text: t, style: style?.copyWith(color: color ?? label)), textDirection: TextDirection.ltr)..layout();
     canvas.drawPartialText(p, o, centre: centre, right: right, middle: middle);
+    p.dispose();
   }
 
   @override

@@ -41,6 +41,9 @@ class McpTool {
   /// Removes or overwrites whole content, or cannot be taken back by the person with the version history or the trash: the person is asked.
   bool get destructive => kind == McpKind.destructive;
 
+  /// Whether it is listed now (a tool that looks into something that may not be there); null: always.
+  final Future<bool> Function()? listed;
+
   /// Does it; the result is the text the agent reads. Fails with [McpToolError].
   final Future<String> Function(Map<String, Object?> args) run;
 
@@ -59,6 +62,7 @@ class McpTool {
     McpKind? kind,
     this.target,
     this.guard,
+    this.listed,
     required this.run,
   }) : kind = kind ?? (destructive ? McpKind.destructive : (changes ? McpKind.write : McpKind.read));
 
@@ -67,7 +71,7 @@ class McpTool {
     Future<String?> Function(Map<String, Object?> args)? target,
     Future<void> Function(Map<String, Object?> args)? guard,
   }) =>
-      McpTool(name: name, description: description, inputSchema: inputSchema, kind: kind, target: target ?? this.target, guard: guard ?? this.guard, run: run);
+      McpTool(name: name, description: description, inputSchema: inputSchema, kind: kind, target: target ?? this.target, guard: guard ?? this.guard, listed: listed, run: run);
 
   Map<String, Object?> toJson() => {
         'name': name,
@@ -325,7 +329,7 @@ class McpProtocol {
         }, cacheable: true));
       case 'tools/list':
         return McpReply(result({
-          'tools': [for (final t in tools()) if (canChange() || !t.changes) t.toJson()],
+          'tools': [for (final t in tools()) if ((canChange() || !t.changes) && (t.listed == null || await t.listed!())) t.toJson()],
         }, cacheable: true));
       case 'tools/call':
         return _call(id, params, headers, meta, result);

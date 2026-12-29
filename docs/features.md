@@ -1410,11 +1410,27 @@ Copying only a part that runs across the edge of a span does not mark the copy. 
 
 ## The graph
 
-The **Graph** tab shows the facts in your notes (or the notes themselves) as a graph with topics. It is only made when you press
+The **Graph** tab shows the concepts or the facts in your notes (or the notes themselves) as a graph with topics. It is only made when you press
 "Generate graph", or made blank and filled by hand. The facts are written by the AI provider that is chosen (on the device or a service; the graph screen says which and has the
 switch) with the extraction prompt of OpenKnowledgeBase: abstract definitions, mechanisms, causes, rules and categories, each
 a standalone sentence, never a piece of a slide. Without a model there are no facts. The design, and what was changed from
 OpenKnowledgeBase, is in [docs/graph-architecture.md](docs/graph-architecture.md).
+
+**Concepts.** A graph of concepts has one node for each thing your notes speak of, with its definition, the places that mention it and
+lines such as *is a*, *part of*, *requires* or *causes*. **An AI model reads these out of your notes, and they can be wrong**: each comes
+with the words of the note it was taken from, so check it there. Nobody has measured yet how often they are right. With it you can:
+
+* open a concept to read what your notes say of it, and go to the note and page;
+* ask **What do I need first?** and get what it rests on, in order, coloured by what you already know;
+* take out a link that is wrong (it stays out when the graph is made again), or merge two concepts that are one;
+* make flashcards and a quiz from a topic, or ask the assistant, which can also look up how two concepts are connected.
+
+**Finding your way.** A big graph opens as one bubble per topic. Tap a node to see only what is around it. Only the strongest lines of
+likeness are drawn unless you ask for all.
+
+**Keeping it current.** When notes changed, a line over the graph says how many and offers **Update**; before anything is sent to an AI
+model you are asked, with about how many requests it takes when that is known. If you like, switch on in the settings that changed notes are read in the background
+(off at first, a daily limit, on a phone only while charging).
 
 **Editing by hand.** The pencil on a graph starts editing: add, rename and delete nodes, join and unjoin them, merge two into one, move a
 node to another topic or drag it elsewhere, and add, rename, merge and delete topics, with undo and redo. *New blank graph* (in the graph

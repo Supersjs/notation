@@ -17,6 +17,7 @@ import 'content_store.dart';
 import 'learning_repository.dart';
 import 'note_ai_repository.dart';
 import 'picture_refs.dart';
+import 'repo_changes.dart';
 import 'settings_repository.dart';
 
 /// The study content made from one note, which a locked note takes into its encrypted block (as `study.json` of its note file) and out of
@@ -95,6 +96,24 @@ class LockedStudy {
   static String _cardHash(Map card) => _hash({...card}..remove('x'));
 
   static String _itemHash(Map<String, Object?> r) => _hash([r['grp'], r['kind'], r['removed'], r['data'], r['hlc']]);
+
+  static String _bookmarkHash(Map r) => _hash([r['page_index'], r['label'], r['created_at']]);
+
+  static String _reminderHash(Map r) => _hash([
+        r['id'],
+        r['kind'],
+        r['ref_id'],
+        r['title'],
+        r['at'],
+        r['repeat'],
+        r['auto'],
+        r['fired_to'],
+        r['created_at'],
+        r['trashed_at'],
+      ]);
+
+  Future<bool> _hasTable(String name) async =>
+      (await _db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [name])).isNotEmpty;
 
   /// The `learning_items` rows that go with [noteId].
   Future<List<Map<String, Object?>>> _items(String noteId) async {
@@ -233,6 +252,21 @@ class LockedStudy {
     final exams = await _exams(noteId, {for (final c in cards) c['id'] as String});
     final plans = await _plans(noteId);
     final quotes = await _quotes(noteId);
+    final tags = await _hasTable('note_tags')
+        ? [for (final r in await _db.query('note_tags', columns: ['tag'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'tag')) r['tag'] as String]
+        : const <String>[];
+    final bookmarks = await _hasTable('page_bookmarks')
+        ? [
+            for (final r in await _db.query('page_bookmarks', columns: ['page_index', 'label', 'created_at'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index'))
+              {'page_index': r['page_index'], 'label': r['label'], 'created_at': r['created_at']},
+          ]
+        : const <Map<String, Object?>>[];
+    final reminders = await _hasTable('reminders')
+        ? [
+            for (final r in await _db.query('reminders', where: "kind = 'note' AND ref_id = ?", whereArgs: [noteId], orderBy: 'id'))
+              {...r},
+          ]
+        : const <Map<String, Object?>>[];
     final pictures = <String, Object?>{};
     for (final id in _pictures(cards, exams, items)) {
       final ({Uint8List png, int width, int height})? p;
@@ -255,6 +289,9 @@ class LockedStudy {
       if (exams.isNotEmpty) 'exams': exams,
       if (plans.isNotEmpty) 'plans': plans,
       if (quotes.isNotEmpty) 'quotes': quotes,
+      if (tags.isNotEmpty) 'tags': tags,
+      if (bookmarks.isNotEmpty) 'bookmarks': bookmarks,
+      if (reminders.isNotEmpty) 'reminders': reminders,
     };
   }
 
@@ -323,6 +360,17 @@ class LockedStudy {
     for (final MapEntry(key: key, value: v) in ((study['quotes'] as Map?) ?? const {}).entries) {
       rows[('quote', key as String)] = _hash(v);
     }
+    for (final t in (study['tags'] as List?) ?? const []) {
+      rows[('tag', t as String)] = _hash(t);
+    }
+    for (final b in (study['bookmarks'] as List?) ?? const []) {
+      final m = b as Map;
+      rows[('bookmark', '${m['page_index']}')] = _bookmarkHash(m);
+    }
+    for (final r in (study['reminders'] as List?) ?? const []) {
+      final m = r as Map;
+      rows[('reminder', m['id'] as String)] = _reminderHash(m);
+    }
     return rows;
   }
 
@@ -374,14 +422,37 @@ class LockedStudy {
     for (final MapEntry(key: key, value: v) in (await _quotes(noteId)).entries) {
       if (listed[('quote', key)] == _hash(v)) await settings.remove(key);
     }
+    final hasTags = await _hasTable('note_tags');
+    final hasBookmarks = await _hasTable('page_bookmarks');
+    final hasReminders = await _hasTable('reminders');
     final groups = <String>{};
     final items = <Map<String, Object?>>[];
+    var removedTags = false, removedBookmarks = false, removedReminders = false;
     await _db.transaction((txn) async {
       for (final c in cards) {
         await txn.delete('review_cards', where: 'id = ?', whereArgs: [c['id']]);
         await txn.delete('review_log', where: 'card_id = ?', whereArgs: [c['id']]);
       }
       for (final MapEntry(key: (kind, id), value: hash) in listed.entries) {
+        if (kind == 'tag' && hasTags) {
+          if (_hash(id) != hash) continue;
+          if (await txn.delete('note_tags', where: 'note_id = ? AND tag = ?', whereArgs: [noteId, id]) > 0) removedTags = true;
+          continue;
+        }
+        if (kind == 'bookmark' && hasBookmarks) {
+          final page = int.tryParse(id);
+          if (page == null) continue;
+          final rows = await txn.query('page_bookmarks', columns: ['page_index', 'label', 'created_at'], where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]);
+          if (rows.isEmpty || _bookmarkHash(rows.single) != hash) continue;
+          if (await txn.delete('page_bookmarks', where: 'note_id = ? AND page_index = ?', whereArgs: [noteId, page]) > 0) removedBookmarks = true;
+          continue;
+        }
+        if (kind == 'reminder' && hasReminders) {
+          final rows = await txn.query('reminders', where: "id = ? AND kind = 'note' AND ref_id = ?", whereArgs: [id, noteId]);
+          if (rows.isEmpty || _reminderHash(rows.single) != hash) continue;
+          if (await txn.delete('reminders', where: "id = ? AND kind = 'note' AND ref_id = ?", whereArgs: [id, noteId]) > 0) removedReminders = true;
+          continue;
+        }
         if (kind != 'item' && kind != 'made') continue;
         final rows = await txn.query('learning_items', where: 'id = ?', whereArgs: [id]);
         if (rows.isEmpty || _itemHash(rows.single) != hash) continue;
@@ -390,6 +461,9 @@ class LockedStudy {
         items.add(rows.single);
       }
     });
+    if (removedTags) RepoChanges.shared.announce(RepoKind.tag);
+    if (removedBookmarks) RepoChanges.shared.announce(RepoKind.bookmark);
+    if (removedReminders) RepoChanges.shared.announce(RepoKind.reminder);
     for (final MapEntry(key: exam, value: kept) in gone.entries) {
       await _changeExam(exam, (questions, answers, pics) {
         for (final card in kept.keys) {
@@ -441,6 +515,59 @@ class LockedStudy {
           }
         });
       }
+    }
+    final tags = study['tags'];
+    if (tags is List && tags.isNotEmpty && await _hasTable('note_tags')) {
+      await _db.transaction((txn) async {
+        for (final t in tags) {
+          if (t is String) await txn.insert('note_tags', {'note_id': noteId, 'tag': t}, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      });
+      RepoChanges.shared.announce(RepoKind.tag);
+    }
+    final bookmarks = study['bookmarks'];
+    if (bookmarks is List && bookmarks.isNotEmpty && await _hasTable('page_bookmarks')) {
+      await _db.transaction((txn) async {
+        for (final b in bookmarks) {
+          if (b is Map && b['page_index'] is int) {
+            await txn.insert(
+              'page_bookmarks',
+              {
+                'note_id': noteId,
+                'page_index': b['page_index'] as int,
+                'label': (b['label'] as String?) ?? '',
+                'created_at': (b['created_at'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          }
+        }
+      });
+      RepoChanges.shared.announce(RepoKind.bookmark);
+    }
+    final reminders = study['reminders'];
+    if (reminders is List && reminders.isNotEmpty && await _hasTable('reminders')) {
+      final columns = {for (final r in await _db.rawQuery('PRAGMA table_info(reminders)')) r['name'] as String};
+      await _db.transaction((txn) async {
+        for (final r in reminders) {
+          if (r is Map && r['id'] is String && r['title'] is String && r['at'] is int) {
+            final row = <String, Object?>{
+              'id': r['id'] as String,
+              'kind': 'note',
+              'ref_id': noteId,
+              'title': r['title'] as String,
+              'at': r['at'] as int,
+              'repeat': (r['repeat'] as String?) ?? 'none',
+              'auto': r['auto'] == 1 ? 1 : 0,
+              'fired_to': r['fired_to'],
+              'created_at': (r['created_at'] as int?) ?? DateTime.now().millisecondsSinceEpoch,
+              if (columns.contains('trashed_at')) 'trashed_at': r['trashed_at'],
+            };
+            await txn.insert('reminders', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+      });
+      RepoChanges.shared.announce(RepoKind.reminder);
     }
     final exams = study['exams'];
     if (exams is! Map) return;

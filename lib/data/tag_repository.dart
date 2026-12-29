@@ -21,10 +21,10 @@ class TagRepository {
     RepoChanges.shared.announce(RepoKind.tag);
   }
 
-  /// The tags of every note that has any (note id -> tags).
+  /// The tags of every unlocked note that has any (note id -> tags).
   Future<Map<String, Set<String>>> all() async {
     final out = <String, Set<String>>{};
-    for (final r in await _db.query('note_tags')) {
+    for (final r in await _db.rawQuery('SELECT t.note_id, t.tag FROM note_tags t JOIN notes n ON n.id = t.note_id WHERE n.lock_mode = 0')) {
       (out[r['note_id'] as String] ??= {}).add(r['tag'] as String);
     }
     return out;
@@ -35,9 +35,11 @@ class TagRepository {
     return [for (final r in rows) r['tag'] as String];
   }
 
-  /// Every tag in use, with the number of notes that have exactly this tag.
+  /// Every tag in use on unlocked notes, with the number of unlocked notes that have exactly this tag.
   Future<Map<String, int>> counts() async {
-    final rows = await _db.rawQuery('SELECT tag, COUNT(*) AS n FROM note_tags GROUP BY tag ORDER BY tag');
+    final rows = await _db.rawQuery(
+      'SELECT t.tag, COUNT(*) AS n FROM note_tags t JOIN notes n ON n.id = t.note_id WHERE n.lock_mode = 0 GROUP BY t.tag ORDER BY t.tag',
+    );
     return {for (final r in rows) r['tag'] as String: r['n'] as int};
   }
 
@@ -75,13 +77,11 @@ class TagRepository {
     _changed();
   }
 
-  /// The notes that have [tag] or a tag nested under it.
+  /// The unlocked notes that have [tag] or a tag nested under it.
   Future<Set<String>> notesWith(String tag) async {
-    final rows = await _db.query(
-      'note_tags',
-      columns: ['note_id'],
-      where: "tag = ? OR tag LIKE ? ESCAPE '\\'",
-      whereArgs: [tag, '${_like(tag)}/%'],
+    final rows = await _db.rawQuery(
+      "SELECT t.note_id FROM note_tags t JOIN notes n ON n.id = t.note_id WHERE n.lock_mode = 0 AND (t.tag = ? OR t.tag LIKE ? ESCAPE '\\')",
+      [tag, '${_like(tag)}/%'],
     );
     return {for (final r in rows) r['note_id'] as String};
   }

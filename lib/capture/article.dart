@@ -132,7 +132,15 @@ String _inline(Node n, Uri? base) {
       final href = n.attributes['href']?.trim();
       if (label.isEmpty) return '';
       if (href == null || href.isEmpty || href.startsWith('#') || href.startsWith('javascript:')) return label;
-      final resolved = base == null ? Uri.tryParse(href) : base.resolve(href);
+      final parsed = Uri.tryParse(href);
+      Uri? resolved;
+      if (parsed != null) {
+        try {
+          resolved = base == null ? parsed : base.resolveUri(parsed);
+        } on FormatException {
+          resolved = null;
+        }
+      }
       if (resolved == null || !(resolved.scheme == 'http' || resolved.scheme == 'https' || resolved.scheme == 'mailto')) return label;
       return '[$label](${resolved.toString().replaceAll(' ', '%20').replaceAll(')', '%29')})';
     case 'img':

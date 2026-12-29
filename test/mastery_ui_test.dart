@@ -207,7 +207,7 @@ void main() {
     Color? dot(WidgetTester tester, int topic) => tester.widget<CircleAvatar>(find.descendant(of: find.byKey(ValueKey('graph-topic-$topic')), matching: find.byType(CircleAvatar))).backgroundColor;
 
     Set<int>? faded(WidgetTester tester) {
-      final paints = tester.widgetList<CustomPaint>(find.descendant(of: find.byKey(const ValueKey('graph-canvas')), matching: find.byType(CustomPaint))).where((c) => c.painter.runtimeType.toString() == '_GraphPainter');
+      final paints = tester.widgetList<CustomPaint>(find.descendant(of: find.byKey(const ValueKey('graph-canvas')), matching: find.byType(CustomPaint))).where((c) => c.painter.runtimeType.toString() == 'GraphPainter');
       return (paints.single.painter as dynamic).faded as Set<int>?;
     }
 

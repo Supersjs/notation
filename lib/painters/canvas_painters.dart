@@ -22,7 +22,14 @@ class HighlightsPainter extends CustomPainter {
   /// stays as dark as it was, as if the mark were behind it) instead of laid over it, which dims the text.
   final bool behindText;
 
-  HighlightsPainter({required this.highlights, this.behindText = false});
+  final int _revision;
+
+  HighlightsPainter({required this.highlights, this.behindText = false})
+      : _revision = Object.hash(
+          behindText,
+          highlights.length,
+          Object.hashAll([for (final h in highlights) Object.hash(h.id, h.rect, h.color)]),
+        );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -36,7 +43,7 @@ class HighlightsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant HighlightsPainter oldDelegate) => true;
+  bool shouldRepaint(covariant HighlightsPainter oldDelegate) => oldDelegate._revision != _revision;
 }
 
 final Expando<(int, Path)> _paths = Expando('stroke paths');
@@ -111,7 +118,17 @@ class UnifiedInkPainter extends CustomPainter {
   /// Lines that are not drawn: handwriting that is shown as text (see `pageLooks`).
   final Set<DrawingStroke>? hidden;
 
-  UnifiedInkPainter({required this.strokes, this.pressureSensitivity = 0.6, this.layers, this.only, this.hidden});
+  final int _revision;
+
+  UnifiedInkPainter({required this.strokes, this.pressureSensitivity = 0.6, this.layers, this.only, this.hidden})
+      : _revision = Object.hash(
+          pressureSensitivity,
+          layers?.fingerprint,
+          strokes.length,
+          Object.hashAll([for (final s in strokes) s.stamp]),
+          only == null ? null : Object.hashAllUnordered(only),
+          hidden == null ? null : Object.hashAllUnordered([for (final s in hidden) identityHashCode(s)]),
+        );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -120,7 +137,7 @@ class UnifiedInkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant UnifiedInkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant UnifiedInkPainter oldDelegate) => oldDelegate._revision != _revision;
 }
 
 /// Draws [strokes] on their [layers]: the bottom layer first, a hidden layer not at all, and a layer with a way of its own (see-through,
@@ -547,7 +564,6 @@ class InkLayerPainter extends CustomPainter {
   static int pixelsBudget = 64 << 20;
 
   /// Lets go of the pixels of every page.
-  @visibleForTesting
   static void forgetPixels() {
     for (final p in [..._pixelsKept]) {
       p.forget();
@@ -632,8 +648,25 @@ class InkLayerPainter extends CustomPainter {
           c.drawPicture(picture);
         }
       }
-      // (the pictures it replaces are left to be collected: the last frame may still show them)
+      final old = kept;
+      final job = (identityHashCode(strokes), place);
+      final stale = _pixelsWaiting.remove(job);
+      stale?.timer.cancel();
+      stale?.base?.dispose();
       kept = slot[place] = (key: _key, picture: recorder.endRecording(), chunks: chunks);
+      if (old != null) {
+        final reused = Set<Picture>.identity()..addAll(chunks.values);
+        final gone = <Picture>[
+          old.picture,
+          for (final p in old.chunks.values)
+            if (!reused.contains(p)) p,
+        ];
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          for (final p in gone) {
+            p.dispose();
+          }
+        });
+      }
     }
     final scale = pixelScale;
     if (scale == null || _points < pixelsFrom) return canvas.drawPicture(kept.picture);

@@ -106,23 +106,55 @@ class NoteTextRepository {
   }
 
   /// Rebuilds FTS5 rows for [noteId] inside [txn]; removes them if the note is missing, trashed, or locked.
-  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) async {
+  static Future<void> reindexNoteFts(DatabaseExecutor txn, String noteId) => _reindexNoteFts(txn, noteId, null);
+
+  /// Rebuilds only the specified [places] of [noteId] in `note_fts` inside [txn], leaving other places (such as large `pdf_text`) untouched.
+  /// If the note is missing, trashed, or locked, all of its FTS5 rows are removed.
+  static Future<void> reindexNotePlaces(DatabaseExecutor txn, String noteId, Set<SearchPlace> places) {
+    if (places.isEmpty) return Future.value();
+    return _reindexNoteFts(txn, noteId, places);
+  }
+
+  static Future<void> _reindexNoteFts(DatabaseExecutor txn, String noteId, Set<SearchPlace>? places) async {
     if (!await _hasFtsTable(txn)) return;
     try {
-      await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
-      final notes = await txn.query(
-        'notes',
-        columns: ['title', 'pdf_name', 'document_text'],
-        where: 'id = ? AND deleted_at IS NULL AND lock_mode = 0',
-        whereArgs: [noteId],
-      );
-      if (notes.isEmpty) return;
+      final wantHandwriting = places == null || places.contains(SearchPlace.handwriting);
+      List<Map<String, Object?>> notes;
+      try {
+        notes = await txn.query(
+          'notes',
+          columns: [
+            'title',
+            'pdf_name',
+            'document_text',
+            if (wantHandwriting) 'ink_looks',
+          ],
+          where: 'id = ? AND deleted_at IS NULL AND lock_mode = 0',
+          whereArgs: [noteId],
+        );
+      } on DatabaseException {
+        notes = await txn.query(
+          'notes',
+          columns: ['title', 'pdf_name', 'document_text'],
+          where: 'id = ? AND deleted_at IS NULL AND lock_mode = 0',
+          whereArgs: [noteId],
+        );
+      }
+      if (notes.isEmpty) {
+        await txn.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+        return;
+      }
       final n = notes.single;
       final batch = txn.batch();
-      var any = false;
+      if (places == null) {
+        batch.delete('note_fts', where: 'note_id = ?', whereArgs: [noteId]);
+      } else {
+        for (final place in places) {
+          batch.delete('note_fts', where: 'note_id = ? AND place = ?', whereArgs: [noteId, place.name]);
+        }
+      }
       void add(SearchPlace place, int page, String text) {
         if (text.isEmpty) return;
-        any = true;
         batch.insert('note_fts', {
           'note_id': noteId,
           'place': place.name,
@@ -131,24 +163,37 @@ class NoteTextRepository {
         });
       }
 
-      add(SearchPlace.title, -1, n['title'] as String);
-      final pdfName = n['pdf_name'] as String?;
-      if (pdfName != null) add(SearchPlace.pdfName, -1, pdfName);
-      add(SearchPlace.document, 0, withoutDataPlots(n['document_text'] as String));
-
-      for (final b in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, seq')) {
-        add(SearchPlace.textBox, b['page_index'] as int, b['text'] as String);
+      if (places == null || places.contains(SearchPlace.title)) {
+        add(SearchPlace.title, -1, n['title'] as String);
       }
-      for (final b in await txn.query('pdf_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index')) {
-        add(SearchPlace.pdfText, b['page_index'] as int, b['text'] as String);
+      if (places == null || places.contains(SearchPlace.pdfName)) {
+        final pdfName = n['pdf_name'] as String?;
+        if (pdfName != null) add(SearchPlace.pdfName, -1, pdfName);
       }
-      for (final b in await txn.query('ink_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, top, left')) {
-        add(SearchPlace.handwriting, b['page_index'] as int, b['text'] as String);
+      if (places == null || places.contains(SearchPlace.document)) {
+        add(SearchPlace.document, 0, withoutDataPlots(n['document_text'] as String));
       }
-      for (final t in await _typedLookTexts(txn, noteId)) {
-        add(SearchPlace.handwriting, t.page, t.text);
+      if (places == null || places.contains(SearchPlace.textBox)) {
+        for (final b in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, seq')) {
+          add(SearchPlace.textBox, b['page_index'] as int, b['text'] as String);
+        }
       }
-      if (any) await batch.commit(noResult: true);
+      if (places == null || places.contains(SearchPlace.pdfText)) {
+        for (final b in await txn.query('pdf_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index')) {
+          add(SearchPlace.pdfText, b['page_index'] as int, b['text'] as String);
+        }
+      }
+      if (wantHandwriting) {
+        for (final b in await txn.query('ink_text', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [noteId], orderBy: 'page_index, top, left')) {
+          add(SearchPlace.handwriting, b['page_index'] as int, b['text'] as String);
+        }
+        if (n.containsKey('ink_looks') && n['ink_looks'] != null) {
+          for (final t in await _typedLookTextsFromJson(txn, noteId, n['ink_looks'])) {
+            add(SearchPlace.handwriting, t.page, t.text);
+          }
+        }
+      }
+      await batch.commit(noResult: true);
     } on DatabaseException {
       // FTS5 unavailable in this environment.
     }
@@ -179,17 +224,13 @@ class NoteTextRepository {
         }
         final live = await txn.query('notes', columns: ['id'], where: 'deleted_at IS NULL AND lock_mode = 0');
         if (live.isEmpty) return;
-        final existing = await txn.rawQuery('SELECT 1 FROM note_fts LIMIT 1');
-        if (existing.isEmpty) {
-          for (final r in live) {
-            await reindexNoteFts(txn, r['id'] as String);
-          }
-        } else {
-          for (final r in live) {
-            final id = r['id'] as String;
-            final has = await txn.rawQuery('SELECT 1 FROM note_fts WHERE note_id = ? LIMIT 1', [id]);
-            if (has.isEmpty) await reindexNoteFts(txn, id);
-          }
+        final indexed = {
+          for (final r in await txn.rawQuery('SELECT DISTINCT note_id FROM note_fts'))
+            r['note_id'] as String,
+        };
+        for (final r in live) {
+          final id = r['id'] as String;
+          if (!indexed.contains(id)) await reindexNoteFts(txn, id);
         }
         await txn.insert('settings', {'key': 'fts_indexed', 'value': '1'}, conflictAlgorithm: ConflictAlgorithm.replace);
         _ftsPopulated = true;
@@ -313,11 +354,26 @@ class NoteTextRepository {
     final where = noteId == null ? 'deleted_at IS NULL AND lock_mode = 0' : 'id = ?';
     final args = noteId == null ? <Object?>[] : [noteId];
     final sources = <SearchSource>[];
-    for (final n in await _db.query('notes', columns: ['id', 'title', 'pdf_name', 'document_text'], where: where, whereArgs: args)) {
+    final withInkLooks = <(String, Object?)>[];
+    List<Map<String, Object?>> noteRows;
+    try {
+      noteRows = await _db.query(
+        'notes',
+        columns: ['id', 'title', 'pdf_name', 'document_text', 'ink_looks', 'lock_mode'],
+        where: where,
+        whereArgs: args,
+      );
+    } on DatabaseException {
+      noteRows = await _db.query('notes', columns: ['id', 'title', 'pdf_name', 'document_text'], where: where, whereArgs: args);
+    }
+    for (final n in noteRows) {
       final id = n['id'] as String;
       sources.add(SearchSource(id, SearchPlace.title, n['title'] as String));
       if (n['pdf_name'] != null) sources.add(SearchSource(id, SearchPlace.pdfName, n['pdf_name'] as String));
       if ((n['document_text'] as String).isNotEmpty) sources.add(SearchSource(id, SearchPlace.document, withoutDataPlots(n['document_text'] as String), page: 0));
+      if (n['ink_looks'] != null && (noteId == null || (n['lock_mode'] as int? ?? 0) == 0)) {
+        withInkLooks.add((id, n['ink_looks']));
+      }
     }
     final live = noteId == null ? 'note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL AND lock_mode = 0)' : 'note_id = ?';
     for (final b in await _db.query('text_boxes', columns: ['note_id', 'page_index', 'text'], where: live, whereArgs: args, orderBy: 'note_id, page_index, seq')) {
@@ -332,9 +388,8 @@ class NoteTextRepository {
       if ((b['text'] as String).isEmpty) continue;
       sources.add(SearchSource(b['note_id'] as String, SearchPlace.handwriting, b['text'] as String, page: b['page_index'] as int));
     }
-    for (final n in await _db.query('notes', columns: ['id'], where: noteId == null ? '($where) AND ink_looks IS NOT NULL' : 'id = ?', whereArgs: args)) {
-      final id = n['id'] as String;
-      for (final t in await _typedLookTexts(_db, id)) {
+    for (final (id, rawInkLooks) in withInkLooks) {
+      for (final t in await _typedLookTextsFromJson(_db, id, rawInkLooks)) {
         sources.add(SearchSource(id, SearchPlace.handwriting, t.text, page: t.page));
       }
     }
@@ -346,14 +401,21 @@ class NoteTextRepository {
   Future<List<InkText>> typedLookTexts(String noteId) => _typedLookTexts(_db, noteId);
 
   static Future<List<InkText>> _typedLookTexts(DatabaseExecutor db, String noteId) async {
-    final List<InkLook> typed;
+    final Object? raw;
     try {
       final rows = await db.query('notes', columns: ['ink_looks'], where: 'id = ? AND lock_mode = 0', whereArgs: [noteId]);
       if (rows.isEmpty || rows.single['ink_looks'] == null) return const [];
-      typed = [for (final l in inkLooksFromJson(rows.single['ink_looks']).values) if (l.shown && l.edited && l.text.trim().isNotEmpty) l];
+      raw = rows.single['ink_looks'];
     } on DatabaseException {
       return const []; // (a database that is partly there)
     }
+    return _typedLookTextsFromJson(db, noteId, raw);
+  }
+
+  static Future<List<InkText>> _typedLookTextsFromJson(DatabaseExecutor db, String noteId, Object? rawInkLooks) async {
+    if (rawInkLooks == null) return const [];
+    final typed = [for (final l in inkLooksFromJson(rawInkLooks).values) if (l.shown && l.edited && l.text.trim().isNotEmpty) l];
+    if (typed.isEmpty) return const [];
     final out = <InkText>[];
     for (final look in typed) {
       final found = <Map<String, Object?>>[];

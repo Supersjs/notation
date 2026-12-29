@@ -2,6 +2,7 @@ import 'ai_texts.dart';
 import 'dart:convert';
 
 import '../extensions/extension_host.dart';
+import '../graph/concept_answer.dart' show ConceptApi;
 import 'ai_prompt.dart';
 import 'ai_service.dart';
 import 'note_agent.dart';
@@ -10,7 +11,7 @@ import 'text_provider.dart';
 
 /// The tools of the assistant that only look: the person's notes, the PDFs in them and their tasks. Nothing can be changed or sent
 /// with them, so an assistant that works on its own (no one is there to be asked) can be given them.
-const readingToolNames = {'notes.search', 'notes.read', 'notes.list', 'pdf.read', 'pdf.search', 'tasks.list'};
+const readingToolNames = {'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'pdf.read', 'pdf.search', 'tasks.list'};
 
 List<AgentTool> get readingTools => [for (final t in agentTools) if (readingToolNames.contains(t.name)) t];
 
@@ -29,7 +30,10 @@ Future<String> runReadingAgent(
   AiCancel? cancel,
   void Function(String step)? onStep,
 }) async {
-  final usable = [for (final t in tools ?? readingTools) if (readingToolNames.contains(t.name)) t];
+  // (a look-up of concepts is offered only when some were read from the notes it may see)
+  var concepts = false;
+  if (api case final ConceptApi look) concepts = await look.hasConcepts();
+  final usable = [for (final t in tools ?? readingTools) if (readingToolNames.contains(t.name) && (concepts || t.name != 'notes.concept')) t];
   final textSystem = '$system\n\n${AiTexts.readingCall.fill()}\n\n'
       'Tools:\n${usable.map((t) => '- ${t.usage}').join('\n')}';
   final done = <String>{};

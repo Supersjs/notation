@@ -198,28 +198,27 @@ Future<ImportReport> importNotes({
       step();
       continue;
     }
+    bool created = false;
     try {
       final env = ConvertEnv(pages: pageIndex, files: filesIndex, from: page.file.path, pictures: pictureList);
       final String text;
       var pageTags = <String>{};
       var pageProperties = const <NoteProperty>[];
-      if (page.kind == 'csv') {
+      final isTable = page.kind == 'csv';
+      if (isTable) {
         final stem = page.file.path.substring(0, page.file.path.length - 4).replaceFirst(RegExp(r'_all$'), '');
         text = notionTable(page.text, title: page.title, rows: byFolder[stem] ?? const {});
-        report.tables++;
       } else if (notion) {
         final dir = page.file.directory;
         final row = dir.isNotEmpty && (paths.contains('$dir.csv') || paths.contains('${dir}_all.csv'));
         final converted = convertNotionPage(page.text, env, title: page.title, databaseRow: row);
         text = converted.text;
         pageProperties = converted.properties;
-        report.notes++;
       } else {
         final converted = convertObsidianPage(page.text, env, title: page.title);
         text = converted.text;
         pageTags = converted.tags;
         pageProperties = converted.properties;
-        report.notes++;
       }
       report.links += env.links;
       report.missing.addAll(env.missing);
@@ -227,13 +226,24 @@ Future<ImportReport> importNotes({
       final withPictures = await _keepPictures(text, page.id, pictureList, pictureFiles, keptPictures, report);
       final folder = await folderFor(chainOfPage(page.file));
       await repository.createNote(title: page.title, folderId: folder, id: page.id);
+      created = true;
       final note = (await repository.loadNote(page.id))!;
       note.documentText = withPictures;
       await repository.saveNote(note);
+      if (isTable) {
+        report.tables++;
+      } else {
+        report.notes++;
+      }
       if (tags != null && pageTags.isNotEmpty) await tags.setTags(page.id, pageTags);
       if (pageProperties.isNotEmpty) await _keepProperties(repository, page.id, pageProperties);
       report.firstNoteId ??= page.id;
     } catch (e) {
+      if (created) {
+        try {
+          await repository.database.delete('notes', where: 'id = ?', whereArgs: [page.id]);
+        } catch (_) {}
+      }
       report.failed.add('${page.file.path}: ${userMessage(e)}');
     }
     step();

@@ -34,9 +34,11 @@ class ReminderRepository {
         firedTo: r['fired_to'] == null ? null : _time(r['fired_to']),
       );
 
-  /// Every reminder, the one that goes off first first.
+  /// Every reminder (excluding reminders for locked notes), the one that goes off first first.
   Future<List<Reminder>> all() async {
-    final rows = await _db.query('reminders', where: 'trashed_at IS NULL');
+    final rows = await _db.rawQuery(
+      "SELECT * FROM reminders WHERE trashed_at IS NULL AND NOT (kind = 'note' AND ref_id IN (SELECT id FROM notes WHERE lock_mode != 0))",
+    );
     final list = rows.map(_reminder).toList();
     list.sort((a, b) {
       final x = a.pending, y = b.pending;

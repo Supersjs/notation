@@ -45,14 +45,18 @@ Four layers, each a pure step over the one before, with what is expensive kept i
    example ...") or repeats another is dropped. **Without a model there are no facts**: pieces of slides are not facts,
    and the person is told to set a model up. Facts are rows (`facts`), so they can later be listed and searched; the rows are not edited
    (what the person changes is changed on the graph, see *Editing by hand*).
-2. **Vectors**. A fact is embedded by its keywords (its title when it has none), as OpenKnowledgeBase does, by the sentence model that is installed; without one a
+2. **Vectors**. A fact is embedded by its title and its sentence (the keywords alone, as OpenKnowledgeBase embeds them, left out what is
+   said of them), by the sentence model that is installed; without one a
    hashed bag of words stands in (`LexicalEmbedder`), so the graph is lexical rather than missing. Notes use the
    vectors that the sorting of notes keeps (`note_embeddings`).
 3. **Structure** (`graph_builder.dart`, a pure function of nodes and vectors, so it is testable and repeatable):
    * *edges*: each node is joined to its few nearest neighbours above a similarity bar (mutual and strong ones weigh
      more); a note that links to another note (`note:<id>` in a text) is an explicit edge that always shows; two notes that cite the same source (`[@key]`, see the citations) are joined by an edge of their own (`cites`) that also always shows, the stronger the more sources they share - a source that more than 12 notes cite joins nobody;
-   * *communities* (topics): label propagation over the weighted edges in a fixed order, small ones folded into
-     the nearest big one - no tree, so a fact can sit between two topics through its edges;
+   * *communities* (topics): the Leiden algorithm (modularity) over the weighted edges, small ones folded into
+     the nearest big one - no tree, so a fact can sit between two topics through its edges. Nothing is random (the same
+     graph gives the same topics) and every community it finds is connected (`communities.dart`);
+   * *themes*: the same algorithm once more over the topics, coarser. They are not shown or named: the layout only uses
+     them to put the topics of one theme near each other. Neither resolution (topics 1, themes 0.3) is tuned on real notes;
    * *names* of a topic: its most telling words (TF-IDF over the titles and keywords of the topic against all);
    * *topic hubs*: one node per topic with at least 3 members, joined to them; *note hubs* (optional): a note joined
      to its facts. This gives the hierarchy OpenKnowledgeBase has (topic - fact, note - fact) without moving
@@ -61,7 +65,7 @@ Four layers, each a pure step over the one before, with what is expensive kept i
    neighbouring cells, so it is O(n) per step and runs in an isolate; it starts from a seed where each topic has its
    own place on a spiral, so it settles in few steps, and the result (positions) is kept with the graph.
 
-A built graph is kept (`saved_graphs`: a name, the kind - notes or facts -, the folder it was made of, when, and the graph with its
+A built graph is kept (`saved_graphs`: a name, the kind - notes, facts or concepts -, the folder it was made of, when, and the graph with its
 layout) and the view shows the kept graphs as **tabs**, so one can switch between them without making them again. **A graph is never
 made on its own** (a blank one, to be filled by hand, holds nothing to make): the "+" button (or "Generate graph" while there is none) asks for the kind, the notes to use and the sliders, runs the
 steps (with progress and a stop button) and keeps the result as a new tab, named after its kind and folder ("Facts: All notes", with a
@@ -76,7 +80,8 @@ device's) and has an `updated_at` (made, made again or renamed). It travels with
 (`SyncGraph`: uid, name, kind, folder, when), the picture is asked for only when the other device's line is newer, and a removed graph
 leaves a tombstone (`graph` in `sync_tombstones`) so that it goes from the other devices too and does not come back. A graph is taken
 over **as a whole and the newer wins** (a tie goes to the lower device id); unlike a note no copy of the older one is kept, because a graph
-can be made again. So a rename on one device and a new picture on another at nearly the same time end as one of the two. A picture that
+can be made again. Graphs of concepts are listed under a key of their own (`cgraphs`), which versions that do not know the kind never read,
+so they are not sent to them. So a rename on one device and a new picture on another at nearly the same time end as one of the two. A picture that
 cannot be read, or whose kind is not the one its line says, is not taken over. The pictures are never part of a share (a share's library
 has no graphs), and, like notes, travel sealed. A graph made, renamed or removed here tells the sync (`graph:<uid>` on
 `NoteRepository.changes`), one the sync took in does not (no echo). The tab list is read again whenever the view opens; a graph that
@@ -85,19 +90,86 @@ arrives while the view is open shows the next time it is opened.
 **Export.** The menu of a tab saves the whole graph as it is shown, with the person's edits (what the filter hides is included), as a file (`lib/graph/graph_export.dart`):
 
 * *JSON*: `{format: "notation-graph", version: 1, name, kind, madeAt, embedder, topics: [{id, label, size}], nodes: [{id, type, label,
-  detail?, tag?, topic, note?: {id, title, page}, x, y, size}], edges: [{source, target, type, weight}]}`; an edge names its nodes by
+  detail?, tag?, topic, note?: {id, title, page}, x, y, size}], edges: [{source, target, type, weight}]}` (a concept also has `aliases`
+  and `places` with quotes, an edge of type `relation` its `relations` with evidence); an edge names its nodes by
   `id` (a link drawn by hand has the type `user`), `page` counts from 1, `x`/`y`/`size` are the layout the app drew.
 * *SVG*: a picture on white with the lines (a contradiction red and dashed, links and shared sources stronger), the nodes in the colour of
   their topic (a note among facts a square, a topic hub with a ring), the names of topics and notes beside them (and of the facts while
   there are at most 300 nodes), a list of the topics to the right, and each node's text as a `<title>` that a browser shows on hover.
 
-Extraction, the heavy part, only touches notes that changed since the last time.
-
-Two modes, because they answer two questions:
+Three kinds, because they answer three questions:
 
 * **Notes**: one node per note, edges from similarity and links, colour by topic (or folder).
 * **Facts**: one node per extracted fact, topic hubs and optionally note hubs; selecting a node shows the sentence and the
   note and page it came from, and opens the note there.
+* **Concepts**: one node per thing the notes speak of, and lines for the relations the notes state between them (below).
+
+## Concepts and their relations
+
+**The relations are read by an AI model and can be wrong.** A check (below) makes sure the quoted words are in the note; it cannot tell
+whether they say what the model claims. How often relations or merges are right has not been measured: `tool/concept_bench/` is there to
+measure it. None of the numbers in this section (shares, similarity bars) is tuned or measured on real notes.
+
+**Extraction** (`concept_extractor.dart`). Per note, only when its text changed. The chosen AI model reads the note in windows of 1600 to
+4800 characters (by what it can read at once; at most 40 windows a note, spread evenly over a longer one) and writes lines: a concept
+(name, kind - concept, method, theorem, person, event, term -, a one-sentence definition, a quote) or a relation (from, one of *is a*,
+*part of*, *requires*, *causes*, *used for*, *contrasts with*, *example of*, *related to*, to, a quote). A window with nothing usable is
+asked again twice.
+
+**The quote check** (`QuoteFinder`, `gateConcepts`). A line counts only when its quote is found in the window it came from: at least 75 %
+of its words, in order and close together (a quote of up to three words whole), a few wrong letters in a longer word allowed (misread
+handwriting). The place found gives the page. A relation is kept between two concepts of the note; an end that was not listed as a concept
+is made, without a definition, only when the quote names it.
+
+**Merging** (`concept_merge.dart`, pure and repeatable). Mentions are one concept by their name, without case, accents and punctuation; a
+plural joins its singular only where the singular is written too; an abbreviation written beside a name joins it. One name with
+definitions far apart (cosine below 0.35) is two concepts (a *kernel* twice). Names that differ but whose definitions are close (0.82, or
+0.65 when one name is inside the other) are put to the model as "are these the same?": at most 3 questions per concept, 20 per request, 10
+requests a run, the closest first. The answers are kept, so a pair is asked once. Without a sentence model no name is split into two, and
+only names inside one another are asked about.
+
+**The graph** (`concept_graph.dart`). A concept mentioned once with no definition and no relation is left out. Lines of likeness count for
+less here: the bar is high (0.6, without a sentence model 0.45), a node has at most two, at half the weight.
+
+**Storage** (schema 92; `concept_repository.dart`): `concept_mentions`, `concept_relations`, `concept_state` (what a note was read
+from), `concept_same` (the yes and no answers) and `concept_wrong` (relations taken out). They are derived from the notes: not synced, not
+shared, not in backups, and gone with the note or its locking, as are kept names that no unlocked note mentions any more.
+
+**Edits and removed relations.** A concept graph is edited like any other (below). In addition two things are told to the concept layer
+itself, so that they hold in graphs made later and in the look-up of concepts: merging two concepts by hand, and removing a link between
+two (*Remove this link* in the concept's panel, or unjoining them). A removed relation stays out whatever other names the two go by; the
+concepts stay. Undo, or bringing the link back, forgets it. These are kept on this device; the edit of the graph itself syncs like other
+edits.
+
+**Looking one up.** The assistant and agents on the computer can ask for a concept, or for how two are connected (`concept_answer.dart`,
+see [mcp.md](mcp.md)); the answer quotes the notes and says who read the relations.
+
+## Looking at a big graph
+
+* **Overview** (`graph_overview.dart`): a graph that shows more than 60 nodes in at least 3 topics opens as one bubble per topic. Tapping a
+  bubble, or zooming in, shows the nodes; zooming out brings the bubbles back.
+* **Focus**: tapping a node shows it with what is 1 or 2 steps around it, with all their lines; *Escape* or back returns along the way
+  taken.
+* **Fewer lines** (`graph_skeleton.dart`): written lines (links, sources, relations, lines drawn by hand) are always drawn. Of the lines of
+  likeness only the strongest are: enough to keep together what hangs together, and two for each node. A chosen node shows all of its own;
+  *Show all links* in the filter shows everything.
+* **Learning order** (`prerequisites.dart`): *What do I need first?* on a concept lists everything it rests on by *requires* relations, the
+  first things first, each with the words of the notes that say so, coloured by what you know of it. Relations that run in a circle cannot
+  all count for an order: the weakest of a circle is left out of the order and listed as such.
+
+## What changed, updating, and reading in the background
+
+On the device that made a graph, it keeps for each note a stamp and a hash of the text read (`graph_changes.dart`). When notes were added,
+changed or removed since, a line over the graph says how many, with **Update** (and a button that puts the line away until the notes change
+again). Update makes the graph again from the same folder; if anything is sent to an AI model a dialog first says about how many requests,
+to which model (without a number when it is not known what changed). Only changed notes are read again. A graph made on another device, or an earlier picture brought back, says it is not known
+what changed.
+
+**Background reading** (`graph_reader.dart`, *Settings*, off unless switched on; not in the browser) reads changed notes for kept concept
+graphs ahead of time, so that Update is quick. It does not change any graph. One note at a time, only a note left unedited for 10 minutes,
+only while the app is in front and nothing was touched for a minute, on a phone or tablet only while charging, and with at most a set
+number of requests a day (50 unless changed). The yes is for where the text goes then: this device, or one service; see
+[privacy.md](privacy.md).
 
 ## Editing by hand
 
@@ -177,8 +249,9 @@ Search, the topic list and the neighbours of a chosen node work on what is left.
 
 ## Study tools
 
-Taken from OpenKnowledgeBase's flashcard, question, grade and search prompts, on top of the facts (facts mode only). Selecting a topic (or
-nothing, for all facts) offers **Flashcards**, **Quiz** and **Ask the assistant** (`lib/graph/study.dart`, `lib/screens/graph_study.dart`):
+Taken from OpenKnowledgeBase's flashcard, question, grade and search prompts, on top of the facts (and, in a concept graph, the
+definitions and relations stated in the notes). Selecting a topic (or
+nothing, for all of them) offers **Flashcards**, **Quiz** and **Ask the assistant** (`lib/graph/study.dart`, `lib/screens/graph_study.dart`):
 
 * *Flashcards*: the facts go to the model in batches of 10 with the assistant's flashcard prompt. Each card cites the fact it was made from
   (`[n]`; by word overlap when the model leaves it out) and is kept in the deck of that fact's note, with the page, among the note's other

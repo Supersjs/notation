@@ -79,6 +79,12 @@ class BlockEditor extends StatefulWidget {
   /// Takes a picture the keyboard puts in (a sticker, a GIF; see [blockContentTypes]); null: the keyboard is not asked for any.
   final Future<void> Function(KeyboardInsertedContent content)? onContent;
 
+  /// Optional externally owned undo controller (falls back to [UndoHistory]'s internal controller when null).
+  final UndoHistoryController? undoController;
+
+  /// Optional callback invoked after [UndoHistory] applies an undo/redo snapshot directly to [controller].
+  final VoidCallback? onUndoTriggered;
+
   const BlockEditor({
     super.key,
     required this.controller,
@@ -96,6 +102,8 @@ class BlockEditor extends StatefulWidget {
     this.sheets,
     this.onContent,
     this.onLaidOut,
+    this.undoController,
+    this.onUndoTriggered,
   });
 
   @override
@@ -1187,8 +1195,12 @@ class BlockEditorState extends State<BlockEditor> with TextInputClient, DeltaTex
       actions: _actions,
       child: UndoHistory<TextEditingValue>(
         value: _c,
+        controller: widget.undoController,
         focusNode: widget.focusNode,
-        onTriggered: (value) => _c.setDirectly(value),
+        onTriggered: (value) {
+          _c.setDirectly(value);
+          widget.onUndoTriggered?.call();
+        },
         shouldChangeUndoStack: (old, now) {
           if (!now.selection.isValid) return false;
           if (old == null) return true;

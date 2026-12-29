@@ -36,6 +36,7 @@ import '../extensions/extension_manifest.dart';
 import '../jobs/job.dart';
 import '../jobs/job_runner.dart';
 import '../extensions/notes_read_api.dart';
+import '../graph/concept_answer.dart' show ConceptApi;
 import '../l10n/language.dart';
 import '../data/hidden_text.dart';
 import '../data/settings_repository.dart';

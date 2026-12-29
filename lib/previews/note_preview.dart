@@ -44,6 +44,8 @@ class NotePreviews {
 
   NotePreviews(this.repository, {this.directory, this.context});
 
+  static const _maxAsked = 256;
+
   final Map<String, Future<File?>> _asked = {};
   Future<void> _queue = Future.value();
 
@@ -120,7 +122,16 @@ class NotePreviews {
   Future<File?> of(String id, DateTime changed, {bool locked = false}) {
     if (locked) return Future.value(null);
     final key = '$id-${changed.millisecondsSinceEpoch}';
-    return _asked.putIfAbsent(key, () async {
+    final cached = _asked.remove(key);
+    if (cached != null) {
+      _asked[key] = cached;
+      return cached;
+    }
+    _asked.removeWhere((k, _) {
+      final end = k.lastIndexOf('-');
+      return end > 0 && k.substring(0, end) == id;
+    });
+    final future = () async {
       final dir = await _dir();
       if (kIsWeb) {
         final works = await (_readBackWorks ??= pixelsReadBackTrue().catchError((Object e) {
@@ -155,13 +166,19 @@ class NotePreviews {
         }
       });
       return done.future;
-    });
+    }();
+    _asked[key] = future;
+    while (_asked.length > _maxAsked) {
+      _asked.remove(_asked.keys.first);
+    }
+    return future;
   }
 
   Future<File?> _draw(String id, File file, Directory dir) async {
     if (!await repository.locks.isReadable(id)) return null;
     final note = await repository.loadNote(id);
     if (note == null) return null;
+    try {
 
     final recorder = ui.PictureRecorder();
     ui.Image? pdfImage;
@@ -433,10 +450,6 @@ class NotePreviews {
         s.dispose();
       }
       marks.dispose();
-      // (the controllers of the boxes were made for the picture)
-      for (final b in boxes) {
-        b.dispose();
-      }
     }
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
@@ -453,6 +466,14 @@ class NotePreviews {
       ..clear()
       ..add(file.path);
     return file;
+    } finally {
+      // (dispose all text box controllers across all pages, including early PDF-failure returns)
+      for (final list in note.textBoxes.values) {
+        for (final b in list) {
+          b.dispose();
+        }
+      }
+    }
   }
 
   /// Removes (and by default zero-overwrites) every preview picture of [noteId].

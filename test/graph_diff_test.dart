@@ -52,6 +52,13 @@ void main() {
       expect(d.linesRemoved, 1);
     });
 
+    test('a relation stated anew between two that were joined is a new line', () {
+      KnowledgeGraph of(List<GraphRelation> relations) => KnowledgeGraph(
+          mode: 'concepts', builtAt: DateTime(2026), nodes: [_fact('c:a', 'A'), _fact('c:b', 'B')], edges: [GraphEdge(0, 1, 0.7, GraphEdgeKind.relation, relations)], clusters: const []);
+      final d = diffGraphs(of(const [GraphRelation(ConceptRelation.requires)]), of(const [GraphRelation(ConceptRelation.requires), GraphRelation(ConceptRelation.requires, reversed: true)]));
+      expect((d.linesAdded, d.linesRemoved), (1, 0));
+    });
+
     test('topics that came and went are told by their names', () {
       final before = _graph([_fact('f1', 'One')], const [], topics: ['cells', 'law']);
       final after = _graph([_fact('f1', 'One')], const [], topics: ['law', 'energy']);
@@ -72,7 +79,7 @@ void main() {
   group('topic names', () {
     test('the request lists every topic with its words and titles, and asks for a fixed form', () {
       final p = topicNamePrompt(const [TopicSample(1, 'cell, atp', ['Mitochondria', 'Nucleus']), TopicSample(2, 'contract', ['Offer'])]);
-      expect(p.user, '1 (words: cell, atp): Mitochondria; Nucleus\n2 (words: contract): Offer');
+      expect(p.user, '1 (so far: cell, atp): Mitochondria; Nucleus\n2 (so far: contract): Offer');
       expect(p.system, contains('number | name'));
       expect(p.exact, isTrue);
       expect(p, isA<AiPrompt>());

@@ -241,9 +241,11 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
   Widget? _toolbarProfileMenu() {
     if (_toolbarProfiles.length < 2) return null;
     final active = _toolbarProfiles.where((p) => p.id == _activeToolbarProfile).firstOrNull;
+    final keyLabel = _shortcuts.bindingsOf('toolbar.nextProfile').firstOrNull?.label();
+    final tip = keyLabel == null ? tr('Change the toolbar profile') : '${tr('Change the toolbar profile')} ($keyLabel)';
     return PopupMenuButton<String>(
       key: const ValueKey('toolbar-profile-menu'),
-      tooltip: '${tr('Change the toolbar profile')} (Alt+P)',
+      tooltip: tip,
       onSelected: _switchToolbarProfile,
       itemBuilder: (context) => [
         for (final p in _toolbarProfiles) CheckedPopupMenuItem(key: ValueKey('toolbar-profile-${p.id}'), value: p.id, checked: p.id == active?.id, child: Text(p.name)),
@@ -262,25 +264,10 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
 
   /// Asks for the name of a profile; null if the question is dismissed or the name is empty.
   Future<String?> _askProfileName(String title, String initial) async {
-    final controller = TextEditingController(text: initial);
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => PlatformAlertDialog(
-        title: Text(tr(title)),
-        content: TextField(
-          key: const ValueKey('toolbar-profile-name'),
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: tr('Name')),
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(tr('OK'))),
-        ],
-      ),
+      builder: (context) => _ProfileNameDialog(title: title, initial: initial),
     );
-    // (not disposed: the dialog is still on screen while it closes)
     final trimmed = name?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
@@ -385,15 +372,40 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
             setDialog(() => profiles[profiles.indexOf(current)] = current.copyWith(name: name));
           }
 
-          void deleteProfile() => setDialog(() {
-                profiles.removeWhere((p) => p.id == active);
-                // the one before it takes its place; with a single profile left, the profiles are over
+          Future<void> deleteProfile() async {
+            final current = profiles.where((p) => p.id == active).firstOrNull;
+            if (current == null) return;
+            final other = profiles.length == 2 ? profiles.firstWhere((p) => p.id != active) : null;
+            final message = switch (profiles.length) {
+              1 => tr('Delete "{name}"? Its arrangement will be kept and profiles will be turned off.', {'name': current.name}),
+              2 => tr('Delete "{name}"? Only "{other}" will remain, so profiles will be turned off and its arrangement will be kept.', {'name': current.name, 'other': other!.name}),
+              _ => tr('Delete "{name}"?', {'name': current.name}),
+            };
+            final sure = await showDialog<bool>(
+              context: context,
+              builder: (context) => PlatformAlertDialog(
+                title: Text(tr('Delete this profile?')),
+                content: Text.verbatim(message),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+                  FilledButton(key: const ValueKey('profile-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Delete'))),
+                ],
+              ),
+            );
+            if (sure != true || !context.mounted) return;
+            setDialog(() {
+              profiles.removeWhere((p) => p.id == current.id);
+              if (profiles.isEmpty) {
+                active = null;
+              } else if (profiles.length == 1) {
                 open(profiles.first);
-                if (profiles.length == 1) {
-                  profiles.clear();
-                  active = null;
-                }
-              });
+                profiles.clear();
+                active = null;
+              } else {
+                open(profiles.first);
+              }
+            });
+          }
 
           Widget profilesSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('Profiles'), style: Theme.of(context).textTheme.titleSmall),
@@ -549,4 +561,46 @@ extension _EditorToolbar on _FixedPageNoteEditorState {
     _syncMathCheck();
     await _saveToolbar();
   }
+}
+
+class _ProfileNameDialog extends StatefulWidget {
+  final String title;
+  final String initial;
+
+  const _ProfileNameDialog({required this.title, required this.initial});
+
+  @override
+  State<_ProfileNameDialog> createState() => _ProfileNameDialogState();
+}
+
+class _ProfileNameDialogState extends State<_ProfileNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
+        title: Text(tr(widget.title)),
+        content: TextField(
+          key: const ValueKey('toolbar-profile-name'),
+          controller: _controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: tr('Name')),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(tr('OK'))),
+        ],
+      );
 }

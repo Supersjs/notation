@@ -150,6 +150,80 @@ void main() {
     expect(read.spans.firstWhere((s) => s.type == AttributeType.font).value, 'Serif');
   });
 
+  test('HTML import handles malformed rgba alpha and filters unsafe link and image schemes', () {
+    final read = importHtml(
+      '<p><span style="color:rgba(0,0,0,.)">bad</span> '
+      '<a href="javascript:alert(1)">js</a> '
+      '<a href="JAVASCRIPT:alert(2)">JS</a> '
+      '<a href="data:text/html,hi">data</a> '
+      '<a href="file:///etc/passwd">file</a> '
+      '<a href="mailto:a@b.c">mail</a> '
+      '<a href="https://example.com">ok</a>'
+      '<img src="data:image/svg+xml;base64,AAAA" alt="bad">'
+      '<img src="http://example.com/a.png" alt="good"></p>',
+    );
+    expect(read.spans, isEmpty);
+    expect(read.text, isNot(contains('javascript:')));
+    expect(read.text, isNot(contains('JAVASCRIPT:')));
+    expect(read.text, isNot(contains('data:text/html')));
+    expect(read.text, isNot(contains('file:///')));
+    expect(read.text, isNot(contains('data:image/svg+xml')));
+    expect(read.text, contains('[mail](mailto:a@b.c)'));
+    expect(read.text, contains('[ok](https://example.com)'));
+    expect(read.text, contains('![good](http://example.com/a.png)'));
+  });
+
+  test('DOCX import filters unsafe hyperlink targets', () async {
+    final zip = Archive()
+      ..add(ArchiveFile.string(
+        'word/_rels/document.xml.rels',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="r1" Target="javascript:alert(1)"/>'
+        '<Relationship Id="r2" Target="https://example.org"/>'
+        '<Relationship Id="r3" Target="mailto:user@example.org"/>'
+        '</Relationships>',
+      ))
+      ..add(ArchiveFile.string(
+        'word/document.xml',
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<w:body><w:p>'
+        '<w:hyperlink r:id="r1"><w:r><w:t>bad</w:t></w:r></w:hyperlink>'
+        '<w:hyperlink r:id="r2"><w:r><w:t>good</w:t></w:r></w:hyperlink>'
+        '<w:hyperlink r:id="r3"><w:r><w:t>mail</w:t></w:r></w:hyperlink>'
+        '</w:p></w:body></w:document>',
+      ));
+    final back = await importDocx(Uint8List.fromList(ZipEncoder().encodeBytes(zip)));
+    expect(back.text, isNot(contains('javascript:')));
+    expect(back.text, contains('[good](https://example.org)'));
+    expect(back.text, contains('[mail](mailto:user@example.org)'));
+  });
+
+  test('documentHtml merges margin-left into a single style attribute on nested list items', () {
+    final html = documentHtml('- outer\n{align=center}  - inner\n', const []);
+    final li = RegExp(r'<li[^>]*>inner</li>').firstMatch(html)?.group(0);
+    expect(li, isNotNull);
+    expect('style="'.allMatches(li!).length, 1);
+    expect(li, contains('text-align:center'));
+    expect(li, contains('margin-left:1.5em'));
+  });
+
+  test('documentDocx handles zero-width PNG header without dividing by zero', () {
+    final zeroPng = Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x00, // width = 0
+      0x00, 0x00, 0x00, 0x0A, // height = 10
+      0x08, 0x06, 0x00, 0x00, 0x00,
+    ]);
+    final docx = documentDocx('![dot](image:zero.png)', const [], pages, pictures: {'image:zero.png': zeroPng});
+    final xml = utf8.decode(ZipDecoder().decodeBytes(docx).findFile('word/document.xml')!.content as List<int>);
+    expect(xml, contains('<wp:extent '));
+    expect(xml, isNot(contains('NaN')));
+  });
+
   test('a yellow highlight, superscript and subscript come in as Markdown', () async {
     final read = importHtml('<p>H<sub>2</sub>O and x<sup>2</sup>, <mark>key</mark>, <span style="background-color:#a5d6a7">green</span>,'
         ' <sup>a b</sup>.</p>');

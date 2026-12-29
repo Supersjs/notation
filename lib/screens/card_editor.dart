@@ -11,7 +11,7 @@ import '../data/note_repository.dart';
 import '../l10n/language.dart';
 import '../l10n/text.dart';
 import '../style/platform_dialog.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'occlusion_editor.dart';
 import 'review_export.dart' show ankiSourcePrefix;
 import 'study_card.dart';

@@ -105,7 +105,7 @@ class _Table {
 /// LEFT OUT, and why:
 ///  - `note_locks` is not a table of its own here: a locked note is its sealed record (see above), never its content.
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
-///    `fact_state`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
+///    `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
 ///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `graph_snapshots`.
 ///  - `note_versions`, `note_branches` and `note_refs` are not dumped as raw table JSONL: unlocked notes' histories travel via
@@ -151,6 +151,10 @@ bool isSecretSetting(String key) {
       k.startsWith('sync_') ||
       k.startsWith('lock_guess') ||
       k == 'profile_id' ||
+      // (the yes to reading notes in the background was given on this device, for where they go from here; and what graphs were made
+      // of is this device's too)
+      k.startsWith('graph_background_') ||
+      k.startsWith('graph_from:') ||
       k == 'shared_with_me' ||
       k == 'google_drive_client_id' ||
       k == 'googledrive_client_id' ||
@@ -174,6 +178,15 @@ class LibraryBackup {
   static const fileExtension = 'notationbackup';
   static const filePrefix = 'notation-backup-';
 
+  /// Default maximum uncompressed size of a single entry inside a backup ZIP (2 GiB).
+  static const int defaultMaxEntryBytes = 2 * 1024 * 1024 * 1024;
+
+  /// Default maximum cumulative uncompressed size across all entries in a backup ZIP (8 GiB).
+  static const int defaultMaxTotalBytes = 8 * 1024 * 1024 * 1024;
+
+  /// Maximum uncompressed size allowed for `backup.json` before full validation (16 MiB).
+  static const int _maxManifestBytes = 16 * 1024 * 1024;
+
   /// At the end of the name of a backup that something is missing from (see [writeInto]).
   static const incompleteSuffix = '-incomplete';
 
@@ -189,6 +202,10 @@ class LibraryBackup {
   int sealChunk = BackupSeal.defaultChunk;
   @visibleForTesting
   int zip64At = 0xFFFFFFFF;
+  @visibleForTesting
+  int maxEntryBytes = defaultMaxEntryBytes;
+  @visibleForTesting
+  int maxTotalBytes = defaultMaxTotalBytes;
 
   /// Told when an entry has been written into the zip (a test counts what is in memory at once with it).
   @visibleForTesting
@@ -529,20 +546,63 @@ class LibraryBackup {
     return _withOpened(path, passphrase, null, (archive, files) async => _manifestOf(files));
   }
 
-  /// What is in one entry, unpacked. (Not [ArchiveFile.readBytes]: that keeps the unpacked bytes with the entry, and a library read
+  /// What is in one entry, unpacked with bounded counting and CRC-32 check.
+  /// (Not [ArchiveFile.readBytes]: that keeps the unpacked bytes with the entry, and a library read
   /// entry by entry would end up whole in memory.)
-  static Uint8List _bytesOf(ArchiveFile f) {
-    final out = OutputMemoryStream();
-    f.decompress(out);
-    return out.getBytes();
+  static Uint8List _bytesOf(ArchiveFile f, {int maxEntryBytes = defaultMaxEntryBytes, int maxRemainingBytes = defaultMaxTotalBytes}) {
+    final buffer = OutputMemoryStream();
+    _decompressChecked(f, maxEntryBytes: maxEntryBytes, maxRemainingBytes: maxRemainingBytes, buffer: buffer);
+    return buffer.getBytes();
   }
+
+  /// Decompresses [f] through a bounded counting + CRC-32 stream without keeping bytes unless [buffer] is provided.
+  /// Returns the actual decompressed byte length after verifying `actualBytes == f.size` and CRC-32.
+  static int _decompressChecked(
+    ArchiveFile f, {
+    required int maxEntryBytes,
+    required int maxRemainingBytes,
+    OutputMemoryStream? buffer,
+  }) {
+    if (f.size < 0 || f.size > maxEntryBytes) {
+      throw const BackupException(BackupProblem.unsupported, 'A file in the backup is too big.');
+    }
+    if (f.size > maxRemainingBytes) {
+      throw const BackupException(BackupProblem.unsupported, 'The backup is too big.');
+    }
+    final out = _BoundedCrcOutputStream(
+      entryName: f.name,
+      maxEntryBytes: maxEntryBytes,
+      maxRemainingBytes: maxRemainingBytes,
+      expectedSize: f.size,
+      buffer: buffer,
+    );
+    try {
+      f.decompress(out);
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw BackupException(BackupProblem.damaged, 'The backup is damaged (${f.name}).');
+    }
+    if (out.length != f.size) {
+      throw BackupException(BackupProblem.damaged, 'The backup is damaged (${f.name}).');
+    }
+    if (f.crc32 != null && out.crc32 != f.crc32) {
+      throw BackupException(BackupProblem.damaged, 'The backup is damaged (${f.name}).');
+    }
+    return out.length;
+  }
+
+  Uint8List _readEntry(ArchiveFile f) => _bytesOf(f, maxEntryBytes: maxEntryBytes, maxRemainingBytes: maxTotalBytes);
 
   Map<String, Object?> _manifestOf(Map<String, ArchiveFile> files) {
     final f = files['backup.json'];
     if (f == null) throw const BackupException(BackupProblem.unsupported, 'This is not a backup of the notes.');
+    final manifestCap = maxEntryBytes < _maxManifestBytes ? maxEntryBytes : _maxManifestBytes;
     final Object? m;
     try {
-      m = jsonDecode(utf8.decode(_bytesOf(f)));
+      m = jsonDecode(utf8.decode(_bytesOf(f, maxEntryBytes: manifestCap, maxRemainingBytes: manifestCap)));
+    } on BackupException {
+      rethrow;
     } catch (_) {
       throw const BackupException(BackupProblem.damaged, 'The backup is damaged.');
     }
@@ -590,12 +650,19 @@ class LibraryBackup {
       if (archive.files.length > 2000000) throw const BackupException(BackupProblem.unsupported, 'The backup has too many files.');
       final files = <String, ArchiveFile>{for (final f in archive.files) if (f.isFile) f.name: f};
       _manifestOf(files);
-      // every entry is read once and checked against its checksum, before anything is changed
+      // reject declared sizes that exceed per-entry or cumulative caps before decompressing anything
+      var declaredTotal = 0;
+      for (final f in files.values) {
+        if (f.size < 0 || f.size > maxEntryBytes) throw const BackupException(BackupProblem.unsupported, 'A file in the backup is too big.');
+        if (f.size > maxTotalBytes - declaredTotal) throw const BackupException(BackupProblem.unsupported, 'The backup is too big.');
+        declaredTotal += f.size;
+      }
+      // every entry is streamed once through a bounded counter and checked against its declared size and checksum, before anything is changed
+      var actualTotal = 0;
       for (final f in files.values) {
         if (cancel?.cancelled ?? false) throw const BackupException(BackupProblem.cancelled, 'The restore was stopped.');
-        if (f.size > 2 * 1024 * 1024 * 1024) throw const BackupException(BackupProblem.unsupported, 'A file in the backup is too big.');
-        final bytes = _bytesOf(f);
-        if (f.crc32 != null && getCrc32(bytes) != f.crc32) throw BackupException(BackupProblem.damaged, 'The backup is damaged (${f.name}).');
+        actualTotal += _decompressChecked(f, maxEntryBytes: maxEntryBytes, maxRemainingBytes: maxTotalBytes - actualTotal);
+        await Future<void>.delayed(Duration.zero);
       }
       return await action(archive, files);
     } finally {
@@ -603,7 +670,13 @@ class LibraryBackup {
         await input?.close();
       } catch (_) {}
       try {
-        if (temp != null && await temp.exists()) await temp.delete();
+        if (temp != null && await temp.exists()) {
+          if (kIsWeb) {
+            await temp.delete();
+          } else {
+            await LockRepository.wipeFile(temp.path);
+          }
+        }
       } catch (_) {}
     }
   }
@@ -619,7 +692,7 @@ class LibraryBackup {
     final prefix = 'tables/$name/';
     final names = [for (final n in files.keys) if (n.startsWith(prefix) && n.endsWith('.jsonl')) n]..sort();
     for (final n in names) {
-      final text = utf8.decode(_bytesOf(files[n]!));
+      final text = utf8.decode(_readEntry(files[n]!));
       for (final line in const LineSplitter().convert(text)) {
         if (line.trim().isEmpty) continue;
         final j = jsonDecode(line);
@@ -709,7 +782,7 @@ class LibraryBackup {
           step(title);
           return;
         }
-        final bytes = _bytesOf(file);
+        final bytes = _readEntry(file);
         if (theirs > mine) {
           // the file's version is newer: what is here is kept as a copy of its own
           if (await _keepAsCopy(id, here.single, tr('(from before the restore)'), 'before')) copies++;
@@ -725,7 +798,7 @@ class LibraryBackup {
           keptLocal++;
         }
       } else if (isLocked) {
-        final lock = _lockFromJson((jsonDecode(utf8.decode(_bytesOf(file))) as Map).cast<String, Object?>());
+        final lock = _lockFromJson((jsonDecode(utf8.decode(_readEntry(file))) as Map).cast<String, Object?>());
         await db.insert('notes', {..._noteRow(m, id, folder, title: title), 'hlc': _versionOf(m)});
         try {
           await _notes.locks.putLock(id, lock);
@@ -737,7 +810,7 @@ class LibraryBackup {
         lockedNotes++;
         notes++;
       } else {
-        await _put(id, Uint8List.fromList(_bytesOf(file)), m, folder, replace: false);
+        await _put(id, Uint8List.fromList(_readEntry(file)), m, folder, replace: false);
         notes++;
       }
       step(title);
@@ -760,7 +833,7 @@ class LibraryBackup {
     for (final m in meta) {
       check();
       final id = m['id'] as String;
-      final whole = await _history.readHistory(id, (name) => files[name] == null ? null : _bytesOf(files[name]!), from: tr('Backup'));
+      final whole = await _history.readHistory(id, (name) => files[name] == null ? null : _readEntry(files[name]!), from: tr('Backup'));
       if (!whole) warnings.add(tr('{title}: not all of its earlier versions could be restored', {'title': (m['title'] as String?) ?? ''}));
     }
     // (the study content was written into its tables directly: what shows it is told)
@@ -903,6 +976,101 @@ class LibraryBackup {
     }
     return best;
   }
+}
+
+class _BoundedCrcOutputStream extends OutputStream {
+  final int maxEntryBytes;
+  final int maxRemainingBytes;
+  final String entryName;
+  final int? expectedSize;
+  final OutputMemoryStream? _buffer;
+  int _length = 0;
+  int _crc = 0;
+
+  _BoundedCrcOutputStream({
+    required this.entryName,
+    required this.maxEntryBytes,
+    required this.maxRemainingBytes,
+    this.expectedSize,
+    OutputMemoryStream? buffer,
+  })  : _buffer = buffer,
+        super(byteOrder: ByteOrder.littleEndian);
+
+  @override
+  int get length => _length;
+
+  int get crc32 => _crc;
+
+  @override
+  void clear() {
+    _length = 0;
+    _crc = 0;
+    _buffer?.clear();
+  }
+
+  @override
+  void flush() {
+    _buffer?.flush();
+  }
+
+  void _count(int n) {
+    if (n < 0) throw BackupException(BackupProblem.damaged, 'The backup is damaged ($entryName).');
+    if (n > maxEntryBytes - _length) throw const BackupException(BackupProblem.unsupported, 'A file in the backup is too big.');
+    if (n > maxRemainingBytes - _length) throw const BackupException(BackupProblem.unsupported, 'The backup is too big.');
+    final expected = expectedSize;
+    if (expected != null && n > expected - _length) {
+      throw BackupException(BackupProblem.damaged, 'The backup is damaged ($entryName).');
+    }
+    _length += n;
+  }
+
+  @override
+  void writeByte(int value) {
+    _count(1);
+    _crc = getCrc32Byte(_crc ^ 0xffffffff, value) ^ 0xffffffff;
+    _buffer?.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final n = length ?? bytes.length;
+    if (n < 0 || n > bytes.length) {
+      throw BackupException(BackupProblem.damaged, 'The backup is damaged ($entryName).');
+    }
+    _count(n);
+    if (n == 0) return;
+    final slice = n == bytes.length
+        ? bytes
+        : (bytes is Uint8List ? Uint8List.sublistView(bytes, 0, n) : bytes.sublist(0, n));
+    _crc = getCrc32(slice, _crc);
+    _buffer?.writeBytes(slice);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    final total = stream.length;
+    _count(total);
+    if (total == 0) return;
+    const chunkSize = 64 * 1024;
+    final savedPos = stream.position;
+    try {
+      var remaining = total;
+      var offset = savedPos;
+      while (remaining > 0) {
+        final take = remaining < chunkSize ? remaining : chunkSize;
+        final chunk = stream.subset(position: offset, length: take).toUint8List();
+        _crc = getCrc32(chunk, _crc);
+        _buffer?.writeBytes(chunk);
+        offset += take;
+        remaining -= take;
+      }
+    } finally {
+      stream.setPosition(savedPos);
+    }
+  }
+
+  @override
+  Uint8List subset(int start, [int? end]) => _buffer?.subset(start, end) ?? Uint8List(0);
 }
 
 class _SealedZipSink implements ZipSink {

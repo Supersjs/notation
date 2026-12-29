@@ -28,7 +28,6 @@ const _still = {
   'data/note_file_service.dart -> export/backup_zip.dart',
   'data/note_file_service.dart -> transcript/recording_transcript.dart',
   'data/note_repository.dart -> review/mastery_repository.dart',
-  'widgets/note_properties_strip.dart -> screens/note_picker_dialog.dart',
 };
 
 void main() {

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:notation_content/core/content_text.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../models/canvas_models.dart';
@@ -21,6 +22,8 @@ import '../models/page_format.dart';
 import '../models/pdf_models.dart';
 import '../models/rich_text.dart';
 import 'card_repository.dart';
+import 'concept_repository.dart';
+import 'locked_graphs.dart' show forgetGraphSources;
 import 'content_store.dart';
 import 'folder_circles.dart';
 import 'knowledge_repository.dart';
@@ -43,6 +46,7 @@ import '../util/whole_number.dart';
 import '../core/quote_keys.dart';
 import '../core/hlc.dart';
 import '../review/mastery_repository.dart';
+import '../search/search_query.dart' show SearchPlace;
 
 /// The settings of the trash: the days a note stays (0: never emptied by itself) and when it was last emptied by itself.
 const trashKeepDaysKey = 'trash_keep_days';
@@ -215,12 +219,6 @@ class NoteRepository {
     final safeOffset = offset < 0 ? 0 : offset;
     if (onlyIds != null && onlyIds.isEmpty) return const [];
 
-    const selectFrom = '''
-      SELECT n.id, n.title, n.updated_at, n.created_at, n.pdf_path, n.folder_id, n.favorite, n.lock_mode,
-             CASE WHEN n.lock_mode = 0 THEN COALESCE(n.theme_image, f.theme_image) ELSE NULL END AS theme_image
-        FROM notes n LEFT JOIN folders f ON f.id = n.folder_id
-    ''';
-
     final whereParts = <String>['n.deleted_at IS NULL'];
     final whereArgs = <Object?>[];
     if (folderId != null) {
@@ -245,7 +243,7 @@ class NoteRepository {
         final part = ids.sublist(i, min(i + 500, ids.length));
         final marks = List.filled(part.length, '?').join(',');
         final rows = await _db.rawQuery(
-          '$selectFrom WHERE $baseWhere AND n.id IN ($marks)',
+          '$_noteSummarySelect WHERE $baseWhere AND n.id IN ($marks)',
           [...whereArgs, ...part],
         );
         for (final r in rows) {
@@ -296,7 +294,7 @@ class NoteRepository {
     orderParts.add('n.id ASC');
 
     final rows = await _db.rawQuery(
-      '$selectFrom WHERE ${whereParts.join(' AND ')} ORDER BY ${orderParts.join(', ')} LIMIT ? OFFSET ?',
+      '$_noteSummarySelect WHERE ${whereParts.join(' AND ')} ORDER BY ${orderParts.join(', ')} LIMIT ? OFFSET ?',
       [...whereArgs, ...orderArgs, limit, safeOffset],
     );
     return [for (final r in rows) _summaryFromRow(r)];
@@ -753,6 +751,9 @@ class NoteRepository {
     return purgeTrash(keep: Duration(days: days), now: at);
   }
 
+  static Future<bool> _hasTable(DatabaseExecutor db, String table) async =>
+      (await db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table])).isNotEmpty;
+
   /// Deletes the note for good, with all it holds. [deletedAt]: when it was deleted, if that was on another device and this is the
   /// news of it (see [_tombstone]).
   Future<void> deleteNote(String id, {int? deletedAt}) async {
@@ -769,13 +770,32 @@ class NoteRepository {
       }
       await NoteTextRepository.deleteNoteFts(txn, id);
       await LinkRepository.deleteNoteLinks(txn, id);
+      if (await _hasTable(txn, 'note_links')) {
+        await txn.delete('note_links', where: 'target_id = ?', whereArgs: [id]);
+      }
       await txn.delete('notes', where: 'id = ?', whereArgs: [id]);
+      // (the concepts read from it went with it; the answers about which names are one concept hold names too)
+      if (await _hasTable(txn, 'concept_same')) await ConceptRepository.forgetUnusedNames(txn);
+      await forgetGraphSources(txn, {id}, gone: true);
+      if (await _hasTable(txn, 'cited_places')) {
+        await txn.delete('cited_places', where: 'note_id = ?', whereArgs: [id]);
+      }
+      if (await _hasTable(txn, 'sync_marks')) {
+        await txn.delete('sync_marks', where: "kind = 'note' AND id = ?", whereArgs: [id]);
+      }
+      if (await _hasTable(txn, 'sync_digest')) {
+        await txn.delete('sync_digest', where: 'id = ?', whereArgs: [id]);
+      }
       // (what quizzes showed of it goes with it; the note's tombstone keeps the other devices from bringing it back, see MasterySync)
       final goneMastery = await txn.delete('mastery_log', where: 'note_id = ?', whereArgs: [id]) > 0;
       await txn.delete('page_moves', where: 'note_id = ?', whereArgs: [id]);
       await txn.delete('reminders', where: 'kind = ? AND ref_id = ?', whereArgs: ['note', id]);
       await txn.delete('locked_study', where: 'note_id = ?', whereArgs: [id]);
-      await txn.delete('settings', where: 'key IN (?, ?, ?)', whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id']);
+      await txn.delete(
+        'settings',
+        where: 'key IN (?, ?, ?, ?, ?)',
+        whereArgs: ['assistant_chat:$id', 'hidden_study:$id', 'tutor_on:$id', 'note_page_$id', 'note_mode_$id'],
+      );
       // (and the words of it that were kept about quotes)
       final typed = '$quoteTextPrefix$id/';
       await txn.delete('settings', where: 'key = ? OR substr(key, 1, ?) = ?', whereArgs: ['$quoteHeadingsPrefix$id', typed.length, typed]);
@@ -831,7 +851,7 @@ class NoteRepository {
     final groups = <String>{};
     // what was made from several notes: what is kept with this one, and what was made from it alone; and the lines of exam sheets
     // that were taken from it
-    for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc', 'data'], where: "removed = 0 AND substr(grp, 1, 3) IN ('mc:', 'mn:', 'xs:')")) {
+    for (final r in await txn.query('learning_items', columns: ['id', 'grp', 'kind', 'hlc', 'data'], where: "removed = 0 AND ((grp >= 'mc:' AND grp < 'mc;') OR (grp >= 'mn:' AND grp < 'mn;') OR (grp >= 'xs:' AND grp < 'xs;'))")) {
       final data = LearningRepository.decodeData(r['data']);
       final cites = CitedPlace.listFrom(data['cites']);
       final line = (r['grp'] as String).startsWith(LearningRepository.examSheetPrefix) && data['noteId'] == id;
@@ -995,6 +1015,16 @@ class NoteRepository {
   /// What each note held when it was last loaded or saved here, to tell at the next save what the save added. A note that was not
   /// loaded since the app started has no entry: its first save adds nothing (there is nothing to compare with).
   final _held = <String, NoteHeld>{};
+  final _lastSavedUpdatedAt = <String, int>{};
+
+  /// The `updated_at` millisecond timestamp committed by the most recent [saveNote] / [saveNoteIn] for [noteId], if still cached.
+  int? lastSavedUpdatedAt(String noteId) => _lastSavedUpdatedAt[noteId];
+
+  void _rememberSavedUpdatedAt(String noteId, int updatedAt) {
+    _lastSavedUpdatedAt.remove(noteId);
+    _lastSavedUpdatedAt[noteId] = updatedAt;
+    if (_lastSavedUpdatedAt.length > 200) _lastSavedUpdatedAt.remove(_lastSavedUpdatedAt.keys.first);
+  }
 
   void _hold(NoteData note) {
     _held.remove(note.id);
@@ -1022,12 +1052,12 @@ class NoteRepository {
   Future<void> saveNote(NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     final written = <(DrawingStroke, _StoredStroke)>[];
     final result = await _db.transaction((txn) => _writeNote(txn, n, written, expectedUpdatedAt: expectedUpdatedAt));
-    if (result == _WriteResult.conflict) {
+    if (result.status == _WriteResult.conflict) {
       onConflict?.call();
       return;
     }
-    if (result == _WriteResult.missing) return;
-    _savedAfterCommit(n, written);
+    if (result.status == _WriteResult.missing) return;
+    _savedAfterCommit(n, written, result.updatedAt);
     // (a locked note that is open: its encrypted copy is written again, so that it is current if the app stops)
     if (locks.unlocked.contains(n.id)) await locks.afterSave?.call(n.id);
   }
@@ -1040,12 +1070,12 @@ class NoteRepository {
   Future<void Function()> saveNoteIn(Transaction txn, NoteData n, {int? expectedUpdatedAt, void Function()? onConflict}) async {
     final written = <(DrawingStroke, _StoredStroke)>[];
     final result = await _writeNote(txn, n, written, expectedUpdatedAt: expectedUpdatedAt);
-    if (result == _WriteResult.conflict) {
+    if (result.status == _WriteResult.conflict) {
       onConflict?.call();
       return () {};
     }
-    if (result == _WriteResult.missing) return () {};
-    return () => _savedAfterCommit(n, written);
+    if (result.status == _WriteResult.missing) return () {};
+    return () => _savedAfterCommit(n, written, result.updatedAt);
   }
 
   /// The paths of the files the rows of note [id] point to: its PDFs, its pictures and its banner.
@@ -1076,6 +1106,8 @@ class NoteRepository {
     return path == null ? const [] : [(name: (row['pdf_name'] as String?) ?? 'document.pdf', path: path)];
   }
 
+  static final _documentImage = RegExp(r'\(image:([^)\s]+)\)');
+
   /// Whether any note row points to the file [path] (a picture or PDF file is never deleted while one does).
   Future<bool> fileInUse(String path) async {
     if ((await _db.query('notes', columns: ['id'], where: 'pdf_path = ? OR theme_image = ?', whereArgs: [path, path], limit: 1)).isNotEmpty) return true;
@@ -1083,12 +1115,36 @@ class NoteRepository {
       if (NotePdfs.fromJsonText(r['pdf_files'] as String?)?.files.any((f) => f.path == path) ?? false) return true;
     }
     if ((await _db.query('images', columns: ['id'], where: 'path = ?', whereArgs: [path], limit: 1)).isNotEmpty) return true;
+    final name = p.basename(path);
+    if (name.isNotEmpty) {
+      for (final r in await _db.rawQuery("SELECT document_text FROM notes WHERE instr(document_text, 'image:') > 0 AND instr(document_text, ?) > 0", [name])) {
+        for (final m in _documentImage.allMatches(r['document_text'] as String)) {
+          if (p.basename(m.group(1)!) == name) return true;
+        }
+      }
+    }
     return false;
   }
 
-  Future<_WriteResult> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written, {int? expectedUpdatedAt}) async {
+  static bool _sameTextList(List<(int, String)> a, List<(int, String)> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].$1 != b[i].$1 || a[i].$2 != b[i].$2) return false;
+    }
+    return true;
+  }
+
+  Future<({_WriteResult status, int updatedAt})> _writeNote(DatabaseExecutor txn, NoteData n, List<(DrawingStroke, _StoredStroke)> written, {int? expectedUpdatedAt}) async {
     {
-      final before = (await txn.query('notes', columns: ['pdf_files', 'pdf_sha256'], where: 'id = ?', whereArgs: [n.id])).firstOrNull;
+      final updatedAt = _now();
+      final newInkLooks = encodeInkLooks(n.inkLooks);
+      final newPdfFiles = n.pdfs?.toJsonText();
+      final before = (await txn.query(
+        'notes',
+        columns: ['title', 'pdf_name', 'document_text', 'ink_looks', 'pdf_files', 'pdf_sha256'],
+        where: 'id = ?',
+        whereArgs: [n.id],
+      )).firstOrNull;
       final updated = await txn.update(
         'notes',
         {
@@ -1108,12 +1164,12 @@ class NoteRepository {
           'pdf_path': n.pdfPath,
           'pdf_sha256': n.pdfSha256,
           'pdf_page_count': n.pdfPageCount,
-          'pdf_files': n.pdfs?.toJsonText(),
+          'pdf_files': newPdfFiles,
           'native_pages': jsonEncode((n.nativePages.toList()..sort())),
           'document_page': n.documentPage,
           'form_values': encodeFormValues(n.formValues),
-          'ink_looks': encodeInkLooks(n.inkLooks),
-          'updated_at': _now(),
+          'ink_looks': newInkLooks,
+          'updated_at': updatedAt,
         },
         where: expectedUpdatedAt == null ? 'id = ?' : 'id = ? AND updated_at = ?',
         whereArgs: expectedUpdatedAt == null ? [n.id] : [n.id, expectedUpdatedAt],
@@ -1121,13 +1177,40 @@ class NoteRepository {
       if (updated == 0) {
         if (expectedUpdatedAt != null) {
           final exists = (await txn.query('notes', columns: ['id'], where: 'id = ?', whereArgs: [n.id])).isNotEmpty;
-          if (exists) return _WriteResult.conflict;
+          if (exists) return (status: _WriteResult.conflict, updatedAt: updatedAt);
         }
-        return _WriteResult.missing; // deleted meanwhile: do not resurrect its rows
+        return (status: _WriteResult.missing, updatedAt: updatedAt); // deleted meanwhile: do not resurrect its rows
       }
       // (the text read from the pages of the PDFs is by page: when the files or the order of their pages changed it is read again)
       // (and of the one PDF of a note: replaced slides must not leave the old words behind)
-      if (before?['pdf_files'] != n.pdfs?.toJsonText() || before?['pdf_sha256'] != n.pdfSha256) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
+      final pdfCleared = before?['pdf_files'] != newPdfFiles || before?['pdf_sha256'] != n.pdfSha256;
+      if (pdfCleared) await txn.delete('pdf_text', where: 'note_id = ?', whereArgs: [n.id]);
+
+      final beforeBoxes = [
+        for (final r in await txn.query('text_boxes', columns: ['page_index', 'text'], where: 'note_id = ?', whereArgs: [n.id], orderBy: 'page_index, seq'))
+          if ((r['text'] as String).isNotEmpty) (r['page_index'] as int, r['text'] as String),
+      ];
+      final afterBoxes = <(int, String)>[];
+      final boxPages = n.textBoxes.keys.toList()..sort();
+      for (final page in boxPages) {
+        for (final b in n.textBoxes[page]!) {
+          if (b.text.isNotEmpty) afterBoxes.add((page, b.text));
+        }
+      }
+      final textBoxesChanged = !_sameTextList(beforeBoxes, afterBoxes);
+
+      final beforeInkLinks = {
+        for (final r in await txn.query('strokes', columns: ['page_index', 'ink_link'], where: 'note_id = ? AND ink_link IS NOT NULL', whereArgs: [n.id]))
+          (r['page_index'] as int, r['ink_link'] as String),
+      };
+      final afterInkLinks = <(int, String)>{};
+      n.strokes.forEach((page, list) {
+        for (final s in list) {
+          if (s.points.length < 2 || s.inkLink == null) continue;
+          afterInkLinks.add((page, s.inkLink!.encode()));
+        }
+      });
+      final inkLinksChanged = beforeInkLinks.length != afterInkLinks.length || !beforeInkLinks.containsAll(afterInkLinks);
 
       for (final table in const ['text_boxes', 'highlights', 'images']) {
         await txn.delete(table, where: 'note_id = ?', whereArgs: [n.id]);
@@ -1265,14 +1348,31 @@ class NoteRepository {
         }
       });
       await batch.commit(noResult: true);
-      await NoteTextRepository.reindexNoteFts(txn, n.id);
-      await LinkRepository.reindexNoteLinks(txn, n.id);
-      return _WriteResult.written;
+      final titleChanged = before?['title'] != n.title;
+      final pdfNameChanged = before?['pdf_name'] != n.pdfName;
+      final docChanged = before?['document_text'] != n.documentText;
+      final inkLooksChanged = before?['ink_looks'] != newInkLooks;
+      final placesToReindex = <SearchPlace>{
+        if (titleChanged) SearchPlace.title,
+        if (pdfNameChanged) SearchPlace.pdfName,
+        if (docChanged) SearchPlace.document,
+        if (textBoxesChanged) SearchPlace.textBox,
+        if (pdfCleared) SearchPlace.pdfText,
+        if (inkLooksChanged) SearchPlace.handwriting,
+      };
+      if (placesToReindex.isNotEmpty) {
+        await NoteTextRepository.reindexNotePlaces(txn, n.id, placesToReindex);
+      }
+      if (docChanged || textBoxesChanged || inkLinksChanged) {
+        await LinkRepository.reindexNoteLinks(txn, n.id);
+      }
+      return (status: _WriteResult.written, updatedAt: updatedAt);
     }
   }
 
-  void _savedAfterCommit(NoteData n, List<(DrawingStroke, _StoredStroke)> written) {
+  void _savedAfterCommit(NoteData n, List<(DrawingStroke, _StoredStroke)> written, int updatedAt) {
     // only now, with the changes safely written, are the rows remembered
+    _rememberSavedUpdatedAt(n.id, updatedAt);
     for (final (stroke, row) in written) {
       _stored[stroke] = row;
     }

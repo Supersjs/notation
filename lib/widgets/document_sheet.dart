@@ -74,6 +74,12 @@ class DocumentSheet extends StatefulWidget {
   /// Told after the lines of the written document were laid out (see [BlockEditor.onLaidOut]).
   final VoidCallback? onLaidOut;
 
+  /// Optional externally owned undo controller forwarded to [BlockEditor].
+  final UndoHistoryController? undoController;
+
+  /// Optional callback invoked after [BlockEditor]'s undo history applies an undo/redo snapshot directly.
+  final VoidCallback? onUndoTriggered;
+
   static const double fontSize = 16;
 
   const DocumentSheet({
@@ -100,6 +106,8 @@ class DocumentSheet extends StatefulWidget {
     this.blocksKey,
     this.onContent,
     this.onLaidOut,
+    this.undoController,
+    this.onUndoTriggered,
   });
 
   @override
@@ -196,6 +204,8 @@ class _DocumentSheetState extends State<DocumentSheet> {
 
   void _align(String align) => _edit((v) => changeParagraphFormat(v, (f) => f.copyWith(align: align)));
 
+  static const int _maxHtmlPasteLength = 2 * 1024 * 1024;
+
   /// Pastes what is on the clipboard: formatted text (HTML from a web page or another program) with its formatting, unless
   /// [plain]; else its text.
   Future<void> _paste({bool plain = false}) async {
@@ -207,9 +217,21 @@ class _DocumentSheetState extends State<DocumentSheet> {
       } catch (_) {
         html = null; // (not on this platform)
       }
+      if (!mounted) return;
+      if (html != null && html.length > _maxHtmlPasteLength) html = null;
     }
-    final sel = c.selection.isValid ? c.selection : TextSelection.collapsed(offset: c.text.length);
     final raw = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (!mounted) return;
+    final len = c.text.length;
+    final currentSel = c.selection;
+    final sel = currentSel.isValid
+        ? TextSelection(
+            baseOffset: currentSel.baseOffset.clamp(0, len),
+            extentOffset: currentSel.extentOffset.clamp(0, len),
+            affinity: currentSel.affinity,
+            isDirectional: currentSel.isDirectional,
+          )
+        : TextSelection.collapsed(offset: len);
     // cells from a spreadsheet or a CSV file go into the table the caret is in; from a page with a table (HTML) a new one is made of it
     if (!plain && raw != null) {
       final table = pastedAsTable(c.value.copyWith(selection: sel), raw, intoOnly: html != null && html.trim().isNotEmpty);
@@ -222,7 +244,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
       final read = importHtml(html);
       if (read.text.isNotEmpty) {
         final start = sel.start;
-        _edit((v) => insertText(v, read.text));
+        _edit((v) => insertText(v.copyWith(selection: sel), read.text));
         c.attributes.addAll([for (final s in read.spans) s.moved(s.start + start, s.end + start)]);
         c.attributesChanged();
         return;
@@ -234,7 +256,7 @@ class _DocumentSheetState extends State<DocumentSheet> {
   }
 
   Map<ShortcutActivator, VoidCallback> get _keys => {
-        ...writingShortcuts(widget.controller, edit: _edit),
+        ...writingShortcuts(widget.controller, edit: _edit, includeShiftTab: false),
         const SingleActivator(LogicalKeyboardKey.keyV, control: true): () => unawaited(_paste()),
         const SingleActivator(LogicalKeyboardKey.keyV, meta: true): () => unawaited(_paste()),
         const SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true): () => unawaited(_paste(plain: true)),
@@ -245,6 +267,24 @@ class _DocumentSheetState extends State<DocumentSheet> {
         const SingleActivator(LogicalKeyboardKey.period, control: true, shift: true): () => _size(true),
         const SingleActivator(LogicalKeyboardKey.comma, control: true, shift: true): () => _size(false),
       };
+
+  KeyEventResult _handleEditorKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_focus.hasFocus) {
+        _focus.unfocus(disposition: UnfocusDisposition.scope);
+        return KeyEventResult.handled;
+      }
+    }
+    if ((event is KeyDownEvent || event is KeyRepeatEvent) &&
+        event.logicalKey == LogicalKeyboardKey.tab &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isMetaPressed) {
+      return tabIn(widget.controller, back: true, edit: _edit) ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    return KeyEventResult.ignored;
+  }
 
   /// The text got taller or shorter: how many sheets it is on.
   void _shapeChanged() {
@@ -322,29 +362,36 @@ class _DocumentSheetState extends State<DocumentSheet> {
       children: [
         CallbackShortcuts(
           bindings: _keys,
-          child: SpellTapRegion(
-            controller: live,
-            service: widget.spell,
-            wordRect: (range) => _blocksKey.currentState?.screenRectOf(range),
-            child: BlockEditor(
-              key: _blocksKey,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _handleEditorKey,
+            child: SpellTapRegion(
               controller: live,
-              focusNode: _focus,
-              style: documentTextStyle(DocumentSheet.fontSize),
-              width: widget.width - widget.marginLeft - widget.marginRight,
-              autofocus: true,
-              hint: tr('Start writing...'),
-              onPaste: _paste,
-              onContent: widget.onContent,
-              onLaidOut: widget.onLaidOut,
-              menuBuilder: widget.menuBuilder,
-              selectionControls: widget.selectionControls,
-              onShape: _shapeChanged,
-              othersChanged: _citations,
-              nearby: _nearby,
-              sheets: widget.pageHeight == null || widget.pageHeight! - widget.marginTop - widget.marginBottom < 50
-                  ? null
-                  : (room: widget.pageHeight! - widget.marginTop - widget.marginBottom, step: widget.pageHeight! + widget.sheetGap),
+              service: widget.spell,
+              wordRect: (range) => _blocksKey.currentState?.screenRectOf(range),
+              child: BlockEditor(
+                key: _blocksKey,
+                controller: live,
+                focusNode: _focus,
+                style: documentTextStyle(DocumentSheet.fontSize),
+                width: widget.width - widget.marginLeft - widget.marginRight,
+                autofocus: true,
+                hint: tr('Start writing...'),
+                onPaste: _paste,
+                onContent: widget.onContent,
+                onLaidOut: widget.onLaidOut,
+                undoController: widget.undoController,
+                onUndoTriggered: widget.onUndoTriggered,
+                menuBuilder: widget.menuBuilder,
+                selectionControls: widget.selectionControls,
+                onShape: _shapeChanged,
+                othersChanged: _citations,
+                nearby: _nearby,
+                sheets: widget.pageHeight == null || widget.pageHeight! - widget.marginTop - widget.marginBottom < 50
+                    ? null
+                    : (room: widget.pageHeight! - widget.marginTop - widget.marginBottom, step: widget.pageHeight! + widget.sheetGap),
+              ),
             ),
           ),
         ),

@@ -22,7 +22,7 @@ import '../sync/caldav_remote.dart';
 import '../data/card_repository.dart';
 import 'folder_picker.dart';
 import 'guided_session.dart' show RoutinePicker;
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import '../review/study_progress.dart';
 import '../review/routine.dart';
 import 'study_plan_detail.dart';

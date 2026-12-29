@@ -504,12 +504,13 @@ extension _EditorFind on _FixedPageNoteEditorState {
       return KeyEventResult.ignored;
     }
 
+    final replaceMin = touchMin(context, mouse: 26);
     final toggleReplace = IconButton(
       key: const ValueKey('find-toggle-replace'),
       tooltip: tr('Replace'),
-      visualDensity: VisualDensity.compact,
+      visualDensity: compactForMouse(context),
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+      constraints: BoxConstraints.tightFor(width: replaceMin, height: replaceMin),
       iconSize: 18,
       icon: Icon(_replaceOpen ? Symbols.expand_more : Symbols.chevron_right),
       onPressed: () {
@@ -663,17 +664,32 @@ extension _EditorFind on _FixedPageNoteEditorState {
         ),
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 4, 0),
-          child: Row(children: [
-            _toggleChip('find-case', 'Aa', 'Match the case', q.caseSensitive, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: v, wholeWord: q.wholeWord)),
-            const SizedBox(width: 4),
-            _toggleChip('find-word', 'ab', 'Whole words only', q.wholeWord, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: q.caseSensitive, wholeWord: v)),
-            const SizedBox(width: 4),
-            _toggleChip('find-regex', '.*', 'Regular expression', q.regex, (v) => SearchQuery(q.text, regex: v, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord)),
-            const Spacer(),
-            Flexible(child: Text.verbatim(label, key: const ValueKey('find-count'), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
-            IconButton(key: const ValueKey('find-prev'), tooltip: tr('Previous match'), icon: const Icon(Symbols.keyboard_arrow_up), onPressed: _found.isEmpty ? null : () => _findStep(-1)),
-            IconButton(key: const ValueKey('find-next'), tooltip: tr('Next match'), icon: const Icon(Symbols.keyboard_arrow_down), onPressed: _found.isEmpty ? null : () => _findStep(1)),
-          ]),
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _toggleChip('find-case', 'Aa', 'Match the case', q.caseSensitive, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: v, wholeWord: q.wholeWord)),
+                  _toggleChip('find-word', 'ab', 'Whole words only', q.wholeWord, (v) => SearchQuery(q.text, regex: q.regex, caseSensitive: q.caseSensitive, wholeWord: v)),
+                  _toggleChip('find-regex', '.*', 'Regular expression', q.regex, (v) => SearchQuery(q.text, regex: v, caseSensitive: q.caseSensitive, wholeWord: q.wholeWord)),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text.verbatim(label, key: const ValueKey('find-count'), overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                  IconButton(key: const ValueKey('find-prev'), tooltip: tr('Previous match'), icon: const Icon(Symbols.keyboard_arrow_up), onPressed: _found.isEmpty ? null : () => _findStep(-1)),
+                  IconButton(key: const ValueKey('find-next'), tooltip: tr('Next match'), icon: const Icon(Symbols.keyboard_arrow_down), onPressed: _found.isEmpty ? null : () => _findStep(1)),
+                ],
+              ),
+            ],
+          ),
         ),
         Align(
           alignment: AlignmentDirectional.centerStart,

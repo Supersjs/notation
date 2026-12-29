@@ -75,6 +75,16 @@ final class PencilInteractionHandler: NSObject, UIPencilInteractionDelegate {
   }
 
   private static func actionName(_ action: UIPencilPreferredAction) -> String {
+    if #available(iOS 17.5, *) {
+      switch action {
+      case .showContextualPalette:
+        return "showColorPalette"
+      case .runSystemShortcut:
+        return "ignore"
+      default:
+        break
+      }
+    }
     switch action {
     case .ignore:
       return "ignore"

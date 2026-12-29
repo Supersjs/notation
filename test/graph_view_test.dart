@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/ai/ai_prompt.dart';
@@ -9,6 +10,21 @@ import 'package:notes/graph/graph_service.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/screens/graph_view.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// [topics] topics of [each] facts, set out on a grid per topic, each fact joined to the next of its topic.
+KnowledgeGraph _made(int topics, int each) => KnowledgeGraph(
+      mode: 'facts',
+      builtAt: DateTime(2026),
+      clusters: [for (var c = 0; c < topics; c++) GraphCluster(c, 'topic $c', each)],
+      nodes: [
+        for (var c = 0; c < topics; c++)
+          for (var i = 0; i < each; i++) GraphNode(id: 'n$c-$i', kind: GraphNodeKind.fact, label: 'fact $c.$i', cluster: c, x: c * 700.0 + (i % 6) * 60, y: (i ~/ 6) * 60.0),
+      ],
+      edges: [
+        for (var c = 0; c < topics; c++)
+          for (var i = 0; i + 1 < each; i++) GraphEdge(c * each + i, c * each + i + 1, 0.8, GraphEdgeKind.similar),
+      ],
+    );
 
 void main() {
   setUpAll(AppDatabase.initFfi);
@@ -314,6 +330,104 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('graph-clash')), findsOneWidget);
     expect(find.text('Says something else in Lecture 4'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  /// The view over a kept graph.
+  Future<void> openKept(WidgetTester tester, KnowledgeGraph graph, {Size size = const Size(1500, 900)}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late GraphService service;
+    await tester.runAsync(() async {
+      final db = await AppDatabase.open(path: inMemoryDatabasePath);
+      await db.delete('saved_graphs');
+      final repo = NoteRepository(db);
+      service = GraphService(repo, enabled: () => false);
+      await repo.knowledge.saveGraph(name: 'g', mode: 'facts', folderId: null, payload: graph.encode());
+    });
+    await tester.pumpWidget(MaterialApp(home: GraphView(service: service, onOpen: (id, page) {})));
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  final canvas = find.byKey(const ValueKey('graph-canvas'));
+  String painter(WidgetTester tester) => tester.widgetList<CustomPaint>(find.descendant(of: canvas, matching: find.byType(CustomPaint))).where((c) => c.painter != null).single.painter.runtimeType.toString();
+  Set<int>? inPicture(WidgetTester tester) {
+    final paint = tester.widgetList<CustomPaint>(find.descendant(of: canvas, matching: find.byType(CustomPaint))).where((c) => c.painter != null).single;
+    return (paint.painter as dynamic).filtered.nodes as Set<int>?;
+  }
+
+  testWidgets('a big graph opens on its topics, a bubble opens one, and "Show everything" goes back', (tester) async {
+    final handle = tester.ensureSemantics();
+    await openKept(tester, _made(3, 30));
+    expect(painter(tester), 'GraphOverviewPainter');
+    await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('graph-bubble-1'))));
+    await tester.pumpAndSettle();
+    expect(painter(tester), 'GraphPainter');
+    expect(tester.widget<ListTile>(find.byKey(const ValueKey('graph-topic-1'))).selected, isTrue);
+    await tester.tap(find.byTooltip('Show everything'));
+    await tester.pumpAndSettle();
+    expect(painter(tester), 'GraphOverviewPainter');
+    // while editing the nodes show, never the topics
+    await tester.tap(find.byKey(const ValueKey('graph-edit')));
+    await tester.pumpAndSettle();
+    expect(painter(tester), 'GraphPainter');
+    await tester.pumpWidget(const SizedBox());
+    handle.dispose();
+  });
+
+  testWidgets('a tapped node is shown with its neighbours, the way there can be walked back, and a search leaves it', (tester) async {
+    final graph = _made(1, 6);
+    await openKept(tester, graph);
+    Offset at(int i) {
+      final matrix = tester.widget<InteractiveViewer>(canvas).transformationController!.value;
+      final minX = graph.nodes.map((n) => n.x).reduce((a, b) => a < b ? a : b) - 80;
+      final minY = graph.nodes.map((n) => n.y).reduce((a, b) => a < b ? a : b) - 80;
+      return tester.getTopLeft(canvas) + MatrixUtils.transformPoint(matrix, Offset(graph.nodes[i].x - minX, graph.nodes[i].y - minY));
+    }
+
+    final bar = find.byKey(const ValueKey('graph-focus-bar'));
+    final before = tester.widget<InteractiveViewer>(canvas).transformationController!.value.clone();
+    await tester.tapAt(at(0));
+    await tester.pumpAndSettle();
+    expect(bar, findsOneWidget);
+    expect(inPicture(tester), {0, 1});
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('graph-focus-steps')), matching: find.text('2')));
+    await tester.pumpAndSettle();
+    expect(inPicture(tester), {0, 1, 2});
+    // a neighbour chosen in the panel becomes the node looked at
+    await tester.tap(find.widgetWithText(ListTile, 'fact 0.1'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('graph-focus-trail-1')), findsOneWidget);
+    expect(inPicture(tester), {0, 1, 2, 3});
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('graph-focus-trail-1')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(inPicture(tester), isNull);
+    expect(tester.widget<InteractiveViewer>(canvas).transformationController!.value, before, reason: 'the view as it was');
+
+    await tester.tapAt(at(0));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('graph-search')), 'fact');
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('looking at a node fits a phone', (tester) async {
+    final graph = _made(1, 6);
+    await openKept(tester, graph, size: const Size(360, 780));
+    final matrix = tester.widget<InteractiveViewer>(canvas).transformationController!.value;
+    await tester.tapAt(tester.getTopLeft(canvas) + MatrixUtils.transformPoint(matrix, const Offset(80, 80))); // the first node
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('graph-focus-bar')), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }

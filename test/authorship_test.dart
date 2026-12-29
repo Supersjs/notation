@@ -107,8 +107,11 @@ void main() {
               version: 16,
               onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
               onCreate: (d, _) async {
+                final stripped = RegExp(r'^\s*(author\s+TEXT|favorite\s+INTEGER|fill\s+INTEGER|dash\s+INTEGER|pressure\s+BLOB|lock_mode\s+INTEGER|auto\s+INTEGER|changed_at\s+INTEGER)');
+                final strippedColIndex = RegExp(r'^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b.*\b(author|favorite|fill|dash|pressure|lock_mode|auto|changed_at)\b', caseSensitive: false);
                 for (final sql in createStatements) {
-                  final lines = sql.split('\n').where((l) => !RegExp(r'^\s*(author\s+TEXT|favorite\s+INTEGER|fill\s+INTEGER|dash\s+INTEGER|pressure\s+BLOB|lock_mode\s+INTEGER|auto\s+INTEGER|changed_at\s+INTEGER)').hasMatch(l)).join('\n');
+                  if (strippedColIndex.hasMatch(sql)) continue;
+                  final lines = sql.split('\n').where((l) => !stripped.hasMatch(l)).join('\n');
                   await d.execute(lines.replaceAllMapped(RegExp(r',(\s*(?:--[^\n]*)?\n\s*\))'), (m) => m.group(1)!));
                 }
               }));

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 
 import '../data/learning_repository.dart' show LearningItem;
+import 'concept_model.dart';
 import 'graph_model.dart';
 
 /// What the person changed in a graph, kept apart from the graph itself and laid over it when it is shown (see [applyGraphEdits]). The
@@ -20,7 +21,9 @@ import 'graph_model.dart';
 ///   reference, then `name`, `del`, `into`, `x`, `y`).
 ///
 /// A node of a made graph has no id that lasts (a fact's id is its row in the facts table when the graph was made), so an *anchor* says
-/// which node was meant: `{t: note, n, title, d}`, `{t: fact, id, n, p, s, title}` (`s` the sentence) or `{t: own, id}`. A topic is
+/// which node was meant: `{t: note, n, title, d}`, `{t: fact, id, n, p, s, title}` (`s` the sentence), `{t: concept, k, title,
+/// aliases, note}` (`k` the node's id, made from the concept's key; `note` only when the title was written in one note alone, so that
+/// locking it takes the edit into its block) or `{t: own, id}`. A topic is
 /// referred to as `{t: topic, m: [member keys], label}`, `{t: own, id}` or `{t: none}`.
 
 /// A graph as it was made, and the name it goes by on every device: what edits are made against.
@@ -45,8 +48,30 @@ String normaliseSentence(String text) => capText(text, graphEditTextCap).toLower
 /// A short hash that is the same on every device.
 String graphHash(String text, [int length = 16]) => sha1.convert(utf8.encode(text)).toString().substring(0, length);
 
+/// The anchor of a concept: it names no words that only a note other than [only] wrote.
+Map<String, Object?> _anchorOfConcept(GraphNode n) {
+  final written = <String, Set<String>>{}; // name -> the notes that write it
+  for (final p in n.places) {
+    final split = splitAcronym(p.name);
+    for (final form in [split.base, ?split.acronym]) {
+      (written[form.toLowerCase()] ??= {}).add(p.noteId);
+    }
+  }
+  final of = written[n.label.toLowerCase()];
+  final only = of != null && of.length == 1 ? of.single : null;
+  return {
+    't': 'concept',
+    'k': n.id,
+    'title': capText(n.label, graphEditTitleCap),
+    'aliases': [for (final a in n.aliases) if ((written[a.toLowerCase()]?.length ?? 0) > 1 || (only != null && written[a.toLowerCase()]!.contains(only))) capText(a, graphEditTitleCap)].take(20).toList(),
+    'note': ?only,
+  };
+}
+
 /// The anchor of a node of a made graph (not of a topic).
-Map<String, Object?> anchorOfNode(GraphNode n) => n.kind == GraphNodeKind.note
+Map<String, Object?> anchorOfNode(GraphNode n) => n.kind == GraphNodeKind.concept
+    ? _anchorOfConcept(n)
+    : n.kind == GraphNodeKind.note
     ? {'t': 'note', 'n': n.noteId ?? n.id, 'title': capText(n.label, graphEditTitleCap), 'd': capText(n.detail, graphEditTitleCap)}
     : {'t': 'fact', 'id': n.id, 'n': n.noteId ?? '', 'p': n.page, 's': capText(n.detail, graphEditTextCap), 'title': capText(n.label, graphEditTitleCap)};
 
@@ -56,6 +81,7 @@ String? anchorKey(Object? a) {
   final t = a['t'], n = a['n'], id = a['id'];
   if (t == 'own') return id is String ? id : null;
   if (t == 'note') return n is String ? 'n|$n' : null;
+  if (t == 'concept') return a['k'] is String ? 'c|${a['k']}' : null;
   if (t == 'fact') return n is String && a['s'] is String ? 'f|$n|${normaliseSentence(a['s'] as String)}' : null;
   return null;
 }
@@ -140,7 +166,10 @@ class GraphEditResult {
   /// Which topic each topic reference was taken for ([topicRefKey] to topic key).
   final Map<String, String> topicOfRef;
 
-  const GraphEditResult(this.graph, {this.unmatched = const [], this.hidden = const [], this.topicKeys = const [], this.nodeOfAnchor = const {}, this.topicOfRef = const {}});
+  /// Anchors that were taken for a node another anchor has too (two concepts that are one now).
+  final Set<String> sharedAnchors;
+
+  const GraphEditResult(this.graph, {this.unmatched = const [], this.hidden = const [], this.topicKeys = const [], this.nodeOfAnchor = const {}, this.topicOfRef = const {}, this.sharedAnchors = const {}});
 
   /// How many edits (rows) no longer fit.
   int get unmatchedCount => {for (final u in unmatched) ...u.rowIds}.length;
@@ -189,7 +218,13 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     note(r.data['a']);
     note(r.data['b']);
   }
-  final matched = _matchNodes(raw, anchors);
+  // (the two ends of a merge may be one concept by now, and then mean the same node)
+  final shared = <String>{};
+  final merging = <String>{
+    for (final r in [...patches, ...ownNodes])
+      if (r.data['into'] != null) ...[?anchorKey(r.data['a']), ?anchorKey(r.data['into'])],
+  };
+  final matched = _matchNodes(raw, anchors, merging, shared);
   String? nodeOf(Object? a) {
     if (a is! Map) return null;
     if (a['t'] == 'own') return ownIds.contains(a['id']) ? a['id'] as String : null;
@@ -316,6 +351,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
   }
 
   // ---- the nodes
+  final rawById = {for (final n in raw.nodes) n.id: n};
   final hubs = <int, GraphNode>{for (final n in raw.nodes) if (n.kind == GraphNodeKind.topic && n.cluster >= 0) n.cluster: n};
   final kept = <({GraphNode node, String? topic, bool placed})>[];
   GraphNode make(GraphNode n, Map<String, Object?> c) => GraphNode(
@@ -326,6 +362,13 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
         noteId: n.noteId,
         page: n.page,
         tag: n.tag,
+        scope: n.scope,
+        // (what was merged into a concept brings the places it is mentioned at, and with them its names)
+        places: [
+          ...n.places,
+          for (final e in merged.entries)
+            if (e.value == n.id && !deleted.contains(e.key)) ...?rawById[e.key]?.places,
+        ],
         x: _double(c['x']) ?? n.x,
         y: _double(c['y']) ?? n.y,
         size: n.size,
@@ -359,26 +402,30 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
   for (final r in ownNodes) {
     if (standIn(r.id) != r.id) continue;
     final c = changes[r.id] ?? r.data;
-    final base = GraphNode(id: r.id, kind: GraphNodeKind.fact, label: '', noteId: _string(r.data['note']), page: r.data['page'] is int ? r.data['page'] as int : null, tag: _string(r.data['tag']));
+    final base = GraphNode(id: r.id, kind: raw.kind == GraphMode.concepts ? GraphNodeKind.concept : GraphNodeKind.fact, label: '', noteId: _string(r.data['note']), page: r.data['page'] is int ? r.data['page'] as int : null, tag: _string(r.data['tag']));
     kept.add((node: make(base, c), topic: topicFor(null, c, rowOfChange[r.id]?['topic']), placed: _double(c['x']) != null && _double(c['y']) != null));
   }
   final index = {for (var i = 0; i < kept.length; i++) kept[i].node.id: i};
 
   // ---- the lines (the ones of the topic hubs are made again below)
   final lines = <(int, int), GraphEdge>{};
-  int rank(GraphEdgeKind k) => switch (k) { GraphEdgeKind.contradicts => 3, GraphEdgeKind.link => 2, GraphEdgeKind.cites => 1, _ => 0 };
-  void line(int a, int b, double weight, GraphEdgeKind kind) {
+  int rank(GraphEdgeKind k) => switch (k) { GraphEdgeKind.contradicts => 3, GraphEdgeKind.link => 2, GraphEdgeKind.cites || GraphEdgeKind.relation => 1, _ => 0 };
+  void line(int a, int b, double weight, GraphEdgeKind kind, [List<GraphRelation> relations = const []]) {
     if (a == b) return;
     final key = a < b ? (a, b) : (b, a);
+    final turned = a < b ? relations : [for (final r in relations) r.turned()];
     final old = lines[key];
-    if (old == null || rank(kind) > rank(old.kind) || (rank(kind) == rank(old.kind) && weight > old.weight)) lines[key] = GraphEdge(key.$1, key.$2, weight, kind);
+    // (lines that become one keep all that the notes state about the pair)
+    final all = old == null || old.relations.isEmpty ? turned : (turned.isEmpty ? old.relations : joinRelations([...old.relations, ...turned]));
+    final wins = old == null || rank(kind) > rank(old.kind) || (rank(kind) == rank(old.kind) && weight > old.weight);
+    lines[key] = wins ? GraphEdge(key.$1, key.$2, weight, kind, all) : GraphEdge(key.$1, key.$2, old.weight, old.kind, all);
   }
 
   for (final e in raw.edges) {
     if (e.kind == GraphEdgeKind.member || e.a < 0 || e.b < 0 || e.a >= raw.nodes.length || e.b >= raw.nodes.length) continue;
     final a = standIn(raw.nodes[e.a].id), b = standIn(raw.nodes[e.b].id);
     final i = a == null ? null : index[a], j = b == null ? null : index[b];
-    if (i != null && j != null) line(i, j, e.weight, e.kind);
+    if (i != null && j != null) line(i, j, e.weight, e.kind, e.relations);
   }
   final off = <HiddenEdit>[];
   for (final r in edgeRows) {
@@ -422,7 +469,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     final key = ordered[c];
     final made = key.startsWith('r') ? raw.clusters[int.parse(key.substring(1))] : null;
     final name = _string(topicChanges[key]?['name']);
-    clusters.add(GraphCluster(c, name ?? made?.label ?? '', used[key]?.length ?? 0, named: name != null || (made?.named ?? false)));
+    clusters.add(GraphCluster(c, name ?? made?.label ?? '', used[key]?.length ?? 0, named: name != null || (made?.named ?? false), theme: made?.theme ?? -1));
   }
   for (final k in kept) {
     k.node.cluster = k.topic == null ? -1 : number[k.topic] ?? -1;
@@ -470,7 +517,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     final own = !key.startsWith('r');
     final old = own ? null : hubs[int.parse(key.substring(1))];
     // (a topic of the person's own has one always, so that it can be seen; a made one that had one keeps it)
-    final wanted = own || (old != null && members.isNotEmpty) || (old == null && raw.mode == 'facts' && members.length >= 3);
+    final wanted = own || (old != null && members.isNotEmpty) || (old == null && raw.kind.topicHubs && members.length >= 3);
     if (!wanted) continue;
     var x = _double(topicChanges[key]?['x']), y = _double(topicChanges[key]?['y']);
     if (x == null || y == null) {
@@ -503,7 +550,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
       anchor: a,
       title: _string(a[l.topic ? 'label' : 'title']) ?? '',
       detail: _string(a[a['t'] == 'note' ? 'd' : 's']) ?? '',
-      noteId: _string(a['n']),
+      noteId: _string(a['n'] ?? a['note']),
       page: a['p'] is int ? a['p'] as int : null,
       newTitle: l.title,
       newDetail: l.detail,
@@ -512,7 +559,6 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     ));
   }
   unmatched.sort((a, b) => a.key.compareTo(b.key));
-  final rawById = {for (final n in raw.nodes) n.id: n};
   final ownById = {for (final r in ownNodes) r.id: r};
   String nameOf(String id) => _string(changes[id]?['title']) ?? rawById[id]?.label ?? _string(ownById[id]?.data['title']) ?? '';
   final hidden = [
@@ -531,7 +577,7 @@ GraphEditResult applyGraphEdits(KnowledgeGraph raw, Iterable<LearningItem> rows)
     ...off,
   ];
   final graph = KnowledgeGraph(mode: raw.mode, builtAt: raw.builtAt, nodes: nodes, edges: edges, clusters: clusters, embedder: raw.embedder, edited: true);
-  return GraphEditResult(graph, unmatched: unmatched, hidden: hidden, topicKeys: ordered, nodeOfAnchor: {...matched, for (final id in ownIds) id: id}, topicOfRef: topicOfRef);
+  return GraphEditResult(graph, unmatched: unmatched, hidden: hidden, topicKeys: ordered, nodeOfAnchor: {...matched, for (final id in ownIds) id: id}, topicOfRef: topicOfRef, sharedAnchors: shared);
 }
 
 /// The end of the chain of merges from [id]; null: [id] is not merged, or the chain goes round.
@@ -546,8 +592,9 @@ String? _endOf(Map<String, String> into, String id) {
 }
 
 /// One node for each anchor, one anchor for each node: same id and same text; then same note and same text; then same note and
-/// enough of the same words, the same page first.
-Map<String, String> _matchNodes(KnowledgeGraph raw, Map<String, List<Map>> anchors) {
+/// enough of the same words, the same page first. A concept is found by its key, then by any of its names; of the [merging] ones,
+/// two may mean the same node ([shared] gets those).
+Map<String, String> _matchNodes(KnowledgeGraph raw, Map<String, List<Map>> anchors, Set<String> merging, Set<String> shared) {
   final out = <String, String>{};
   if (anchors.isEmpty) return out;
   final taken = <String>{};
@@ -561,6 +608,7 @@ Map<String, String> _matchNodes(KnowledgeGraph raw, Map<String, List<Map>> ancho
   for (final key in keys) {
     if (key.startsWith('n|') && notes[key.substring(2)] != null) take(key, notes[key.substring(2)]!);
   }
+  _matchConcepts(raw, keys, anchors, merging, shared, out, take, taken);
   final facts = <String, GraphNode>{};
   final byText = <String, List<GraphNode>>{};
   final byNote = <String, List<GraphNode>>{};
@@ -603,6 +651,45 @@ Map<String, String> _matchNodes(KnowledgeGraph raw, Map<String, List<Map>> ancho
     if (!out.containsKey(key) && !taken.contains(id)) take(key, id);
   }
   return out;
+}
+
+void _matchConcepts(KnowledgeGraph raw, List<String> keys, Map<String, List<Map>> anchors, Set<String> merging, Set<String> shared, Map<String, String> out, void Function(String key, String id) take, Set<String> taken) {
+  final mine = [for (final k in keys) if (k.startsWith('c|')) k];
+  if (mine.isEmpty) return;
+  final nodes = {for (final n in raw.nodes) if (n.kind == GraphNodeKind.concept) n.id: n};
+  for (final key in mine) {
+    if (nodes.containsKey(key.substring(2))) take(key, key.substring(2));
+  }
+  final byName = <String, List<String>>{};
+  for (final n in nodes.values) {
+    for (final name in {conceptNorm(n.label), for (final a in n.aliases) conceptNorm(a)}) {
+      if (name.isNotEmpty) (byName[name] ??= []).add(n.id);
+    }
+  }
+  // the title of the node being the title of the anchor tells most
+  final pairs = <(int, String, String)>[];
+  for (final key in mine) {
+    if (out.containsKey(key)) continue;
+    final a = anchors[key]!.last;
+    final title = conceptNorm('${a['title'] ?? ''}');
+    final names = {title, for (final x in (a['aliases'] is List ? a['aliases'] as List : const [])) conceptNorm('$x')};
+    for (final name in names) {
+      for (final id in byName[name] ?? const <String>[]) {
+        final same = conceptNorm(nodes[id]!.label) == title;
+        pairs.add((same ? 0 : (name == title ? 1 : 2), key, id));
+      }
+    }
+  }
+  pairs.sort((x, y) => x.$1 != y.$1 ? x.$1.compareTo(y.$1) : x.$2 != y.$2 ? x.$2.compareTo(y.$2) : x.$3.compareTo(y.$3));
+  for (final (_, key, id) in pairs) {
+    if (!out.containsKey(key) && !taken.contains(id)) take(key, id);
+  }
+  for (final (_, key, id) in pairs) {
+    if (!out.containsKey(key) && merging.contains(key)) {
+      out[key] = id;
+      shared.add(key);
+    }
+  }
 }
 
 /// The made topic each reference means ([topicRefKey] to `r<n>`). The ones that are changed ([patched]) are one to one, the best

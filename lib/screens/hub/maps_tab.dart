@@ -7,6 +7,7 @@ import '../../data/knowledge_repository.dart' show SavedGraph;
 import '../../graph/graph_service.dart';
 import '../../l10n/language.dart';
 import '../../l10n/text.dart';
+import '../graph_relations.dart';
 import '../graph_view.dart' show deleteGraphWithDialog, renameGraphWithDialog;
 import 'common.dart';
 
@@ -80,10 +81,10 @@ class _HubMapsTabState extends State<HubMapsTab> {
   Widget _row(BuildContext context, SavedGraph g) => ListTile(
         key: ValueKey('hub-map-${g.id}'),
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-        leading: Icon(g.mode == 'notes' ? Symbols.description : Symbols.lightbulb_outline),
+        leading: Icon(graphModeIcon(g.mode)),
         title: Text.verbatim(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text.verbatim(
-            '${g.mode == 'notes' ? tr('Notes') : tr('Facts')} · ${widget.scope.folderNames[g.folderId] ?? tr('All notes')} · ${MaterialLocalizations.of(context).formatMediumDate(g.builtAt)}',
+            '${graphModeName(g.mode)} · ${widget.scope.folderNames[g.folderId] ?? tr('All notes')} · ${MaterialLocalizations.of(context).formatMediumDate(g.builtAt)}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),

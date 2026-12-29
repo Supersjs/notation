@@ -230,6 +230,8 @@ void main() {
       await settle(tester, find.byKey(const ValueKey('markdown-field')));
       await tester.enterText(find.byKey(const ValueKey('markdown-field')), r'**Energy** is $E = mc^2$');
       await tester.pump();
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('markdown-mode')), matching: find.text('Preview')));
+      await tester.pump();
       expect(find.byKey(const ValueKey('markdown-preview')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('markdown-save')));
       await settle(tester, find.byKey(const ValueKey('note-ai-text')));

@@ -202,11 +202,26 @@ class _Pending {
   final String noteId, id, title, sha;
   final int duration, bytes, created, hlc, marksHlc;
   final RecordingTranscript? transcript;
+  final List<_Mark> marks;
+  final bool forgetTombstone;
   int got = 0;
   File? part;
   // ignore: close_sinks
   IOSink? sink;
-  _Pending(this.noteId, this.id, this.title, this.duration, this.bytes, this.created, this.sha, this.hlc, this.marksHlc, this.transcript);
+  _Pending(
+    this.noteId,
+    this.id,
+    this.title,
+    this.duration,
+    this.bytes,
+    this.created,
+    this.sha,
+    this.hlc,
+    this.marksHlc,
+    this.transcript, {
+    this.marks = const [],
+    this.forgetTombstone = false,
+  });
 }
 
 /// What one meeting (or one run on a cloud folder) takes in: the description of a note's recordings, then the pieces of the files that
@@ -256,21 +271,35 @@ class AudioIntake {
       final h = r['h'] is int ? r['h'] as int : Hlc.fromMs(c);
       final mh = r['mh'] is int && (r['mh'] as int) >= 0 ? r['mh'] as int : 0;
       final tomb = tombs[AudioRepository.tombId(noteId, id)];
+      var forgetTombstone = false;
       if (tomb != null) {
         // removed here: it stays so, unless it was put in again after that (a later version than the removal)
         if (Hlc.ms(h) <= tomb) continue;
-        forget.add(id);
+        forgetTombstone = true;
       }
       final mine = here[id];
       final set = theirMarks[id] ?? const <_Mark>[];
       final transcript = RecordingTranscript.fromJson(r['tx']);
       if (mine != null && transcript != null) transcripts[id] = transcript;
       if (mine == null) {
-        _pending['$noteId/$id'] = _Pending(noteId, id, title, d, b, c, sha, h, mh, transcript);
+        _pending['$noteId/$id'] = _Pending(
+          noteId,
+          id,
+          title,
+          d,
+          b,
+          c,
+          sha,
+          h,
+          mh,
+          transcript,
+          marks: set,
+          forgetTombstone: forgetTombstone,
+        );
         need.add(id);
-        changes.add((txn) => _replaceMarks(txn, noteId, id, set));
         continue;
       }
+      if (forgetTombstone) forget.add(id);
       // a recording that is here: the later title wins (an equal version: the larger title, so that both end on the same), the later set
       // of marks wins as a whole
       final order = Hlc.compare(h, mine.hlc);
@@ -347,12 +376,22 @@ class AudioIntake {
     _pending.remove('$noteId/$id');
     // (the note may have been locked or deleted while the file came)
     final note = await _sync._db.query('notes', columns: ['lock_mode'], where: 'id = ?', whereArgs: [noteId]);
-    if (note.isEmpty || note.single['lock_mode'] != 0 || (await _sync._tombs()).containsKey(AudioRepository.tombId(noteId, id))) {
+    final tombNow = (await _sync._tombs())[AudioRepository.tombId(noteId, id)];
+    if (note.isEmpty || note.single['lock_mode'] != 0 || (tombNow != null && (!p.forgetTombstone || Hlc.ms(p.hlc) <= tombNow))) {
       await part.delete();
       return false;
     }
     await repo.adoptPart(part,
         noteId: noteId, id: id, title: p.title, duration: Duration(milliseconds: p.duration), createdAt: DateTime.fromMillisecondsSinceEpoch(p.created), hlc: p.hlc, marksHlc: p.marksHlc);
+    if (p.forgetTombstone || p.marks.isNotEmpty) {
+      await _sync._db.transaction((txn) async {
+        if (p.forgetTombstone) {
+          await txn.delete('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(noteId, id)]);
+        }
+        await _replaceMarks(txn, noteId, id, p.marks);
+      });
+      repo.announceChanged();
+    }
     if (p.transcript != null) await repo.takeTranscript(noteId, id, p.transcript!, unlockedOnly: true);
     return true;
   }

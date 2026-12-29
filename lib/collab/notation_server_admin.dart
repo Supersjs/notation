@@ -68,7 +68,7 @@ class ServerUserDetail {
   factory ServerUserDetail.fromJson(Map<String, dynamic> j) => ServerUserDetail(
         ServerUser.fromJson(j),
         (j['file_count'] as num?)?.toInt() ?? 0,
-        [for (final d in (j['devices'] as List? ?? const []).cast<Map<String, dynamic>>()) ServerAdminDevice.fromJson(d)],
+        [for (final d in (j['devices'] as List? ?? const []).whereType<Map>()) ServerAdminDevice.fromJson(d.cast<String, dynamic>())],
       );
 }
 
@@ -235,7 +235,8 @@ class NotationServerAdmin implements ServerAdminApi {
     return d is Map<String, dynamic> ? d : <String, dynamic>{};
   }
 
-  List<Map<String, dynamic>> _list(Map<String, dynamic> j, String key) => (j[key] as List? ?? const []).cast<Map<String, dynamic>>();
+  List<Map<String, dynamic>> _list(Map<String, dynamic> j, String key) =>
+      (j[key] as List? ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
 
   @override
   Future<ServerStats> stats() async => ServerStats.fromJson(await _call('GET', '/stats'));

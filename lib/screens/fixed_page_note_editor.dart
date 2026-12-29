@@ -28,6 +28,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../style/favourite_star.dart';
 import 'bulk_note_actions.dart' show trashNotes;
 import '../widgets/bounded_image.dart';
+import '../collab/link_stats.dart' show LinkBand;
+import 'link_signal.dart';
 import '../widgets/save_state_label.dart';
 import '../pdf/open_pdf.dart';
 import '../web/picked_file.dart';
@@ -376,7 +378,7 @@ import 'margin_ruler.dart';
 import 'note_ai_sheet.dart';
 import 'place_finder.dart';
 import 'note_file_actions.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 import 'board_card.dart';
 import 'board_controller.dart';
 import '../models/note_card.dart';
@@ -861,7 +863,7 @@ class FixedPageNoteEditor extends StatefulWidget {
   State<FixedPageNoteEditor> createState() => _FixedPageNoteEditorState();
 }
 
-class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable, CardOfferOnLeave {
+class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsBindingObserver implements NoteEditorHandle, StoreRefreshable, InkPreparer, TitleSetter, ImageExporter, PdfExportStarter, AgentEditable, CardOfferOnLeave, ActiveFileReporter {
   /// Who adds what in this note (see [FixedPageNoteEditor.authorship]).
   late final Authorship _authorship = widget.authorship ?? Authorship();
 
@@ -966,6 +968,16 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// What an export in progress says (shown in the bar at the bottom), and that bar.
   final ValueNotifier<({String text, int? done, int? of})?> _exportProgress = ValueNotifier(null);
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _exportBar;
+  int _exportBarsAlive = 0;
+  bool _exportDisposed = false;
+  bool _exportProgressDisposed = false;
+
+  void _disposeExportProgressIfIdle() {
+    if (_exportDisposed && _exportBarsAlive == 0 && !_exportProgressDisposed) {
+      _exportProgressDisposed = true;
+      _exportProgress.dispose();
+    }
+  }
 
   @override
   Future<void> get ready => _ready.future;
@@ -1393,8 +1405,9 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
       if (!mounted) return;
       _lookForSheets();
       final context = _documentMeasureKey.currentContext;
-      final box = context?.findRenderObject();
-      if (context == null || box is! RenderBox || !box.hasSize) return;
+      if (context == null || !context.mounted) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
       final h = box.size.height;
       if (box.size.width != _docLinesWidth) _docLines.clear();
       _docLinesWidth = box.size.width;
@@ -1491,6 +1504,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// Pages of the blank notebook shown while no PDF is imported.
   final LiveMarkdownController _documentController = LiveMarkdownController();
+  final UndoHistoryController _documentUndo = UndoHistoryController();
 
   /// Whether there is a written document at all, which is what the pages around it go by while it is being written.
   ValueNotifier<bool> get _documentThere => _docLayout.documentThere;
@@ -2184,6 +2198,52 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   /// The newest change known to be in what is written (or being written), and the saves under way.
   int _confirmedChanges = 0, _writing = 0;
+  int? _queuedSignature;
+  bool _refreshingFromStore = false;
+  Timer? _inkCheckTimer;
+  final Set<String> _undoImagePaths = {};
+
+  void _rememberImagePath(String? path) {
+    if (path != null && path.isNotEmpty) _undoImagePaths.add(path);
+  }
+
+  void _rememberCurrentImagePaths() {
+    if (_imagesPerPage.isEmpty) return;
+    for (final list in _imagesPerPage.values) {
+      for (final m in list) {
+        _rememberImagePath(m.path);
+      }
+    }
+  }
+
+  @override
+  Set<String> activeFilePaths() {
+    final paths = <String>{};
+    if (_pdfFilePath != null && _pdfFilePath!.isNotEmpty) paths.add(_pdfFilePath!);
+    final table = _pdfTable;
+    if (table != null) {
+      for (final f in table.files) {
+        if (f.path.isNotEmpty) paths.add(f.path);
+      }
+    }
+    for (final (oldPath, _, newPath) in _pdfEditUndo) {
+      if (oldPath.isNotEmpty) paths.add(oldPath);
+      if (newPath.isNotEmpty) paths.add(newPath);
+    }
+    for (final path in _pdfShaped) {
+      if (path.isNotEmpty) paths.add(path);
+    }
+    for (final path in _tableDocs.keys) {
+      if (path.isNotEmpty) paths.add(path);
+    }
+    for (final list in _imagesPerPage.values) {
+      for (final m in list) {
+        if (m.path.isNotEmpty) paths.add(m.path);
+      }
+    }
+    paths.addAll(_undoImagePaths);
+    return paths;
+  }
 
   void _settleSaveState() {
     if (mounted && _writing == 0 && _saveFailures == 0 && _confirmedChanges == _changes) _saveState.value = NoteSaveState.saved;
@@ -2514,7 +2574,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   Timer? _findDebounce;
   int _findRun = 0;
 
-  Future<void> _load({bool reload = false}) async {
+  Future<bool> _load({bool reload = false, int? expectedSignature}) async {
     try {
       final stamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
       final note = await widget.repository.loadNote(widget.noteId);
@@ -2568,8 +2628,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         for (final d in opened.values) {
           d.dispose();
         }
-        return;
+        return false;
       }
+      if (reload && (_writing > 0 || (expectedSignature != null && _signature() != expectedSignature))) {
+        doc?.dispose();
+        for (final d in opened.values) {
+          d.dispose();
+        }
+        return false;
+      }
+      final oldDoc = reload ? _pdfDocument : null;
+      final oldTableDocs = List.of(_tableDocs.values);
+      final oldBoxes = reload ? [for (final list in _textBoxesPerPage.values) ...list] : const <TextBoxWidgetModel>[];
       setState(() {
         // (read with the note itself: a locked note is never taken for an open one, not even for a moment)
         _lockMode = widget.locks == null ? LockMode.none : LockMode.of(note.lockMode);
@@ -2591,6 +2661,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           ..clear()
           ..addAll(note.documentSpans);
         _undoStack.clear();
+        _undoImagePaths.clear();
         _strokesPerPage
           ..clear()
           ..addAll(note.strokes);
@@ -2600,9 +2671,11 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         _imagesPerPage
           ..clear()
           ..addAll(note.images);
+        _rememberCurrentImagePaths();
         _textBoxesPerPage
           ..clear()
           ..addAll(note.textBoxes);
+        if (reload && oldBoxes.contains(_activeSelectedBox)) _activeSelectedBox = null;
         for (final boxes in note.textBoxes.values) {
           boxes.forEach(_attachBox);
         }
@@ -2620,9 +2693,6 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           ..addAll(note.inkLooks);
         _lookCache.clear();
         _lookPeek = null;
-        for (final d in _tableDocs.values) {
-          d.dispose();
-        }
         _tableDocs
           ..clear()
           ..addAll(opened);
@@ -2644,12 +2714,24 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           if (mounted) _bookmarks.value = marks;
         });
         _undoStack.onPush = () {
+          _rememberCurrentImagePaths();
           _absorbMeta();
           _undoTick.value++; // (the undo buttons follow it: a line written is no setState)
         };
       });
+      if (oldDoc != null || oldTableDocs.isNotEmpty || oldBoxes.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          oldDoc?.dispose();
+          for (final d in oldTableDocs) {
+            d.dispose();
+          }
+          for (final box in oldBoxes) {
+            box.dispose();
+          }
+        });
+      }
       _warnMissingExtensionBrushes();
-      if (reload) return;
+      if (reload) return true;
       if (widget.collab != null) _bindLive();
       unawaited(_lookForNewerCopy());
       unawaited(_reader.restore().then((_) => _reader.startIndex()));
@@ -2671,12 +2753,14 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
           context,
         ).showSnackBar(SnackBar(content: Text(warning)));
       }
+      return true;
     } catch (e, st) {
       // (the screen shows only the error: where it came from goes to the log)
       debugPrint('The note ${widget.noteId} could not be opened: $e\n$st');
-      if (mounted) setState(() => _loadError = e);
+      if (!reload && mounted) setState(() => _loadError = e);
       if (!_ready.isCompleted) _ready.complete();
       if (!_looked.isCompleted) _looked.complete();
+      return false;
     }
   }
 
@@ -2685,17 +2769,26 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   /// session is on.
   @override
   Future<void> refreshFromStore() async {
-    if (!mounted || !_loaded || _sealedAway || _live != null) return;
-    if (_signature() != _lastSavedSignature) {
-      await _saveNow(); // (what is here wins)
-      return;
+    if (!mounted || !_loaded || _sealedAway || _live != null || _refreshingFromStore) return;
+    _refreshingFromStore = true;
+    try {
+      await _saveChain;
+      if (!mounted || !_loaded || _sealedAway || _live != null) return;
+      if (_writing > 0 || _signature() != _lastSavedSignature) {
+        await _saveNow(); // (what is here wins)
+        return;
+      }
+      final before = _lastSavedSignature;
+      await _lookForNewerCopy();
+      if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature || _lastSavedSignature != before) return;
+      final t = await widget.repository.noteTimes(widget.noteId);
+      if (!mounted || _live != null || _writing > 0 || _signature() != _lastSavedSignature) return;
+      if (t == null || _dbStamp == null || !t.edited.isAfter(_dbStamp!)) return;
+      final reloaded = await _load(reload: true, expectedSignature: _signature());
+      if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
+    } finally {
+      _refreshingFromStore = false;
     }
-    await _lookForNewerCopy();
-    if (!mounted || _live != null || _signature() != _lastSavedSignature) return;
-    final t = await widget.repository.noteTimes(widget.noteId);
-    if (!mounted || t == null || _dbStamp == null || !t.edited.isAfter(_dbStamp!)) return;
-    await _load(reload: true);
-    if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
   }
 
   /// The note is on the screen as it is here; a look whether the cloud folder has a newer copy, which replaces it if the person has not
@@ -2708,10 +2801,10 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     final before = _lastSavedSignature;
     try {
-      final taken = await pull(widget.noteId, () => mounted && _live == null && _lastSavedSignature == before && _signature() == before);
-      if (!taken || !mounted) return;
-      await _load(reload: true);
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
+      final taken = await pull(widget.noteId, () => mounted && _live == null && _writing == 0 && _lastSavedSignature == before && _signature() == before);
+      if (!taken || !mounted || _writing > 0 || _signature() != before) return;
+      final reloaded = await _load(reload: true, expectedSignature: before);
+      if (reloaded && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Updated: a newer copy of this note came from the cloud'))));
     } catch (e) {
       debugPrint('[cloud] newer copy of ${widget.noteId}: $e');
     } finally {
@@ -2739,7 +2832,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _saveCtrl.scheduleDebounce(const Duration(milliseconds: 800), _saveNow);
     _metaSoon(); // so is what changed that is not a stroke, for the undo button
     _originHeld();
-    _inkMaybeChanged(); // the writing that changed is read again, a moment later
+    if (_ink != null) {
+      _inkCheckTimer?.cancel();
+      final wait = widget.inkIdle < const Duration(milliseconds: 250) ? widget.inkIdle : const Duration(milliseconds: 250);
+      _inkCheckTimer = Timer(wait, () {
+        if (mounted) _inkMaybeChanged(); // the writing that changed is read again, a moment later
+      });
+    }
     if (_questionMarksOn || _workMarks.hasMarks) _margin.refreshSoon(); // (a question mark or a checked line written, erased or undone)
     _refreshInkSpellingSoon();
     if (_checkOn) {
@@ -2909,45 +3008,95 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
   @visibleForTesting
   Map<int, List<ImageItem>> get debugImagesPerPage => _imagesPerPage;
 
+  @visibleForTesting
+  int get debugWriting => _writing;
+
+  @visibleForTesting
+  NoteSaveState get debugSaveState => _saveState.value;
+
+  @visibleForTesting
+  Future<void> debugSaveNow() => _saveNow();
+
+  @visibleForTesting
+  Future<bool> debugReload({int? expectedSignature}) => _load(reload: true, expectedSignature: expectedSignature);
+
+  @visibleForTesting
+  List<(String, String?, String)> get debugPdfEditUndo => _pdfEditUndo;
+
+  @visibleForTesting
+  Set<String> get debugPdfShaped => _pdfShaped;
+
+  @visibleForTesting
+  void debugRecordImagePath(String path) => _rememberImagePath(path);
+
+  @visibleForTesting
+  Map<String, InkLook> get debugInkLooks => _inkLooks;
+
+  @visibleForTesting
+  void debugSetLooks(Map<String, InkLook> after) => _setLooks(after);
+
+  @visibleForTesting
+  bool debugUndo() => _undoStack.undo();
+
   Future<void> _saveNow() {
+    _rememberCurrentImagePaths();
     final sig = _signature();
     // (the mode a note was left in is a setting, kept even when the note itself has nothing new to write, or is encrypted)
-    if (_loaded && _modeSettingsChanged && (_sealedAway || sig == _lastSavedSignature)) unawaited(_writeModeSettings());
+    if (_loaded && _modeSettingsChanged && (_sealedAway || (_writing == 0 && sig == _lastSavedSignature))) {
+      unawaited(_writeModeSettings().catchError((Object e) => debugPrint('saving mode settings failed: $e')));
+    }
     if (_sealedAway) return _saveChain; // (an encrypted note is not written back)
     final changes = _changes;
-    if (!_loaded || sig == _lastSavedSignature) {
+    final skip = !_loaded ||
+        (_writing == 0 && sig == _lastSavedSignature) ||
+        (_writing > 0 && sig == _queuedSignature);
+    if (skip) {
       // (nothing new to write: once what is being written is through, it is all saved; no step is added to the chain)
-      if (_loaded) {
+      if (_loaded && _writing == 0) {
         _confirmedChanges = changes;
         _settleSaveState();
       }
       return _saveChain;
     }
     _writing++;
+    _queuedSignature = sig;
     if (mounted) _saveState.value = NoteSaveState.saving;
-    _lastSavedSignature = sig;
     final note = _snapshot();
     // one save at a time, in order
-    return _saveCtrl.enqueue(
-      () => widget.repository
-          .saveNote(note)
-          .then((_) async {
-            _writing--;
-            if (changes > _confirmedChanges) _confirmedChanges = changes;
-            _savedNow();
-            _settleSaveState();
-            _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
-            // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
-            if (_modeSettingsChanged) await _writeModeSettings();
-          })
-          .catchError((Object e) {
-            _saveCtrl.recordFailure(); // try again on the next change
-            debugPrint('saving note failed: $e');
-            _writing--;
-            if (mounted) _saveState.value = NoteSaveState.failed;
-            _saveFailed(e);
-          }),
-    );
+    return _saveCtrl.enqueue(() async {
+      var committed = false;
+      try {
+        await widget.repository.saveNote(note);
+        committed = true;
+        if (changes > _confirmedChanges) _confirmedChanges = changes;
+        _savedNow();
+        _saveCtrl.recordSuccess(sig);
+      } catch (e) {
+        _saveCtrl.recordFailure(); // try again on the next change
+        debugPrint('saving note failed: $e');
+        if (mounted) _saveState.value = NoteSaveState.failed;
+        _saveFailed(e);
+      } finally {
+        _writing--;
+        if (_writing == 0) _queuedSignature = null;
+        _settleSaveState();
+      }
+      if (committed) {
+        try {
+          _dbStamp = (await widget.repository.noteTimes(widget.noteId))?.edited;
+        } catch (e) {
+          debugPrint('reading note timestamp after save failed: $e');
+        }
+        // (only when there is something to write: one more step in this chain is one more the tests' fake clock has to turn)
+        if (_modeSettingsChanged) {
+          try {
+            await _writeModeSettings();
+          } catch (e) {
+            debugPrint('saving mode settings after save failed: $e');
+          }
+        }
+      }
+    });
   }
 
   /// A save did not go through (no room left on the device, the database is locked): the person is told, once, and it is tried again
@@ -2996,6 +3145,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   @override
   void dispose() {
+    _endFastInk(cancel: true);
+    _inkCheckTimer?.cancel();
     _pencilSub?.cancel();
     _sheet?.dispose();
     _lookPeekTimer?.cancel();
@@ -3015,6 +3166,12 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     _echoTimer?.cancel();
     _bookmarks.dispose();
     _boardCards.dispose();
+    _exportDisposed = true;
+    final exportBar = _exportBar;
+    _exportBar = null;
+    exportBar?.close();
+    _disposeExportProgressIfIdle();
+    _tutorPage.dispose();
     Brushes.changes.removeListener(_onBrushesChanged);
     widget.extensions?.removeListener(_onBrushesChanged);
     if (_hooks != null) widget.collab?.unregisterEditor(widget.noteId, _hooks!);
@@ -3112,12 +3269,8 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
     }
     _tableDocs.clear();
     // flush, and only free the controllers once the save has read them
-    _saveNow().whenComplete(() {
-      if (_lastSavedSignature != null) {
-        for (final path in superseded) {
-          File(path).delete().catchError((Object _) => File(path));
-        }
-      }
+    _saveNow().whenComplete(() async {
+      final canDelete = _lastSavedSignature != null;
       _titleController.dispose();
       _replyController.dispose();
       for (var pageBoxes in _textBoxesPerPage.values) {
@@ -3126,7 +3279,18 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         }
       }
       _documentController.dispose();
+      _documentUndo.dispose();
       _readPieces.dispose();
+      if (!canDelete) return;
+      for (final path in superseded) {
+        try {
+          if (!await widget.repository.fileInUse(path)) {
+            await File(path).delete();
+          }
+        } catch (_) {
+          // already gone, or DB closed during teardown
+        }
+      }
     });
     _docLayout.dispose();
     _forms.dispose();
@@ -3151,27 +3315,71 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
 
   Widget _titleBox(bool phone, double width, Widget field) => phone ? Expanded(child: field) : SizedBox(width: width, child: field);
 
-  /// [field] with what is being saved over its end, on a phone too narrow to give the icon a place of its own: nothing is shown once
-  /// the note is saved.
-  Widget _withSaveState(Widget field) => Stack(alignment: AlignmentDirectional.centerEnd, children: [
-        field,
-        ValueListenableBuilder<NoteSaveState>(
-          valueListenable: _saveState,
-          builder: (context, state, _) => state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true),
-        ),
-      ]);
+  /// Save-state icon placed inside the title field's suffix slot on phones too narrow to give the icon a place of its own: nothing is
+  /// shown once the note is saved.
+  Widget _narrowSaveState() => ValueListenableBuilder<NoteSaveState>(
+        valueListenable: _saveState,
+        builder: (context, state, _) =>
+            state == NoteSaveState.saved ? const SizedBox.shrink() : SaveStateLabel(state: _saveState, compact: true, onRetry: _saveNow),
+      );
 
   @override
   Widget build(BuildContext context) {
     _watchSheetPdf();
     _toolsSeen = _toolsLook();
     if (!_loaded) {
-      return Scaffold(
-        body: Center(
-          child: _loadError != null
-              ? Text.verbatim(tr('Could not open the note: {error}', {'error': userMessage(_loadError!)}))
-              : const CircularProgressIndicator.adaptive(),
-        ),
+      if (_loadError != null) {
+        return Scaffold(
+          appBar: AppBar(
+            leading: widget.onLeave != null
+                ? IconButton(
+                    key: const ValueKey('editor-error-back'),
+                    tooltip: tr('Back'),
+                    icon: const BackButtonIcon(),
+                    onPressed: widget.onLeave,
+                  )
+                : null,
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text.verbatim(
+                    tr('Could not open the note: {error}', {'error': userMessage(_loadError!)}),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton(
+                        key: const ValueKey('editor-retry'),
+                        onPressed: () {
+                          setState(() => _loadError = null);
+                          _load();
+                        },
+                        child: Text(tr('Try again')),
+                      ),
+                      if (widget.onLeave != null || Navigator.canPop(context))
+                        OutlinedButton(
+                          key: const ValueKey('editor-close'),
+                          onPressed: widget.onLeave ?? () => Navigator.of(context).maybePop(),
+                          child: Text(tr('Close')),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator.adaptive()),
       );
     }
     // the title gets the room it needs (up to half the width); the buttons take the rest and scroll sideways if it is too little
@@ -3204,7 +3412,7 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
         centerTitle: phone ? false : null,
         titleSpacing: phone ? 4 : 16,
         title: _focusGroup(1, Row(children: [
-         _titleBox(phone, titleWidth, (narrow ? _withSaveState : (Widget field) => field)(TextField(
+         _titleBox(phone, titleWidth, TextField(
             controller: _titleController,
             onChanged: (_) {
               _scheduleSave();
@@ -3222,11 +3430,13 @@ class _FixedPageNoteEditorState extends State<FixedPageNoteEditor> with WidgetsB
               isDense: true,
               // (a finger needs the 48 dp of the bar to land in)
               contentPadding: EdgeInsets.symmetric(vertical: fingerFriendly(context) ? 10.5 : 0),
+              suffixIcon: narrow ? _narrowSaveState() : null,
+              suffixIconConstraints: narrow ? const BoxConstraints(minWidth: 0, minHeight: 0) : null,
             ),
-          ))),
+          )),
          // (the tools follow the title directly and scroll sideways when they are too many)
          // (whether it is saved: a quiet icon, the word in its tooltip)
-         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true)),
+         if (!narrow) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: SaveStateLabel(state: _saveState, compact: true, onRetry: _saveNow)),
          if (AppScope.maybeOf(context)?.focus case final focus?) FocusChip(focus: focus),
          if (!phone) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(start: 12), child: _topLine(buttons))),
         ])),

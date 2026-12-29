@@ -1,7 +1,7 @@
 import '../ai/ai_texts.dart';
 import '../ai/ai_prompt.dart';
 
-/// A topic as the model is shown it: its number, the words it is known by so far, and titles of some of what is in it.
+/// A topic as the model is shown it: its number, the name it has so far, and titles of some of what is in it.
 class TopicSample {
   final int index;
   final String words;
@@ -14,7 +14,7 @@ class TopicSample {
 AiPrompt topicNamePrompt(List<TopicSample> topics) {
   final lines = StringBuffer();
   for (final t in topics) {
-    lines.writeln('${t.index} (words: ${t.words}): ${t.titles.join('; ')}');
+    lines.writeln('${t.index} (so far: ${t.words}): ${t.titles.join('; ')}');
   }
   return AiTask.topicNames.template.fill({'groups': lines.toString().trimRight()},
       format: AiTexts.topicNamesFormat.fill(), exact: true);

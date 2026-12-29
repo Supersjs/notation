@@ -88,9 +88,17 @@ extension _EditorImages on _FixedPageNoteEditorState {
   /// storage and puts it on the page on screen.
   Future<ImageItem?> _placeImage(Uint8List bytes, {bool isPng = true, bool isJpeg = false, bool keepMode = false, double maxWidth = 400}) async {
       final decoded = await decodeImageFromList(bytes);
-      if (!isPng && !isJpeg) {
-        final png = await decoded.toByteData(format: ui.ImageByteFormat.png);
-        bytes = png!.buffer.asUint8List();
+      final double origW;
+      final double origH;
+      try {
+        if (!isPng && !isJpeg) {
+          final png = await decoded.toByteData(format: ui.ImageByteFormat.png);
+          bytes = png!.buffer.asUint8List();
+        }
+        origW = decoded.width.toDouble();
+        origH = decoded.height.toDouble();
+      } finally {
+        decoded.dispose();
       }
       final ext = isJpeg ? 'jpg' : 'png';
       final dir = Directory(
@@ -101,17 +109,21 @@ extension _EditorImages on _FixedPageNoteEditorState {
       final copy = p.join(dir.path, '${widget.noteId}-$id.$ext');
       await File(copy).writeAsBytes(bytes);
 
+      if (!mounted) {
+        _deleteImageFile(copy);
+        return null;
+      }
+
       // at most 400 wide (and not taller than most of a page), same proportions
-      var w = math.min(maxWidth, decoded.width.toDouble());
-      var h = w * decoded.height / decoded.width;
+      var w = math.min(maxWidth, origW);
+      var h = w * origH / origW;
       final (page, scrolled) = _visiblePage();
       final maxH = (_infinite ? _viewportH / _pageScale : _heightOf(page)) * 0.8;
       if (h > maxH) {
         w = w * maxH / h;
         h = maxH;
       }
-      decoded.dispose();
-      if (!mounted) return null;
+      _rememberImagePath(copy);
       final item = ImageItem(
         id: id,
         path: copy,
@@ -285,6 +297,7 @@ extension _EditorImages on _FixedPageNoteEditorState {
 
   /// Takes the picture off the note.
   void _deleteImage(ImageItem item) {
+    _rememberImagePath(item.path);
     setState(() {
       for (final images in _imagesPerPage.values) {
         images.remove(item);
@@ -344,10 +357,18 @@ extension _EditorImages on _FixedPageNoteEditorState {
       final id = NoteRepository.newId();
       final path = p.join(dir.path, '${widget.noteId}-$id.${isJpeg ? 'jpg' : 'png'}');
       await File(path).writeAsBytes(out.bytes);
-      if (!mounted) return;
+      if (!mounted) {
+        _deleteImageFile(path);
+        return;
+      }
       final list = _imagesPerPage[pageIndex];
       final index = list?.indexOf(item) ?? -1;
-      if (list == null || index < 0) return; // (it was deleted in the meantime)
+      if (list == null || index < 0) {
+        _deleteImageFile(path);
+        return; // (it was deleted in the meantime)
+      }
+      _rememberImagePath(item.path);
+      _rememberImagePath(path);
 
       // the part of the page it fills: what is cut off is cut off the page too, and a turn swaps the two sides
       final turned = edit.turns.isOdd;

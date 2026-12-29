@@ -128,13 +128,47 @@ class KnowledgeRepository {
 
   // ---- facts and the graph (see GraphService)
 
+  /// Changes when a note is read, or read again, for facts and concepts (by anyone: a graph being made, the background reading).
+  Future<String> readStamp() async {
+    final out = <Object?>[];
+    for (final table in const ['fact_state', 'concept_state']) {
+      final row = (await _db.rawQuery('SELECT COUNT(*) AS n, TOTAL(text_hash % 1000003) AS s FROM $table')).single;
+      out.add('${row['n']}:${row['s']}');
+    }
+    return out.join('|');
+  }
+
+  /// Whether note [id] is there to be read: not in the trash and not locked.
+  Future<bool> readable(String id) async => (await _db.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0 AND deleted_at IS NULL', whereArgs: [id])).isNotEmpty;
+
+  /// What tells, without reading it, whether a note may say something else than it did: when it was edited, and how much text the
+  /// readers of PDFs and handwriting have left of it (they write without editing the note). Of every note that is not in the trash.
+  Future<Map<String, NoteStamp>> noteStamps() async {
+    String size(String table, String column, [String where = '']) =>
+        "(SELECT COUNT(*) || ':' || COALESCE(SUM(LENGTH($column)), 0) FROM $table WHERE note_id = n.id$where)";
+    final rows = await _db.rawQuery('SELECT n.id, n.updated_at, n.folder_id, n.lock_mode, ${size('pdf_text', 'text')} AS pdf, ${size('ink_text', 'text')} AS ink, '
+        "${size('ink_reads', 'latex', " AND ids = '' AND latex IS NOT NULL")} AS formulas FROM notes n WHERE n.deleted_at IS NULL");
+    return {
+      for (final r in rows)
+        r['id'] as String: (
+          editedAt: r['updated_at'] as int,
+          folderId: r['folder_id'] as String?,
+          locked: r['lock_mode'] != 0,
+          text: '${r['updated_at']}|${r['pdf']}|${r['ink']}|${r['formulas']}',
+        ),
+    };
+  }
+
   Future<({int textHash, String model, String extractor})?> factState(String id) async {
     final rows = await _db.query('fact_state', where: 'note_id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
     return (textHash: wholeNumber( rows.single['text_hash']), model: rows.single['model'] as String, extractor: rows.single['extractor'] as String);
   }
 
+  /// Puts the [facts] just read of note [id] in the place of what was kept of it. Nothing is written when the note is gone or was locked
+  /// while it was being read: what a locked note says must not come back.
   Future<void> replaceFacts(String id, int textHash, String model, String extractor, List<StoredFact> facts) => _db.transaction((txn) async {
+        if ((await txn.query('notes', columns: ['id'], where: 'id = ? AND lock_mode = 0', whereArgs: [id])).isEmpty) return;
         await txn.delete('facts', where: 'note_id = ?', whereArgs: [id]);
         final batch = txn.batch();
         for (final f in facts) {
@@ -158,20 +192,38 @@ class KnowledgeRepository {
       SELECT f.* FROM facts f JOIN notes n ON n.id = f.note_id
        WHERE n.deleted_at IS NULL AND n.lock_mode = 0 ORDER BY f.note_id, f.id
     ''');
-    return [
-      for (final r in rows)
-        StoredFact(
-          id: r['id'] as int,
-          noteId: r['note_id'] as String,
-          page: r['page'] as int?,
-          title: r['title'] as String,
-          tag: r['tag'] as String,
-          sentence: r['sentence'] as String,
-          keywords: (r['keywords'] as String).isEmpty ? const [] : (r['keywords'] as String).split(','),
-          vector: r['vector'] == null ? null : Float32List.fromList(Float32List.view((r['vector'] as Uint8List).buffer, (r['vector'] as Uint8List).offsetInBytes, (r['vector'] as Uint8List).lengthInBytes ~/ 4)),
-        ),
-    ];
+    return [for (final r in rows) _factOf(r)];
   }
+
+  /// The facts kept of note [id].
+  Future<List<StoredFact>> factsOf(String id) async => [
+        for (final r in await _db.query('facts', where: 'note_id = ?', whereArgs: [id], orderBy: 'id')) _factOf(r),
+      ];
+
+  static StoredFact _factOf(Map<String, Object?> r) {
+    final bytes = r['vector'] as Uint8List?;
+    return StoredFact(
+      id: r['id'] as int,
+      noteId: r['note_id'] as String,
+      page: r['page'] as int?,
+      title: r['title'] as String,
+      tag: r['tag'] as String,
+      sentence: r['sentence'] as String,
+      keywords: (r['keywords'] as String).isEmpty ? const [] : (r['keywords'] as String).split(','),
+      vector: bytes == null ? null : Float32List.fromList(Float32List.view(bytes.buffer, bytes.offsetInBytes, bytes.lengthInBytes ~/ 4)),
+    );
+  }
+
+  /// Gives the kept facts of note [id] new [vectors] (by fact id), made as [model] says. The rows stay as they are otherwise, with
+  /// their ids.
+  Future<void> updateFactVectors(String id, String model, Map<int, Float32List> vectors) => _db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final e in vectors.entries) {
+          batch.update('facts', {'vector': Uint8List.view(e.value.buffer, e.value.offsetInBytes, e.value.lengthInBytes)}, where: 'id = ? AND note_id = ?', whereArgs: [e.key, id]);
+        }
+        batch.update('fact_state', {'model': model}, where: 'note_id = ?', whereArgs: [id]);
+        await batch.commit(noResult: true);
+      });
 
   /// Keeps a graph as a new one ([replace] null; returns its id) or in the place of the graph [replace] (name kept).
 
@@ -490,6 +542,9 @@ class GraphVersion {
   const GraphVersion({required this.id, required this.graphUid, required this.mode, required this.builtAt, required this.nodes});
 }
 
+/// See [KnowledgeRepository.noteStamps].
+typedef NoteStamp = ({int editedAt, String? folderId, bool locked, String text});
+
 /// A graph that was kept: what it is called, what it was made of and when (its picture is loaded by [KnowledgeRepository.loadGraph]).
 class SavedGraph {
   /// This device's number for it (the tab), and the name it goes by on every device of the profile ([uid]).
@@ -497,7 +552,7 @@ class SavedGraph {
   final String uid;
   final String name;
 
-  /// 'notes' or 'facts'.
+  /// 'notes', 'facts' or 'concepts'.
   final String mode;
 
   /// The folder (with its subfolders) it was made of; null: all notes.

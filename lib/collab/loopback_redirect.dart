@@ -16,17 +16,19 @@ abstract interface class RedirectListener {
 /// that, or after [wait].
 class LoopbackRedirect implements RedirectListener {
   final HttpServer _server;
+  final String? _expectedState;
   final _done = Completer<Uri>();
+  bool _handled = false;
   Timer? _timer;
 
-  LoopbackRedirect._(this._server, Duration wait) {
+  LoopbackRedirect._(this._server, Duration wait, {String? expectedState}) : _expectedState = expectedState {
     _timer = Timer(wait, () => close());
     _server.listen(_handle, onError: (_) {}, cancelOnError: false);
   }
 
   /// Listens on a free port of the loopback address.
-  static Future<LoopbackRedirect> start({Duration wait = const Duration(minutes: 5)}) async =>
-      LoopbackRedirect._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0), wait);
+  static Future<LoopbackRedirect> start({Duration wait = const Duration(minutes: 5), String? expectedState}) async =>
+      LoopbackRedirect._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0), wait, expectedState: expectedState);
 
   @override
   int get port => _server.port;
@@ -39,13 +41,56 @@ class LoopbackRedirect implements RedirectListener {
   static bool isReturn(Uri uri) =>
       uri.path == '/' && uri.queryParameters.containsKey('state') && (uri.queryParameters.containsKey('code') || uri.queryParameters.containsKey('error'));
 
+  /// Whether an HTTP `Host` header refers to the loopback interface (`127.0.0.1`, `localhost`, `[::1]`, or `::1`, with optional port).
+  static bool isLoopbackHost(String? hostHeader) {
+    if (hostHeader == null) return false;
+    final raw = hostHeader.trim().toLowerCase();
+    if (raw.isEmpty) return false;
+    String host;
+    if (raw.startsWith('[')) {
+      final close = raw.indexOf(']');
+      if (close < 0) return false;
+      host = raw.substring(0, close + 1);
+      final rest = raw.substring(close + 1);
+      if (rest.isNotEmpty && !(rest.startsWith(':') && int.tryParse(rest.substring(1)) != null)) return false;
+    } else if (raw == '::1') {
+      host = '::1';
+    } else {
+      final colon = raw.lastIndexOf(':');
+      if (colon >= 0) {
+        if (int.tryParse(raw.substring(colon + 1)) == null) return false;
+        host = raw.substring(0, colon);
+      } else {
+        host = raw;
+      }
+    }
+    return host == '127.0.0.1' || host == 'localhost' || host == '[::1]' || host == '::1';
+  }
+
   Future<void> _handle(HttpRequest request) async {
     final response = request.response;
-    if (request.method != 'GET' || !isReturn(request.uri) || _done.isCompleted) {
+    response.headers
+      ..set(HttpHeaders.cacheControlHeader, 'no-store')
+      ..set('Content-Security-Policy', "default-src 'none'");
+    if (!isLoopbackHost(request.headers.value(HttpHeaders.hostHeader))) {
+      response.statusCode = HttpStatus.forbidden;
+      await response.close();
+      return;
+    }
+    if (request.method != 'GET' || !isReturn(request.uri) || _handled || _done.isCompleted) {
       response.statusCode = HttpStatus.notFound;
       await response.close();
       return;
     }
+    if (_expectedState != null) {
+      final states = request.uri.queryParametersAll['state'];
+      if (states == null || states.length != 1 || states.single != _expectedState) {
+        response.statusCode = HttpStatus.badRequest;
+        await response.close();
+        return;
+      }
+    }
+    _handled = true;
     final failed = request.uri.queryParameters['error'] != null;
     response
       ..statusCode = HttpStatus.ok

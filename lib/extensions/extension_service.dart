@@ -286,12 +286,31 @@ class ExtensionService extends ChangeNotifier {
     unawaited(b.emit(AppEvent(id, data: data)));
   }
 
+  bool _stateLoaded = true;
+  bool _revocationsLoaded = true;
+  bool _originsLoaded = true;
+
   Future<void> load() async {
     _installed.clear();
+    _stateLoaded = true;
+    _revocationsLoaded = true;
+    _originsLoaded = true;
     Map<String, Object?> state = {};
     try {
-      state = (jsonDecode(await _read(stateKey) ?? '{}') as Map).cast<String, Object?>();
-    } catch (_) {}
+      final raw = await _read(stateKey);
+      if (raw != null && raw.trim().isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          state = decoded.cast<String, Object?>();
+        } else {
+          _stateLoaded = false;
+          debugPrint('[extensions] saved state is not a JSON object; keeping extensions disabled and preserving stored state');
+        }
+      }
+    } catch (e) {
+      _stateLoaded = false;
+      debugPrint('[extensions] failed to read saved state: $e');
+    }
     final root = await _directory();
     if (await root.exists()) {
       for (final dir in await root.list().toList()) {
@@ -310,55 +329,124 @@ class ExtensionService extends ChangeNotifier {
             }
           }
           final script = combineScripts(manifest, main, files);
-          final s = state[manifest.id];
+          final s = _stateLoaded ? state[manifest.id] : null;
           final granted = <ExtensionPermission>{
             if (s is Map && s['granted'] is List)
               for (final g in s['granted'] as List) ...[?ExtensionPermission.byId('$g')].where(manifest.permissions.contains),
           };
-          _installed[manifest.id] = InstalledExtension(manifest, script, enabled: s is Map && s['enabled'] == true, granted: granted, files: files);
+          _installed[manifest.id] = InstalledExtension(manifest, script, enabled: _stateLoaded && s is Map && s['enabled'] == true, granted: granted, files: files);
         } catch (e) {
           debugPrint('[extensions] ${dir.path} is not an extension: $e');
         }
       }
     }
     try {
-      final r = jsonDecode(await _read(revokedKey) ?? '{}') as Map;
-      _revoked
-        ..clear()
-        ..addAll({for (final e in r.entries) '${e.key}': [for (final x in e.value as List) ...[?StoreRevocation.tryParse(x)]]});
-    } catch (_) {}
-    try {
-      // (id -> host of the store it came from; an older list of ids has no host: such an extension is not touched by any store's revocations)
-      final o = jsonDecode(await _read(originKey) ?? '{}');
-      _fromStore
-        ..clear()
-        ..addAll(o is Map ? {for (final e in o.entries) '${e.key}': '${e.value}'} : {for (final x in o as List) '$x': ''});
-    } catch (_) {}
-    try {
-      _lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(int.parse(await _read(updateCheckKey) ?? '0'));
-    } catch (_) {}
-    // a revoked extension stays off, whatever the saved state says
-    for (final e in _installed.values.toList()) {
-      if (e.enabled && isRevoked(e.id)) _installed[e.id] = e.copyWith(enabled: false);
-    }
-    try {
-      final dev = jsonDecode(await _read(devKey) ?? '{}') as Map;
-      for (final e in dev.entries) {
-        if (_installed.containsKey('${e.key}') && !kIsWeb) {
-          _devFolders['${e.key}'] = '${e.value}';
-          _watchDev('${e.key}');
+      final raw = await _read(revokedKey);
+      _revoked.clear();
+      if (raw != null && raw.trim().isNotEmpty) {
+        final r = jsonDecode(raw);
+        if (r is Map) {
+          for (final e in r.entries) {
+            final list = e.value;
+            if (list is! List) {
+              debugPrint('[extensions] malformed revocation list for ${e.key}');
+              continue;
+            }
+            final parsed = <StoreRevocation>[];
+            for (final x in list) {
+              try {
+                final rev = StoreRevocation.tryParse(x);
+                if (rev != null) parsed.add(rev);
+              } catch (err) {
+                debugPrint('[extensions] malformed revocation entry for ${e.key}: $err');
+              }
+            }
+            if (parsed.isNotEmpty) _revoked['${e.key}'] = parsed;
+          }
+        } else {
+          _revocationsLoaded = false;
+          debugPrint('[extensions] saved revocations are not a JSON object; failing closed');
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      _revocationsLoaded = false;
+      debugPrint('[extensions] failed to read saved revocations: $e');
+    }
+    try {
+      // (id -> host of the store it came from; an older list of ids has no host: such an extension is not touched by any store's revocations)
+      final raw = await _read(originKey);
+      _fromStore.clear();
+      if (raw != null && raw.trim().isNotEmpty) {
+        final o = jsonDecode(raw);
+        if (o is Map) {
+          for (final e in o.entries) {
+            if (e.key is String && e.value is String) {
+              _fromStore[e.key as String] = e.value as String;
+            } else {
+              debugPrint('[extensions] malformed origin entry for ${e.key}');
+            }
+          }
+        } else if (o is List) {
+          for (final x in o) {
+            if (x is String) {
+              _fromStore[x] = '';
+            } else {
+              debugPrint('[extensions] malformed legacy origin entry: $x');
+            }
+          }
+        } else {
+          _originsLoaded = false;
+          debugPrint('[extensions] saved origins are neither a JSON object nor list');
+        }
+      }
+    } catch (e) {
+      _originsLoaded = false;
+      debugPrint('[extensions] failed to read saved origins: $e');
+    }
+    try {
+      _lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(int.parse(await _read(updateCheckKey) ?? '0'));
+    } catch (e) {
+      debugPrint('[extensions] failed to read last update check: $e');
+    }
+    // a revoked extension stays off, whatever the saved state says; if revocations could not be read, fail closed
+    for (final e in _installed.values.toList()) {
+      final blockedByUnreadableRevocations = !_revocationsLoaded && (!_originsLoaded || _fromStore.containsKey(e.id));
+      if (e.enabled && (blockedByUnreadableRevocations || isRevoked(e.id))) {
+        if (blockedByUnreadableRevocations) {
+          debugPrint('[extensions] disabling ${e.id} because revocations could not be read');
+        }
+        _installed[e.id] = e.copyWith(enabled: false);
+      }
+    }
+    try {
+      final raw = await _read(devKey);
+      if (raw != null && raw.trim().isNotEmpty) {
+        final dev = jsonDecode(raw) as Map;
+        for (final e in dev.entries) {
+          if (_installed.containsKey('${e.key}') && !kIsWeb) {
+            _devFolders['${e.key}'] = '${e.value}';
+            _watchDev('${e.key}');
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[extensions] failed to read dev folders: $e');
+    }
     notifyListeners();
   }
 
-  Future<void> _saveState() => _write(
-        stateKey,
-        jsonEncode({
-          for (final e in _installed.values) e.id: {'enabled': e.enabled, 'granted': [for (final g in e.granted) g.id]},
-        }),
-      );
+  Future<void> _saveState() async {
+    if (!_stateLoaded) {
+      debugPrint('[extensions] skipping state save because existing state failed to load');
+      return;
+    }
+    await _write(
+      stateKey,
+      jsonEncode({
+        for (final e in _installed.values) e.id: {'enabled': e.enabled, 'granted': [for (final g in e.granted) g.id]},
+      }),
+    );
+  }
 
   // ---- the store: revoked extensions and updates ----
 
@@ -632,7 +720,7 @@ class ExtensionService extends ChangeNotifier {
   Future<void> setEnabled(String id, bool on) async {
     final e = _installed[id];
     if (e == null) return;
-    if (on && isRevoked(id)) return;
+    if (on && (isRevoked(id) || (!_revocationsLoaded && (!_originsLoaded || isFromStore(id))))) return;
     _installed[id] = e.copyWith(enabled: on);
     await _saveState();
     notifyListeners();

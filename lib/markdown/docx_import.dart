@@ -92,7 +92,7 @@ Future<DocxImport> importDocx(Uint8List bytes, {Future<String?> Function(Uint8Li
   }
   // the footnotes the text refers to, after it
   final used = reader.usedNotes;
-  if (used.isNotEmpty && !reader.out.toString().endsWith('\n\n')) reader.line('');
+  if (used.isNotEmpty && !reader.endsWithDoubleNewline) reader.line('');
   for (final id in used) {
     final note = notes[id];
     if (note == null) continue;
@@ -188,6 +188,14 @@ const _highlights = {
   'darkYellow': '#FFCC80', 'lightGray': '#E0E0E0', 'darkGray': '#BDBDBD',
 };
 
+String? _safeHref(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  final uri = Uri.tryParse(trimmed);
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https' && uri.scheme != 'mailto')) return null;
+  return trimmed;
+}
+
 class _DocxReader {
   final Map<String, String> rels;
   final Map<String, String> styles;
@@ -204,13 +212,30 @@ class _DocxReader {
   final settings = <String, String>{};
   final usedNotes = <String>[];
   final Map<String, List<int>> _counters = {}; // per list: the number of each level
+  String _tail = '';
 
   _DocxReader({required this.rels, required this.styles, required this.numbering, required this.zip, this.keepPicture});
 
-  void write(String s) => out.write(s);
-  void lineStart(String prefix) => out.write(prefix);
-  void endLine() => out.write('\n');
-  void line(String s) => out.write('$s\n');
+  bool get endsWithDoubleNewline => _tail == '\n\n';
+  bool get endsWithColonSpace => _tail == ': ';
+
+  void _note(String s) {
+    if (s.isEmpty) return;
+    if (s.length >= 2) {
+      _tail = s.substring(s.length - 2);
+    } else {
+      _tail = _tail.isEmpty ? s : '${_tail[_tail.length - 1]}$s';
+    }
+  }
+
+  void write(String s) {
+    out.write(s);
+    _note(s);
+  }
+
+  void lineStart(String prefix) => write(prefix);
+  void endLine() => write('\n');
+  void line(String s) => write('$s\n');
 
   bool _inCode = false;
 
@@ -272,6 +297,7 @@ class _DocxReader {
       out
         ..clear()
         ..write(s);
+      _tail = s.length >= 2 ? s.substring(s.length - 2) : s;
       line('\\pagebreak');
       return;
     }
@@ -415,7 +441,7 @@ class _DocxReader {
               }
             }
           case 'hyperlink':
-            final target = rels[e.getAttribute('r:id')];
+            final target = _safeHref(rels[e.getAttribute('r:id')]);
             await walk(e, link: target, ins: ins, del: del);
           case 'ins':
             await walk(e, link: link, ins: true, del: del);
@@ -435,7 +461,7 @@ class _DocxReader {
             } else if (name == 'NUMPAGES') {
               pieces.add(MdPiece('{pages}'));
             } else if (name == 'HYPERLINK' && instr.length > 1) {
-              await walk(e, link: instr[1].replaceAll('"', ''));
+              await walk(e, link: _safeHref(instr[1].replaceAll('"', '')));
             } else {
               await walk(e);
             }
@@ -447,7 +473,7 @@ class _DocxReader {
 
     await walk(p);
     // (a footnote's text starts after the space Word puts after its number)
-    if (footnote && out.toString().endsWith(': ')) {
+    if (footnote && endsWithColonSpace) {
       while (pieces.isNotEmpty && pieces.first.text.trim().isEmpty) {
         pieces.removeAt(0);
       }
@@ -485,12 +511,24 @@ class _DocxReader {
     final vert = _val(_child(rPr, 'vertAlign'));
     if (vert == 'superscript') attrs[AttributeType.superscript] = null;
     if (vert == 'subscript') attrs[AttributeType.subscript] = null;
+    final safeLink = _safeHref(link);
     final piece = MdPiece(text,
         bold: _on(_child(rPr, 'b')), italic: _on(_child(rPr, 'i')), strike: _on(_child(rPr, 'strike')) || _on(_child(rPr, 'dstrike')), attrs: attrs);
-    return link == null ? piece : MdLinkPiece(piece, link);
+    return safeLink == null ? piece : MdLinkPiece(piece, safeLink);
   }
 
-  void _emit(List<MdPiece> pieces) => emitPieces(pieces, out, spans);
+  void _emit(List<MdPiece> pieces) {
+    if (pieces.isEmpty) return;
+    final tmp = StringBuffer();
+    final tmpSpans = <TextSpanAttribute>[];
+    final offset = out.length;
+    emitPieces(pieces, tmp, tmpSpans);
+    if (tmp.isEmpty) return;
+    write(tmp.toString());
+    for (final s in tmpSpans) {
+      spans.add(s.moved(s.start + offset, s.end + offset));
+    }
+  }
 
 }
 

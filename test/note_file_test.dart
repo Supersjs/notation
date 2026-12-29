@@ -144,6 +144,27 @@ void main() {
       expect([for (final s in back) s.brush], [penBrushId, rollerBrushId, 'ext:inks/felt']);
     });
 
+    test('stroke ids, brushes, and layers over 255 UTF-8 bytes clamp cleanly on code point boundaries', () {
+      final longId = '${'a' * 254}😀tail';
+      final longBrush = '${'b' * 254}ébrush';
+      final longLayer = '${'c' * 253}😀layer';
+      final s = DrawingStroke(
+        id: longId,
+        color: Colors.black,
+        width: 2,
+        points: [Offset.zero, const Offset(10, 10)],
+        brush: longBrush,
+        layer: longLayer,
+      );
+      final back = decodeStrokes(encodeStrokes({0: [s]}))[0]!.single;
+      expect(utf8.encode(back.id).length, lessThanOrEqualTo(255));
+      expect(back.id, 'a' * 254);
+      expect(utf8.encode(back.brush).length, lessThanOrEqualTo(255));
+      expect(back.brush, 'b' * 254);
+      expect(utf8.encode(back.layer).length, lessThanOrEqualTo(255));
+      expect(back.layer, 'c' * 253);
+    });
+
     test('what is not a note file is refused with a reason', () {
       expect(() => decodeNoteFile(Uint8List.fromList([1, 2, 3, 4])), throwsA(predicate((e) => '$e'.contains('not a ZIP'))));
       final empty = ZipEncoder().encodeBytes(Archive()..add(ArchiveFile.string('x.txt', 'hi')));

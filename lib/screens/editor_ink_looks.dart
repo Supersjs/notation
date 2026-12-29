@@ -155,7 +155,12 @@ extension _EditorInkLooks on _FixedPageNoteEditorState {
       final now = DateTime.now().millisecondsSinceEpoch;
       for (final e in looks.entries) {
         final look = e.value;
-        _inkLooks[e.key] = look == null ? _inkLooks[e.key]!.copyWith(shown: false, at: now) : look.copyWith(at: now);
+        if (look == null) {
+          final current = _inkLooks[e.key];
+          if (current != null) _inkLooks[e.key] = current.copyWith(shown: false, at: now);
+        } else {
+          _inkLooks[e.key] = look.copyWith(at: now);
+        }
       }
     }
 

@@ -98,6 +98,14 @@ void main() {
     await settle(tester);
   }
 
+  /// Closes the panel of the chosen node, scrolling back up to its button as a person would.
+  Future<void> closePanel(WidgetTester tester) async {
+    final button = find.byTooltip('Close').first;
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+  }
+
   Future<void> choose(WidgetTester tester, String label) async {
     await tester.tapAt(at(tester, await shown(tester), label));
     await settle(tester, 3);
@@ -308,7 +316,7 @@ void main() {
     g = await shown(tester);
     expect(g.clusters[node(g, 'Cells').cluster].label, 'Mine');
 
-    await tester.tap(find.byTooltip('Close').first);
+    await closePanel(tester);
     await settle(tester, 3);
     await tap(tester, 'graph-topic-menu-1');
     await tap(tester, 'graph-topic-rename');
@@ -339,7 +347,7 @@ void main() {
     await fill(tester, 'Momentum');
     var g = await shown(tester);
     expect(g.clusters[node(g, 'Momentum').cluster].label, 'forces');
-    await tester.tap(find.byTooltip('Close').first);
+    await closePanel(tester);
     await settle(tester, 3);
     await choose(tester, 'forces');
     await tap(tester, 'graph-hub-delete');

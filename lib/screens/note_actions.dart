@@ -209,18 +209,36 @@ class NoteActions {
     }
   }
 
-  Future<String?> _askTitle(BuildContext context, NoteSummary n) {
-    final controller = TextEditingController(text: n.title);
-    return showDialog<String>(
-      context: context,
-      builder: (context) => PlatformAlertDialog(
+  Future<String?> _askTitle(BuildContext context, NoteSummary n) => showDialog<String>(
+        context: context,
+        builder: (_) => _NoteTitleDialog(initial: n.title),
+      );
+}
+
+class _NoteTitleDialog extends StatefulWidget {
+  final String initial;
+  const _NoteTitleDialog({required this.initial});
+
+  @override
+  State<_NoteTitleDialog> createState() => _NoteTitleDialogState();
+}
+
+class _NoteTitleDialogState extends State<_NoteTitleDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformAlertDialog(
         title: Text.verbatim(tr('Rename')),
-        content: TextField(key: const ValueKey('note-rename-field'), controller: controller, autofocus: true, onSubmitted: (v) => Navigator.pop(context, v.trim())),
+        content: TextField(key: const ValueKey('note-rename-field'), controller: _controller, autofocus: true, onSubmitted: (v) => Navigator.pop(context, v.trim())),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text.verbatim(tr('Cancel'))),
-          FilledButton(key: const ValueKey('note-rename-ok'), onPressed: () => Navigator.pop(context, controller.text.trim()), child: Text.verbatim(tr('Rename'))),
+          FilledButton(key: const ValueKey('note-rename-ok'), onPressed: () => Navigator.pop(context, _controller.text.trim()), child: Text.verbatim(tr('Rename'))),
         ],
-      ),
-    );
-  }
+      );
 }

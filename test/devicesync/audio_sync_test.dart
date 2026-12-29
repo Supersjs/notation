@@ -217,8 +217,52 @@ void main() {
     await intake.close();
     expect((await b.audio!.marksOf(m)), isEmpty, reason: 'marks only count with their recording');
     final rows = await b.db.query('audio_marks', where: 'note_id = ?', whereArgs: [m]);
-    expect(rows.map((r) => (r['element_id'], r['offset_ms'])).toList(), [('e1', 50)]);
+    expect(rows, isEmpty, reason: 'marks must not be written when transfer fails verification');
     expect(await b.library.audio.applyDeletions({'nonsense': 1, '../x/y': 2}), 0);
+  });
+
+  test('interrupted audio transfer preserves tombstone and writes zero orphan marks; verified transfer applies both', () async {
+    final m = await b.note('Open', 'y');
+    final data = sound(9, 3000);
+    final sha = await sha256Of(data);
+    final tombAt = 1000;
+    final newerHlc = Hlc.fromMs(5000);
+    await b.db.insert('sync_tombstones', {
+      'kind': AudioRepository.tombKind,
+      'id': AudioRepository.tombId(m, 'r2'),
+      'deleted_at': tombAt,
+    });
+    final payload = {
+      'rec': [
+        {'id': 'r2', 't': 'Restored', 'd': 1000, 'b': data.length, 'c': 5000, 'h': newerHlc, 'mh': newerHlc, 'sha': sha},
+      ],
+      'marks': [
+        ['r2', 'e1', 0, 120],
+        ['r2', 'e2', 1, 240],
+      ],
+    };
+
+    // 1. Interrupted / abandoned transfer: meta() alone must not touch tombstone or audio_marks
+    final interrupted = b.library.audio.intake();
+    expect(await interrupted.meta(m, payload), ['r2']);
+    expect(await b.db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(m, 'r2')]), hasLength(1));
+    expect(await b.db.query('audio_marks', where: 'note_id = ?', whereArgs: [m]), isEmpty);
+    await interrupted.abandon(m, 'r2');
+    await interrupted.close();
+    expect(await b.db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(m, 'r2')]), hasLength(1));
+    expect(await b.db.query('audio_marks', where: 'note_id = ?', whereArgs: [m]), isEmpty);
+
+    // 2. Completed verified transfer: tombstone deleted and marks written only after piece() succeeds
+    final complete = b.library.audio.intake();
+    expect(await complete.meta(m, payload), ['r2']);
+    expect(await b.db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(m, 'r2')]), hasLength(1));
+    expect(await b.db.query('audio_marks', where: 'note_id = ?', whereArgs: [m]), isEmpty);
+    expect(await complete.piece(m, 'r2', data, last: true), isTrue);
+    await complete.close();
+    expect(await b.db.query('sync_tombstones', where: 'kind = ? AND id = ?', whereArgs: [AudioRepository.tombKind, AudioRepository.tombId(m, 'r2')]), isEmpty);
+    final marks = await b.db.query('audio_marks', where: 'note_id = ? AND audio_id = ?', whereArgs: [m, 'r2'], orderBy: 'element_id');
+    expect(marks.map((r) => (r['element_id'], r['page_index'], r['offset_ms'])).toList(), [('e1', 0, 120), ('e2', 1, 240)]);
+    expect((await b.audio!.list(m)).single.title, 'Restored');
   });
 
   test('a rename made on the other device after it took the recording over comes back, and the later of two renames wins on both', () async {

@@ -19,6 +19,7 @@ import '../models/image_item.dart';
 import '../transcript/recording_transcript.dart';
 import 'audio_repository.dart';
 import 'brush_library.dart';
+import 'content_store.dart';
 import 'note_data.dart';
 import 'note_pdfs.dart';
 import 'note_file.dart';
@@ -53,11 +54,35 @@ class NoteFileService {
 
   // ---- one note
 
+  static String _truncateUtf16Safe(String s, int maxUnits) {
+    if (s.length <= maxUnits) return s;
+    var end = maxUnits;
+    if (end > 0) {
+      final code = s.codeUnitAt(end - 1);
+      if (code >= 0xD800 && code <= 0xDBFF) end--;
+    }
+    return s.substring(0, end);
+  }
+
+  static final _windowsReserved = RegExp(r'^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\..*)?$', caseSensitive: false);
+
+  static String _safePdfFileName(String? raw) {
+    final cleaned = (raw ?? 'document.pdf').replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim();
+    final safe = cleaned.isEmpty ? 'document.pdf' : cleaned;
+    return _truncateUtf16Safe(safe, 120);
+  }
+
   /// A file name for a note: its title, and the start of its id so that two notes with one title
   /// have two files.
   static String fileNameFor(String title, String id) {
-    final cleaned = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_').trim().replaceAll(RegExp(r'^\.+'), '');
-    final base = cleaned.isEmpty ? 'Untitled' : (cleaned.length > 80 ? cleaned.substring(0, 80).trim() : cleaned);
+    final cleaned = title
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+        .trim()
+        .replaceAll(RegExp(r'^\.+'), '')
+        .replaceAll(RegExp(r'[. ]+$'), '');
+    var base = cleaned.isEmpty ? 'Untitled' : _truncateUtf16Safe(cleaned, 80).replaceAll(RegExp(r'[. ]+$'), '');
+    if (base.isEmpty) base = 'Untitled';
+    if (_windowsReserved.hasMatch(base)) base = '_$base';
     final short = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
     return '$base (${short.length > 8 ? short.substring(short.length - 8) : short}).$noteFileExtension';
   }
@@ -98,8 +123,9 @@ class NoteFileService {
   Future<Uint8List?> exportBytes(String noteId, {bool locked = false, bool recordings = true, Map<String, Object?> study = const {}, bool withHistory = false, bool shared = false}) async {
     final entries = await _entriesOf(noteId, locked: locked, recordings: recordings, study: study, leaveOutOld: shared && !withHistory);
     if (entries == null) return null;
-    if (withHistory) {
-      await history!.writeHistory(noteId, (name, bytes) async => entries.add((name, bytes, name.endsWith('.json'))), <String>{}, as: historyInFile);
+    final kept = history;
+    if (withHistory && kept != null) {
+      await kept.writeHistory(noteId, (name, bytes) async => entries.add((name, bytes, name.endsWith('.json'))), <String>{}, as: historyInFile);
     }
     // packing is the slow part: away from the screen
     return runApart(() => zipNoteFile(entries));
@@ -126,7 +152,18 @@ class NoteFileService {
       final zip = StreamingZipWriter(sink);
       for (final (name, bytes, compress) in entries) {
         final path = lazy[bytes];
-        await zip.add(name, path == null ? bytes : await File(path).readAsBytes(), deflate: compress);
+        if (path == null) {
+          await zip.add(name, bytes, deflate: compress);
+          continue;
+        }
+        final Uint8List fileBytes;
+        try {
+          fileBytes = await File(path).readAsBytes();
+        } on FileSystemException catch (e) {
+          debugPrint('[note_file] skipping missing file during export ($name): $e');
+          continue;
+        }
+        await zip.add(name, fileBytes, deflate: compress);
       }
       await zip.finish();
     };
@@ -271,7 +308,13 @@ class NoteFileService {
   Future<ImportResult> importBytes(Uint8List bytes, {String? folderId, String? id, bool deliberate = true}) async {
     final parsed = decodeNoteFile(bytes);
     id = await _notes.createNote(title: parsed.note.title, folderId: folderId, id: id);
-    final warnings = await _materialise(id, parsed, deliberate: deliberate);
+    final List<String> warnings;
+    try {
+      warnings = await _materialise(id, parsed, deliberate: deliberate);
+    } catch (_) {
+      await _notes.database.delete('notes', where: 'id = ?', whereArgs: [id]);
+      rethrow;
+    }
     await history?.markArrived(id); // (a long history takes a while: no version is made of the note meanwhile)
     await _takeHistory(id, bytes, warnings);
     return ImportResult(id, parsed.note.title, warnings);
@@ -315,14 +358,6 @@ class NoteFileService {
     if (times != null) await _notes.setTimes(noteId, created: times.created, edited: times.edited, hlc: version);
     if (!deliberate && parsed.study.isNotEmpty) await _notes.locks.study.restore(noteId, parsed.study);
     return ImportResult(noteId, parsed.note.title, warnings);
-  }
-
-  static bool _sameBytes(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 
   /// Runs while a note file is being put in, once its files are written and all its rows are in the transaction, just before it commits
@@ -391,7 +426,7 @@ class NoteFileService {
         final dir = await Directory(p.join(support, 'pdfs')).create(recursive: true);
         var path = had[sha256.convert(parsed.pdf!).toString()] ?? '';
         if (path.isEmpty) {
-          path = p.join(dir.path, '${stamp}_${note.pdfName ?? 'document.pdf'}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'));
+          path = p.join(dir.path, '${stamp}_${_safePdfFileName(note.pdfName)}');
           written.add(File(path));
           await File(path).writeAsBytes(parsed.pdf!, flush: true);
         }
@@ -414,7 +449,7 @@ class NoteFileService {
             }
             var more = had[sha256.convert(bytes).toString()] ?? '';
             if (more.isEmpty) {
-              more = p.join(dir.path, '${stamp}_$i ${name.isEmpty ? 'document.pdf' : name}'.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'));
+              more = p.join(dir.path, '${stamp}_$i ${_safePdfFileName(name.isEmpty ? 'document.pdf' : name)}');
               written.add(File(more));
               await File(more).writeAsBytes(bytes, flush: true);
             }
@@ -441,7 +476,7 @@ class NoteFileService {
       final target = File(p.join(dir.path, p.basename(e.key.substring(6))));
       // (a picture the device has under that name is never replaced by one from a file: another note may be showing it)
       final there = await target.exists();
-      if (there && !_sameBytes(await target.readAsBytes(), e.value)) {
+      if (there && !ContentStore.sameBytes(await target.readAsBytes(), e.value)) {
         warnings.add(tr('A picture in the file has the name of another picture on this device and was left out'));
         continue;
       }

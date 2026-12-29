@@ -33,7 +33,7 @@ import '../style/platform_dialog.dart';
 import '../web/picked_file.dart';
 import 'course_header.dart' show gradeText;
 import 'course_plan_actions.dart';
-import 'note_picker_dialog.dart';
+import '../widgets/note_picker_dialog.dart';
 
 /// What reading a course outline needs. A part that is switched off is null here, and nothing of it is then offered.
 class CourseOutlineHost {

@@ -36,14 +36,21 @@ class NotePdfEditor {
   /// The files an edit was made in.
   Set<int> get touched => Set.of(_touched);
 
-  Future<PdfContentEditor> _editor(int file) => _editors.putIfAbsent(file, () => _open(file));
+  Future<PdfContentEditor> _editor(int file) => _editors.putIfAbsent(
+        file,
+        () => _open(file).catchError((Object e, StackTrace s) {
+          _editors.remove(file);
+          Error.throwWithStackTrace(e, s);
+        }),
+      );
 
   Future<T> _at<T>(int page, T ifBlank, Future<T> Function(PdfContentEditor editor, int page) call, {bool edits = false}) async {
     final at = where(page);
     if (at == null) return ifBlank;
     final editor = await _editor(at.$1);
+    final result = await call(editor, at.$2);
     if (edits) _touched.add(at.$1);
-    return call(editor, at.$2);
+    return result;
   }
 
   Future<Size> pageSize(int page) => _at(page, Size.zero, (e, p) => e.pageSize(p));

@@ -75,24 +75,25 @@ Future<void> showImportFromApps(
   if (choice == null || !context.mounted) return;
   final ext = choice is _Ext ? choice : null;
   final from = choice is _From ? choice : null;
+  final progress = ValueNotifier<(int, int)>((0, 0));
+  var dialogShown = false;
+  var progressDisposed = false;
+  void setProgress((int, int) value) {
+    if (!progressDisposed) progress.value = value;
+  }
+  void disposeProgress() {
+    if (progressDisposed) return;
+    progressDisposed = true;
+    progress.dispose();
+  }
   try {
-    final progress = ValueNotifier<(int, int)>((0, 0));
     ImportReport? report;
     Future<void> run(Future<ImportReport> Function() job) async {
+      dialogShown = true;
       showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (context) => PlatformAlertDialog(
-          title: const Text('Reading your notes...'),
-          content: ValueListenableBuilder<(int, int)>(
-            valueListenable: progress,
-            builder: (context, v, _) => Column(mainAxisSize: MainAxisSize.min, children: [
-              LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2),
-              const SizedBox(height: 8),
-              Text.verbatim(v.$2 == 0 ? '' : '${v.$1} / ${v.$2}'),
-            ]),
-          ),
-        ),
+        builder: (_) => _ImportProgressDialog(progress: progress, onDispose: disposeProgress),
       );
       try {
         report = await job();
@@ -101,7 +102,7 @@ Future<void> showImportFromApps(
       }
     }
 
-    void onProgress(int done, int total) => progress.value = (done, total);
+    void onProgress(int done, int total) => setProgress((done, total));
     if (ext != null) {
       final service = extensions!;
       final importer = ext.importer;
@@ -118,9 +119,9 @@ Future<void> showImportFromApps(
           ext.extension,
           importer,
           source: source,
-          api: interactiveApiFor(context, name, onProgress: (text, fraction) => progress.value = fraction == null ? (0, 0) : ((fraction * 1000).round(), 1000)),
+          api: interactiveApiFor(context, name, onProgress: (text, fraction) => setProgress(fraction == null ? (0, 0) : ((fraction * 1000).round(), 1000))),
         );
-        progress.value = (0, result.notes.length);
+        setProgress((0, result.notes.length));
         final report = await importExtensionNotes(
           notes: result.notes,
           repository: repository,
@@ -202,6 +203,49 @@ Future<void> showImportFromApps(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text.verbatim(tr('Could not read the notes: {error}', {'error': userMessage(e)})), duration: const Duration(seconds: 10)));
     }
+  } finally {
+    if (!dialogShown) disposeProgress();
+  }
+}
+
+class _ImportProgressDialog extends StatefulWidget {
+  final ValueNotifier<(int, int)> progress;
+  final VoidCallback onDispose;
+  const _ImportProgressDialog({required this.progress, required this.onDispose});
+
+  @override
+  State<_ImportProgressDialog> createState() => _ImportProgressDialogState();
+}
+
+class _ImportProgressDialogState extends State<_ImportProgressDialog> {
+  @override
+  void initState() {
+    super.initState();
+    widget.progress.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_changed);
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.progress.value;
+    return PlatformAlertDialog(
+      title: const Text('Reading your notes...'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2),
+        const SizedBox(height: 8),
+        Text.verbatim(v.$2 == 0 ? '' : '${v.$1} / ${v.$2}'),
+      ]),
+    );
   }
 }
 

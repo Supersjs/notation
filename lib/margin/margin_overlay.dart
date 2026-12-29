@@ -27,16 +27,21 @@ class MarginSnapshot {
   /// Nothing is drawn to the right of this (the page scrollbar is there).
   final double rightLimit;
 
+  /// The empty space left of the pages in what scrolls sideways (not on the screen: scrolling does not change it). A band hangs that far
+  /// outside its page, up to [_bandOut].
+  final double leftRoom;
+
   /// Where a block of the written document is on the screen (null: it cannot be told), and the page the document is on.
   final Rect? Function(DocBlock block)? blockRect;
   final int docPage;
 
-  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit, this.blockRect, this.docPage = 0});
+  const MarginSnapshot({required this.area, required this.scale, required this.pageRect, required this.pages, required this.rightLimit, this.leftRoom = double.infinity, this.blockRect, this.docPage = 0});
 }
 
 const double _markSize = 28;
 const double _markGap = 6;
 const double _railWidth = 22;
+const double _bandOut = 8;
 const double _popoverWidth = 310;
 
 /// The size of what a finger taps (the rail of a phone).
@@ -82,6 +87,7 @@ class _MarginOverlayState extends State<MarginOverlay> {
   void initState() {
     super.initState();
     widget.model.wanted.addListener(_wanted);
+    _lookAgain(); // (the first snapshot is taken before anything has a size, and the notifier below only tells of later changes)
   }
 
   @override
@@ -98,8 +104,24 @@ class _MarginOverlayState extends State<MarginOverlay> {
     super.dispose();
   }
 
+  /// The area changed size (a bar came or went beside the pages). The snapshot of this frame was taken while building, before the pages
+  /// were laid out in their new width, so it is taken again once they are. (Not during layout: where things are cannot be asked then.)
+  bool _resized(SizeChangedLayoutNotification _) {
+    _lookAgain();
+    return true;
+  }
+
+  void _lookAgain() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NotificationListener<SizeChangedLayoutNotification>(onNotification: _resized, child: SizeChangedLayoutNotifier(child: _margin()));
+
+  Widget _margin() {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.model, widget.view]),
       builder: (context, _) {
@@ -140,11 +162,13 @@ class _MarginOverlayState extends State<MarginOverlay> {
   List<Widget> _bands(BuildContext context, MarginSnapshot snap, List<PageBand> bands) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final out = <Widget>[];
+    // (by the layout, not by where the page has been scrolled to: the band would jump as the edge of the page passed that point)
+    final outside = snap.leftRoom.clamp(0.0, _bandOut);
     for (final b in bands) {
       final r = snap.pageRect(b.page);
       if (r == null) continue;
       out.add(Positioned(
-        left: r.left >= 8 ? r.left - 8 : r.left,
+        left: r.left - outside,
         top: r.top,
         width: 6,
         height: r.height,

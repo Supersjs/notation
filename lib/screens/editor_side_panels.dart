@@ -26,16 +26,35 @@ extension _EditorSidePanels on _FixedPageNoteEditorState {
   /// [_panels], and only the box of the panel is built again when it changes (the panel inside it is not, and nor is the editor).
   List<Widget> _sidePanel(String name, Widget child) {
     final screen = MediaQuery.of(context).size.width;
+    final minW = PanelController.minWidth;
+    final maxW = PanelController.maxWidthFor(screen);
+    const step = 24.0;
     return [
-      MouseRegion(
-        cursor: SystemMouseCursors.resizeColumn,
-        child: GestureDetector(
-          key: ValueKey('$name-resize'),
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragUpdate: (d) => _panels.drag(d.delta.dx, screen),
-          child: SizedBox(
-            width: 14,
-            child: Center(child: Container(width: 4, height: 48, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2)))),
+      ListenableBuilder(
+        listenable: _panels,
+        builder: (context, handle) {
+          final currentW = _panels.widthOn(screen);
+          return Semantics(
+            slider: true,
+            label: tr('Resize panel'),
+            value: '${currentW.round()} px',
+            increasedValue: '${(currentW + step).clamp(minW, maxW).round()} px',
+            decreasedValue: '${(currentW - step).clamp(minW, maxW).round()} px',
+            onIncrease: () => _panels.drag(-step, screen),
+            onDecrease: () => _panels.drag(step, screen),
+            child: handle,
+          );
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeColumn,
+          child: GestureDetector(
+            key: ValueKey('$name-resize'),
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: (d) => _panels.drag(d.delta.dx, screen),
+            child: SizedBox(
+              width: 14,
+              child: Center(child: Container(width: 4, height: 48, decoration: BoxDecoration(color: Theme.of(context).dividerColor, borderRadius: BorderRadius.circular(2)))),
+            ),
           ),
         ),
       ),

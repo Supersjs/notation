@@ -372,6 +372,8 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
               : null,
           onContent: _insertKeyboardPicture,
           onLaidOut: _documentLaidOut,
+          undoController: _documentUndo,
+          onUndoTriggered: _absorbMeta,
           onSheets: (sheets) => setState(() {
             _writtenSheets = sheets;
             if (!_pageless) _documentContentHeight = sheets * (basePageHeight - _marginTop - _marginBottom);
@@ -389,20 +391,24 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                 for (final m in _imagesPerPage[index] ?? const <ImageItem>[])
                   if (_imageUsual(stacking, m)) _imageWidget(index, m),
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: HighlightsPainter(
-                      highlights: _highlightsPerPage[index] ?? [],
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: HighlightsPainter(
+                        highlights: _highlightsPerPage[index] ?? [],
+                      ),
                     ),
                   ),
                 ),
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: UnifiedInkPainter(
-                      strokes: _strokesPerPage[index] ?? [],
-                      layers: _layers,
-                      pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
-                      only: _usualInk(stacking),
-                      hidden: _inkHidden(index),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: UnifiedInkPainter(
+                        strokes: _strokesPerPage[index] ?? [],
+                        layers: _layers,
+                        pressureSensitivity: widget.stylus?.effectiveSensitivity ?? 0.6,
+                        only: _usualInk(stacking),
+                        hidden: _inkHidden(index),
+                      ),
                     ),
                   ),
                 ),
@@ -938,7 +944,7 @@ extension _EditorPageTile on _FixedPageNoteEditorState {
                     if (_snapper != null && _snapper!.following) _currentActiveStroke!.points[0] = _snapper!.apply(event.localPosition).point;
                     _startSymmetry(_currentActiveStroke!, _symmetryCentre(pageHeight));
                     _startPredictor(event, pressure);
-                    _startFastInk(event, pressure);
+                    _startFastInk(event, pressure, pageIndex: pageIndex);
                     _shapeStart = event.localPosition;
                     _connectFrom = _connecting ? _connectHitAt(pageIndex, event.localPosition) : null;
                     _connectOver = null;
