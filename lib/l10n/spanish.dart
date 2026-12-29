@@ -3396,6 +3396,7 @@ const spanishTexts = <String, String>{
   'When something the user told goes into the note': 'Cuando lo que se cuenta va a la nota',
   'When the note has a line open for the result': 'Cuando la nota tiene una línea abierta para el resultado',
   'When the change at the right place is still to come': 'Cuando falta el cambio en el lugar correcto',
+  'Assistant: the same call again and again': 'Asistente: la misma llamada una y otra vez',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

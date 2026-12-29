@@ -219,6 +219,16 @@ void main() {
     expect(said['5'], contains(AiTexts.repeatedTool.standard), reason: 'the change itself is not made twice');
   });
 
+  test('a model that asks for the same again and again gets no tools any more, and answers', () async {
+    var n = 0;
+    final model = _Model(answer: (prompt, _, _) async => prompt.user.contains(AiTexts.inCircles.standard) ? const AiToolReply('Here is what I know.') : AiToolReply('', [_c('${n++}', 'note.get', 'a')]));
+    final chat = _chat(model, tools: [_tool('note.get', (a) async => 'nothing there')]);
+    await chat.ask('What does it say?');
+    expect(model.withTools, [true, true, true, false]);
+    expect(chat.messages.last.text, 'Here is what I know.');
+    expect(chat.messages.last.unfinished, isFalse);
+  });
+
   test('the same text is not added a second time at another place, but may be tried again when it did not work', () async {
     final wrote = <String>[];
     final model = _Model(answer: _script([

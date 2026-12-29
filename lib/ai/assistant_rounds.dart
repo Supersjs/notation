@@ -368,6 +368,8 @@ extension _Rounds on AssistantChat {
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
     var shrunk = false, lessRoom = false, reminded = false, silent = false, wroteCall = false;
+    // how many rounds in a row asked only for what was done already
+    var circles = 0;
     // (an answer that was held back because it may say that something was done)
     var unseen = '';
     var room = math.max(1200, ai.answerTokens);
@@ -645,9 +647,12 @@ extension _Rounds on AssistantChat {
         user = readOnly ? 'Results:\n${results.join('\n')}\n\nRead more if you need to, otherwise answer the question.' : agentResults(results);
         userImages = List.of(roundImages);
       }
+      // (going round in circles: twice in a row nothing but the same again. It gets no tools any more, and answers with what it has)
+      circles = results.isNotEmpty && results.every((r) => r.endsWith(AiTexts.repeatedTool.fill())) ? circles + 1 : 0;
+      if (circles == 2) break;
     }
     // the rounds are used up: once more without tools, to say what was done and what is left
-    answer.unfinished = true;
+    answer.unfinished = circles < 2;
     answer.text = '';
     status = tr('Writing...');
     _notify();
@@ -656,7 +661,7 @@ extension _Rounds on AssistantChat {
       cancel.cutOff = false;
       final flat = _continuePrompt(systemFor(!_textCalls && ai.canCallTools), user, turns, userImages);
       final reply = await ai.generate(
-        AiPrompt(system: flat.system, user: '${flat.user}\n\n${AiTexts.outOfRounds.fill()}', history: flat.history, exact: true, images: flat.images),
+        AiPrompt(system: flat.system, user: '${flat.user}\n\n${(circles < 2 ? AiTexts.outOfRounds : AiTexts.inCircles).fill()}', history: flat.history, exact: true, images: flat.images),
         maxTokens: math.max(1200, ai.answerTokens),
         cancel: cancel,
         whole: false,
@@ -675,6 +680,9 @@ extension _Rounds on AssistantChat {
       answer.text = said;
     } else if (cancel.cancelled) {
       stopped();
+    } else if (circles == 2) {
+      answer.text = tr('The model gave no answer.');
+      answer.failed = true;
     } else {
       answer.text = tr('The assistant stopped after {n} rounds without finishing.', {'n': rounds});
     }

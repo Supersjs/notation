@@ -3396,6 +3396,7 @@ const frenchTexts = <String, String>{
   'When something the user told goes into the note': 'Quand ce qui est annoncé va dans la note',
   'When the note has a line open for the result': 'Quand la note a une ligne ouverte pour le résultat',
   'When the change at the right place is still to come': 'Quand la modification au bon endroit reste à faire',
+  'Assistant: the same call again and again': 'Assistant : le même appel encore et encore',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',
