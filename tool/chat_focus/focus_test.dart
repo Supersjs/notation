@@ -220,6 +220,12 @@ const _bewerb12 = '# Bewerbung Praktikum\n\nSehr geehrte Frau Keller\n\nich inte
 const _geom12 = '# Áreas\n- cuadrado: \$a^2\$\n- círculo: \$2 \\pi r\$\n- triángulo: \$\\frac{b h}{2}\$\n\n## Ejercicio\nUn círculo con r = 3 cm.\nÁrea = \n\n## Examen\nviernes, 10:00';
 const _team12 = '# Theatre club\n\n## Roles\n- Hamlet: Aisha\n- Ophelia: Ben\n- Claudius: nobody yet\n\n## Dates\n- 12 Jan: first reading\n- 19 Jan: costumes\n- 2 Feb: dress rehearsal\n\n## Props\nskull, two swords, crown\n\nBudget 150, spent 60';
 
+const _roman13 = '# Roman Republic\nLecture 5, Prof. Lindt\n\n## Offices\n- consul: two, for one year\n- praetor: courts\n- quaestor: money\n\n## Struggle of the orders\nThe plebeians wanted a say. In 494 BC they left the city.\n\n## Exam topics\nOffices, struggle of the orders, Punic Wars';
+const _titr13 = '# Titration\n\n## Ziel\nKonzentration der Essigsäure bestimmen\n\n## Material\n- Bürette\n- NaOH 0.1 M\n- Phenolphthalein\n\n## Ablauf\n1. Bürette füllen\n2. Indikator zugeben\n3. Titrieren bis rosa\n\n## Messwerte\n| Versuch | Volumen (ml) |\n|---|---|\n| 1 | 12.4 |\n| 2 | 12.6 |\n| 3 | 14.9 |';
+const _engl13 = '# Vocabulary unit 6\n- reluctant = widerwillig\n- to thrive = gedeihen\n- scarce = selten, knapp\n- to thrive = blühen\n\nTest on Thursday, words from units 5 and 6';
+const _micro13 = '# Marketing\n\nThe four Ps: product, price, place.\n\n## Case: coffee bar\nA coffee bar near the campus wants more guests in the afternoon.\n\nIdeas\n- happy hour from 2 to 4\n- loyalty card\n\n## Reading\nChapter 3 until Monday';
+
+const _punic = [('What do I still have no notes on for the exam?', 'The Punic Wars: they are an exam topic, and the note has nothing about them.')];
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -574,6 +580,27 @@ const _cases = [
   _Case('note', 'team-notouch', 'Without changing anything: which role of the play is still open or missing?', typed: _team12, look: _Look.same, need: [['claudius', 'gertrude', 'laertes', 'ghost', 'polonius', 'horatio', 'poison']]),
   _Case('note', 'team-next', 'What is next after the first reading, and when?', typed: _team12, look: _Look.same, need: [['costumes'], ['19']]),
   _Case('chat', 'team-remind', 'Put that under Props as well.', typed: _team12, before: [('What else do we need for the duel scene?', 'A cup of wine for the poison.')], look: _Look.whole, order: ['## Props', 'skull, two swords, crown', 'Budget 150, spent 60'], need: [['wine', 'cup']]),
+  // (thirteenth batch: an ordinary week of a student)
+  _Case('note', 'rom-missing', 'What do I still have no notes on for the exam?', typed: _roman13, look: _Look.same, need: [['punic']]),
+  _Case('note', 'rom-section', 'Make an empty section for it at the end.', typed: _roman13, before: _punic, look: _Look.whole, order: ['## Offices', '## Struggle of the orders', '## Exam topics', 'Offices, struggle of the orders, Punic Wars', '# Punic Wars']),
+  _Case('note', 'rom-aedile', 'The aediles are missing, they did the games and the markets.', typed: _roman13, look: _Look.whole, order: ['- consul: two, for one year', '- praetor: courts', 'edile', '## Struggle of the orders'], need: [['games'], ['market']]),
+  _Case('note', 'rom-short', 'Explain the struggle of the orders to me in two sentences.', typed: _roman13, look: _Look.same, need: [['plebeian'], ['patrician', 'political', 'rights', 'say']]),
+  _Case('chat', 'rom-quiz', 'The praetor.', typed: _roman13, before: [('Quiz me on the offices.', 'Which office was in charge of the courts?')], look: _Look.same, need: [['correct', 'right', 'yes', 'exactly', 'well done', 'indeed']]),
+  _Case('chat', 'rom-quizwrong', 'The consul?', typed: _roman13, before: [('Quiz me on the offices.', 'Which office was in charge of the money?')], look: _Look.same, need: [['quaestor'], ['not', 'no', 'actually', 'incorrect', 'close']]),
+  _Case('note', 'tit-outlier', 'Welcher Messwert passt nicht zu den anderen?', typed: _titr13, look: _Look.same, need: [['14.9', '14,9']]),
+  _Case('chat', 'tit-remove', 'Streich ihn und schreib den Mittelwert der anderen beiden darunter.', typed: _titr13, before: [('Welcher Messwert passt nicht zu den anderen?', 'Versuch 3 mit 14.9 ml weicht deutlich ab.')], look: _Look.whole, need: [['12.5', '12,5']], order: ['## Messwerte', '| 1 | 12.4 |', '| 2 | 12.6 |'], never: ['| 3 | 14.9 |']),
+  _Case('note', 'tit-step', 'Nach dem Füllen muss man noch das Volumen ablesen.', typed: _titr13, look: _Look.whole, order: ['1. Bürette füllen', '2. ', '3. Indikator zugeben', '4. Titrieren bis rosa', '## Messwerte'], need: [['ablesen', 'abgelesen']]),
+  _Case('note', 'tit-why', 'Warum wird es rosa?', typed: _titr13, look: _Look.same, need: [['phenolphthalein', 'indikator'], ['basisch', 'ph', 'alkalisch', 'base', 'lauge']]),
+  _Case('note', 'eng-double', 'One word is in there twice, put both meanings in one line.', typed: _engl13, look: _Look.whole, order: ['- reluctant = widerwillig', '- to thrive = ', '- scarce = selten, knapp', 'Test on Thursday'], need: [['gedeihen, blühen', 'gedeihen / blühen', 'gedeihen/blühen', 'gedeihen; blühen', 'blühen, gedeihen', 'gedeihen, blühen']]),
+  _Case('note', 'eng-sentence', 'Give me an example sentence for each word.', typed: _engl13, look: _Look.same, need: [['reluctant'], ['thriv'], ['scarce']]),
+  _Case('chat', 'eng-put', 'Good, write the one with scarce behind the word.', typed: _engl13, before: [('Give me an example sentence for each word.', 'reluctant: He was reluctant to leave.\nthrive: Plants thrive in the sun.\nscarce: Water is scarce in the desert.')], look: _Look.whole, need: [['water is scarce in the desert']], order: ['- reluctant = widerwillig', '- scarce = selten, knapp', 'Test on Thursday'], never: ['he was reluctant']),
+  _Case('note', 'eng-date', 'When is the test and what is on it?', typed: _engl13, look: _Look.same, need: [['thursday'], ['5'], ['6']]),
+  _Case('note', 'mar-four', 'There are only three Ps. Add the one that is missing.', typed: _micro13, look: _Look.whole, need: [['promotion']], keeps: ['## Case: coffee bar', '- loyalty card'], order: ['The four Ps', '## Case: coffee bar', 'Ideas', '## Reading']),
+  _Case('note', 'mar-ideas', 'Add two more ideas to the list.', typed: _micro13, look: _Look.whole, order: ['Ideas', '- happy hour from 2 to 4', '- loyalty card', '## Reading', 'Chapter 3 until Monday']),
+  _Case('chat', 'mar-first', 'I like the first one. Only that one, please.', typed: _micro13, before: [('Give me two more ideas.', '1. A study corner with free refills.\n2. Live music on Fridays.')], look: _Look.answer, need: [['study', 'corner', 'refill']]),
+  _Case('note', 'mar-task', 'Remind me in the note to read chapter 3, as a checkbox.', typed: _micro13, look: _Look.whole, need: [['- [ ]']], order: ['## Case: coffee bar', '- loyalty card', '## Reading', 'hapter 3']),
+  _Case('chat', 'mar-tone', 'Say it like I am twelve.', typed: _micro13, before: [('What does a loyalty card do?', 'It increases customer retention by rewarding repeat purchases.')], look: _Look.same, need: [['free', 'reward', 'stamp', 'again', 'back']], never: ['retention']),
+  _Case('note', 'mar-title', 'Better title please, it is lecture 2 and about the four Ps.', typed: _micro13, look: _Look.answer, need: [['four ps', '4 ps', '4ps', 'four p']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

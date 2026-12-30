@@ -321,6 +321,15 @@ List<String> onlyInAnswer(String answer, String note) {
   return kept * 2 < said.length || other.length > 8 ? const [] : other;
 }
 
+/// Whether [request] is a few words about two things at once that were named before ("those two as well").
+bool wantsBoth(String request) {
+  final said = _words(_plain(request));
+  return said.length <= 7 && !request.contains('?') && RegExp(r'\b(?:(?:those|these|the other|the) two|both|(?:die|diese|den|die anderen) (?:beiden|zwei)|beide|(?:les|ces) deux|(?:los|las|esos|esas|estos|estas) dos|amb[oa]s|(?:i|le|quei|quelle|questi|queste) due|entramb[ie])\b').hasMatch(said.join(' '));
+}
+
+/// Whether [text] has a line in it that the app tells a model about the note ("The note is called ...", "Today is ..., 2026-12-30").
+bool copiesContext(String text) => RegExp(r'^\W*The note is called "|\bToday is (?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, \d{4}.\d{2}.\d{2}', multiLine: true).hasMatch(text);
+
 /// Whether [request] speaks of handwriting.
 bool namesHandwriting(String request) => RegExp(r'\b(?:hand ?writ\w*|handschrift\w*|manuscrit\w*|manuscrit[oa]s?|a mano|scritt\w* a mano|calligrafia)\b').hasMatch(_plain(request));
 

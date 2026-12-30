@@ -849,6 +849,15 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. That is exactly what your last answer did, and the user says it was not what they meant ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). Look which text or place they name now, and change that one.');
       }
     }
+    // (what the app tells about the note is not for the note)
+    if (tool.changesNote && [for (final k in const ['text', 'replacement']) '${call.args[k] ?? ''}'].any((t) => copiesContext(t) && !copiesContext(turn.request)) && (done.add('context') || done.add('context 2'))) {
+      return not(null, '${call.name}: not done. "The note is called ..." and "Today is ..." is what the app tells you, and nothing the user wants in the note. Look again what they mean: something in the note, or in the conversation above.');
+    }
+    // (how far one is, and what is left: said before it is written)
+    if (tool.name == 'note.replaceText') {
+      final left = restOfRange(turn.request, '${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}');
+      if (left.isNotEmpty && done.add('rest')) return not(null, '${call.name}: not done yet. ${left.trim()}');
+    }
     // (the same is wanted for something else as well: what was added before stays)
     if (const {'note.replaceText', 'note.deleteText'}.contains(tool.name) && wantsSameFor(turn.request)) {
       final find = '${call.args['find'] ?? call.args['text'] ?? ''}'.trim();

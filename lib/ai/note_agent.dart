@@ -427,6 +427,9 @@ String stillToDo(String request, Iterable<(String, Map<String, Object?>)> before
     final left = restOfRange(request, '${args['find'] ?? ''}', '${args['replacement'] ?? ''}');
     if (left.isNotEmpty) return left;
   }
+  if (const {'note.replaceText', 'note.deleteText', 'note.format'}.contains(name) && wantsBoth(request) && !before.any((b) => b.$1 == name) && '${args['find'] ?? args['text']}'.trim().split('\n').length < 2) {
+    return '\nThat was one of the two the user speaks of. Do the same with the other one now, before you answer.';
+  }
   // (two that are the wrong way round: many put one of them right, and then both say the same)
   if (name == 'note.replaceText' && saysMixedUp(request) && !before.any((b) => const {'note.replaceText', 'note.arrange'}.contains(b.$1)) && '${args['find']}'.trim().split('\n').length < 2) {
     return '\nThat is one of the two that are the wrong way round. The other one has to be put right too: change it now, before you answer.';

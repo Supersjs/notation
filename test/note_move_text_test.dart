@@ -104,6 +104,8 @@ void main() {
     expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+    expect(stillToDo('Those two as well.', const [], 'note.replaceText', {'find': 'Reading log', 'replacement': '# Reading log'}), contains('the other one'));
+    expect(stillToDo('Those two as well.', [('note.replaceText', {'find': 'Reading log', 'replacement': '# Reading log'})], 'note.replaceText', {'find': 'To look up', 'replacement': '# To look up'}), isEmpty);
   });
 
   test('a number that is replaced everywhere is not replaced inside of another one', () {

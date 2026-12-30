@@ -259,6 +259,14 @@ void main() {
     expect(onlyInAnswer('# Photosynthese\n## Lichtreaktion\n- macht ATP\n## Calvin-Zyklus\n- macht Zucker\n- Ort: Stroma', plants), ['- Ort: Stroma']);
     expect(onlyInAnswer(plants, plants), isEmpty);
     expect(onlyInAnswer('## Lichtreaktion\nSie braucht Licht.', plants), isEmpty);
+    for (final m in ['Those two as well.', 'Die beiden auch.', 'Both, please.', 'Ces deux aussi']) {
+      expect(wantsBoth(m), isTrue, reason: m);
+    }
+    for (final m in ['Which of the two is right?', 'Two minutes are enough', 'Add two examples']) {
+      expect(wantsBoth(m), isFalse, reason: m);
+    }
+    expect(copiesContext('The note is called "Notes".\nToday is Wednesday, 2026-12-30.'), isTrue);
+    expect(copiesContext('Today is a good day.'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
