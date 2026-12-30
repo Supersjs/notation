@@ -864,6 +864,10 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done yet. It is moved from the day in this line, not from today: the line says ${shift.was} (day.month.), so the new day is ${shift.now} Call this again with that day, written as in the line.');
       }
     }
+    // ("No, directly below ...": the first word is said to the assistant)
+    if (tool.name == 'note.insertText' && RegExp(r'^\W*(?:no|nope|nein|non|yes|ja|oui|s\u00ed|si)\W*$', caseSensitive: false).hasMatch('${call.args['text'] ?? ''}') && done.add('no')) {
+      return not(null, '${call.name}: nothing was added. "${'${call.args['text']}'.trim()}" is what the user says to you, and no text for the note. Look again what they want: "${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"');
+    }
     // (what was added before stands at the wrong place: it is moved, not written once more)
     if (tool.name == 'note.insertText' && call.args['twice'] == true && _lastAdded.any((t) => t.trim() == '${call.args['text'] ?? ''}'.trim()) && !made.any((m) => m.$1 == 'note.undo') && done.add('move it')) {
       return not(null, '${call.name}: nothing was added. This text is in the note already, you added it in your last answer. It is to stand there once: bring it to the place that is meant with note.moveText.');

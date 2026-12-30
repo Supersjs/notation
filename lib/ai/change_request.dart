@@ -74,7 +74,7 @@ bool wantsFirst(String request) => RegExp(r'\b(?:first|top|start|beginning|above
 
 /// Whether [request] wants what stands there turned into a table or a list ("Turn the first two sentences into a table").
 bool turnsInto(String request) => RegExp(r'\b(?:(?:turn|convert|change|transform|make|put) (?:\w+ ){1,8}?(?:into|in) (?:an? )?(?:\w+ )?(?:table|list)|make (?:an? )?(?:\w+ )?(?:table|list) (?:out of|from)|'
-        r'mach\w* aus (?:\w+ ){1,8}?(?:tabelle|liste)|(?:wandle|wandel|verwandle|forme?) (?:\w+ ){1,8}?in (?:eine )?(?:\w+ )?(?:tabelle|liste)|'
+        r'mach\w* aus (?:\w+ ){1,12}?(?:tabelle|liste|checkliste|aufgaben)|(?:turn|make|convert) (?:\w+ ){1,8}?(?:into|in to) (?:\w+ )?(?:tasks|checkboxes|to dos|todos)|(?:wandle|wandel|verwandle|forme?) (?:\w+ ){1,8}?in (?:eine )?(?:\w+ )?(?:tabelle|liste)|'
         r'(?:transforme|convertis|mets|change)\w* (?:\w+ ){1,8}?en (?:un |une )?(?:tableau|liste)|(?:convierte|transforma|pasa|pon) (?:\w+ ){1,8}?(?:en|a) (?:una )?(?:tabla|lista)|(?:trasforma|converti|metti) (?:\w+ ){1,8}?in (?:una |un )?(?:tabella|lista|elenco))\b')
     .hasMatch(_words(_plain(request)).join(' '));
 

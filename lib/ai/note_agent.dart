@@ -600,6 +600,17 @@ bool betweenSteps(String note, String text, Object? after) {
   return step(at) != null && step(at + 1) == step(at)! + 1;
 }
 
+/// Fails when the day [value] of the argument [name] is more than a month ago: a model that reads "31 January" in December takes the
+/// year it is, and not the next one.
+void _notLongAgo(String name, String value) {
+  final day = DateTime.tryParse(value.substring(0, 10)), now = DateTime.now();
+  if (day == null || now.difference(day).inDays <= 31) return;
+  String two(int n) => '$n'.padLeft(2, '0');
+  var next = DateTime(now.year, day.month, day.day);
+  if (next.isBefore(DateTime(now.year, now.month, now.day))) next = DateTime(now.year + 1, day.month, day.day);
+  throw ExtensionError('"$name" is long past: today is ${now.year}-${two(now.month)}-${two(now.day)}. The next such day is ${next.year}-${two(next.month)}-${two(next.day)}. Call this again with the right day.');
+}
+
 /// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.
 List<String> wordsNotInTable(String text, List<String> written) {
   final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
@@ -1691,6 +1702,7 @@ final agentTools = <AgentTool>[
     describe: (args) {
       final due = args['due'];
       if (due != null && (due is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(due))) throw ExtensionError('"due" has to be a day like 2026-12-24.');
+      if (due is String) _notLongAgo('due', due);
       final title = _text(args, 'title', max: 300);
       return AgentAction(due == null ? tr('Add the task "{title}"', {'title': title}) : tr('Add the task "{title}" for {due}', {'title': title, 'due': due}));
     },
@@ -1903,6 +1915,7 @@ final agentTools = <AgentTool>[
       if (at is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$').hasMatch(at)) throw ExtensionError('"at" has to be a time like 2026-12-24T09:30.');
       final repeat = args['repeat'] ?? 'once';
       if (!const ['once', 'daily', 'weekly', 'monthly', 'yearly'].contains(repeat)) throw ExtensionError('"repeat" has to be once, daily, weekly, monthly or yearly.');
+      if (repeat == 'once') _notLongAgo('at', at);
       return AgentAction(repeat == 'once' ? tr('Set a reminder for {at}', {'at': at}) : tr('Set a reminder for {at}, repeating {repeat}', {'at': at, 'repeat': repeat as String}), _text(args, 'text', max: 300));
     },
     run: (api, args) async {

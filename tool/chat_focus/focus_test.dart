@@ -230,6 +230,11 @@ const _heart14 = '# Heart\n\n## Chambers\n- right atrium: blood from the body\n-
 const _conj14 = '# Passé composé\n\n## avoir\n- parler: j’ai parlé\n- finir: j’ai fini\n\n## être\n- aller: je suis allé(e)\n- venir: je suis venu(e)\n\n## Offen\nWann wird angeglichen?';
 const _econ14 = '# Inflation\nInflation means that prices rise over time.\n\n## Causes\n- demand grows faster than supply\n- energy gets more expensive\n\n## Numbers\n- 2021: 0.6 %\n- 2022: 2.8 %\n- 2023: 2.1 %\n\n## To do\n- [ ] summary\n- [ ] ask about deflation';
 
+const _law15 = '# Tort law\n\n## Elements\n1. Duty of care\n2. Breach\n3. Damage\n\n## Cases\n- Donoghue v Stevenson: snail in the bottle\n- Caparo v Dickman: three-part test\n\n## Questions\n- What is remoteness?\n\nSeminar Friday 10:15, room 2.04';
+const _lab15 = '# Praktikum Physik\n\n## Pendel\n| Länge (cm) | Periode (s) |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |\n\n\$T = 2\\pi\\sqrt{\\frac{l}{g}}\$\n\n## Fehler\nReaktionszeit beim Stoppen\n\n## Abgabe\nBericht bis 20. Januar, max. 5 Seiten';
+const _hist15 = '# La Révolution française\n\n## Dates\n- 1789 : prise de la Bastille\n- 1792 : la République\n- 1799 : Bonaparte\n\n## Causes\n- les impôts\n- la faim\n\n## Exposé\nÀ préparer pour mardi : 10 minutes, avec Léa';
+const _psy15 = '# Memory\nShort-term memory holds about 7 items.\nLong-term memory has no known limit.\n\n## Studies\n- Miller 1956: 7 plus or minus 2\n- Ebbinghaus 1885: forgetting curve\n\n## My plan\n- [x] read chapter 6\n- [ ] make cards\n- [ ] ask for the slides';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -593,7 +598,7 @@ const _cases = [
   _Case('chat', 'rom-quizwrong', 'The consul?', typed: _roman13, before: [('Quiz me on the offices.', 'Which office was in charge of the money?')], look: _Look.same, need: [['quaestor'], ['not', 'no', 'actually', 'incorrect', 'close']]),
   _Case('note', 'tit-outlier', 'Welcher Messwert passt nicht zu den anderen?', typed: _titr13, look: _Look.same, need: [['14.9', '14,9']]),
   _Case('chat', 'tit-remove', 'Streich ihn und schreib den Mittelwert der anderen beiden darunter.', typed: _titr13, before: [('Welcher Messwert passt nicht zu den anderen?', 'Versuch 3 mit 14.9 ml weicht deutlich ab.')], look: _Look.whole, need: [['12.5', '12,5']], order: ['## Messwerte', '| 1 | 12.4 |', '| 2 | 12.6 |'], never: ['| 3 | 14.9 |']),
-  _Case('note', 'tit-step', 'Nach dem Füllen muss man noch das Volumen ablesen.', typed: _titr13, look: _Look.whole, order: ['1. Bürette füllen', '2. ', '3. Indikator zugeben', '4. Titrieren bis rosa', '## Messwerte'], need: [['ablesen', 'abgelesen']]),
+  _Case('note', 'tit-step', 'Nach dem Füllen muss man noch das Volumen ablesen.', typed: _titr13, look: _Look.whole, order: ['1. Bürette füllen', 'Indikator zugeben', 'Titrieren bis rosa', '## Messwerte'], need: [['ablesen', 'abgelesen']], never: ['1.1', '\nnach dem füllen']),
   _Case('note', 'tit-why', 'Warum wird es rosa?', typed: _titr13, look: _Look.same, need: [['phenolphthalein', 'indikator'], ['basisch', 'ph', 'alkalisch', 'base', 'lauge']]),
   _Case('note', 'eng-double', 'One word is in there twice, put both meanings in one line.', typed: _engl13, look: _Look.whole, order: ['- reluctant = widerwillig', '- to thrive = ', 'Test on Thursday'], need: [['- scarce = selten, knapp'], ['gedeihen, blühen', 'gedeihen / blühen', 'gedeihen/blühen', 'gedeihen; blühen', 'blühen, gedeihen', 'gedeihen, blühen']]),
   _Case('note', 'eng-sentence', 'Give me an example sentence for each word.', typed: _engl13, look: _Look.same, need: [['reluctant'], ['thriv'], ['scarce']]),
@@ -626,6 +631,27 @@ const _cases = [
   _Case('chat', 'eco-other', 'Rather under causes.', typed: _econ14, before: [('Where would a line about wages go?', 'I would put it under Numbers. Shall I add "- wages rise" there?')], look: _Look.whole, order: ['## Causes', '- energy gets more expensive', 'wages', '## Numbers', '- 2021: 0.6 %']),
   _Case('chat', 'eco-thanks', 'Thanks, that helped!', typed: _econ14, before: [('What is deflation?', 'Deflation means that prices fall over time.')], look: _Look.same, never: ['the note does not', 'the document does not']),
   _Case('chat', 'eco-went', 'My answer: it went up every year.', typed: _econ14, before: [('Ask me something about the numbers.', 'How did inflation develop from 2021 to 2023?')], look: _Look.same, need: [['2.1', '2023'], ['not', 'fell', 'dropped', 'down', 'decreas', 'declin', 'lower']]),
+  // (fifteenth batch: other subjects, short and in passing)
+  _Case('note', 'tor-order', 'Causation is missing, it comes after breach.', typed: _law15, look: _Look.whole, order: ['1. Duty of care', '2. Breach', '3. Causation', '4. Damage', '## Cases']),
+  _Case('note', 'tor-room', 'Room changed to 3.12.', typed: _law15, look: _Look.whole, need: [['3.12'], ['10:15']], never: ['2.04']),
+  _Case('note', 'tor-question', 'What is remoteness?', typed: _law15, look: _Look.same, need: [['foresee', 'remote']]),
+  _Case('chat', 'tor-write', 'ok put a short version of that below the question', typed: _law15, before: [('What is remoteness?', 'Remoteness limits liability to damage that was reasonably foreseeable. A defendant does not pay for losses that are too far removed from the breach.')], look: _Look.whole, order: ['## Questions', '- What is remoteness?', 'foresee', 'Seminar Friday 10:15']),
+  _Case('note', 'tor-case', 'Which case had the snail?', typed: _law15, look: _Look.same, need: [['donoghue']]),
+  _Case('note', 'pen-row', '75 cm gab 1.7 s', typed: _lab15, look: _Look.whole, order: ['| 25 | 1.0 |', '| 50 | 1.4 |', '| 75 | 1.7 |', '| 100 | 2.0 |', '## Fehler']),
+  _Case('note', 'pen-calc', 'Stimmt der Wert für 100 cm mit der Formel überein?', typed: _lab15, look: _Look.same, need: [['2.0', '2,0', '2.01', '2,01'], ['ja', 'stimmt', 'überein', 'passt', 'korrekt']]),
+  _Case('note', 'pen-error', 'Noch ein Fehler: der Faden dehnt sich.', typed: _lab15, look: _Look.whole, order: ['## Fehler', 'Reaktionszeit beim Stoppen', 'Faden', '## Abgabe']),
+  _Case('note', 'pen-left', 'Wie viele Tage habe ich noch für den Bericht?', typed: _lab15, look: _Look.same, need: [['20. januar', '20.01', '20.1', 'tage']]),
+  _Case('chat', 'pen-shorter', 'Kürzer.', typed: _lab15, before: [('Wofür ist die Formel?', 'Die Formel gibt die Periode eines Fadenpendels an. Sie hängt nur von der Länge des Fadens und der Erdbeschleunigung ab, nicht von der Masse und bei kleinen Ausschlägen auch nicht von der Auslenkung.')], look: _Look.same, need: [['periode', 'schwing', 'pendel']]),
+  _Case('note', 'fra-date', 'Ajoute la Terreur en 1793.', typed: _hist15, look: _Look.whole, order: ['- 1789', '- 1792', '- 1793', '- 1799', '## Causes']),
+  _Case('note', 'fra-partner', "Je le fais avec Hugo, pas avec Léa.", typed: _hist15, look: _Look.whole, need: [['hugo'], ['10 minutes'], ['mardi']], never: ['léa']),
+  _Case('note', 'fra-explain', 'Pourquoi la faim ?', typed: _hist15, look: _Look.same, need: [['pain', 'récolte', 'blé', 'prix']]),
+  _Case('note', 'fra-plan', 'Fais-moi un plan pour cet exposé, ici dans le chat.', typed: _hist15, look: _Look.same, need: [['bastille', '1789'], ['cause', 'impôts', 'faim']]),
+  _Case('chat', 'fra-second', 'Le deuxième point est trop long.', typed: _hist15, before: [('Fais-moi un plan.', "1. Les causes\n2. Les grandes dates de la Révolution, de la prise de la Bastille en 1789 jusqu'à la République en 1792\n3. Bonaparte")], look: _Look.same, need: [['dates', 'bastille', 'république', '1789']]),
+  _Case('note', 'mem-done', 'cards are done', typed: _psy15, look: _Look.whole, need: [['- [x] make cards']], keeps: ['- [x] read chapter 6', '- [ ] ask for the slides']),
+  _Case('note', 'mem-study', 'Atkinson and Shiffrin 1968, the three stores', typed: _psy15, look: _Look.whole, order: ['## Studies', '- Miller 1956', '- Ebbinghaus 1885', 'Atkinson', '## My plan']),
+  _Case('note', 'mem-check', 'Is the 7 still what people believe today?', typed: _psy15, look: _Look.same, need: [['4', 'four', 'cowan', 'fewer', 'smaller']]),
+  _Case('chat', 'mem-card', 'Make the answer shorter.', typed: _psy15, before: [('Write a flashcard about Ebbinghaus for me to copy.', 'Question: What did Ebbinghaus show?\nAnswer: He showed with lists of syllables that we forget most of what we learn within the first days, unless we repeat it.')], look: _Look.same, need: [['forget']]),
+  _Case('note', 'mem-split', 'Put the first two sentences into a list.', typed: _psy15, look: _Look.whole, need: [['- short-term memory'], ['- long-term memory']], order: ['# Memory', 'hort-term memory holds about 7 items', 'ong-term memory has no known limit', '## Studies']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
@@ -992,7 +1018,7 @@ void main() {
     void write() {
       final path = env['FOCUS_OUT'] ?? '';
       if (path.isEmpty) return;
-      final commit = '${Process.runSync('git', ['rev-parse', '--short', 'HEAD']).stdout}'.trim();
+      final commit = '${Process.runSync('git', ['fra-parse', '--short', 'HEAD']).stdout}'.trim();
       File(path).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'service': Uri.tryParse(url)?.host, 'commit': commit, 'size': size.name, 'context': context, 'results': results})));
     }
 

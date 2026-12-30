@@ -305,6 +305,8 @@ void main() {
     expect(wantsHint('Add a hint to the note.'), isFalse);
     expect(saysItChanged('Added to the note:\n\n# Deflation'), isTrue);
     expect(saysItChanged('Ich füge die fehlende Zeile hinzu: voir'), isTrue);
+    expect(turnsInto('Mach aus dem, was noch beiliegen muss, Aufgaben.'), isTrue);
+    expect(turnsInto('Make three tasks for the exam.'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
