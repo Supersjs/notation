@@ -836,6 +836,20 @@ String dayDropped(String from, String to) {
   return '\nThe day is gone from this line now: it was "${from.trim()}". Work out the new day from it and write the line again with that day in place of the old one, before you answer.';
 }
 
+/// The day in the line [from] when that line goes and [written], which says the same as a task to tick off, does not have it
+/// ("Chapter 3 until Monday" that became "- [ ] read chapter 3"). Null when nothing is lost, or when [request] speaks of the day itself.
+String? dayOfTaskLost(String request, String from, List<String> written) {
+  if (from.trim().contains('\n') || RegExp(r'\b(?:dates?|days?|deadlines?|datum|tag|termin|frist|dates? limites?|jour|fecha|d[i\u00ed]a|plazo|data|giorno|scadenza)\b', caseSensitive: false).hasMatch(request)) return null;
+  final day = _weekday.firstMatch(from)?[0] ?? _day.firstMatch(from)?[0];
+  if (day == null) return null;
+  Set<String> words(String t) => {for (final m in RegExp(r'[\p{L}\d]+', unicode: true).allMatches(t.toLowerCase())) if (m[0]!.length > 3 || RegExp(r'\d').hasMatch(m[0]!)) m[0]!};
+  final had = words(from.replaceFirst(day, ''));
+  final tasks = [for (final w in written) for (final l in w.split('\n')) if (RegExp(r'^\s*[-*+] \[ \] ').hasMatch(l)) l].where((l) => had.isNotEmpty && had.intersection(words(l)).length * 2 >= had.length).toList();
+  return tasks.isEmpty || tasks.any((l) => l.toLowerCase().contains(day.toLowerCase())) || written.any((w) => w.toLowerCase().contains(day.toLowerCase())) ? null : day;
+}
+
+final _weekday = RegExp(r'\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|mi[e\u00e9]rcoles|jueves|viernes|s[a\u00e1]bado|domingo|luned[i\u00ec]|marted[i\u00ec]|mercoled[i\u00ec]|gioved[i\u00ec]|venerd[i\u00ec]|sabato|domenica|tomorrow|morgen|demain|ma\u00f1ana|domani)(?![\p{L}])', caseSensitive: false, unicode: true);
+
 final _day = RegExp(r'\b\d{1,2}[.:/]\s?(?:\d{1,2}|\p{L}{3,})|\b\d{1,2}(?:st|nd|rd|th)?\s(?:de\s)?\p{L}{3,}|\b\p{L}{3,}\s\d{1,2}\b', unicode: true);
 final _shifted = RegExp(r'\b(?:verschoben|verlegt|vorverlegt|postponed|rescheduled|(?:moved|pushed|put) (?:back|forward|by|to)|delayed|brought forward|report[ée]e?s?|repouss[ée]e?s?|avanc[ée]e?s?|aplazad[oa]s?|pospuest[oa]s?|adelantad[oa]s?|rinviat[oa]|spostat[oa]|posticipat[oa]|anticipat[oa])\b', caseSensitive: false);
 

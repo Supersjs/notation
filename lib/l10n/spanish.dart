@@ -3404,6 +3404,7 @@ const spanishTexts = <String, String>{
   'This line is in the note more than once: "{text}"': 'Esta línea está más de una vez en la nota: «{text}»',
   'This text does not go there: "{text}"': 'Este texto no va ahí: «{text}»',
   'Assistant: a note written out that is not so': 'Asistente: una nota copiada que no es así',
+  'Assistant: two things were meant and one was changed': 'Asistente: se referían a dos cosas y solo se cambió una',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

@@ -234,6 +234,26 @@ void main() {
     expect(done, ['note.replaceText', 'note.deleteText']);
   });
 
+  test('both of two are changed, also when the model stops after the first', () async {
+    final said = <String>[], changed = <String>[];
+    AiToolReply heading(String line) => AiToolReply('', [AiToolCall(line, 'note_replaceText', {'find': line, 'replacement': '# $line'})]);
+    final replies = [heading('Log'), const AiToolReply('Done.'), heading('To look up'), const AiToolReply('Both are headings now.')];
+    final model = _Model(answer: (prompt, _, _) async {
+      said.add(prompt.user);
+      return replies.removeAt(0);
+    });
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.replaceText', (a) async {
+        changed.add('${a['find']}');
+        return 'Done: replaced in 1 place.';
+      }, permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Make those two a heading.');
+    expect(changed, ['Log', 'To look up']);
+    expect(chat.messages.last.text, 'Both are headings now.');
+    expect(said.any((s) => s.contains('changed only one')), isTrue);
+  });
+
   test('a change that failed and nothing said after it is not "Done"', () async {
     var asked = 0;
     final model = _Model(answer: (prompt, _, _) async => asked++ == 0 ? const AiToolReply('', [AiToolCall('1', 'note_replaceText', {'find': 'x', 'replacement': 'y'})]) : const AiToolReply(''));

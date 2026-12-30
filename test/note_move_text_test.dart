@@ -104,6 +104,11 @@ void main() {
     expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+    expect(dayOfTaskLost('Remind me to read chapter 3, as a checkbox.', 'Chapter 3 until Monday', ['- [ ] read chapter 3']), 'Monday');
+    expect(dayOfTaskLost('Remind me to read chapter 3, as a checkbox.', 'Chapter 3 until Monday', ['- [ ] read chapter 3 until Monday']), isNull);
+    expect(dayOfTaskLost('Take the day out.', 'Chapter 3 until Monday', ['- [ ] read chapter 3']), isNull);
+    expect(dayOfTaskLost('Make it a task.', 'Chapter 3 until Monday', ['- [ ] buy milk']), isNull);
+    expect(dayOfTaskLost('Shorter please.', 'Chapter 3 until Monday', ['Chapter 3']), isNull);
     const words = '- to thrive = gedeihen, blühen\n- scarce = knapp\n- to thrive = blühen';
     expect(leftTwice('One word is in there twice, put both meanings in one line.', words, '- to thrive = gedeihen, blühen'), contains('"- to thrive = blühen"'));
     expect(leftTwice('Merge the two.', '- to thrive = blühen, gedeihen\n- to thrive = blühen', '- to thrive = blühen, gedeihen'), isNotEmpty);

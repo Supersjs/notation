@@ -584,6 +584,19 @@ extension _Rounds on AssistantChat {
           continue;
         }
       }
+      // (both of two are meant, and it stops after the first)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && !readOnly && wantsBoth(request) && !split.text.trim().endsWith('?')) {
+        final did = [for (final s in answer.steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
+        if (did.length == 1 && const {'note.replaceText', 'note.deleteText', 'note.format'}.contains(did.single.tool!.name) && !'${did.single.args['find'] ?? did.single.args['text'] ?? ''}'.trim().contains('\n')) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          turns.add(AiTurn(false, reply));
+          user = AiTexts.oneOfTwo.fill({'done': did.single.action.summary});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (it added a text, took it out again, and says that it is there)
       if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && (saysItChanged(split.text) || directly && !split.text.trim().endsWith('?') && !wantsBack(request) && !rejectsChange(request) && !meansOther(request)) && onlyAddedAndDeleted([for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)])) {
         reminded = true;
@@ -844,6 +857,14 @@ extension _Rounds on AssistantChat {
       // (it was to be deleted: that was meant all along)
       if (last.$1 == 'note.deleteText' && meansOther(turn.request) && _lastCalls.any((c) => c.$1 == 'note.deleteText') && done.add('back $text')) {
         return not(null, '${call.name}: nothing was added. You deleted this in this same request because the user meant it and not what was deleted before ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). That is right as it is: leave it out, and say what you did.');
+      }
+    }
+    // (a line with a day became a task without it)
+    if (tool.name == 'note.replaceText' || tool.name == 'note.deleteText') {
+      final from = '${call.args['find'] ?? call.args['text'] ?? ''}';
+      final day = dayOfTaskLost(turn.request, from, [if (tool.name == 'note.replaceText') '${call.args['replacement'] ?? ''}' else for (final (_, a) in made) if (a['text'] is String) a['text'] as String]);
+      if (day != null && done.add('day of task')) {
+        return not(null, '${call.name}: not done yet. "$day" is only in this line ("${from.trim()}") and would be lost, but it says until when the task is to be done. Write it into the task too${tool.name == 'note.deleteText' ? ' with note.replaceText, then delete this line' : ', and call this again'}.');
       }
     }
     if (tool.name == 'note.undo' && putBackByHand(_lastCalls, made)) {
