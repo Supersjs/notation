@@ -12,12 +12,18 @@ import '../data/note_data.dart';
 import '../data/note_repository.dart';
 import '../data/tag_repository.dart';
 import '../transcript/spoken.dart';
+import '../graph/concept_answer.dart' show relationLine;
+import '../graph/concept_index.dart';
+import '../graph/concept_lookup.dart';
+import '../graph/concept_model.dart' show conceptWords;
+import '../graph/connecting_question.dart';
 import '../graph/graph_builder.dart' show telltaleWords;
 import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
 import '../search/pdf_indexer.dart';
 import '../search/search_query.dart';
 import '../util/apart.dart';
+import 'ai_texts.dart';
 import 'citations.dart' show handwritingMark;
 import 'document_index.dart';
 import 'rank_terms.dart';
@@ -80,6 +86,13 @@ final _recent = RegExp(
 /// recently they changed, not only by what they say.
 bool asksAboutRecent(String question) => _recent.hasMatch(question);
 
+/// Whether a question about how things are connected also follows the relations between the concepts of the notes (see
+/// [NoteKnowledge.retrieve]). Off until tool/retrieval_bench says it is worth it.
+const conceptBoostOn = false;
+
+/// A relation between two concepts, and where a note states it.
+typedef ConnectionLine = ({String noteId, int? page, String text});
+
 /// What was found in the notes for a question: the notes that are closest (best first) and, from them, the passages that answer it.
 class Retrieval {
   final List<({String id, String title, double score})> notes;
@@ -95,14 +108,36 @@ class Retrieval {
   /// The passages are only the closest there are: they may well have nothing to do with the question.
   final bool weak;
 
-  const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const [], this.weak = false});
+  /// How what the question names is connected, told beside the passages (see [conceptBoostOn]).
+  final List<ConnectionLine> connections;
+
+  const Retrieval(this.notes, this.passages, {this.byWords = 0, this.total = 0, this.left = const [], this.weak = false, this.connections = const []});
 
   /// The same with other [passages].
-  Retrieval withPassages(List<Passage> passages) => Retrieval(notes, passages, byWords: byWords, total: total, left: left, weak: weak);
+  Retrieval withPassages(List<Passage> passages) => Retrieval(notes, passages, byWords: byWords, total: total, left: left, weak: weak, connections: connections);
+
+  /// The [connections] as they are told, at most a tenth of [budget] characters; only those stated on a page that [given] has, so
+  /// that each can be cited by its mark.
+  String _connectionsFor(int budget, List<Passage> given) {
+    if (connections.isEmpty) return '';
+    final heading = AiTexts.connections.fill();
+    final out = StringBuffer(heading);
+    for (final c in connections) {
+      final on = given.where((p) => p.noteId == c.noteId && p.page == c.page && p.at == null).firstOrNull;
+      if (on == null) continue;
+      final line = '\n- ${c.text} ${on.mark}';
+      if (out.length + line.length + 2 > budget ~/ 10) break;
+      out.write(line);
+    }
+    return out.length == heading.length ? '' : '$out';
+  }
 
   /// The same with only the passages that fit [budget] characters, the ones that fit the question best first in line, kept in their order.
   /// What a model is given and what is named as its sources both come from this.
   Retrieval fitting(int budget) {
+    // (room for the connections; with fewer passages they only get shorter)
+    final beside = _connectionsFor(budget, passages);
+    final room = beside.isEmpty ? budget : budget - beside.length - 2;
     final order = [for (var i = 0; i < passages.length; i++) i]..sort((a, b) => passages[b].rank != passages[a].rank ? passages[b].rank.compareTo(passages[a].rank) : a.compareTo(b));
     final keep = <int>{};
     final marks = <String>{};
@@ -110,7 +145,7 @@ class Retrieval {
     for (final i in order) {
       final p = passages[i];
       final cost = p.text.length + 1 + (marks.contains(p.mark) ? 0 : p.mark.length + 3);
-      if (used + cost > budget && keep.isNotEmpty) continue;
+      if (used + cost > room && keep.isNotEmpty) continue;
       keep.add(i);
       marks.add(p.mark);
       used += cost;
@@ -122,7 +157,8 @@ class Retrieval {
   String render(int budget) {
     final out = StringBuffer();
     String? last;
-    for (final p in fitting(budget).passages) {
+    final given = fitting(budget).passages;
+    for (final p in given) {
       if (p.mark != last) {
         if (out.isNotEmpty) out.write('\n\n');
         out.write('${p.mark}\n');
@@ -132,6 +168,8 @@ class Retrieval {
       }
       out.write(p.text);
     }
+    final beside = _connectionsFor(budget, given);
+    if (beside.isNotEmpty) out.write('\n\n$beside');
     return out.toString();
   }
 }
@@ -188,7 +226,10 @@ class NoteKnowledge {
   /// Maximum number of notes retained in [_index] for this instance.
   final int maxCachedNotes;
 
-  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes});
+  /// See [conceptBoostOn].
+  final bool conceptBoost;
+
+  NoteKnowledge(this._notes, this._embedder, this._sorter, {required this.ready, this.citations, this.maxCachedNotes = defaultMaxCachedNotes, this.conceptBoost = conceptBoostOn});
 
   /// The notes that cite a source the question names, each with those sources. A source is named by its key, by the family name of
   /// one of its authors, or by two of the telling words of its title.
@@ -702,7 +743,7 @@ class NoteKnowledge {
       )).$1;
 
   Future<(Retrieval, Map<String, _NoteIndex>)> _retrieveWithHeld(String question,
-      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, void Function(String status)? status}) async {
+      {int notes = 4, int passages = 8, bool relevant = false, double minNote = 0.2, double minPassage = 0.15, double passageShare = 0.5, double noteShare = 0.5, int perNote = 3, Set<String> prefer = const {}, Set<String>? only, bool neighbours = true, bool connect = true, void Function(String status)? status}) async {
     final perNoteMost = math.max(relevant ? perNote : 4, (passages / notes).ceil() + 1);
     final recent = asksAboutRecent(question);
     // (in a question about time, its words of time and "notes" say nothing about what is in them)
@@ -740,6 +781,18 @@ class NoteKnowledge {
     final citingIds = citing.keys.toSet();
     final checkWeak = relevant && !recent && citing.isEmpty && !byNote.values.any((h) => h.titleOv >= 0.5);
     final limits = qv == null ? null : _fits[_embedder.modelId];
+    // (a third order beside words and meaning, for a question about how things are connected)
+    final linked = conceptBoost && connect && !recent ? await _connected(question, only) : null;
+    final graphRank = <int, int>{};
+    final graphBest = <int>[]; // the passage that stands for each of the first pages
+    for (final (r, page) in (linked?.pages ?? const <_GraphPage>[]).indexed) {
+      final on = [for (var i = 0; i < all.length; i++) if (all[i].noteId == page.noteId && all[i].page == page.page && !all[i].isTitle) i];
+      if (on.isEmpty) continue;
+      for (final i in on) {
+        graphRank[i] = r;
+      }
+      if (graphBest.length < _graphPassages) graphBest.add(_quoting(on, all, page.quotes));
+    }
 
     final sp = all.length > _isolateThreshold
         ? await runApart(() => _scorePassages(
@@ -759,6 +812,7 @@ class NoteKnowledge {
               limits: limits,
               wordsFit: _wordsFit,
               rrfK: _rrfK,
+              graphRank: graphRank,
             ))
         : _scorePassages(
             noteIds: noteIds,
@@ -777,12 +831,18 @@ class NoteKnowledge {
             limits: limits,
             wordsFit: _wordsFit,
             rrfK: _rrfK,
+            graphRank: graphRank,
           );
+    // (the graph never brings something in where the notes say nothing that fits)
     if (sp.tooWeak) return (Retrieval(const [], const [], byWords: unread.length), held);
     final weak = sp.weak;
     // (a few, for the case that the answer is among them after all)
     if (weak) passages = math.min(passages, _weakPassages);
     final exact = {for (final i in sp.exactIdx) all[i]};
+    // (what the relations lead to need not share a word with the question: it is not cut for fitting badly)
+    final led = {for (final i in graphBest) all[i]};
+    exact.addAll(led);
+    final ledNotes = {for (final e in led) e.noteId};
     final exactNotes = sp.exactNotes;
     final abs = sp.abs;
     final rank = sp.rank;
@@ -813,17 +873,20 @@ class NoteKnowledge {
         score += 0.05;
         order += 0.1;
       }
-      if (score > 0) scored.add((note: h.note, score: score, rank: order));
+      if (score > 0 || ledNotes.contains(id)) scored.add((note: h.note, score: score, rank: order));
     }
     if (relevant && !recent && scored.isNotEmpty) {
       final top = scored.map((c) => c.score).reduce(math.max);
-      scored.removeWhere((c) => !citing.containsKey(c.note.id) && !exactNotes.contains(c.note.id) && (c.score < minNote || c.score < top * noteShare));
+      scored.removeWhere((c) => !citing.containsKey(c.note.id) && !exactNotes.contains(c.note.id) && !ledNotes.contains(c.note.id) && (c.score < minNote || c.score < top * noteShare));
     }
     scored.sort((a, b) => b.rank.compareTo(a.rank));
     final chosen = scored.take(notes).toList();
     // the notes that cite what was asked about are all read, however many (up to a few more)
     for (final c in scored.skip(notes)) {
       if (citing.containsKey(c.note.id) && chosen.length < notes + 4) chosen.add(c);
+    }
+    for (final c in scored.skip(notes)) {
+      if (ledNotes.contains(c.note.id) && !chosen.contains(c) && chosen.length < notes + 2) chosen.add(c);
     }
 
     status?.call(tr('Reading the closest notes...'));
@@ -848,7 +911,7 @@ class NoteKnowledge {
     final hits = <_Hit>[], titles = <_Hit>[];
     for (var i = 0; i < all.length; i++) {
       final e = all[i];
-      if (!chosenIds.contains(e.noteId) || abs[i] <= 0) continue;
+      if (!chosenIds.contains(e.noteId) || (abs[i] <= 0 && !led.contains(e))) continue;
       (e.isTitle ? titles : hits).add(_Hit(e, Passage(e.noteId, titleOf[e.noteId]!, e.label, e.page, e.text, abs[i], edited: recent ? updated[e.noteId] : null, audioId: e.audioId, at: e.at, rank: rank[i], folder: folderOf[e.noteId]!), rank[i]));
     }
     if (relevant && !recent) {
@@ -866,9 +929,16 @@ class NoteKnowledge {
     final cap = relevant && !named ? math.min(perNoteMost, perNote) : (named ? passages : perNoteMost);
     final picked = <_Hit>[];
     final given = <String, int>{};
+    // (places are held free for what the relations lead to)
+    var waiting = led.isEmpty ? 0 : hits.where((h) => led.contains(h.entry)).length;
     for (final h in hits) {
       if (picked.length >= passages) break;
       final e = h.entry!;
+      if (led.contains(e)) {
+        waiting--;
+      } else if (picked.length >= passages - waiting) {
+        continue;
+      }
       if ((given[e.noteId] ?? 0) >= cap) continue;
       if (picked.any((p) => _similar(p.entry!, e))) continue;
       picked.add(h);
@@ -898,7 +968,72 @@ class NoteKnowledge {
       final byPage = (a.passage.page ?? -1).compareTo(b.passage.page ?? -1);
       return byPage != 0 ? byPage : (a.entry?.idx ?? -1).compareTo(b.entry?.idx ?? -1);
     });
-    return (Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length, weak: weak), held);
+    return (Retrieval([for (final c in chosen) (id: c.note.id, title: c.note.title, score: c.score)], [for (final h in best) h.passage], byWords: unread.length, weak: weak, connections: linked?.lines ?? const []), held);
+  }
+
+  /// How many pages the relations may lead to, and how many of them are sure of a passage.
+  static const _graphPages = 20, _graphPassages = 4;
+
+  /// The most connections told beside the passages.
+  static const _mostLines = 12;
+
+  /// For a question about how things are connected (see [asksHowConnected], or one that names two concepts): the pages the relations
+  /// lead to from the concepts it names, and the relations between them. Null for any other question, and when nothing was read from
+  /// the notes [only] allows.
+  Future<({List<_GraphPage> pages, List<ConnectionLine> lines})?> _connected(String question, Set<String>? only) async {
+    final ConceptData? data = await ConceptIndex.of(_notes).data(only: only);
+    if (data == null) return null;
+    final named = data.named(question);
+    if (named.isEmpty || (named.length < 2 && !asksHowConnected(question))) return null;
+    final at = data.graph.rank([for (final names in named) ...names]);
+    final first = data.concepts.length;
+    final order = [for (var i = 0; i < data.pages.length; i++) if (at[first + i] > 0) i]
+      ..sort((a, b) => at[first + a] != at[first + b] ? at[first + b].compareTo(at[first + a]) : a.compareTo(b));
+    final pages = <_GraphPage>[];
+    for (final i in order.take(_graphPages)) {
+      final (:noteId, :page) = data.pages[i];
+      // (the concepts mentioned on the page, those nearest the question first: their words tell which passage of it is meant)
+      final here = [for (var e = data.graph.start[first + i]; e < data.graph.start[first + i + 1]; e++) data.graph.neighbour[e]]..sort((a, b) => at[b].compareTo(at[a]));
+      pages.add((
+        noteId: noteId,
+        page: page,
+        quotes: [for (final c in here) for (final p in data.concepts[c].places) if (p.noteId == noteId && p.page == page && p.quote.isNotEmpty) p.quote],
+      ));
+    }
+    // between two things that were named, the chains from one to the other; of one, what it needs first and then the rest
+    final edges = <int>{};
+    if (named.length > 1) {
+      for (final chain in data.chains(named[0], named[1])) {
+        edges.addAll(chain);
+      }
+    }
+    if (edges.isEmpty) {
+      for (final names in named) {
+        for (final c in names) {
+          edges.addAll(data.edgesOf[c].toList()..sort((a, b) => data.edges[a].kind.index == data.edges[b].kind.index ? a - b : data.edges[a].kind.index - data.edges[b].kind.index));
+        }
+      }
+    }
+    return (
+      pages: pages,
+      lines: [
+        for (final e in edges.take(_mostLines))
+          for (final p in data.edges[e].evidence.take(1)) (noteId: p.noteId, page: p.page, text: relationLine(data, data.edges[e])),
+      ],
+    );
+  }
+
+  /// Of the passages [on] one page, the one that has the words of one of [quotes]; the first when none does.
+  static int _quoting(List<int> on, List<_Entry> all, List<String> quotes) {
+    if (on.length == 1) return on.single;
+    final texts = {for (final i in on) i: conceptWords(all[i].text).join(' ')};
+    for (final q in quotes) {
+      final words = conceptWords(q).join(' ');
+      for (final i in on) {
+        if (texts[i]!.contains(words)) return i;
+      }
+    }
+    return on.first;
   }
 
   /// How well the best passage has to fit (its cosine and 0.6 of the share of the question's words it has) to be given at all ([none]), and
@@ -930,7 +1065,7 @@ class NoteKnowledge {
         if (entries.isNotEmpty) chosen.add((note: n, entries: entries));
       }
     } else {
-      final (found, held) = await _retrieveWithHeld(subject, notes: 200, passages: 600, perNote: 12, relevant: true, neighbours: false, noteShare: 0.35, passageShare: 0.35, only: only, status: status);
+      final (found, held) = await _retrieveWithHeld(subject, notes: 200, passages: 600, perNote: 12, relevant: true, neighbours: false, connect: false, noteShare: 0.35, passageShare: 0.35, only: only, status: status);
       byWords = found.byWords;
       final names = await _namesOf(open);
       final notes = {for (final n in open) n.id: n};
@@ -1012,6 +1147,9 @@ class _Entry {
   _Entry(this.noteId, this.idx, this.page, this.label, this.text, this.vector, this.tf, {this.audioId = '', this.at});
 }
 
+/// A page the relations between concepts lead to, with the words that speak of them there.
+typedef _GraphPage = ({String noteId, int page, List<String> quotes});
+
 class _Hit {
   final _Entry? entry;
   final Passage passage;
@@ -1075,6 +1213,7 @@ List<({String noteId, int? page, String snippet, double score})> _scoreSimilarPa
   required ({double none, double sure})? limits,
   required double wordsFit,
   required int rrfK,
+  Map<int, int> graphRank = const {},
 }) {
   final n = noteIds.length;
   // the words: BM25 over all the passages
@@ -1124,6 +1263,10 @@ List<({String noteId, int? page, String snippet, double score})> _scoreSimilarPa
     }
   }
   fuse(cos);
+  // (the passages of the pages the relations lead to, by the place of their page)
+  for (final e in graphRank.entries) {
+    fusedBy[e.key] += 1 / (rrfK + e.value + 1);
+  }
   final rrfMax = (qv == null ? 1 : 2) / (rrfK + 1);
 
   // each passage: what it fits (for the cut) and how it ranks

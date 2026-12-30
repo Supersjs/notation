@@ -62,6 +62,27 @@ void main() {
     expect(edges[1], {'source': 't0', 'target': 'f1', 'type': 'member', 'weight': 1});
   });
 
+  test('the JSON of concepts has their other names and places, and each relation with its direction and words', () {
+    final g = KnowledgeGraph(
+      mode: 'concepts',
+      builtAt: DateTime(2026),
+      nodes: [
+        GraphNode(id: 'c:a', kind: GraphNodeKind.concept, label: 'Heap', places: const [GraphPlace(noteId: 'n1', page: 0, quote: 'a heap', name: 'Binary heap')]),
+        GraphNode(id: 'c:b', kind: GraphNodeKind.concept, label: 'Tree'),
+      ],
+      edges: const [GraphEdge(0, 1, 0.7, GraphEdgeKind.relation, [GraphRelation(ConceptRelation.isA, reversed: true, evidence: [GraphEvidence(noteId: 'n1', quote: 'is a')])])],
+      clusters: const [],
+    );
+    final json = jsonDecode(graphToJson(g, name: 'x', noteTitles: {'n1': 'Algorithms'})) as Map;
+    final heap = (json['nodes'] as List).first as Map;
+    expect(heap['aliases'], ['Binary heap']);
+    expect(heap['places'], [{'note': 'n1', 'title': 'Algorithms', 'page': 1, 'quote': 'a heap'}]);
+    expect(((json['edges'] as List).single as Map)['relations'], [
+      {'relation': 'isA', 'from': 'c:b', 'to': 'c:a', 'evidence': [{'note': 'n1', 'title': 'Algorithms', 'quote': 'is a'}]},
+    ]);
+    expect(XmlDocument.parse(graphToSvg(g, name: 'x')).rootElement.name.local, 'svg');
+  });
+
   test('an edge that points outside the nodes is left out, an empty graph still writes', () {
     final broken = KnowledgeGraph(mode: 'notes', builtAt: DateTime(2026), nodes: [GraphNode(id: 'a', kind: GraphNodeKind.note, label: 'A')], edges: const [GraphEdge(0, 5, 1, GraphEdgeKind.link)], clusters: const []);
     expect((jsonDecode(graphToJson(broken, name: 'x'))['edges'] as List), isEmpty);

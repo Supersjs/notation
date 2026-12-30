@@ -7,6 +7,9 @@ import 'graph_model.dart';
 /// topic has a place of its own on a spiral, so that it settles in few steps; the nodes push each other away only when they are
 /// in neighbouring cells of a grid, which keeps a step linear in the number of nodes. Deterministic.
 ///
+/// A graph laid out afresh that has topics first gets a place for each topic (see [_placeTopics]), its nodes begin inside it, and a
+/// gentle pull towards that place keeps the topics apart. A graph made again keeps the places its topics have.
+///
 /// It stops early once the nodes hardly move, and ends with a pass that pushes apart nodes whose dots would touch.
 ///
 /// [start] holds places from an earlier layout, by node id (see [placesOf]). A node found there begins where it was, one that is not
@@ -45,6 +48,8 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     ys[i] = centre.y + r * math.sin(a);
   }
   // (a graph that shares little with the old one is laid out afresh: nothing is worth keeping)
+  final radius = _topicRadii(graph, k);
+  final topical = radius.length > 1;
   var kept = 0;
   if (start != null) {
     for (final node in graph.nodes) {
@@ -52,6 +57,18 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     }
   }
   final gentle = start != null && kept >= n * 0.5;
+  var home = <int, (double, double)>{};
+  if (topical && !gentle) {
+    home = _placeTopics(graph, radius, k);
+    for (var i = 0; i < n; i++) {
+      final centre = home[graph.nodes[i].cluster];
+      if (centre == null) continue;
+      final a = random.nextDouble() * 2 * math.pi;
+      final r = radius[graph.nodes[i].cluster]! * math.sqrt(random.nextDouble());
+      xs[i] = centre.$1 + r * math.cos(a);
+      ys[i] = centre.$2 + r * math.sin(a);
+    }
+  }
   if (gentle) {
     final placed = List<bool>.filled(n, false);
     for (var i = 0; i < n; i++) {
@@ -118,8 +135,28 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     ys[e.key] = e.value.$2 / e.value.$3;
   }
 
+  if (topical && gentle) {
+    // (the places the topics have now: the middle of the nodes that were kept)
+    final sums = <int, (double, double, int)>{};
+    for (var i = 0; i < n; i++) {
+      final node = graph.nodes[i];
+      if (node.kind == GraphNodeKind.topic || !radius.containsKey(node.cluster) || !start.containsKey(node.id)) continue;
+      final s = sums[node.cluster] ?? (0.0, 0.0, 0);
+      sums[node.cluster] = (s.$1 + xs[i], s.$2 + ys[i], s.$3 + 1);
+    }
+    home = {for (final e in sums.entries) e.key: (e.value.$1 / e.value.$3, e.value.$2 / e.value.$3)};
+  }
+  // what is pinned, and what is joined to it, arranges itself around the pin and not around its topic
+  final free = List<bool>.of(fixed);
+  if (anyFixed) {
+    for (final e in graph.edges) {
+      if (fixed[e.a]) free[e.b] = true;
+      if (fixed[e.b]) free[e.a] = true;
+    }
+  }
+
   final dx = Float64List(n), dy = Float64List(n);
-  var temperature = gentle ? k * 0.15 : k * 3;
+  var temperature = gentle ? k * (topical ? 0.07 : 0.15) : (topical ? k * 1.2 : k * 3);
   if (gentle) iterations = math.min(iterations, 70);
   final cell = k * 2.2;
   for (var step = 0; step < iterations; step++) {
@@ -159,7 +196,9 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     for (final e in graph.edges) {
       final ex = xs[e.a] - xs[e.b], ey = ys[e.a] - ys[e.b];
       final d = math.sqrt(ex * ex + ey * ey) + 0.01;
-      final f = d / k * (0.4 + e.weight) * (e.kind == GraphEdgeKind.member || e.kind == GraphEdgeKind.source ? 0.8 : 1.0);
+      var f = d / k * (0.4 + e.weight) * (e.kind == GraphEdgeKind.member || e.kind == GraphEdgeKind.source ? 0.8 : 1.0);
+      // (a line from one topic to another pulls little, or the topics would run into each other)
+      if (topical && graph.nodes[e.a].cluster != graph.nodes[e.b].cluster && !fixed[e.a] && !fixed[e.b]) f *= 0.1;
       dx[e.a] -= ex * f;
       dy[e.a] -= ey * f;
       dx[e.b] += ex * f;
@@ -167,8 +206,21 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
     }
     // a little pull to the middle, so that nodes with no edges do not drift away
     for (var i = 0; i < n; i++) {
+      if (home.containsKey(graph.nodes[i].cluster)) continue;
       dx[i] -= xs[i] * 0.01;
       dy[i] -= ys[i] * 0.01;
+    }
+    // towards its topic's place: gently inside its circle, harder the further out
+    for (var i = 0; i < n; i++) {
+      if (free[i]) continue;
+      final cluster = graph.nodes[i].cluster;
+      final centre = home[cluster];
+      if (centre == null) continue;
+      final ex = centre.$1 - xs[i], ey = centre.$2 - ys[i];
+      final out = math.max(0.0, math.sqrt(ex * ex + ey * ey) - radius[cluster]!);
+      final f = 0.05 + 2 * out / k;
+      dx[i] += ex * f;
+      dy[i] += ey * f;
     }
     var moved = 0.0;
     for (var i = 0; i < n; i++) {
@@ -202,6 +254,108 @@ void layoutGraph(KnowledgeGraph graph, {int iterations = 150, Map<String, (doubl
       ..x = xs[i] - mx
       ..y = ys[i] - my;
   }
+}
+
+/// The room each topic of [graph] needs, by its number: a circle that holds its members about [k] apart.
+Map<int, double> _topicRadii(KnowledgeGraph graph, double k) {
+  final members = <int, int>{};
+  for (final node in graph.nodes) {
+    if (node.cluster >= 0 && node.kind != GraphNodeKind.topic) members[node.cluster] = (members[node.cluster] ?? 0) + 1;
+  }
+  return {for (final c in graph.clusters) if (members[c.id] case final m?) c.id: k * (0.6 * math.sqrt(m) + 0.5)};
+}
+
+/// A place for the middle of each topic: a small force layout of the circles [radius], joined by the summed weight of the lines between
+/// their nodes, with topics of one theme drawn together and no two circles on each other. Deterministic.
+Map<int, (double, double)> _placeTopics(KnowledgeGraph graph, Map<int, double> radius, double k) {
+  final theme = {for (final c in graph.clusters) c.id: c.theme};
+  // (those of one theme begin next to each other on the spiral)
+  final ids = radius.keys.toList()
+    ..sort((a, b) {
+      final c = theme[a]!.compareTo(theme[b]!);
+      return c != 0 ? c : a.compareTo(b);
+    });
+  final count = ids.length;
+  final at = {for (var i = 0; i < count; i++) ids[i]: i};
+  final xs = Float64List(count), ys = Float64List(count);
+  var mean = 0.0;
+  for (final r in radius.values) {
+    mean += r / count;
+  }
+  for (var i = 0; i < count; i++) {
+    final r = mean * 1.6 * math.sqrt(i + 0.5);
+    xs[i] = r * math.cos(i * 2.399963);
+    ys[i] = r * math.sin(i * 2.399963);
+  }
+  final sums = <int, double>{};
+  for (final e in graph.edges) {
+    final a = at[graph.nodes[e.a].cluster], b = at[graph.nodes[e.b].cluster];
+    if (a == null || b == null || a == b) continue;
+    final key = a < b ? a * count + b : b * count + a;
+    sums[key] = (sums[key] ?? 0) + e.weight;
+  }
+  var strongest = 0.0;
+  for (final w in sums.values) {
+    strongest = math.max(strongest, w);
+  }
+  final pulls = [
+    for (final e in sums.entries) (e.key ~/ count, e.key % count, 0.05 * e.value / strongest),
+    for (var i = 0; i < count; i++)
+      for (var j = i + 1; j < count; j++)
+        if (theme[ids[i]]! >= 0 && theme[ids[i]] == theme[ids[j]]) (i, j, 0.04),
+  ];
+  // moves two circles that are on each other apart; whether they were
+  bool apart(int i, int j) {
+    final need = radius[ids[i]]! + radius[ids[j]]! + k;
+    var ex = xs[i] - xs[j], ey = ys[i] - ys[j];
+    var d = math.sqrt(ex * ex + ey * ey);
+    if (d >= need) return false;
+    if (d < 1e-6) {
+      ex = math.cos(i * 2.399963 + j);
+      ey = math.sin(i * 2.399963 + j);
+      d = 1;
+    }
+    final push = (need - d) / 2 + 0.5;
+    xs[i] += ex / d * push;
+    ys[i] += ey / d * push;
+    xs[j] -= ex / d * push;
+    ys[j] -= ey / d * push;
+    return true;
+  }
+
+  void separate() {
+    for (var i = 0; i < count; i++) {
+      for (var j = i + 1; j < count; j++) {
+        apart(i, j);
+      }
+    }
+  }
+
+  final rounds = count > 300 ? 80 : 200;
+  for (var step = 0; step < rounds; step++) {
+    for (final (i, j, pull) in pulls) {
+      final ex = xs[i] - xs[j], ey = ys[i] - ys[j];
+      xs[i] -= ex * pull;
+      ys[i] -= ey * pull;
+      xs[j] += ex * pull;
+      ys[j] += ey * pull;
+    }
+    for (var i = 0; i < count; i++) {
+      xs[i] *= 0.98;
+      ys[i] *= 0.98;
+    }
+    separate();
+  }
+  for (var round = 0; round < 100; round++) {
+    var touched = false;
+    for (var i = 0; i < count; i++) {
+      for (var j = i + 1; j < count; j++) {
+        if (apart(i, j)) touched = true;
+      }
+    }
+    if (!touched) break;
+  }
+  return {for (var i = 0; i < count; i++) ids[i]: (xs[i], ys[i])};
 }
 
 /// The place of every node by id, to give to [layoutGraph] as `start` when the graph is made again.

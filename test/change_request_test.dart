@@ -14,8 +14,10 @@ void main() {
     'Please make this a table', 'Turn this into a list', 'Delete the last page', 'Number the headings', 'Bold the key terms', 'Highlight the definitions',
     'Summarise this and add it to the note', 'Read page 3, then correct the mistakes', 'I want you to reorganise the sections', 'Change the title to Cells', 'Yes, fix it',
     'Do this: add a table of contents', 'Remind me to hand in the sheet on Friday', 'Star this note', 'Draw a triangle', 'Write a conclusion', 'Now shorten it',
+    'Below the line about primary keys, add a sentence on foreign keys.', 'At the end, write a short conclusion', 'In the section Keys, please replace the first sentence.', 'Call this note "Relational databases".',
+    'Translate the section about keys into German, right there in the note.', 'Can you translate this page in place?', 'Undo that.', 'Oh no, please put it back.', 'Swap the two sections', 'Mach das rückgängig', 'Annule ça', 'Deshazlo', 'Annulla', 'After the second heading, insert another example',
     // German
-    'Mach eine Tabelle daraus', 'Füge eine Zusammenfassung hinzu', 'Korrigiere die Rechtschreibung', 'Kannst du die Fehler korrigieren?', 'Bitte die Überschriften fett machen',
+    'Unter der Zeile über Schlüssel, füge einen Satz hinzu', 'Nenne diese Notiz "Datenbanken"', 'Übersetze den Abschnitt direkt in der Notiz', 'Mach eine Tabelle daraus', 'Füge eine Zusammenfassung hinzu', 'Korrigiere die Rechtschreibung', 'Kannst du die Fehler korrigieren?', 'Bitte die Überschriften fett machen',
     'Die Überschriften fett machen', 'Schreib eine Einleitung', 'Lösche die letzte Seite', 'Ändere den Titel', 'Könntest du das bitte umformulieren und kürzen?', 'Lege eine Notiz an',
     // French
     'Ajoute un résumé', 'Corrige les fautes', 'Peux-tu corriger les fautes ?', 'Ajoute-le à la note', 'Mets les titres en gras', 'Fais un tableau', "Pouvez-vous reformuler l'introduction ?",
@@ -31,6 +33,9 @@ void main() {
     'Can you explain how to delete a page?', 'Did you change anything?', 'Should I change the title?', 'Why would anyone remove it?', 'Explain how compilers parse and sort tokens',
     'Change of basis: what is it?', 'Set theory in two sentences', 'Note that I disagree. Why is that?', 'Correct me if I am wrong: this is a ring', 'Make sense of this for me',
     'Put simply, what is entropy?', 'Translate this page', 'What does “delete the note” mean here?', 'Is "add a heading" written anywhere?', 'Remind me what an eigenvalue is',
+    'Name the three joins in the note', 'In SQL, delete is dangerous', 'In the lecture, what does the professor change?', 'Translate this section', 'Explain the table in the note', 'Summarise what is in the note',
+    'In SQL, insert what exactly?', 'Call me when you are done', 'What do you call this note type?', 'At the start, sort order did not matter', 'What stands right there in the note?',
+    'Nenne die drei Joins', 'Übersetze diesen Abschnitt',
     'yes', 'ok', 'go on', 'Go on with the rest', 'do it', 'mach das', 'mach weiter', '',
     // German
     'Was ändert das?', 'Fasse das zusammen', 'Wie korrigiere ich diesen Fehler?', 'Erkläre die Tabelle', 'Kannst du mir erklären, wie man eine Datei löscht?', 'Was muss ich ändern?',
@@ -51,6 +56,67 @@ void main() {
     expect([for (final m in doesNotAsk) if (asksForChange(m)) m], isEmpty);
   });
 
+  test('what a request needs a word about: order, something else that was meant, handwriting', () {
+    for (final m in ['Bring some order into this note with headings', 'Put the to-dos in the order of their due dates', 'Sort this by date please.', 'No, newest first.', 'Ordne meine Notizen nach Themen.', 'Mets ça dans le bon ordre', 'Räum die Notiz auf']) {
+      expect(asksForOrder(m), isTrue, reason: m);
+    }
+    for (final m in ['Add a heading above the first line', 'In order to pass, what should I learn?', 'Delete the section about joins', 'Fix the spelling']) {
+      expect(asksForOrder(m), isFalse, reason: m);
+    }
+    for (final m in ['I meant the third paragraph, not the second one.', 'Nein, ich meinte die Zeile mit 40 °C', 'Wrong section!', 'Non, pas le premier']) {
+      expect(meansOther(m), isTrue, reason: m);
+    }
+    for (final m in ['Shorter please', 'And the same for joins', 'What does that say about keys']) {
+      expect(meansOther(m), isFalse, reason: m);
+    }
+    for (final m in ['No, leave the note alone. I only wanted to know it.', 'I did not want that in my note.', 'Lass die Notiz in Ruhe', 'Ich wollte es nur wissen', 'Laisse ma note, je voulais juste savoir']) {
+      expect(rejectsChange(m) && correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Leave the first line and shorten the rest', 'Shorter please', 'I want to know more about Calvin', 'Add it without changing the title']) {
+      expect(rejectsChange(m), isFalse, reason: m);
+    }
+    expect(correctsChange('Sorry, I meant the title of the second section, not the first.'), isTrue);
+    expect(correctsChange('Sorry, shorter please'), isTrue);
+    for (final m in ['And now in the note, please.', 'Und jetzt in die Notiz, bitte', 'Et maintenant dans la note', 'The next meeting is one day later, same time.', 'Das Treffen ist um eine Stunde verschoben']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Is it in the note?', 'What is in the note', 'The exam is in one week', 'The second train is faster than the first']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    expect(asksForChange('Ein Beispiel steht doppelt da, nimm eines weg.'), isTrue);
+    expect(asksForChange('One example is there twice, take one away.'), isTrue);
+    expect(asksForChange('One of them is faster, which one?'), isFalse);
+    expect(namesBetween('Füge einen Abschnitt über den Impuls zwischen Kraft und Energie ein.'), isTrue);
+    expect(namesBetween('Add a section about keys'), isFalse);
+    expect(asksToCalculate('Rechne die kinetische Energie des Balls aus.'), isTrue);
+    expect(asksToCalculate('Add the solution'), isFalse);
+    expect(saysItChanged('Ich werde das doppelt aufgeführte Beispiel entfernen.'), isTrue);
+    expect(asksForOtherForm('Shorter please, one sentence is enough.'), isTrue);
+    expect(asksForOtherForm('Under keys please'), isFalse);
+    for (final a in ['Note updated.', 'I’ve added the line `total = sum(xs)` to the note.', 'Ich habe die Zeile in der Notiz ergänzt.']) {
+      expect(saysItChanged(a), isTrue, reason: a);
+    }
+    for (final a in ['The note says that joins are fast.', 'I would add it to the note under Keys.', 'Note that a join is fast.']) {
+      expect(saysItChanged(a), isFalse, reason: a);
+    }
+    expect(asksForSpelling('Fix the spelling mistakes in my note'), isTrue);
+    expect(asksForSpelling('Korrigiere die Rechtschreibung'), isTrue);
+    expect(asksForSpelling('What is a spell checker made of a trie?'), isFalse);
+    expect(asksForSpelling('Add who Calvin was'), isFalse);
+    expect(namesHandwriting('Correct my handwritten remark about locks'), isTrue);
+    expect(namesHandwriting('Korrigiere meine Handschrift'), isTrue);
+    expect(namesHandwriting('Write that down by the way'), isFalse);
+  });
+
+  test('a short correction right after a change', () {
+    for (final m in ['I did not want that in my note.', 'Das wollte ich nicht.', 'Shorter please, one sentence is enough.', 'No, I meant in the section about keys.', 'And the same for joins.', 'Under Transactions instead', 'Bitte etwas kürzer', 'Nein, unter Schlüssel', 'Plus court', 'Más corto', 'Più corto']) {
+      expect(correctsChange(m), isTrue, reason: m);
+    }
+    for (final m in ['I did not understand that.', 'No thanks', 'And why is that?', 'And what is a join', 'Thanks', 'Tell me more about joins', 'Nice', 'In the lecture, what was said', '']) {
+      expect(correctsChange(m), isFalse, reason: m);
+    }
+  });
+
   test('what only says to go on', () {
     for (final m in ['yes', 'Yes, please', 'go on', 'Go on with the rest', 'do it', 'ja bitte', 'mach weiter', 'oui', 'sí', 'vai avanti', 'continue']) {
       expect(goesOn(m), isTrue, reason: m);
@@ -60,11 +126,488 @@ void main() {
     }
   });
 
+  test('many ways to say it: requests in other words than add, change and delete, and questions that sound like them', () {
+    const requests = [
+    'Bring some order into this note with headings, but keep everything I wrote.', 'Structure this note.', 'Give this note a structure.', 'Give this section a better title.', //
+    'Get rid of the last paragraph.', 'Take out the line about locks.', 'Take the second sentence out.', 'Drop the last bullet point.', 'Cut this down to three sentences.', //
+    'Cut the last paragraph.', 'Include an example under Joins.', 'Start a new section about indexes.', 'Break this up into bullet points.', 'Break the long paragraph into two.', //
+    'Combine the two lists.', 'Join the two paragraphs.', 'Copy the first line to the end.', 'Fill in the missing definitions.', 'Fill the table with the values from above.', //
+    'Cross out the third task.', 'Check off the first to-do.', 'Check the box for sheet 3.', 'Untick free fall.', 'Leave out the example.', 'Spell out the abbreviations.', //
+    'Use headings in this note.', 'Group the bullet points by topic.', 'Separate the two topics with a heading.', 'Switch the first two lines.', 'Exchange the two sections.', //
+    'Flip the order of the list.', 'Alphabetise the list.', 'Note down that the exam is on Friday.', 'Jot down that the exam is on Friday.', 'Prepend a summary.', 'Polish this paragraph.', //
+    'Can the second paragraph be shorter?', 'Could you maybe shorten this?', "I'd like a heading above the list.", 'I want the list sorted.', 'I need a table of the three joins under Joins.', //
+    'There should be a heading above the list.', 'The title should be Databases II.', 'This paragraph needs to be shorter.', 'My note needs headings.', 'Bring Ordnung in die Notiz.', //
+    'Bring die Liste in die richtige Reihenfolge.', 'Strukturiere die Notiz.', 'Teile den Absatz in zwei.', 'Fasse die beiden Listen zusammen und schreib sie unter Joins.', //
+    'Streich den letzten Satz.', 'Streiche die Zeile über Locks.', 'Nimm sie raus.', 'Die Hausaufgaben sind erledigt, nimm sie raus.', 'Hak die erste Aufgabe ab.', 'Pack die Definition unter Keys.', //
+    'Notiere, dass die Prüfung am Freitag ist.', 'Gib der Notiz einen besseren Titel.', 'Ich möchte eine Überschrift über der Liste.', 'Der Titel soll Datenbanken heissen.', //
+    'Mach daraus eine Liste.', "Mets de l'ordre dans cette note.", 'Structure cette note.', 'Enlève la dernière phrase.', 'Barre la dernière tâche.', 'Coche la première tâche.', //
+    'Donne un meilleur titre à cette note.', 'Regroupe les points par thème.', 'Pon orden en esta nota.', 'Estructura esta nota.', 'Marca la primera tarea.', 'Tacha la última línea.', //
+    'Junta las dos listas.', 'Dale un título mejor.', 'Metti ordine in questa nota.', 'Struttura questa nota.', 'Unisci le due liste.', 'Dividi il paragrafo in due.', 'Spunta il primo compito.', //
+    'Dai un titolo migliore a questa nota.', 'Get rid of the empty lines.', 'Take the example out of the first section.', 'Cut the introduction a bit.', 'Drop the second heading.', //
+    'Merge both lists into one.', 'Give each section a short title.', 'Put this in order please.', 'Could you perhaps move the table up?', 'The list is wrong, correct it.', //
+    "That's outdated, delete it.", "I'd like a short summary section at the top of my note.", 'I want this paragraph shorter.', 'My notes need more structure.', 'The second heading should be called Indexes.', //
+    'Break this into three paragraphs.', 'Split it into two sections.', 'Copy the definition below the table.', 'Check the box next to sheet 4.', 'Leave out the last sentence.', //
+    'Swap the first and the last row.', 'Bitte bring die Punkte in eine sinnvolle Reihenfolge.', 'Der zweite Absatz ist zu lang, kürze ihn.', 'Lass den letzten Satz weg.', //
+    'Gib dem Abschnitt eine Überschrift.', 'Teil die Notiz in zwei Abschnitte auf.', 'Ich brauche eine Tabelle unter dem ersten Absatz.', 'Kannst du vielleicht die Liste sortieren?', //
+    'Sépare la note en deux sections.', 'Donne un titre à chaque section.', 'Le titre est faux, corrige-le.', 'Divide la nota en dos secciones.', 'Ponle un título a la nota.', //
+    'Está mal, corrígelo.', 'Dividi la nota in due sezioni.', 'Il titolo è sbagliato, correggilo.', 'Take the second bullet out, it is wrong.', 'Get rid of everything below the table.', //
+    'Give the note a proper structure.', 'Bring the two definitions together under Keys.', 'The dates are wrong, fix them.', "I'd like another heading before the exam part.", //
+    'This section needs a title.', 'Break the text into short paragraphs.', 'Perhaps move the summary to the top.', 'Fill in the gaps in the table.', 'Could the title be shorter?', //
+    'Structure this page a bit better.', 'Die Liste ist durcheinander, sortiere sie.', 'Nimm den zweiten Punkt raus.', 'Gib jedem Kapitel eine Überschrift.', 'Bring bitte Ordnung in das Ganze.', //
+    'Streich alles, was doppelt ist.', "Mets les points dans l'ordre.", 'La liste est fausse, corrige-la.', 'Pon la tabla debajo del título.', 'Dai un titolo a questa sezione.',
+    ];
+    const more = ['Fill in the missing translations.', 'Fill out the table.', 'Complete the definitions.'];
+    expect([for (final r in more) if (!asksForChange(r)) r], isEmpty);
+    const questions = [
+    'Bring me up to speed on joins.', 'What does this bring?', 'Give me an example of a join.', 'Give me a summary.', 'Give an example of a left join.', 'Give the definition of a primary key.', //
+    'Take me through the proof.', 'Take a look at my solution.', 'Take the first formula: why is it squared?', 'Drop me a hint.', 'Break it down for me.', 'Break this down for me, please.', //
+    'Break down the proof.', 'Use the formula to find s for t = 3.', 'Use an example to explain joins.', 'Use simple words.', 'Check my solution.', 'Check the worked example.', //
+    'Check this for mistakes.', 'Combine the two formulas, what do you get?', 'Compare the two lists.', 'Group theory: what is a normal subgroup?', 'Structure of a cell?', //
+    'Structure and function of the membrane', 'Note that I have not had integrals yet. What is this?', 'Note taking tips?', 'Cut to the chase.', 'Include sources in your answer.', //
+    'Leave the maths out and explain it simply.', 'Start with the basics.', 'Start a quiz.', 'Start from the definition and explain it.', 'Fill me in on what I missed.', 'Clarify the second sentence.', //
+    'Spell it out for me.', 'Switch to German.', 'Switch statements in Java?', 'I need help with joins.', 'I need an explanation of joins.', 'I want to understand joins.', //
+    "I'd like an example.", 'I want a simple explanation.', 'Should there be a heading above the list?', 'Why does this paragraph need to be shorter?', 'The exam is on Friday.', //
+    'The answer should be 5, right?', 'What should the title be?', 'What needs to be in the summary?', 'My note says 40 m, is that right?', 'Can the primary key be empty?', //
+    'Could the table have no key?', 'Can a list be sorted in linear time?', 'Join the tables orders and customers: what is the SQL?', 'Copy that.', 'Teile und herrsche: was ist das?', //
+    'Teile mir mit, wann die Prüfung ist.', 'Gib mir ein Beispiel.', 'Gib ein Beispiel für einen Join.', 'Gib die Definition von Zelle.', 'Nimm an, t = 3. Was ist s?', 'Nimm die erste Formel: was bedeutet a?', //
+    'Notiere ich das richtig?', 'Ich möchte wissen, was ein Join ist.', 'Ich möchte ein Beispiel.', 'Was soll der Titel sein?', 'Soll der Titel kürzer sein?', 'Bring mir Joins bei.', //
+    'Bring mich auf den neuesten Stand.', 'Struktur der Zelle?', 'Pack das Thema einfach an, wo fange ich an?', 'Donne-moi un exemple.', 'Donne un exemple de jointure.', 'Structure de la cellule ?', //
+    "Note de cours, c'est quoi le thème ?", 'Compare les deux listes.', 'Dame un ejemplo.', 'Da un ejemplo de join.', 'Estructura de la célula?', 'Marca la diferencia: ¿qué es un join?', //
+    'Dammi un esempio.', 'Struttura della cellula?', 'Dai, spiegami i join.', 'Compara las dos listas.', 'Take the last paragraph and explain it to me.', 'Take each point and quiz me on it.', //
+    'Leave the note as it is, just answer: what is a key?', 'Break the definition down for me.', 'Break the second paragraph down so I understand it.', 'Include an example in your explanation.', //
+    'Include the page number in the answer.', 'Copy, thanks!', 'Combine these ideas into an explanation.', 'Separate chaining or open addressing, which is faster?', 'Cut elimination: what is it?', //
+    'Drop the formalities and tell me the point.', 'Fill me in on the last chapter.', 'Group these words by meaning for me?', 'I need a list of topics to study.', 'I need the definition of entropy.', //
+    'I want a table that compares the joins.', 'I need an example of this.', 'I want to be better at maths.', 'The title of my note is confusing me.', 'This paragraph should be about osmosis, is it?', //
+    'The first line is the definition.', 'The note must be from last week.', 'My note is missing something, what is it?', 'Can the list be empty?', 'Can the first line be true?', //
+    'Start the next topic.', 'Start a new topic: what is entropy?', 'Give the title of the book.', 'Give me the title of section 2.', 'Give each step of the proof.', 'Give this some thought: why is it negative?', //
+    'Get order of magnitude right: is it 10^3?', 'In a B-tree, split the root, then what happens?', 'When a node is full, split it, but which key goes up?', 'If I move the charge, the field changes. Why?', //
+    'To solve it, move the 3 to the other side. Did I get that right?', 'You said I should delete the node, move it up, and rebalance.', 'So I just remove the minus, add it back, and that is it.', //
+    'Teile den Kuchen in 8 Stücke, wie viel bekommt jeder?', 'Teil 2 verstehe ich nicht.', 'Bring die Gleichung in die Normalform: wie geht das?', 'Bring das bitte auf den Punkt.', //
+    'Lass uns weitermachen.', 'Lass mich raten, 5?', 'Nimm den ersten Satz und erkläre ihn.', 'Ich brauche ein Beispiel.', 'Ich brauche eine Erklärung.', 'Ich möchte eine Liste der Themen.', //
+    'Der Titel sagt mir nichts.', 'Der zweite Absatz ist zu schwer.', 'Gib mir die Definition.', 'Gib der Reihe nach alle Schritte an.', 'Die Formel stimmt, oder?', 'Marque de politesse ?', //
+    "Donne la définition d'une clé.", 'Coupe le son.', 'Combine les deux idées dans ton explication.', 'Complète ma phrase : la cellule est...', 'Divide 12 entre 4.', 'Combina las dos ideas y explícamelo.', //
+    'Da la definición de clave.', 'Dividi 12 per 4.', 'Dai la definizione di chiave.', 'Completa: la cellula è...', 'Copia conforme cosa significa?', 'Structure my learning for this week.', //
+    'Exchange rates: how do they work?', 'Polish notation, what is that?', 'Flip a coin 3 times: what is the chance of 3 heads?', 'Take the second bullet, what does it mean?', //
+    'Take a guess.', 'Leave it, next question.', 'Leave that out of the discussion: is light a wave?', "The dates are wrong, aren't they?", 'The result is negative, why?', //
+    'The proof is long, can you explain the idea?', 'The lecture was fast, so explain it slowly.', 'That is hard, tell me more.', 'This is wrong, right?', 'It is clear now, thanks.', //
+    'The cell has a nucleus, what else?', 'Bring an example.', 'Put simply, what is entropy?', 'Get to the point.', 'Fill in the blank: the powerhouse of the cell is...', //
+    'Give me three titles for my essay.', 'Give the first three steps.', 'Could the answer be shorter?', 'Can the explanation be simpler?', 'Break it into steps for me: how do I integrate this?', //
+    'I would like to see the proof.', 'I need to finish this section today.', 'I need this explained.', 'I want the short version.', 'Die Formel ist lang, was bedeutet sie?', //
+    'Das ist schwer, erklär es nochmal.', 'Das ist falsch, oder?', 'Nimm einfach an, dass x positiv ist.', 'Gib mir einen Tipp.', 'Gib mir einen Titel für den Aufsatz.', 'Bring mir den ersten Abschnitt näher.', //
+    "C'est difficile, explique encore.", 'Donne-moi un titre pour mon exposé.', 'La fórmula es larga, qué significa?', 'Es difícil, explícalo otra vez.', 'È difficile, spiegalo ancora.', //
+    'Dammi la definizione.',
+    ];
+    expect([for (final r in requests) if (!asksForChange(r)) r], isEmpty, reason: 'these ask for a change');
+    expect([for (final q in questions) if (asksForChange(q)) q], isEmpty, reason: 'these do not');
+  });
+
   test('the change that is suggested asks for one in every language', () {
     for (final english in ['Fix the spelling mistakes', 'Make a note that sums up my notes about exams']) {
       for (final words in [english, germanTexts[english]!, frenchTexts[english]!, spanishTexts[english]!, italianTexts[english]!]) {
         expect(asksForChange(words), isTrue, reason: words);
       }
     }
+  });
+
+  test('the many short ways to ask for a change, and what sounds like them', () {
+    const requests = [
+      r'Trag noch eine Messung ein: 60 °C, 4,8 s.',
+      r'Trag die Messung bei 60 °C ein.',
+      r'Trage bitte noch den Wert 4,8 ein',
+      r'Häng unten noch einen Satz an.',
+      r'Bau noch ein Beispiel ein.',
+      r'Nimm den Punkt mit auf.',
+      r'Füg noch eine Zeile hinzu.',
+      r'Mach noch eine Zeile dazu.',
+      r'Setz noch ein Fragezeichen dahinter.',
+      r'Lösch noch die letzte Zeile.',
+      r'Tausch die beiden Abschnitte.',
+      r'Tausche Zeile 2 und 3.',
+      r'Hak den zweiten Punkt ab.',
+      r'Rück die Unterpunkte ein.',
+      r'Kürz den zweiten Absatz.',
+      r'Fass den zweiten Absatz kürzer.',
+      r'Formulier den ersten Satz um.',
+      r'Formuliere das förmlicher.',
+      r'Stell den Absatz an den Anfang.',
+      r'Schieb das nach oben.',
+      r'Verschieb die Aufgabe ans Ende.',
+      r'Ersetz Kinder durch Schüler.',
+      r'Ergänz das Datum.',
+      r'Übersetz die Notiz ins Englische, direkt in der Notiz.',
+      r'Die Messung bei 40 °C stimmt nicht, es waren 12,5 Sekunden.',
+      r'Der Wert ist falsch, richtig ist 12,5.',
+      r'Das Datum ist falsch, die Prüfung ist am 18. April.',
+      r'The value at 40 degrees is wrong, it was 12.5 seconds.',
+      r'The date is wrong, it should be 18 April.',
+      r'My exam date is not right, it is on the 18th.',
+      r'The exam has moved to 18 April, update that.',
+      r'Log another measurement: 60 degrees, 4.8 s.',
+      r'Enter 4.8 seconds for 60 degrees.',
+      r'Record that the exam is on Friday.',
+      r'Give me one more row in the table for 60 degrees.',
+      r'Stick a heading on top.',
+      r'Throw out the last bullet.',
+      r'Drop the last bullet.',
+      r'Shift the table down below the text.',
+      r'Pull the summary up to the top.',
+      r'Tack on a sentence about buses.',
+      r'Slot in an example after the first rule.',
+      r'Trim the second paragraph.',
+      r'Tighten up the second paragraph.',
+      r'Flesh out the second paragraph.',
+      r'Turn it into bullets.',
+      r'Lowercase the headings.',
+      r'Double the space between the paragraphs.',
+      r"La date est fausse, c'est le 18 avril.",
+      r'Complète le tableau.',
+      r'Rajoute une ligne.',
+      r'Échange les deux paragraphes.',
+      r'Coupe la dernière phrase.',
+      r'La fecha está mal, es el 18 de abril.',
+      r'Añade otra fila.',
+      r'Completa la tabla.',
+      r'Intercambia los dos párrafos.',
+      r'La data è sbagliata, è il 18 aprile.',
+      r'Completa la tabella.',
+      r'Scambia i due paragrafi.',
+      r'Schreib noch das Datum dazu.',
+      r'Lösch das wieder.',
+      r'Mach den Titel grösser.',
+      r'Ergänz bei Keys noch ein Beispiel.',
+      r'Ersetz a durch g.',
+      r'Verschieb das unter Joins.',
+      r'Trag den 17. April als Prüfungstermin ein.',
+      r'Häng das ans Ende.',
+      r'Pack das Beispiel in den ersten Abschnitt.',
+      r'Schreib das um.',
+      r'Schreib den zweiten Absatz neu.',
+      r'Mach daraus eine Liste.',
+      r'Mach zwei Absätze draus.',
+      r'Kürz das.',
+      r'Übernimm das in die Notiz.',
+      r'Füge das in die Notiz ein.',
+      r'Das soll in die Notiz.',
+      r'Das kommt unter Joins.',
+      r'Das gehört unter Joins.',
+      r'Der Titel fehlt noch, schreib einen.',
+      r'In der Tabelle fehlt 60 °C, trag es ein.',
+      r'Ich brauche noch eine Spalte für Kelvin.',
+      r'Bitte alles auf Deutsch.',
+      r'Kannst du die Tabelle ergänzen?',
+      r'Könntest du das etwas kürzer machen?',
+      r'The table is missing a row for 60 degrees, add it.',
+      r'This belongs under Joins.',
+      r'That should go under Joins.',
+      r'Can you put that in my notes?',
+      r'Save that to my note.',
+      r'Save this in the note.',
+      r'Include that in the note.',
+      r'Copy your answer into the note.',
+      r'Paste that below the table.',
+      r'I need another column for kelvin.',
+      r'We need a heading here.',
+      r'Could you spell check this?',
+      r'Spellcheck my note.',
+      r'Bold the key terms.',
+      r'Make the key terms bold.',
+      r'Color the headings.',
+      r'Wrap up the note with a conclusion.',
+      r'End the note with a question.',
+      r'Start the note with a definition.',
+      r'Begin the note with a short summary.',
+      r'Fill the empty cells.',
+      r'Remove everything after the table.',
+      r'Empty the note.',
+      r'Clear the page.',
+      r'Wipe the note.',
+      r'Keep only the first section.',
+      r'Keep only the headings.',
+      r'Leave only the formulas.',
+      r'Cut it down to half.',
+      r'Halve the text.',
+      r'Change kids to pupils.',
+      r'Kids should be pupils everywhere.',
+      r'Mets ça dans la note.',
+      r"Note que l'examen est vendredi.",
+      r'Il manque une ligne, ajoute-la.',
+      r'Ponlo en la nota.',
+      r'Pasa esto a la nota.',
+      r'Mettilo nella nota.',
+      r'Salva questo nella nota.',
+      r'Schreib unter die Tabelle, dass die Messung bei 40 °C ungenau war.',
+      r'Lass die letzte Zeile weg.',
+      r'Nimm die letzte Zeile raus.',
+      r'Mach die Tabelle schöner.',
+      r'Mach das übersichtlicher.',
+      r'Mach das Ganze übersichtlicher.',
+      r'Bring das in eine Tabelle.',
+      r'Setz das Datum oben hin.',
+      r'Setz die Überschrift eine Stufe tiefer.',
+      r'Dreh die Reihenfolge um.',
+      r'Fass die beiden Listen zusammen zu einer.',
+      r'Trenn die beiden Themen.',
+      r'Teil den Absatz auf.',
+      r'Nummerier die Schritte.',
+      r'Nummeriere die Schritte.',
+      r'Streich den letzten Satz.',
+      r'Korrigier meine Rechtschreibung.',
+      r'Verbesser die Grammatik.',
+      r'Mir fehlt noch ein Fazit, schreib bitte eins.',
+      r'Schreib mir das in die Notiz.',
+      r'Kannst du das eintragen?',
+      r'Kannst du mir das reinschreiben?',
+      r'Kannst du noch 60 °C eintragen?',
+      r'Könntest du die Überschriften einheitlich machen?',
+      r'Es heisst Massenwirkungsgesetz, nicht Massengesetz. Korrigier das.',
+      r'Statt a soll da g stehen.',
+      r'Number the steps.',
+      r'Group the words by topic.',
+      r'Reverse the order.',
+      r'Split the list by topic.',
+      r'Merge both lists.',
+      r'Take the last line out.',
+      r'Take that back.',
+      r'Put it back.',
+      r'Bring back the old version.',
+      r'Undo that.',
+      r'Go back to the previous version.',
+      r'I want this as a table with two columns.',
+      r'The section about transactions should come first.',
+      r'Der Abschnitt über Transaktionen soll an den Anfang.',
+      r'Ich hätte das gern als Tabelle.',
+      r'Actually, go back to how it was at the very beginning.',
+      r'Put everything back to the way it was.',
+      r'Mach alles wieder so wie am Anfang.',
+      r'Set the title to Kinetics.',
+      r'Title it Kinetics.',
+      r'Give it a title.',
+      r'Make a table out of this.',
+      r'Summarise the section in one line below it.',
+      r'Add on to that.',
+      r'Write that down.',
+      r'Put in the date.',
+      r'Fix up the table.',
+      r'Can you jot that down for me?',
+      r'Would you mind adding the date?',
+      r"I'd like you to add the date.",
+      r'I want the date at the top.',
+      r'It should say g, not a.',
+      r'Use g instead of a.',
+      r'Use commas instead of points.',
+      r"Don't forget to add the date.",
+      r'Everything in English, please.',
+      r'Translate the note into English.',
+      r'Translate the whole note.',
+      r'Mets la date en haut.',
+      r'Remets comme avant.',
+      r'Reviens à la version précédente.',
+      r'Peux-tu numéroter les étapes ?',
+      r'Vuelve a la versión anterior.',
+      r'Numera los pasos.',
+      r'Numera i passaggi.',
+      r'Torna alla versione precedente.',
+      r'Kannst du unter Joins noch was zu Cross Joins schreiben?',
+      r'Mach die Notiz fertig.',
+      r'Schreib den Satz zu Ende.',
+      r'Ändere 40 auf 45.',
+      r'Mach aus 40 eine 45.',
+      r'Lösche alles unter Auswertung.',
+      r'Räum die Notiz auf.',
+      r'Sortier die Vokabeln nach dem Alphabet.',
+      r'Gib den Abschnitten Überschriften.',
+      r'Füge nach jedem Absatz eine Leerzeile ein.',
+      r'Korrigiere nur die Kommas.',
+      r'Schreib alles gross.',
+      r'Mach die Formeln schöner.',
+      r'Mach eine Checkliste aus den Aufgaben.',
+      r'Die Überschrift soll "Kinetik" heissen.',
+      r'Die letzte Zeile kann weg.',
+      r'Der letzte Absatz kann raus.',
+      r'Das Wort Joins bitte fett.',
+      r'Alle Überschriften fett.',
+      r'Bitte einen Titel.',
+      r'Noch ein Beispiel unter Joins, bitte.',
+      r'Change 40 to 45.',
+      r'Make 40 into 45.',
+      r'The last line can go.',
+      r'You can delete the last line.',
+      r'Remove the part about buses.',
+      r'Finish the sentence at the end.',
+      r'Finish my note.',
+      r'Complete the table.',
+      r'Correct only the commas.',
+      r'Put everything about joins together.',
+      r'Put a line between the sections.',
+      r'Write a summary at the end.',
+      r'Write three questions below my notes.',
+      r'Add what we just discussed.',
+      r'Add your explanation to the note.',
+      r'Work that into the note.',
+      r'Weave that into the second paragraph.',
+      r'Append the result.',
+      r'Turn the tasks into a checklist.',
+      r'Mark the homework as done.',
+      r'Highlight the definitions.',
+      r'Underline the key terms.',
+      r'Rename section two.',
+      r'A title, please.',
+      r'One more example under Joins, please.',
+      r'All headings bold.',
+      r'Bold headings please.',
+      r"Ajoute ce qu'on vient de dire.",
+      r'Tu peux supprimer la dernière ligne.',
+      r'Mets les titres en gras.',
+      r'La dernière ligne peut partir.',
+      r'Termine la phrase.',
+      r'Pon los títulos en negrita.',
+      r'Quita la última línea.',
+      r'Termina la frase.',
+      r'Metti i titoli in grassetto.',
+      r'Finisci la frase.',
+    ];
+    const questions = [
+      r'Is the value at 40 degrees wrong?',
+      r'Stimmt die Messung bei 40 °C nicht?',
+      r'Your answer is wrong, it was 1517.',
+      r'Deine Antwort stimmt nicht, es war 1517.',
+      r'Was that wrong, or should it be 18?',
+      r'Trägt die Messung etwas bei?',
+      r'Tausch mit mir Ideen aus?',
+      r'Was trägt das Subjekt ein?',
+      r'Give me one more example.',
+      r'Enter the Dragon, what is that film about?',
+      r'Record types in Pascal, how do they work?',
+      r'Nimm an, es sind 60 Grad. Was passiert?',
+      r'Stell dir vor, es sind 60 Grad.',
+      r'Fass den zweiten Absatz zusammen.',
+      r'Bau mir eine Eselsbrücke.',
+      r'Trim functions in Excel, what do they do?',
+      r'Drop rate, what is it?',
+      r'Shift registers: how do they work?',
+      r'The theory is wrong, is it not?',
+      r'I think that is wrong, why is it 40?',
+      r"Ta réponse est fausse, c'est 1517.",
+      r'Tu respuesta está mal, es 1517.',
+      r'La tua risposta è sbagliata, è il 1517.',
+      r'Coupe du monde 1998, qui a gagné ?',
+      r'Mach mir ein Beispiel.',
+      r'Nimm mich zum Thema Joins dran.',
+      r'Häng ich da vom Subjekt ab?',
+      r'Formulier mir eine Frage dazu.',
+      r'Nothing is wrong, it was a question.',
+      r'Was gehört unter Joins?',
+      r'Gehört das unter Joins?',
+      r'Das kommt in der Prüfung, oder?',
+      r'Das kommt mir bekannt vor.',
+      r'What should go under Joins?',
+      r'Should that go under Joins?',
+      r'What belongs under Joins?',
+      r'I need another example.',
+      r'I need help with joins.',
+      r'Ich brauche noch ein Beispiel.',
+      r'Ich brauche Hilfe.',
+      r'Keep it short: what is a join?',
+      r'Keep only to the note: what is a join?',
+      r'Clear, thanks.',
+      r'Is the page clear?',
+      r'End of the war: when?',
+      r'Start with the first question.',
+      r'Start with joins.',
+      r'Begin with an easy question.',
+      r'Fang mit den Joins an.',
+      r'Fang an.',
+      r'Wrap up: what did we learn?',
+      r'Save the date, what does it mean?',
+      r'How do I save a note?',
+      r'Color theory, what is it?',
+      r'We need to know this for the exam.',
+      r'Note the difference: which is faster?',
+      r'What does the empty cell mean?',
+      r'Kannst du die Tabelle erklären?',
+      r'Könntest du das etwas genauer erklären?',
+      r'Keep going.',
+      r'Half of the text is about what?',
+      r'Which kids should be pupils?',
+      r'Pasa algo si el valor es cero?',
+      r'Kids should be in school at eight, what do you think?',
+      r'This belongs to which topic?',
+      r'Was steht unter der Tabelle?',
+      r'Lass uns üben.',
+      r'Lass uns mit den Joins anfangen.',
+      r'Fass die Notiz zusammen.',
+      r'Fass das zusammen.',
+      r'Fehlt noch etwas?',
+      r'Kannst du mir das erklären?',
+      r'Kannst du mich abfragen?',
+      r'Setzen wir das Thema fort?',
+      r'Mach weiter mit der nächsten Frage.',
+      r'Mach es mir einfacher zu verstehen.',
+      r'Dreht sich die Erde um die Sonne?',
+      r'Number of rows?',
+      r'Group theory, what is it?',
+      r'Reverse proxies, what are they for?',
+      r'Take me through the steps.',
+      r'Take the derivative of x squared.',
+      r'Take a guess.',
+      r'Go back to the previous question.',
+      r'I need a table of this for tomorrow, what would you put in it?',
+      r'The section about joins should be in the exam, right?',
+      r'Get to how it was discovered.',
+      r'Wie war es am Anfang?',
+      r'Was it like that at the beginning?',
+      r'Go back to what you said about joins.',
+      r'Use simple words.',
+      r'Use an example.',
+      r'Use less jargon.',
+      r'Would you mind explaining that?',
+      r"I'd like you to explain the date.",
+      r'I want to understand the date.',
+      r'Set theory: what is a union?',
+      r'Translate "la maison".',
+      r'Translate this sentence for me: la maison est grande.',
+      r'What would it look like in English?',
+      r'In English, please.',
+      r'Auf Deutsch bitte.',
+      r'It says g, not a, why?',
+      r'Peux-tu expliquer les étapes ?',
+      r'Reviens à la question précédente.',
+      r'Vuelve a explicarlo.',
+      r'Torna alla domanda precedente.',
+      r'Bring me up to speed.',
+      r'Give me a title idea.',
+      r'Give me a hint.',
+      r'Kannst du mir noch was zu Cross Joins sagen?',
+      r'Gib mir ein Beispiel.',
+      r'Gib mir die Formel.',
+      r'Noch ein Beispiel bitte.',
+      r'Noch eine Frage bitte.',
+      r'Alle Formeln?',
+      r'Kann die letzte Zeile weg?',
+      r'Kann man die Formel kürzen?',
+      r'Darf ich das kürzen?',
+      r'Can the last line go?',
+      r'Can I delete the last line?',
+      r'Should I add an example?',
+      r'Do I have to change 40 to 45?',
+      r'How do I make a checklist?',
+      r'One more example, please.',
+      r'Another question, please.',
+      r'Same question for joins.',
+      r'Finish: what is next?',
+      r'Mark Twain wrote what?',
+      r'Work out the average.',
+      r'Work through it with me.',
+      r'Complete sentences or bullet points in the exam?',
+      r'What can go wrong?',
+      r'You can explain it.',
+      r'You can ask me now.',
+      r"Tu peux m'expliquer ?",
+      r'Puedes explicar la última línea?',
+      r'Mi puoi spiegare la frase?',
+      r'Termina con una pregunta?',
+    ];
+    expect([for (final r in requests) if (!asksForChange(r)) r], isEmpty, reason: 'these ask for a change');
+    expect([for (final q in questions) if (asksForChange(q)) q], isEmpty, reason: 'these do not');
   });
 }

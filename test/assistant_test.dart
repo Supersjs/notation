@@ -10,6 +10,7 @@ import 'package:notes/ai/origin.dart' show plainCitations;
 import 'package:notes/ai/ai_image_util.dart';
 import 'package:notes/ai/ai_prompt.dart';
 import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/ai_texts.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/document_index.dart';
 import 'package:notes/ai/note_agent.dart';
@@ -42,6 +43,9 @@ class _Provider extends ChangeNotifier implements TextModelProvider, ContextSize
   Completer<void>? hold;
   Object? failWith;
 
+  /// How many answers come back with nothing in them first.
+  int empty = 0;
+
   @override
   String get id => 'fake';
   @override
@@ -58,6 +62,10 @@ class _Provider extends ChangeNotifier implements TextModelProvider, ContextSize
   Future<String> complete(AiPrompt prompt, {int maxTokens = 256, void Function(String partial)? onPartial, AiCancel? cancel}) async {
     prompts.add(prompt);
     if (failWith != null) throw failWith!;
+    if (empty > 0) {
+      empty--;
+      return '';
+    }
     var shown = '';
     for (final w in answer.split(' ')) {
       if (cancel?.cancelled ?? false) break;
@@ -246,6 +254,14 @@ void main() {
       expect(chat.busy, isFalse);
     });
 
+    test('an answer that comes back empty is asked for once more', () async {
+      provider.empty = 1;
+      await chat.ask('When is the final exam?');
+      expect(chat.messages.last.failed, isFalse);
+      expect(chat.messages.last.text, 'It is about entropy (p. 1).');
+      expect(provider.prompts, hasLength(2));
+    });
+
     test('the answer is checked against the passages it names', () async {
       final cited = _Provider(answer: 'The final exam takes place on 20 June [Page 41].');
       final one = AssistantChat(ai: AiService(providers: [cited]), index: () async => longDocument());
@@ -296,10 +312,10 @@ void main() {
       // all of it fits, and goes first in the conversation
       expect(big.prompts.single.history.first.text, contains('Filler text about nothing in particular on page 2.'));
 
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 13; i++) {
         await c.ask('question $i');
       }
-      expect(big.prompts.last.history.length, lessThanOrEqualTo(12)); // the note, its answer and what was said
+      expect(big.prompts.last.history.length, lessThanOrEqualTo(22)); // the note, its answer and what was said
       expect(big.prompts.last.history.first.fromUser, isTrue);
     });
 
@@ -337,6 +353,13 @@ void main() {
   });
 
   group('what the assistant reads for a question', () {
+    test('a page without text in a long note gives nothing, and does not fail', () {
+      final long = List.filled(400, 'The table has many rows, and each of them has a key.').join('\n\n');
+      final doc = DocumentIndex([...chunkText('Page 1', 0, long), ...chunkText('Page 3', 2, long)]);
+      expect(doc.select('', 3000, focus: const QuestionFocus(QuestionScope.pages, [1])).text, isEmpty);
+      expect(doc.select('', 3000, focus: const QuestionFocus(QuestionScope.pages, [1, 2])).text, contains('Page 3'));
+    });
+
     test('a question names its pages, "this page" is the one looked at, a summary is about everything', () {
       expect(focusOf('Summarize page 12', pageCount: 30).pages, [11]);
       expect(focusOf('What do pages 3-5 say?', pageCount: 30).pages, [2, 3, 4]);
@@ -456,6 +479,34 @@ void main() {
       expect(c.messages.first.refs.single.id, 'n1');
       await c.ask('And without a note');
       expect(provider.prompts.last.user, isNot(contains('Acids donate protons.')), reason: 'only for the question that names it');
+    });
+
+    test('a request that points back is told how the latest answer begins', () async {
+      final provider = _Provider(chars: 200000, answer: 'Magma rises because it is lighter than the rock.');
+      final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
+      await c.ask('How does a volcano erupt?');
+      await c.ask('Tell me more about that');
+      expect(provider.prompts.last.user, contains('begins: "Magma rises because'));
+      await c.ask('When is the final exam?');
+      expect(provider.prompts.last.user, isNot(contains('begins: "Magma')));
+    });
+
+    test('a conversation that goes on: the model is told so, and an answer that is cut says so', () async {
+      final provider = _Provider(chars: 200000, answer: 'word ' * 1000);
+      final c = AssistantChat(ai: AiService(providers: [provider]), index: () async => longDocument());
+      await c.ask('First?');
+      expect(provider.prompts.last.user, isNot(contains(AiTexts.chatAbove.standard)));
+      for (final q in ['Second?', 'Third?', 'Fourth?', 'Fifth?', 'Sixth?']) {
+        await c.ask(q);
+      }
+      expect(provider.prompts.last.user, contains(AiTexts.chatAbove.standard));
+      expect(provider.prompts.last.user, endsWith('Question: Sixth?'));
+      final said = [for (final t in provider.prompts.last.history.skip(2)) if (!t.fromUser) t.text];
+      expect(said, hasLength(5));
+      expect(said.last.length, greaterThan(4900));
+      expect(said.first, endsWith(AiTexts.answerCut.standard));
+      // (what is given in all stays within bounds)
+      expect(said.fold<int>(0, (sum, s) => sum + s.length), lessThan(24000));
     });
 
     test('the newest answer is given whole in the history, older ones shortened', () async {

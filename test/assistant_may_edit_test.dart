@@ -147,6 +147,74 @@ void main() {
     expect(asking(c), isEmpty);
   });
 
+  test('a change that did not work is never told as done: the model is told once that nothing changed', () async {
+    // (this note cannot replace text: the call fails)
+    AiToolReply replace(String id) => AiToolReply('', [_c(id, 'note_replaceText', {'find': 'nucleus', 'replacement': 'core'})]);
+    model.replies.addAll([replace('1'), const AiToolReply('I replaced it.', []), const AiToolReply('It was not replaced: it cannot be done here.', [])]);
+    final c = chat();
+    await c.ask('Replace nucleus with core');
+    expect(c.messages.last.text, 'It was not replaced: it cannot be done here.');
+    expect(model.prompts.last.user, contains('still as it was'));
+    // (once only, and not when a change worked)
+    model.replies.addAll([replace('2'), AiToolReply('', [_c('3', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is changed.', [])]);
+    await c.ask('Replace nucleus with core, also in the title');
+    expect(c.messages.last.text, 'The title is changed.');
+    expect(model.replies, isEmpty);
+  });
+
+  test('"Done" without any change is not believed: the model is told once that nothing was done, and can still do it', () async {
+    model.replies.addAll([const AiToolReply('Done. I renamed it.'), AiToolReply('', [_c('1', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is Core now.')]);
+    final c = chat();
+    await c.ask('Rename this note to Core');
+    expect(api.did, ['title Core']);
+    expect(c.messages.last.text, 'The title is Core now.');
+    // (once only: an answer that needs no change stands, and one that says nothing the second time keeps the first)
+    model.replies.addAll([const AiToolReply('There is nothing to correct.'), const AiToolReply('')]);
+    await c.ask('Correct the title');
+    expect(c.messages.last.text, 'There is nothing to correct.\n\n(Nothing was changed.)');
+    expect(c.messages.last.failed, isFalse);
+    expect(model.replies, isEmpty);
+    // (a question back is an answer)
+    model.replies.add(const AiToolReply('Which title do you want?'));
+    await c.ask('Change the title');
+    expect(c.messages.last.text, 'Which title do you want?');
+    expect(model.replies, isEmpty);
+    expect(api.did, ['title Core']);
+  });
+
+  test('a call that is only written into the answer is not taken for done: the model is told once', () async {
+    model.replies.addAll([const AiToolReply('The title is Core now. (note.setTitle {"title": "Core"})'), AiToolReply('', [_c('1', 'note_setTitle', {'title': 'Core'})]), const AiToolReply('The title is Core now.')]);
+    final c = chat();
+    await c.ask('Rename this note to Core');
+    expect(api.did, ['title Core']);
+    expect(c.messages.last.text, 'The title is Core now.');
+    expect(model.replies, isEmpty);
+  });
+
+  test('a model that says nothing at all is asked once more, and only then it is an error', () async {
+    model.replies.addAll([const AiToolReply(''), const AiToolReply('They make ATP.')]);
+    final c = chat();
+    await c.ask('What do mitochondria do?');
+    expect((c.messages.last.text, c.messages.last.failed), ('They make ATP.', false));
+    model.replies.addAll([const AiToolReply(''), const AiToolReply('')]);
+    await c.ask('And what do ribosomes do?');
+    expect((c.messages.last.text, c.messages.last.failed), ('The model gave no answer.', true));
+    expect(model.replies, isEmpty);
+  });
+
+  test('an answer that was held back is not lost when only asking again failed', () async {
+    // (no second reply: the model throws, as a service at its limit does)
+    model.replies.add(const AiToolReply('Mitochondria make ATP.'));
+    final c = chat();
+    await c.ask('Write down what mitochondria do');
+    expect(model.prompts, hasLength(2));
+    expect(c.messages.last.text, 'Mitochondria make ATP.\n\n(Nothing was changed.)');
+    expect(c.messages.last.failed, isFalse);
+    // (with nothing held back it is an error as before)
+    await c.ask('Rename this note to Core');
+    expect(c.messages.last.failed, isTrue);
+  });
+
   test('three tasks are one card, and each runs with its own result', () async {
     model.replies.addAll([
       AiToolReply('', [for (var i = 1; i <= 3; i++) _c('$i', 'tasks_add', {'title': 'T$i'})]),

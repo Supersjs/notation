@@ -5,11 +5,13 @@ import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../util/request_meter.dart';
 import '../data/settings_repository.dart';
 import '../sync/caldav_service.dart' show SecretStore;
 import 'ai_prompt.dart';
 import 'text_provider.dart';
 import '../l10n/language.dart';
+import '../util/user_message.dart';
 
 /// Where a provider of the OpenAI kind is, and what it is asked for. The key is
 /// not part of this: it lives in the platform keystore.
@@ -192,6 +194,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
   final Set<String> _noVision = {};
   final Set<String> _thinking = {};
 
+  /// Models that refuse to be told how much to think (Gemma at Google AI Studio).
+  final Set<String> _noEffort = {};
+
   static bool _isCutOffReason(Object? reason) {
     if (reason is! String) return false;
     final r = reason.toLowerCase();
@@ -259,6 +264,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     _keys[id] = key.trim();
     _noVision.remove('${clean.baseUrl}|${clean.model}');
     _thinking.remove('${clean.baseUrl}|${clean.model}');
+    _noEffort.remove('${clean.baseUrl}|${clean.model}');
     notifyListeners();
     await _persist();
     await _writeKey(id, _keys[id]!);
@@ -397,7 +403,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     try {
       final r = await dio.getUri<String>(url, options: Options(headers: headers, responseType: ResponseType.plain, validateStatus: (_) => true));
       final status = r.statusCode ?? 0;
-      if (status < 200 || status >= 300) throw StateError(_explain(status, r.data ?? ''));
+      if (status < 200 || status >= 300) throw AiServiceError(_explain(status, r.data ?? ''), status: status, retryAfter: status == 429 ? _retryAfter(r.headers.value('retry-after'), r.data ?? '') : null);
       return r.data ?? '';
     } on DioException catch (e) {
       throw StateError(tr('Could not reach {host}: {error}', {'host': url.host, 'error': e.message ?? e.error ?? e.type.name}));
@@ -520,7 +526,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
             }
             return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
           }
-          throw StateError(e2.message);
+          throw AiServiceError(e2.message, status: e2.status, retryAfter: e2.retryAfter);
         }
       }
       // (a model that cannot take tools says so: the caller then asks for the calls as text instead)
@@ -534,7 +540,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         }
         return _complete(prompt.withoutImages(), tools, maxTokens, onPartial, cancel);
       }
-      throw StateError(e.message);
+      throw AiServiceError(e.message, status: e.status, retryAfter: e.retryAfter);
     }
   }
 
@@ -546,6 +552,10 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       try {
         return await _ask(prompt, tools, limitName, maxTokens, onPartial, cancel);
       } on _Refused catch (e) {
+        if (e.status == 400 && RegExp(r'thinking.?(level|budget)|reasoning.?effort', caseSensitive: false).hasMatch(e.message) && _noEffort.add(_modelStamp)) {
+          attempt--; // asked again without it: not one of the tries after a 429
+          continue;
+        }
         if (e.status != 429 || attempt >= _retries) rethrow;
         final wait = e.retryAfter ?? Duration(seconds: 5 << attempt); // 5, 10, 20 s when the service does not say
         if (wait > _longestWait) rethrow;
@@ -601,6 +611,9 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       ];
 
   Future<AiToolReply> _ask(AiPrompt prompt, List<AiToolSpec> tools, String limitName, int maxTokens, void Function(String)? onPartial, AiCancel? cancel) async {
+    // (whoever counts the requests is told before each one, and may stop it by throwing. Here, before anything of the service or its key
+    // is read: nothing may be waited for between reading them and sending, or the key of one service could go to the address of another)
+    await aiRequestSending();
     // Google AI Studio: Gemini thinks before it answers (unseen, and nothing comes meanwhile), so it is asked to think little
     final gemini = config.chatUrl.host == 'generativelanguage.googleapis.com';
     final withThinkingRoom = gemini || _thinking.contains(_modelStamp);
@@ -608,7 +621,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
       'model': config.model,
       'stream': true,
       limitName: withThinkingRoom ? maxTokens + _geminiThinking : maxTokens,
-      if (gemini) 'reasoning_effort': 'low',
+      if (gemini && !_noEffort.contains(_modelStamp)) 'reasoning_effort': 'low',
       'messages': _messages(prompt),
       if (tools.isNotEmpty)
         'tools': [
@@ -683,7 +696,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (hasReasoningText(delta)) sawThinking = true;
         final piece = delta?['content'];
         if (piece is String && piece.isNotEmpty) {
-          if (piece.contains('<think>')) sawThinking = true;
+          if (piece.contains(_thoughtOpens)) sawThinking = true;
           text.write(piece);
           final shown = _withoutThinking(text.toString());
           if (shown.isNotEmpty) onPartial?.call(shown);
@@ -718,7 +731,7 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
         if (hasReasoningText(message)) sawThinking = true;
         final content = message['content'];
         if (content is String) {
-          if (content.contains('<think>')) sawThinking = true;
+          if (content.contains(_thoughtOpens)) sawThinking = true;
           text.write(content);
         }
         if (message['tool_calls'] is List) collect(message['tool_calls'] as List);
@@ -749,10 +762,13 @@ class OpenAiProvider extends ChangeNotifier implements TextModelProvider, Contex
     return AiToolCall(callId, name, const {}, error: 'The arguments were not a JSON object.', extra: extra);
   }
 
-  /// Models that think aloud put it in `<think>` tags; it is not part of the answer.
+  /// Models that think aloud put it in `<think>` tags (Gemma: `<thought>`); it is not part of the answer.
+  static final _thoughtOpens = RegExp('<(?:think|thought)>');
+  static final _thoughtWhole = RegExp(r'<(think|thought)>.*?</\1>', dotAll: true);
+
   static String _withoutThinking(String s) {
-    var out = s.replaceAll(RegExp(r'<think>.*?</think>', dotAll: true), '');
-    final open = out.indexOf('<think>');
+    var out = s.replaceAll(_thoughtWhole, '');
+    final open = out.indexOf(_thoughtOpens);
     if (open >= 0) out = out.substring(0, open); // still thinking
     return out.trimLeft();
   }

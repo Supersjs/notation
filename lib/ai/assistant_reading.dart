@@ -248,7 +248,7 @@ extension _Reading on AssistantChat {
         '${AiTexts.aboutSpoken.fill({'mark': spokenMark, 'example': said.chunks.first.where})} '
             '${'[$spokenMark'.allMatches(excerpts.text).length} of ${said.chunks.length} stretches of what was said are given.',
       if (excerpts.complete)
-        AiTexts.aboutComplete.fill()
+        (excerpts.text.trim().isEmpty && attached.isEmpty ? AiTexts.aboutEmpty : AiTexts.aboutComplete).fill()
       else if (focus.scope == QuestionScope.whole)
         AiTexts.aboutTooLong.fill()
       else if (focus.scope == QuestionScope.pages)

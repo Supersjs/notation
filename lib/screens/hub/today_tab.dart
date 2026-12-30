@@ -302,7 +302,7 @@ class _HubTodayTabState extends State<HubTodayTab> {
       ]..sort((a, b) => a.mastery.recall!.compareTo(b.mastery.recall!));
       for (final w in weak.take(3)) {
         final id = 'topic-${g.id}-${w.cluster.id}';
-        final facts = g.graph.mode == 'facts' ? graphStudyFacts(g.graph, w.cluster.id) : const <StudyFact>[];
+        final facts = g.graph.kind.studied ? graphStudyFacts(g.graph, w.cluster.id) : const <StudyFact>[];
         rows.add(_weakRow(
           context,
           id: id,

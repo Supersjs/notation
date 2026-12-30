@@ -284,7 +284,7 @@ class SyncRooms {
         callRoll();
       case 'poke':
         // (asked to sync by a device with the automatic sync on: only if a sync is wanted here, not when only a note is worked on live)
-        if (m['to'] == me && m['from'] is String && syncWanted) unawaited(hub.run.meet(m['from'] as String));
+        if (m['to'] == me && m['from'] is String && syncWanted) hub.run.poked(m['from'] as String);
     }
   }
 }

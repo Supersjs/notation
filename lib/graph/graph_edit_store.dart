@@ -1,4 +1,6 @@
+import '../data/concept_repository.dart';
 import '../data/learning_repository.dart';
+import 'concept_model.dart';
 import 'graph_edits.dart';
 import 'graph_model.dart';
 
@@ -9,9 +11,15 @@ class GraphChange {
   /// Each row as it was before (null: there was none).
   final Map<String, LearningItem?> before;
 
-  const GraphChange(this.uid, this.before);
+  /// The kept answers about concept names that were written, with what was there before (null: nothing).
+  final List<(ConceptAnswer, bool?)> answers;
 
-  bool get isEmpty => before.isEmpty;
+  /// The taken-out relations that were written, with whether they were taken out before.
+  final List<(ConceptWrong, bool)> wrong;
+
+  const GraphChange(this.uid, this.before, [this.answers = const [], this.wrong = const []]);
+
+  bool get isEmpty => before.isEmpty && answers.isEmpty && wrong.isEmpty;
 }
 
 /// Writes the edits of graphs (see graph_edits.dart). Every call takes the graph as it was made ([GraphDoc]), names nodes by their id
@@ -20,7 +28,11 @@ class GraphChange {
 class GraphEditStore {
   final LearningRepository learning;
 
-  GraphEditStore(this.learning);
+  /// Where a merge of two concepts by hand is told, so that they are one in every graph of concepts made later, and a line taken out
+  /// between two, so that what it stated stays out.
+  final ConceptRepository? concepts;
+
+  GraphEditStore(this.learning, [this.concepts]);
 
   Future<List<LearningItem>> rows(String uid) => learning.list(LearningRepository.graphGroup(uid));
 
@@ -66,6 +78,8 @@ class GraphEditStore {
         if (fromId == intoId) throw ArgumentError.value(intoId, 'intoId', 'is the node itself');
         s.requireNode(intoId);
         await s.patch(fromId, {'into': s.anchorOf(intoId)});
+        final same = s.sameConcept(fromId, intoId);
+        if (same != null) await s.answer(same, true);
       });
 
   Future<GraphChange> link(GraphDoc doc, String a, String b) => _edit(doc, (s) async {
@@ -73,6 +87,7 @@ class GraphEditStore {
         s.requireNode(a);
         s.requireNode(b);
         final off = s.edgeRows(a, b).where((r) => r.data['off'] == true).toList();
+        if (off.isNotEmpty) await s.takeBack(a, b);
         for (final r in off) {
           await s.drop(r.id);
         }
@@ -83,6 +98,9 @@ class GraphEditStore {
   Future<GraphChange> unlink(GraphDoc doc, String a, String b) => _edit(doc, (s) async {
         s.requireNode(a);
         s.requireNode(b);
+        for (final w in s.stated(a, b)) {
+          await s.takenOut(w, true);
+        }
         for (final r in s.edgeRows(a, b)) {
           await s.drop(r.id);
         }
@@ -164,9 +182,14 @@ class GraphEditStore {
         final r = s.row(rowId);
         if (r == null) return;
         if (r.kind == 'gedge') {
+          final a = s.result.nodeOfAnchor[anchorKey(r.data['a'])], b = s.result.nodeOfAnchor[anchorKey(r.data['b'])];
+          if (a != null && b != null) await s.takeBack(s.endOf(a), s.endOf(b));
           await s.drop(rowId);
         } else {
+          // (two concepts that are taken apart again are not kept as one)
+          final same = s.keptAsSame(r.data['a'], r.data['into']);
           await s.writeOrDrop(r.id, r.kind, {...r.data}..removeWhere((k, _) => k == 'del' || k == 'into'));
+          if (same != null) await s.answer(same, null);
         }
       });
 
@@ -180,6 +203,12 @@ class GraphEditStore {
           } else {
             await s.write(e.key, was.kind, was.data);
           }
+        }
+        for (final (answer, was) in change.answers) {
+          await s.answer(answer, was);
+        }
+        for (final (relation, was) in change.wrong) {
+          await s.takenOut(relation, was);
         }
       });
 
@@ -249,11 +278,11 @@ class GraphEditStore {
   /// Runs one editing call after the one before, first bringing the anchors of the other edits up to date.
   Future<GraphChange> _edit(GraphDoc doc, Future<void> Function(_Edit s) body, {bool refresh = true}) {
     final run = _last.then((_) async {
-      final s = _Edit(learning, doc);
+      final s = _Edit(learning, doc, concepts);
       await s.reload();
       if (refresh) await s.refreshAnchors();
       await body(s);
-      return GraphChange(doc.uid, s.before);
+      return GraphChange(doc.uid, s.before, s.answers, s.wrong);
     });
     _last = run.then((_) {}, onError: (_) {});
     return run;
@@ -267,8 +296,112 @@ class _Edit {
   final before = <String, LearningItem?>{};
   List<LearningItem> allRows = const [];
   late GraphEditResult result;
+  final ConceptRepository? concepts;
+  final answers = <(ConceptAnswer, bool?)>[];
+  final wrong = <(ConceptWrong, bool)>[];
 
-  _Edit(this.learning, this.doc);
+  _Edit(this.learning, this.doc, this.concepts);
+
+  /// The answer that says the concepts of two made nodes are one; null when they are not both concepts.
+  ConceptAnswer? sameConcept(String a, String b) {
+    final x = madeNode(a), y = madeNode(b);
+    if (x == null || y == null || x.id == y.id || x.kind != GraphNodeKind.concept || y.kind != GraphNodeKind.concept) return null;
+    return ConceptAnswer(conceptNorm(x.label), x.scope, conceptNorm(y.label), y.scope, true);
+  }
+
+  /// The answer a merge of the two anchored concepts left, going by the names they had then (they may be one node by now).
+  ConceptAnswer? keptAsSame(Object? a, Object? into) {
+    if (a is! Map || into is! Map || a['t'] != 'concept' || into['t'] != 'concept') return null;
+    final x = a['title'], y = into['title'];
+    if (x is! String || y is! String) return null;
+    String scope(Object? anchor) => madeNode(result.nodeOfAnchor[anchorKey(anchor)] ?? '')?.scope ?? '';
+    return ConceptAnswer(conceptNorm(x), scope(a), conceptNorm(y), scope(into), true);
+  }
+
+  Future<void> answer(ConceptAnswer a, bool? same) async {
+    final store = concepts;
+    if (store == null) return;
+    final was = await store.answerFor(a);
+    if (was == same) return;
+    await store.setAnswer(a, same);
+    answers.add((a, was));
+  }
+
+  // ---- relations that were taken out
+
+  /// Which node each node that was merged went into.
+  Map<String, String> _merges() {
+    final into = <String, String>{};
+    for (final r in allRows) {
+      if ((r.kind != 'gnode' && r.kind != 'gpatch') || r.data['into'] == null) continue;
+      final from = r.kind == 'gnode' ? r.id : result.nodeOfAnchor[anchorKey(r.data['a'])], to = result.nodeOfAnchor[anchorKey(r.data['into'])];
+      if (from != null && to != null && from != to) into[from] = to;
+    }
+    return into;
+  }
+
+  static String _end(Map<String, String> into, String id) {
+    var at = id;
+    final seen = {id};
+    while (into[at] != null && seen.add(into[at]!)) {
+      at = into[at]!;
+    }
+    return at;
+  }
+
+  /// The node of the shown graph that [id] is part of: itself, or what it was merged into.
+  String endOf(String id) => _end(_merges(), id);
+
+  /// The made concept nodes that the shown node [id] stands for.
+  List<GraphNode> _partsOf(String id) {
+    final into = _merges();
+    return [for (final n in raw.nodes) if (n.kind == GraphNodeKind.concept && _end(into, n.id) == id) n];
+  }
+
+  /// The names a concept node goes by, as [ConceptWrong] has them.
+  static Set<String> _names(GraphNode n) => {conceptNorm(splitAcronym(n.label).base), for (final p in n.places) conceptNorm(splitAcronym(p.name).base)}..remove('');
+
+  /// What the made graph states on the line between the shown nodes [a] and [b], once for each pair of their names.
+  Set<ConceptWrong> stated(String a, String b) {
+    final x = {for (final n in _partsOf(a)) n.id}, y = {for (final n in _partsOf(b)) n.id};
+    final out = <ConceptWrong>{};
+    for (final e in raw.edges) {
+      if (e.relations.isEmpty) continue;
+      final one = raw.nodes[e.a], two = raw.nodes[e.b];
+      if (!(x.contains(one.id) && y.contains(two.id)) && !(y.contains(one.id) && x.contains(two.id))) continue;
+      for (final r in e.relations) {
+        final from = r.reversed ? two : one, to = r.reversed ? one : two;
+        for (final m in _names(from)) {
+          for (final n in _names(to)) {
+            out.add((from: m, fromScope: from.scope, kind: r.kind, to: n, toScope: to.scope));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Forgets all that was taken out between the shown nodes [a] and [b], either way round. By their names and not by what the graph
+  /// states: one made since the line was taken out states it no more.
+  Future<void> takeBack(String a, String b) async {
+    final store = concepts;
+    if (store == null) return;
+    Set<(String, String)> ids(String id) => {for (final n in _partsOf(id)) for (final name in _names(n)) (name, n.scope)};
+    final x = ids(a), y = ids(b);
+    for (final w in await store.wrong()) {
+      final from = (w.from, w.fromScope), to = (w.to, w.toScope);
+      if ((x.contains(from) && y.contains(to)) || (y.contains(from) && x.contains(to))) await takenOut(w, false);
+    }
+  }
+
+  Future<void> takenOut(ConceptWrong w, bool out) async {
+    final store = concepts;
+    if (store == null) return;
+    final was = await store.isWrong(w);
+    if (was == out) return;
+    await store.setWrong(w, out);
+    wrong.add((w, was));
+  }
 
   String get group => LearningRepository.graphGroup(doc.uid);
   KnowledgeGraph get raw => doc.raw;
@@ -320,7 +453,9 @@ class _Edit {
       return;
     }
     await reload();
-    final there = [for (final r in allRows) if (r.kind == 'gpatch' && result.nodeOfAnchor[anchorKey(r.data['a'])] == nodeId) r]..sort((a, b) => b.hlc.compareTo(a.hlc));
+    // (a row whose anchor only shares the node comes after the node's own)
+    int borrowed(LearningItem r) => result.sharedAnchors.contains(anchorKey(r.data['a'])) ? 1 : 0;
+    final there = [for (final r in allRows) if (r.kind == 'gpatch' && result.nodeOfAnchor[anchorKey(r.data['a'])] == nodeId) r]..sort((a, b) => borrowed(a) != borrowed(b) ? borrowed(a) - borrowed(b) : b.hlc.compareTo(a.hlc));
     // (a key to change is taken from the other rows of the node, so that an older one does not show through)
     for (final r in there.skip(1)) {
       final left = {...r.data}..removeWhere((k, _) => set.containsKey(k));
@@ -447,7 +582,8 @@ class _Edit {
         return topicRefKey(now) == topicRefKey(v) ? v : now;
       }
       final n = made[result.nodeOfAnchor[anchorKey(v)]];
-      if (n == null) return v;
+      // (an anchor that shares a node keeps saying what it said, or a merge would turn into a merge with itself)
+      if (n == null || result.sharedAnchors.contains(anchorKey(v))) return v;
       final now = anchorOfNode(n);
       // (the words of a node are what finds it again, the id is a hint: both are kept fresh)
       return anchorKey(now) == anchorKey(v) && now['id'] == v['id'] ? v : now;

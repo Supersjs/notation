@@ -105,7 +105,7 @@ class _Table {
 /// LEFT OUT, and why:
 ///  - `note_locks` is not a table of its own here: a locked note is its sealed record (see above), never its content.
 ///  - what is made from the notes and made again by the app: `note_chunks`, `note_chunk_state`, `note_embeddings`, `pdf_text`, `facts`,
-///    `fact_state`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
+///    `fact_state`, `concept_mentions`, `concept_relations`, `concept_state`, `concept_same`, `concept_wrong`, `graph_versions`, `ink_text`/`ink_reads`/`note_ai` (these travel inside each note's file), `event_cache`.
 ///  - what belongs to this device: `sync_*` (the state of the device sync: marks, lineage, digests, tombstones, stubs), `native_shares`
 ///    and `native_share_items`, `task_events` (where a task was put on a calendar of this device), `graph_snapshots`.
 ///  - `note_versions`, `note_branches` and `note_refs` are not dumped as raw table JSONL: unlocked notes' histories travel via
@@ -151,6 +151,10 @@ bool isSecretSetting(String key) {
       k.startsWith('sync_') ||
       k.startsWith('lock_guess') ||
       k == 'profile_id' ||
+      // (the yes to reading notes in the background was given on this device, for where they go from here; and what graphs were made
+      // of is this device's too)
+      k.startsWith('graph_background_') ||
+      k.startsWith('graph_from:') ||
       k == 'shared_with_me' ||
       k == 'google_drive_client_id' ||
       k == 'googledrive_client_id' ||

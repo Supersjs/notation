@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'concept_repository.dart';
 import 'note_ai_repository.dart';
 import 'note_pdfs.dart';
 import 'content_store.dart';
@@ -331,6 +332,9 @@ class LockRepository {
         'note_ai',
         'facts',
         'fact_state',
+        'concept_mentions',
+        'concept_relations',
+        'concept_state',
         'note_properties',
         'audio_marks',
         'note_branches',
@@ -338,6 +342,8 @@ class LockRepository {
       ]) {
         if (tables.contains(t)) await txn.delete(t, where: 'note_id = ?', whereArgs: [id]);
       }
+      // (the answers to which names are one concept hold names: none that only this note used stays)
+      if (tables.contains('concept_same') && tables.contains('concept_mentions')) await ConceptRepository.forgetUnusedNames(txn);
       // (the start of a question it was asked about, kept with what was shown to be known of it)
       if (tables.contains('mastery_log')) await txn.update('mastery_log', {'ref': null}, where: "note_id = ? AND kind = 'quiz' AND ref IS NOT NULL", whereArgs: [id]);
       // (what cites this note says where in it: nothing of that is kept in the open)

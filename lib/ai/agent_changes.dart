@@ -26,6 +26,9 @@ abstract class AgentChange {
   /// Every step that had a part in it.
   final Set<String> steps = {};
 
+  /// The requests of the person that had a part in it (see [AgentChanges.turn]), counted from 1.
+  final Set<int> turns = {};
+
   AgentChange(this.summary) {
     steps.add(summary);
   }
@@ -90,6 +93,14 @@ class AgentChanges extends ChangeNotifier {
 
   final List<AgentChange> _open = [];
 
+  /// What the steps from now on belong to (the request of the person that is worked on); null: each step stands alone.
+  Object? turn;
+  Object? _turnSeen;
+  int _turnNo = 0;
+
+  /// The requests whose changes were taken back with [undoLast]: the next goes to the one before.
+  final Set<int> _turnsUndone = {};
+
   /// Taken back by the undo of the note: the redo brings them back.
   final List<AgentChange> _gone = [];
 
@@ -140,7 +151,8 @@ class AgentChanges extends ChangeNotifier {
         final later = o;
         o = AgentOtherChange(summary,
             kind: old.kind, applied: later.applied, reverted: old.reverted, revert: old.revert, page: later.page, target: later.target ?? old.target, key: later.key)
-          ..steps.addAll(old.steps);
+          ..steps.addAll(old.steps)
+          ..turns.addAll(old.turns);
         if (o.reverted()) continue; // (the assistant took it back itself)
       }
       _open.add(o);
@@ -152,6 +164,11 @@ class AgentChanges extends ChangeNotifier {
     final order = this.order;
     if (order != null) _open.sort(order);
     if (last.isNotEmpty) {
+      if (turn == null || !identical(turn, _turnSeen)) _turnNo++;
+      _turnSeen = turn;
+      for (final c in last) {
+        c.turns.add(_turnNo);
+      }
       // (the one furthest down of what was just done)
       _current = last.map(_open.indexOf).fold(0, math.max);
     }
@@ -260,6 +277,7 @@ class AgentChanges extends ChangeNotifier {
       final change = AgentTextChange(summary, text: c, start: b0, end: b1, before: old, after: after, beforeSpans: merged, afterSpans: afterSpans, kind: _kindOf(old, after));
       for (final (o, _, _) in kept) {
         change.steps.addAll(o.steps);
+        change.turns.addAll(o.turns);
       }
       _open.add(change);
       made.add(change);
@@ -351,6 +369,42 @@ class AgentChanges extends ChangeNotifier {
       if (undo(c) != AgentUndo.done) stay++;
     }
     return stay;
+  }
+
+  /// Takes back everything that is still open, whichever request did it, and says how much as [undoLast] does.
+  ({int undone, int stay, int mixed}) undoEverything() {
+    final open = _open.length, stay = undoAll();
+    return (undone: open - stay, stay: stay, mixed: 0);
+  }
+
+  /// Forgets what [begin] looked at: the step that was started is not recorded.
+  void abandon() {
+    _was = null;
+    _wasAt = {};
+    _wasApplied = const [];
+  }
+
+  /// Takes back what the last request that changed something did, and says how much: [undone] places, [stay] that were changed since
+  /// or cannot be taken back on their own, and [mixed] that an earlier request had a part in too (what was there between is not known).
+  ({int undone, int stay, int mixed}) undoLast() {
+    var at = _turnNo;
+    while (_turnsUndone.contains(at)) {
+      at--;
+    }
+    final of = [for (final c in _open.reversed) if (c.turns.contains(at)) c];
+    bool byNote(AgentChange c) => c is AgentOtherChange && c.byNoteUndo;
+    var undone = 0, stay = 0, mixed = 0;
+    for (final c in [...of.where(byNote), ...of.where((c) => !byNote(c))]) {
+      if (c.turns.length > 1) {
+        mixed++;
+      } else if (undo(c) == AgentUndo.done) {
+        undone++;
+      } else {
+        stay++;
+      }
+    }
+    if (undone > 0 && stay == 0 && mixed == 0) _turnsUndone.add(at);
+    return (undone: undone, stay: stay, mixed: mixed);
   }
 
   void _settled(int at) {

@@ -311,63 +311,77 @@ void main() {
       expect(await repo.database.query('notes', where: 'id = ?', whereArgs: [forgedId]), isEmpty);
     });
 
-    test('v91->v92 migration adds aad_version, aad_note_id, and aad_origin_ver with default 0', () async {
-      final dbDir = await Directory.systemTemp.createTemp('lock_mig_v92');
+    test('v91->v93 and v92->v93 migrations add concept tables and aad columns with default 0', () async {
+      final dbDir = await Directory.systemTemp.createTemp('lock_mig_v93');
       addTearDown(() => deleteTree(dbDir));
-      final v91Path = '${dbDir.path}/v91.db';
-      final v91 = await databaseFactory.openDatabase(
-        v91Path,
-        options: OpenDatabaseOptions(
-          version: 91,
-          onCreate: (d, _) async {
-            for (final sql in createStatements) {
-              if (sql.contains('aad_version')) {
-                await d.execute('''
-                  CREATE TABLE IF NOT EXISTS note_locks (
-                    note_id     TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
-                    mode        INTEGER NOT NULL,
-                    salt        BLOB NOT NULL,
-                    iterations  INTEGER NOT NULL,
-                    verifier    BLOB,
-                    nonce       BLOB,
-                    data        BLOB,
-                    open        INTEGER NOT NULL DEFAULT 0,
-                    wrapped_key BLOB,
-                    data_sha    TEXT,
-                    kdf         TEXT
-                  )
-                ''');
-              } else {
-                await d.execute(sql);
+
+      const legacyNoteLocks = '''
+        CREATE TABLE IF NOT EXISTS note_locks (
+          note_id     TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+          mode        INTEGER NOT NULL,
+          salt        BLOB NOT NULL,
+          iterations  INTEGER NOT NULL,
+          verifier    BLOB,
+          nonce       BLOB,
+          data        BLOB,
+          open        INTEGER NOT NULL DEFAULT 0,
+          wrapped_key BLOB,
+          data_sha    TEXT,
+          kdf         TEXT
+        )
+      ''';
+
+      Future<void> seedAndVerify(String name, int fromVersion, {required bool omitConcepts}) async {
+        final path = '${dbDir.path}/$name.db';
+        final old = await databaseFactory.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: fromVersion,
+            onCreate: (d, _) async {
+              for (final sql in createStatements) {
+                if (omitConcepts && sql.contains('concept_')) continue;
+                if (sql.contains('aad_version')) {
+                  await d.execute(legacyNoteLocks);
+                } else {
+                  await d.execute(sql);
+                }
               }
-            }
-            await d.insert('notes', {'id': 'legacy-n', 'title': '', 'created_at': 1, 'updated_at': 1, 'lock_mode': 2});
-            await d.insert('note_locks', {
-              'note_id': 'legacy-n',
-              'mode': 2,
-              'salt': Uint8List(16),
-              'iterations': 1,
-              'nonce': Uint8List(12),
-              'data': Uint8List(32),
-              'open': 0,
-              'wrapped_key': Uint8List(60),
-              'kdf': 'argon2id:64:1:1',
-            });
-          },
-        ),
-      );
-      await v91.close();
+              await d.insert('notes', {'id': 'legacy-n', 'title': '', 'created_at': 1, 'updated_at': 1, 'lock_mode': 2});
+              await d.insert('note_locks', {
+                'note_id': 'legacy-n',
+                'mode': 2,
+                'salt': Uint8List(16),
+                'iterations': 1,
+                'nonce': Uint8List(12),
+                'data': Uint8List(32),
+                'open': 0,
+                'wrapped_key': Uint8List(60),
+                'kdf': 'argon2id:64:1:1',
+              });
+            },
+          ),
+        );
+        await old.close();
 
-      final upgraded = await AppDatabase.open(path: v91Path);
-      addTearDown(upgraded.close);
-      expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
-      final cols = {for (final r in await upgraded.rawQuery('PRAGMA table_info(note_locks)')) r['name'] as String};
-      expect(cols, containsAll(['aad_version', 'aad_note_id', 'aad_origin_ver']));
+        final upgraded = await AppDatabase.open(path: path);
+        addTearDown(upgraded.close);
+        expect((await upgraded.rawQuery('PRAGMA user_version')).single.values.single, schemaVersion);
+        final tables = {
+          for (final r in await upgraded.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
+            r['name'] as String,
+        };
+        expect(tables, containsAll(['concept_mentions', 'concept_relations', 'concept_state', 'concept_same', 'concept_wrong']));
+        final cols = {for (final r in await upgraded.rawQuery('PRAGMA table_info(note_locks)')) r['name'] as String};
+        expect(cols, containsAll(['aad_version', 'aad_note_id', 'aad_origin_ver']));
 
-      final row = (await LockRepository(upgraded).lockRow('legacy-n'))!;
-      expect(row.aadVersion, 0);
-      expect(row.aadNoteId, isNull);
-      expect(row.aadOriginVersion, isNull);
+        final row = (await LockRepository(upgraded).lockRow('legacy-n'))!;
+        expect(row.aadVersion, 0);
+        expect(row.aadNoteId, isNull);
+        expect(row.aadOriginVersion, isNull);
+      }
+
+      await seedAndVerify('v91', 91, omitConcepts: true);
+      await seedAndVerify('v92', 92, omitConcepts: false);
     });
   });
 

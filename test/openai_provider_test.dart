@@ -158,12 +158,31 @@ void main() {
     expect(sent.single.body['max_tokens'], greaterThan(1000));
   });
 
+  test('a model that takes no thinking level is asked again without it, and from then on at once', () async {
+    final p = make((_, body) => body.contains('reasoning_effort')
+        ? Stream.error(refusal('The service answered 400: Thinking level is not supported for this model.', status: 400))
+        : Stream.value(sse(['Ok.'])));
+    await p.save(const OpenAiConfig(baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'gemma-4-31b-it'), 'k');
+    expect(await p.complete(prompt), 'Ok.');
+    expect(sent, hasLength(2));
+    expect(await p.complete(prompt), 'Ok.');
+    expect(sent, hasLength(3));
+  });
+
   test('chunks may cut the stream anywhere, and thinking is left out', () async {
     final whole = sse(['<think>hmm</think>', 'Answer', ' here']);
     final p = make((_, _) => Stream.fromIterable([for (var i = 0; i < whole.length; i += 7) whole.substring(i, i + 7 > whole.length ? whole.length : i + 7)]));
     await p.save(const OpenAiConfig(model: 'm'), '');
     expect(await p.complete(prompt), 'Answer here');
     expect(sent.single.headers.containsKey('Authorization'), isFalse); // no key, none sent
+  });
+
+  test('the thoughts of Gemma are left out too, also while they come', () async {
+    final p = make((_, _) => Stream.fromIterable(sse(['<thought>The user asks', ' for x.</thought>', 'Answer', ' here']).split('\n\n').map((e) => '$e\n\n')));
+    await p.save(const OpenAiConfig(model: 'gemma'), '');
+    final partials = <String>[];
+    expect(await p.complete(prompt, onPartial: partials.add), 'Answer here');
+    expect(partials.where((t) => t.contains('user') || t.contains('thought')), isEmpty);
   });
 
   test('a server that does not stream still works', () async {

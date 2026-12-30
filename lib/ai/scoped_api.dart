@@ -1,11 +1,12 @@
 import '../extensions/extension_host.dart';
 import '../extensions/notes_read_api.dart';
+import '../graph/concept_answer.dart' show ConceptApi;
 import 'note_agent.dart';
 
 /// The one place where the sources the person chose for a conversation are kept to by the tools of the assistant. While the sources are a
 /// choice, the tools work through this and nothing else. It passes on only the calls named here, each with its check: every other call of
 /// [ExtensionApi], also one added later, is refused by the class it extends, until it is written down here.
-class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
+class ScopedNotesApi extends ExtensionApi implements WorkCheckApi, UndoApi, PlacingApi, ConceptApi {
   final ExtensionApi inner;
 
   /// The notes that may be read. A note the assistant makes is added.
@@ -21,13 +22,13 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
   /// The tools offered while the sources are a choice. Left out are those that give back what may name other notes (tasks, reminders,
   /// events and study plans carry note titles) and the tools of extensions, which run code of their own and may have kept text of any note.
   static const tools = {
-    'notes.search', 'notes.read', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
+    'notes.search', 'notes.read', 'notes.concept', 'notes.list', 'notes.create', 'pdf.read', 'pdf.search', 'notes.move', 'notes.tag', 'notes.favorite', //
     'notes.trash', 'notes.restore', 'folders.list', 'folders.create', 'folders.rename', 'tasks.add', 'reminders.add', 'calendar.addEvent', 'clipboard.write',
   };
 
   /// The tools that work inside the open note, offered beside them in a turn that may change it.
   static const openNoteTools = {
-    'work.check', 'note.get', 'note.insertText', 'note.replaceText', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
+    'work.check', 'note.get', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.inspect', 'note.setTitle', 'note.resolveChanges', 'note.addTags', //
     'note.moveToFolder', 'cards.add', 'pages.list', 'pages.add', 'pages.delete', 'pages.move', 'pages.setup', 'textBoxes.list', 'textBoxes.add', //
     'textBoxes.move', 'textBoxes.delete', 'images.list', 'images.move', 'images.delete', 'draw.shape', 'draw.strokes',
   };
@@ -65,6 +66,18 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
 
   @override
   Future<List<Map<String, Object?>>> listNotes({String? folder, int limit = 20}) async => [for (final m in await inner.listNotes(folder: folder, limit: limit)) if (scope.contains(m['id'])) m];
+
+  // (the limit goes with the call: what only another note states never comes into the look-up)
+  Set<String> _within(Set<String>? only) => only == null ? scope : scope.intersection(only);
+
+  @override
+  Future<bool> hasConcepts({Set<String>? only}) async => switch (inner) { final ConceptApi look => look.hasConcepts(only: _within(only)), _ => false };
+
+  @override
+  Future<String> concept(String name, {String? to, Set<String>? only}) async => switch (inner) {
+        final ConceptApi look => look.concept(name, to: to, only: _within(only)),
+        _ => throw ExtensionError('Concepts cannot be looked up here.'),
+      };
 
   @override
   Future<String> readPdf({String? id, int? from, int? to}) async {
@@ -138,6 +151,44 @@ class ScopedNotesApi extends ExtensionApi implements WorkCheckApi {
     final api = inner;
     if (api is! WorkCheckApi) throw ExtensionError('No note is open whose work could be checked.');
     return (api as WorkCheckApi).checkWork(page);
+  }
+
+  @override
+  Future<String> undoAssistant({bool all = false}) async {
+    _check(null);
+    final api = inner;
+    if (api is! UndoApi) throw ExtensionError('No note is open in which something could be taken back.');
+    return (api as UndoApi).undoAssistant(all: all);
+  }
+
+  @override
+  Future<bool> moveText(String text, {String? after, String? before, bool atStart = false, bool atEnd = false}) async {
+    _check(null);
+    final api = inner;
+    if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+    return (api as PlacingApi).moveText(text, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  }
+
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async {
+    _check(null);
+    final api = inner;
+    if (api is! PlacingApi) throw ExtensionError('No note is open in which text could be moved.');
+    return (api as PlacingApi).arrangeText(text);
+  }
+
+  @override
+  Future<String?> sectionOf(String heading) async {
+    _check(null);
+    final api = inner;
+    return api is PlacingApi ? (api as PlacingApi).sectionOf(heading) : null;
+  }
+
+  @override
+  Future<String> placeOfText(String text) async {
+    _check(null);
+    final api = inner;
+    return api is PlacingApi ? (api as PlacingApi).placeOfText(text) : '';
   }
 
   @override

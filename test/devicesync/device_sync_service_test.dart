@@ -213,6 +213,28 @@ void main() {
     expect(sa.peers.single.lastSync, isNotNull);
   });
 
+  test('a device that is asked for a sync while one is still running syncs once more afterwards', () async {
+    await pair();
+    await sa.setAuto(true);
+    await sb.setAuto(true);
+    await until(() => sa.peers.any((p) => p.online) && sb.peers.any((p) => p.online), reason: 'devices did not see each other');
+    // (the one with the lower id calls, the other asks it to)
+    final (calls, asks) = sa.deviceId!.compareTo(sb.deviceId!) < 0 ? (sa, sb) : (sb, sa);
+    bool quiet() => calls.run.active == 0 && asks.run.active == 0;
+    await until(quiet);
+    await Future<void>.delayed(const Duration(milliseconds: 400)); // (what pairing set off is over)
+    await until(quiet);
+    final before = server.connects;
+    final first = calls.run.meet(asks.deviceId);
+    await until(() => calls.run.running.isNotEmpty);
+    calls.run.poked(asks.deviceId!);
+    await first;
+    await until(() => server.connects == before + 2, reason: 'no second sync: ${server.connects - before}');
+    await until(quiet);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(server.connects, before + 2, reason: 'once more is enough');
+  });
+
   test('turning the automatic sync off leaves the room: the server no longer knows the device is online', () async {
     await pair();
     await sa.setAuto(true);

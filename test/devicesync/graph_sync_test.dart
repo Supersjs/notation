@@ -136,6 +136,33 @@ void main() {
     });
   }
 
+  String concepts() => KnowledgeGraph(
+        mode: 'concepts',
+        builtAt: DateTime.fromMillisecondsSinceEpoch(1700000000000),
+        nodes: [GraphNode(id: 'c:a', kind: GraphNodeKind.concept, label: 'Heap', places: const [GraphPlace(noteId: 'n1', name: 'Heap')])],
+        edges: const [],
+        clusters: const [],
+      ).encode();
+
+  test('a graph of concepts goes to a device that reads them, and its removal too', () async {
+    final id = await save(a, 'Concepts: All notes', concepts(), mode: 'concepts');
+    await meet();
+    expect((await b.repo.knowledge.listGraphs()).single.mode, 'concepts');
+    await _later();
+    await a.repo.knowledge.deleteGraph(id);
+    await meet();
+    expect(await b.repo.knowledge.listGraphs(), isEmpty);
+  });
+
+  test('a graph of concepts is listed apart, so that an older version, which reads only the old list, never asks for it', () async {
+    await save(a, 'Facts', _picture('x'));
+    await save(a, 'Concepts', concepts(), mode: 'concepts');
+    final json = (await a.library.manifest()).toJson();
+    expect((json['graphs'] as List).map((g) => SyncGraph.fromJson(g as Map).name), ['Facts']);
+    expect((json['cgraphs'] as List).map((g) => SyncGraph.fromJson(g as Map).name), ['Concepts']);
+    expect(SyncManifest.fromJson(json).graphs.map((g) => g.name).toSet(), {'Facts', 'Concepts'});
+  });
+
   test('a picture that cannot be read, or that is not of the kind the line says, is not taken over', () async {
     final g = SyncGraph('abc', 'Odd', 'facts', null, 1, 2);
     await a.library.applyGraph(g, 'not a graph');

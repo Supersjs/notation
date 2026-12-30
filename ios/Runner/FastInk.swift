@@ -26,6 +26,14 @@ final class FastInkOverlay: NSObject {
     let lean: Float
   }
 
+  /// One line to draw: its points, what is predicted, how it looks and where it is cut off (drawable pixels).
+  private struct Line {
+    let points: [InkPoint]
+    let predicted: [InkPoint]
+    let style: Style
+    let clipRect: CGRect?
+  }
+
   private struct InkVertex {
     var pos: SIMD2<Float>
     var a: SIMD2<Float>
@@ -112,13 +120,21 @@ final class FastInkOverlay: NSObject {
 
   // Active Apple Pencil stroke state (main thread only).
   private var activeTouchID: ObjectIdentifier?
-  private var generation = 0
-  private var beganGeneration = -1
   private var committedPoints: [InkPoint] = []
   private var predictedPoints: [InkPoint] = []
-  private var style: Style?
-  private var penUp = false
-  private var showing = false
+  private var style: Style? // (of the line being drawn here; nil when there is none)
+  private var line = 0
+
+  /// The finished lines that Flutter does not show yet: each stays on the overlay until its `end`, also under the next line, or it
+  /// would blink.
+  private var waiting: [(line: Int, drawn: Line)] = []
+
+  /// The refreshes of the screen still to wait before a line goes from the overlay (see `end`).
+  private var ending: [(line: Int, refreshes: Int)] = []
+  private var displayLink: CADisplayLink?
+
+  /// Flutter has up to three frames on their way to the screen.
+  private static let refreshesToWait = 3
 
   override init() {
     super.init()
@@ -208,6 +224,7 @@ final class FastInkOverlay: NSObject {
   /// Flutter begins a plain pen stroke: sets its visual style and renders what was captured since `.began`.
   /// Optional [clipRect] is in drawable pixels (top-left origin).
   func begin(
+    line: Int,
     color: UInt32,
     width: Double,
     scale: Double,
@@ -229,21 +246,37 @@ final class FastInkOverlay: NSObject {
       tilt: Float(tilt)
     )
     self.clipRect = clipRect
-    beganGeneration = generation
-    showing = true
-    render(final: penUp)
+    self.line = line
+    render(final: false)
     return true
   }
 
-  /// Flutter has painted the finished stroke: clears and hides the overlay after a brief frame delay so there is no flash.
-  func end() {
-    let gen = generation
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.024) { [weak self] in
-      guard let self = self else { return }
-      if gen == self.generation && self.beganGeneration == self.generation {
-        self.clearNow()
-      }
+  /// Flutter has drawn the frame with the finished stroke. That frame may still wait behind the ones before it, so the stroke goes from
+  /// the overlay some refreshes of the screen later: a little too long is not seen, too short is a blink.
+  func end(line: Int) {
+    guard waiting.contains(where: { $0.line == line }) else { return }
+    ending.append((line: line, refreshes: Self.refreshesToWait))
+    if displayLink == nil {
+      let link = CADisplayLink(target: self, selector: #selector(screenRefreshed))
+      link.add(to: .main, forMode: .common)
+      displayLink = link
     }
+  }
+
+  @objc private func screenRefreshed() {
+    ending = ending.map { (line: $0.line, refreshes: $0.refreshes - 1) }
+    let over = ending.filter { $0.refreshes <= 0 }.map { $0.line }
+    ending.removeAll { $0.refreshes <= 0 }
+    if ending.isEmpty { stopDisplayLink() }
+    guard !over.isEmpty else { return }
+    waiting.removeAll { over.contains($0.line) }
+    // (while the next line is being drawn, its next picture is without the ones that are over)
+    if waiting.isEmpty && style == nil { hideOverlay() }
+  }
+
+  private func stopDisplayLink() {
+    displayLink?.invalidate()
+    displayLink = nil
   }
 
   /// Clears and hides the overlay immediately (stroke dropped or cancelled).
@@ -259,12 +292,10 @@ final class FastInkOverlay: NSObject {
     for touch in touches where touch.type == .pencil {
       switch touch.phase {
       case .began:
-        if showing {
-          clearNow()
+        if style != nil {
+          clearNow() // (a line that never ended; a finished one stays until its `end`)
         }
-        generation += 1
         activeTouchID = ObjectIdentifier(touch)
-        penUp = false
         committedPoints.removeAll(keepingCapacity: true)
         predictedPoints.removeAll(keepingCapacity: true)
         appendCoalesced(touch, event: event, in: view)
@@ -285,16 +316,16 @@ final class FastInkOverlay: NSObject {
         appendCoalesced(touch, event: event, in: view)
         predictedPoints.removeAll(keepingCapacity: true)
         activeTouchID = nil
-        penUp = true
-        if style != nil {
+        if let style = style {
           render(final: true)
+          waiting.append((line: line, drawn: Line(points: committedPoints, predicted: [], style: style, clipRect: clipRect)))
+          self.style = nil
         }
       case .cancelled:
         guard activeTouchID == ObjectIdentifier(touch) else { continue }
         predictedPoints.removeAll(keepingCapacity: true)
         activeTouchID = nil
-        penUp = true
-        if showing || !committedPoints.isEmpty {
+        if style != nil {
           clearNow()
         }
       default:
@@ -308,14 +339,12 @@ final class FastInkOverlay: NSObject {
   @objc private func handleWillResignActive() {
     suspended = true
     activeTouchID = nil
-    penUp = true
     clearNow()
   }
 
   @objc private func handleDidEnterBackground() {
     suspended = true
     activeTouchID = nil
-    penUp = true
     clearNow()
   }
 
@@ -325,8 +354,7 @@ final class FastInkOverlay: NSObject {
 
   private func handleResize() {
     activeTouchID = nil
-    penUp = true
-    if showing || !committedPoints.isEmpty {
+    if style != nil || !waiting.isEmpty || !committedPoints.isEmpty {
       clearNow()
     }
   }
@@ -365,12 +393,18 @@ final class FastInkOverlay: NSObject {
   // MARK: - Metal rendering
 
   private func clearNow() {
-    showing = false
     style = nil
     clipRect = nil
-    beganGeneration = -1
+    waiting.removeAll()
+    ending.removeAll()
+    stopDisplayLink()
     committedPoints.removeAll(keepingCapacity: true)
     predictedPoints.removeAll(keepingCapacity: true)
+    hideOverlay()
+  }
+
+  /// Takes the picture away; the points of a pen that has just gone down are kept.
+  private func hideOverlay() {
     guard let view = metalView else { return }
     view.isHidden = true
     // Never submit Metal command buffers while inactive or backgrounded.
@@ -388,32 +422,12 @@ final class FastInkOverlay: NSObject {
     commandBuffer.commit()
   }
 
-  private func render(final: Bool) {
-    guard !suspended,
-          !failed,
-          let view = metalView,
-          let mtlDevice = device,
-          let queue = commandQueue,
-          let pipeline = pipelineState,
-          let style = style else { return }
-
-    let committedCount = committedPoints.count
-    let predictedCount = final ? 0 : predictedPoints.count
-    let total = committedCount + predictedCount
+  /// Adds the capsules of [line] to `vertices`.
+  private func appendVertices(of line: Line) {
+    let style = line.style
+    let committedCount = line.points.count
+    let total = committedCount + line.predicted.count
     guard total > 0 else { return }
-
-    // Drop excess 240 Hz intermediate frames instead of blocking sendEvent or racing active vertexBuffers.
-    let waitResult = final
-      ? frameSemaphore.wait(timeout: .now() + .milliseconds(16))
-      : frameSemaphore.wait(timeout: .now())
-    guard waitResult == .success else { return }
-
-    var handedToGPU = false
-    defer {
-      if !handedToGPU {
-        frameSemaphore.signal()
-      }
-    }
 
     // Match FastInk.kt / StylusSettings.response / pressureFactor width calculation.
     let exponent = pow(2.0, Double(min(1, max(-1, style.curve))) * 1.5)
@@ -421,7 +435,7 @@ final class FastInkOverlay: NSObject {
     radii.reserveCapacity(total)
     var smooth: Float = 0
     for index in 0..<total {
-      let pt = index < committedCount ? committedPoints[index] : predictedPoints[index - committedCount]
+      let pt = index < committedCount ? line.points[index] : line.predicted[index - committedCount]
       let clampedP = Double(min(1, max(0, pt.pressure)))
       let shaped = Float(pow(clampedP, exponent))
       let combined = min(1, max(0, shaped + style.tilt * pt.lean))
@@ -431,13 +445,12 @@ final class FastInkOverlay: NSObject {
     }
 
     let segments = max(1, total - 1)
-    vertices.removeAll(keepingCapacity: true)
-    vertices.reserveCapacity(segments * 6)
+    vertices.reserveCapacity(vertices.count + segments * 6)
 
     for i in 0..<segments {
       let j = min(i + 1, total - 1)
-      let p0 = i < committedCount ? committedPoints[i] : predictedPoints[i - committedCount]
-      let p1 = j < committedCount ? committedPoints[j] : predictedPoints[j - committedCount]
+      let p0 = i < committedCount ? line.points[i] : line.predicted[i - committedCount]
+      let p1 = j < committedCount ? line.points[j] : line.predicted[j - committedCount]
       let a = SIMD2<Float>(p0.x, p0.y)
       let b = SIMD2<Float>(p1.x, p1.y)
       let r = SIMD2<Float>(radii[i], radii[j])
@@ -454,6 +467,65 @@ final class FastInkOverlay: NSObject {
       vertices.append(InkVertex(pos: SIMD2<Float>(maxX, maxY), a: a, b: b, r: r))
       vertices.append(InkVertex(pos: SIMD2<Float>(minX, maxY), a: a, b: b, r: r))
     }
+  }
+
+  private func premultiplied(_ argb: UInt32) -> SIMD4<Float> {
+    let alpha = Float((argb >> 24) & 0xFF) / 255.0
+    let red = Float((argb >> 16) & 0xFF) / 255.0 * alpha
+    let green = Float((argb >> 8) & 0xFF) / 255.0 * alpha
+    let blue = Float(argb & 0xFF) / 255.0 * alpha
+    return SIMD4<Float>(red, green, blue, alpha)
+  }
+
+  /// The part of [texture] a line is cut off to (all of it without a [rect]); nil when nothing of it is seen.
+  private func scissorRect(_ rect: CGRect?, in texture: MTLTexture) -> MTLScissorRect? {
+    let texW = texture.width
+    let texH = texture.height
+    guard let rect = rect,
+          rect.origin.x.isFinite, rect.origin.y.isFinite,
+          rect.size.width.isFinite, rect.size.height.isFinite else {
+      return MTLScissorRect(x: 0, y: 0, width: texW, height: texH)
+    }
+    let minX = max(0, min(texW, Int(floor(rect.minX))))
+    let minY = max(0, min(texH, Int(floor(rect.minY))))
+    let maxX = max(0, min(texW, Int(ceil(rect.maxX))))
+    let maxY = max(0, min(texH, Int(ceil(rect.maxY))))
+    guard maxX > minX, maxY > minY else { return nil }
+    return MTLScissorRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+  }
+
+  private func render(final: Bool) {
+    guard !suspended,
+          !failed,
+          let view = metalView,
+          let mtlDevice = device,
+          let queue = commandQueue,
+          let pipeline = pipelineState,
+          let style = style else { return }
+    guard !committedPoints.isEmpty else { return }
+    let current = Line(points: committedPoints, predicted: final ? [] : predictedPoints, style: style, clipRect: clipRect)
+    let lines = waiting.map { $0.drawn } + [current]
+
+    // Drop excess 240 Hz intermediate frames instead of blocking sendEvent or racing active vertexBuffers.
+    let waitResult = final
+      ? frameSemaphore.wait(timeout: .now() + .milliseconds(16))
+      : frameSemaphore.wait(timeout: .now())
+    guard waitResult == .success else { return }
+
+    var handedToGPU = false
+    defer {
+      if !handedToGPU {
+        frameSemaphore.signal()
+      }
+    }
+
+    vertices.removeAll(keepingCapacity: true)
+    var starts: [Int] = []
+    for line in lines {
+      starts.append(vertices.count)
+      appendVertices(of: line)
+    }
+    starts.append(vertices.count)
 
     let byteLength = vertices.count * MemoryLayout<InkVertex>.stride
     let slot = vertexBufferIndex
@@ -472,34 +544,9 @@ final class FastInkOverlay: NSObject {
     }
 
     let drawableSize = view.metalLayer.drawableSize
-    let argb = style.color
-    let alpha = Float((argb >> 24) & 0xFF) / 255.0
-    let red = Float((argb >> 16) & 0xFF) / 255.0 * alpha
-    let green = Float((argb >> 8) & 0xFF) / 255.0 * alpha
-    let blue = Float(argb & 0xFF) / 255.0 * alpha
-    var uniforms = InkUniforms(
-      viewport: SIMD2<Float>(Float(drawableSize.width), Float(drawableSize.height)),
-      color: SIMD4<Float>(red, green, blue, alpha)
-    )
 
     guard let drawable = view.metalLayer.nextDrawable(),
           let commandBuffer = queue.makeCommandBuffer() else { return }
-
-    var scissor: MTLScissorRect?
-    if let rect = clipRect,
-       rect.origin.x.isFinite, rect.origin.y.isFinite,
-       rect.size.width.isFinite, rect.size.height.isFinite {
-      let texW = drawable.texture.width
-      let texH = drawable.texture.height
-      let minX = max(0, min(texW, Int(floor(rect.minX))))
-      let minY = max(0, min(texH, Int(floor(rect.minY))))
-      let maxX = max(0, min(texW, Int(ceil(rect.maxX))))
-      let maxY = max(0, min(texH, Int(ceil(rect.maxY))))
-      let w = maxX - minX
-      let h = maxY - minY
-      guard w > 0, h > 0 else { return }
-      scissor = MTLScissorRect(x: minX, y: minY, width: w, height: h)
-    }
 
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = drawable.texture
@@ -509,13 +556,19 @@ final class FastInkOverlay: NSObject {
 
     guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
     encoder.setRenderPipelineState(pipeline)
-    if let scissor = scissor {
-      encoder.setScissorRect(scissor)
-    }
     encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
-    encoder.setVertexBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
-    encoder.setFragmentBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
-    encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count)
+    for (index, line) in lines.enumerated() {
+      let count = starts[index + 1] - starts[index]
+      guard count > 0, let scissor = scissorRect(line.clipRect, in: drawable.texture) else { continue }
+      var uniforms = InkUniforms(
+        viewport: SIMD2<Float>(Float(drawableSize.width), Float(drawableSize.height)),
+        color: premultiplied(line.style.color)
+      )
+      encoder.setScissorRect(scissor)
+      encoder.setVertexBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
+      encoder.setFragmentBytes(&uniforms, length: MemoryLayout<InkUniforms>.stride, index: 1)
+      encoder.drawPrimitives(type: .triangle, vertexStart: starts[index], vertexCount: count)
+    }
     encoder.endEncoding()
 
     handedToGPU = true

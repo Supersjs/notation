@@ -40,7 +40,7 @@ class GraphStudyFacts implements StudyFactSource, StudyQuestions {
   @override
   Future<List<FactSpot>> facts() async {
     await service.refresh();
-    final graphs = [for (final g in service.graphs) if (g.mode == 'facts') g];
+    final graphs = [for (final g in service.graphs) if (GraphMode.of(g.mode).studied) g];
     final stamp = Object.hashAll([for (final g in graphs) (g.id, g.updatedAt, service.editRevision(g.uid))]); // (only within this run)
     final kept = _kept;
     if (kept != null && kept.stamp == stamp) return kept.facts;
@@ -48,8 +48,9 @@ class GraphStudyFacts implements StudyFactSource, StudyQuestions {
     for (final g in graphs) {
       final graph = await service.load(g.id);
       if (graph == null) continue;
-      for (final n in graph.nodes) {
-        if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && n.noteId != null) out.add((noteId: n.noteId!, page: n.page, fact: StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page)));
+      for (final s in graph.statements()) {
+        final noteId = s.noteId;
+        if (noteId != null) out.add((noteId: noteId, page: s.page, fact: StudyFact(s.title, s.sentence, noteId: noteId, page: s.page)));
       }
     }
     _kept = (stamp: stamp, facts: out);
@@ -124,8 +125,7 @@ Future<Set<String>> keepCitedCards(CardRepository cards, List<CitedCard> made) a
 
 /// The facts of a topic (or of all of the graph when [cluster] is null), as the study tools read them, each with its note and page.
 List<StudyFact> graphStudyFacts(KnowledgeGraph g, int? cluster) => [
-  for (final n in g.nodes)
-    if (n.kind == GraphNodeKind.fact && n.detail.isNotEmpty && (cluster == null || n.cluster == cluster)) StudyFact(n.label, n.detail, noteId: n.noteId, page: n.page),
+  for (final s in g.statements(cluster)) StudyFact(s.title, s.sentence, noteId: s.noteId, page: s.page),
 ];
 
 /// Which study tool opens first.

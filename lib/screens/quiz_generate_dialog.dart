@@ -14,6 +14,7 @@ import '../review/mastery.dart';
 import '../review/quiz.dart';
 import '../review/quiz_generate.dart';
 import '../style/platform_dialog.dart';
+import '../graph/graph_model.dart' show GraphMode;
 import 'graph_study.dart' show graphStudyFacts;
 import 'hub/common.dart';
 import '../widgets/note_picker_dialog.dart';
@@ -67,7 +68,7 @@ class _GeneratorState extends State<_Generator> {
     }
     await widget.graphs.refresh();
     for (final g in widget.graphs.graphs) {
-      if (g.mode != 'facts' || !(scope.all || scope.hasFolder(g.folderId))) continue;
+      if (!GraphMode.of(g.mode).studied || !(scope.all || scope.hasFolder(g.folderId))) continue;
       final graph = await widget.graphs.load(g.id);
       if (graph == null) continue;
       for (final c in graph.clusters) {

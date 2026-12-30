@@ -6,6 +6,16 @@ part of 'assistant_chat.dart';
 const _agentRounds = 8, _roomyRounds = 24;
 const _agentCalls = 5, _roomyCalls = 10;
 
+/// How many tokens a request was over the limit of the service, when it says so ("Limit 8000, Requested 8093").
+@visibleForTesting
+int? tokensOver(String error) {
+  final m = RegExp(r'Limit:? ([\d,]+), Requested:? ([\d,]+)', caseSensitive: false).firstMatch(error);
+  if (m == null) return null;
+  int of(int i) => int.parse(m[i]!.replaceAll(',', ''));
+  final over = of(2) - of(1);
+  return over > 0 ? over : null;
+}
+
 AiPrompt _continuePrompt(String system, String user, List<AiTurn> turns, List<AiImage> images) {
   if (turns.every((t) => t.calls.isEmpty && t.resultOf == null)) {
     return AiPrompt(system: system, user: user, history: List.of(turns), images: images);
@@ -93,8 +103,10 @@ extension _Rounds on AssistantChat {
             final to = number(args['to']) ?? from;
             final doc = (await index!()).written;
             final pages = [for (var p = from - 1; p < math.min(to, from + 19); p++) p];
-            final e = doc.select('', math.max(2000, ai.contextChars ~/ 2), focus: QuestionFocus(QuestionScope.pages, pages));
             final there = doc.pageCount;
+            // (one running text without pages is all there is to read)
+            final e = doc.select('', math.max(2000, ai.contextChars ~/ 2), focus: there == 0 ? const QuestionFocus(QuestionScope.whole) : QuestionFocus(QuestionScope.pages, pages));
+            if (there == 0 && doc.chunks.isNotEmpty) return e.text;
             if (from > there) return 'The note has only $there pages.';
             return e.text.isEmpty ? 'Nothing is written on page${pages.length > 1 ? 's $from to $to' : ' $from'}.' : e.text;
           },
@@ -271,6 +283,13 @@ extension _Rounds on AssistantChat {
       if (_tutoring) _askTool(choiceOnly: _textCalls || !ai.canCallTools),
     ];
     final names = {for (final t in all) t.name};
+    // (a look-up of concepts is offered only when some were read from the notes it may see)
+    var concepts = false;
+    if (agent.api case final ConceptApi look when names.contains('notes.concept')) concepts = await look.hasConcepts();
+    if (!concepts) {
+      all.removeWhere((t) => t.name == 'notes.concept');
+      names.remove('notes.concept');
+    }
     String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
     bool closed(String group) => !open.contains(group) && agentToolGroups[group]!.$2.any(names.contains);
@@ -286,14 +305,14 @@ extension _Rounds on AssistantChat {
     final canView = ai.canSeeImages && (!allNotes || openToo) && (pageImages != null || imageById != null);
     final follow = readOnly && !_tutoring && ai.contextChars >= _roomyChars;
     String bare(bool native) => readOnly
-        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView)
+        ? askSystem(allNotes ? ai.template(AiTask.notesAssistant).system : userSystem, textTools: native ? null : usable(), allNotes: allNotes, prefilled: prefill, canViewImages: canView, mayStart: mayStart && native)
         : allNotes && !openToo
             ? notesAgentSystem(tools: native ? null : usable(), more: moreText(), prefilled: prefill, hidden: hidden)
             : [
                 native ? agentSystemNative(more: moreText(), canViewImages: canView) : agentSystem(usable(), more: moreText(), canViewImages: canView),
                 if (openToo) AiTexts.besideNote.fill(),
               ].join('\n\n');
-    String systemFor(bool native) => [bare(native), if (_tutoring) AiTexts.tutorRole.fill(), if (_webTurn != null) AiTexts.webOn.fill(), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
+    String systemFor(bool native) => [bare(native), if (_followsChat && ai.contextChars >= _roomyChars) AiTexts.chatFollows.fill(), if (_tutoring) AiTexts.tutorRole.fill(), if (_webTurn case final web?) AiTexts.webOn.fill({'question': web.question.length > 600 ? '${web.question.substring(0, 600)}...' : web.question}), if (follow) AiTexts.nextQuestions.fill()].join('\n\n');
 
     final used = history.fold<int>(0, (sum, t) => sum + t.text.length) + systemFor(_textCalls || !ai.canCallTools).length;
     var budget = (ai.contextChars - used).clamp(1000, 1 << 30);
@@ -315,7 +334,7 @@ extension _Rounds on AssistantChat {
         lead = whole?.lead ?? const [];
         user = [
           if (given.isNotEmpty) 'Passages of the notes:\n$given',
-          agentRequest(_withStudent(whole?.text ?? read.text), request, whereAmI == null ? agent.selected?.call()?.trim() : null),
+          agentRequest(_withStudent(whole?.text ?? read.text, note: readOnly ? '' : read.excerpts.text), request, whereAmI == null ? agent.selected?.call()?.trim() : null),
         ].join('\n\n');
         _citable(answer, await index!(), read.excerpts.text);
       } else if (allNotes) {
@@ -331,7 +350,7 @@ extension _Rounds on AssistantChat {
         answer.known = read.marks;
         final whole = _noteFirst(read);
         lead = whole?.lead ?? const [];
-        final body = _withStudent(whole?.text ?? read.text);
+        final body = _withStudent(whole?.text ?? read.text, note: readOnly ? '' : read.excerpts.text);
         // (what is selected is in what was read, when there is a [whereAmI] to say it)
         user = readOnly ? ai.conversePrompt(body, request).user : agentRequest(body, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
         if (readOnly) answer.prompt = ai.conversePrompt(body, request, history: [...lead, ...history], images: userImages);
@@ -345,7 +364,17 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false;
+    var shrunk = false, lessRoom = false, reminded = false, silent = false, wroteCall = false;
+    // (an answer that was held back because it may say that something was done)
+    var unseen = '';
+    var room = math.max(1200, ai.answerTokens);
+    // (what was held back is shown after all when nothing better came: it may say that something was done, so the truth stands below it)
+    bool showUnseen() {
+      if (unseen.isEmpty || !_nothingTried(answer)) return false;
+      answer.text = '$unseen\n\n${tr('(Nothing was changed.)')}';
+      return true;
+    }
+
     void stopped() {
       // (what was shown already stays)
       if (answer.text.trim().isEmpty) answer.text = tr('(stopped)');
@@ -370,7 +399,7 @@ extension _Rounds on AssistantChat {
           final r = await ai.generateWithTools(
             AiPrompt(system: systemFor(true), user: user, history: turns, exact: true, images: userImages),
             [for (final t in usable()) t.spec],
-            maxTokens: math.max(1200, ai.answerTokens),
+            maxTokens: room,
             cancel: cancel,
             onPartial: (partial) {
               answer.text = follow ? _splitNext(partial).text : partial;
@@ -385,7 +414,7 @@ extension _Rounds on AssistantChat {
         } else {
           reply = await ai.generate(
             AiPrompt(system: systemFor(false), user: user, history: turns, exact: true, images: userImages),
-            maxTokens: math.max(1200, ai.answerTokens),
+            maxTokens: room,
             cancel: cancel,
             whole: false,
             onPartial: (partial) {
@@ -418,8 +447,21 @@ extension _Rounds on AssistantChat {
         round--;
         continue;
       } catch (e) {
+        // (a service that counts the room for the answer too, and is only a little over: less room for it, and nothing is left out)
+        final over = tokensOver('$e');
+        if (!lessRoom && over != null && room - over - 100 >= 1200 && AssistantChat._wasTooLarge(e, cancel)) {
+          lessRoom = true;
+          room -= over + 100;
+          answer.text = '';
+          round--;
+          continue;
+        }
         // (the request was too large for the service: once more with less)
-        if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) rethrow;
+        if (shrunk || !AssistantChat._wasTooLarge(e, cancel)) {
+          // (only asking again failed, at a limit for example: the answer there was is not lost for it)
+          if (showUnseen()) return false;
+          rethrow;
+        }
         shrunk = true;
         answer.text = '';
         if (round == 0) {
@@ -427,7 +469,10 @@ extension _Rounds on AssistantChat {
           await prepare();
         } else {
           final shorter = _shorten(turns, user, first: first, native: native);
-          if (shorter == null) rethrow;
+          if (shorter == null) {
+            if (showUnseen()) return false;
+            rethrow;
+          }
           user = shorter;
           _toolLeft ~/= 2;
         }
@@ -438,12 +483,63 @@ extension _Rounds on AssistantChat {
       final split = follow ? _splitNext(written) : (text: written, next: const <String>[], cut: false);
       if (cancel.cancelled) {
         if (answer.text.trim().isEmpty) answer.text = split.text.trim();
+        if (answer.text.isEmpty) showUnseen();
         stopped();
         return false;
       }
       if (native && mayStart && calls.any((c) => c.name == startEditing.name)) return true;
+      // (a call that stands in the answer as text was not made, whatever the answer says)
+      if (native && calls.isEmpty && !wroteCall && !cancel.cutOff && round + 1 < rounds && _writesCall(split.text, [...usable(), if (_followsChat) ...agentTools])) {
+        wroteCall = true;
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.writtenCall.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (a change was asked for and none worked: the answer must not say that it was made. Once, the model is told so)
+      if (calls.isEmpty && directly && !reminded && !cancel.cutOff && round + 1 < rounds && _noChangeWorked(answer)) {
+        reminded = true;
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingChanged.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (a change was asked for and none was even tried: a model may say "Done" all the same. Once, it is told that nothing was done)
+      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+        user = [AiTexts.nothingTried.fill(), ?_aboutLastChange].join('\n\n');
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (no change was asked for in words the app knows, but the answer says that one was made, and none was. A bare "Done." after a search is about the search)
+      if (calls.isEmpty && !directly && mayStart && !reminded && !cancel.cutOff && round + 1 < rounds && !request.contains('?') && saysItChanged(split.text) && _nothingTried(answer) && (split.text.trim().length > 8 || answer.steps.isEmpty)) {
+        reminded = true;
+        unseen = split.text.trim();
+        if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+        turns.add(AiTurn(false, reply));
+        user = AiTexts.nothingTried.fill();
+        userImages = [];
+        answer.text = '';
+        continue;
+      }
+      // (nothing at all came back, which happens now and then: asked once more, the same way)
+      if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
+        silent = true;
+        answer.text = '';
+        continue;
+      }
       if (calls.isEmpty) {
-        answer.text = split.text.trim();
+        // (the list of what was done is the app's, in what the model is given of earlier answers: some write one of their own)
+        answer.text = split.text.replaceFirst(RegExp(r'\s*\(Actions taken:[^\n]*\)\s*$'), '').trim();
+        if (answer.text.isEmpty) showUnseen();
         answer.next = split.next;
         answer.cutOff = cancel.cutOff && !cancel.cancelled && !split.cut;
         if (answer.cutOff) {
@@ -585,6 +681,19 @@ extension _Rounds on AssistantChat {
     return permission == null || _covered(permission) || (readOnly && permission == ExtensionPermission.noteRead);
   }
 
+  /// Whether changes of the note were tried in this turn, and every one of them failed (not: was refused by the person).
+  static bool _noChangeWorked(ChatMessage answer) {
+    final changes = answer.steps.where((s) => s.tool?.changesNote ?? false);
+    return changes.isNotEmpty && changes.every((s) => s.state == AgentStepState.failed);
+  }
+
+  /// Whether [text] has the call of one of [tools] in it that would change something ("note.replaceText {...}").
+  static bool _writesCall(String text, List<AgentTool> tools) =>
+      tools.any((t) => !t.onlyReads && RegExp('(?:${RegExp.escape(t.name)}|${RegExp.escape(t.wire)})`?\\s*[({]').hasMatch(text));
+
+  /// Whether nothing that changes or makes something was tried in this turn: the note was only read, if anything.
+  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);
+
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
   ({_Ready? ready, String? failed, String reply}) _prepare(_Turn turn, AgentCall call, Set<String> done) {
     ({_Ready? ready, String? failed, String reply}) not(String? summary, String reply) => (ready: null, failed: summary, reply: reply);
@@ -598,13 +707,17 @@ extension _Rounds on AssistantChat {
     // (what is written somewhere says where it is from by itself: the numbers of the web are those of this answer only)
     if (_webTurn case final web? when !tool.onlyReads) call = web.written(call, links: tool.changesNote);
     // (asking the person the same thing twice is no use: the model is going round in circles)
-    final key = jsonEncode([call.name, call.args]);
+    // (the same text for the note is the same call, wherever it is to go: a text that was added is not added once more elsewhere)
+    final key = jsonEncode([call.name, tool.name == 'note.insertText' && call.args['text'] is String ? (call.args['text'] as String).trim() : call.args]);
     if (done.contains(key)) return not(null, '${call.name}: ${AiTexts.repeatedTool.fill()}');
     final AgentAction action;
     try {
       action = tool.describe(call.args);
     } on ExtensionError catch (e) {
       return not(call.name, '${call.name}: ${e.message}');
+    }
+    if (deletesMoved([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null) (s.tool!.name, s.args)], tool.name, call.args)) {
+      return not(action.summary, '${call.name}: nothing was deleted. You moved this text before, in this same request: it stands in the note only once, at its new place, and nothing is left at the old one.');
     }
     final permission = tool.permissionFor(call.args);
     final readOnly = turn.readOnly;
@@ -671,7 +784,7 @@ extension _Rounds on AssistantChat {
         preview = _tried(ready, scratch);
       } on ExtensionError catch (e) {
         final said = _refuse(answer, ready.action.summary, '${call.name}: ${e.message}');
-        return () => said;
+        return () => e is ToldError ? 'Error: ${call.name}: ${e.forModel}' : said;
       } finally {
         for (final c in scratch) {
           c.dispose();
@@ -798,6 +911,8 @@ extension _Rounds on AssistantChat {
         rethrow;
       }
       if (tool.changesNote) await agent.afterChange?.call(action.summary);
+      // (what was read before may not be so any more: it can be read again)
+      if (!tool.onlyReads) turn.done.removeWhere((k) => turn.tools.any((t) => t.onlyReads && k.startsWith('[${jsonEncode(t.name)},')));
       // (something that needed leave changed something: the lists on screen are to show it)
       if (permission != null && !(turn.readOnly || permission == ExtensionPermission.noteRead || permission == ExtensionPermission.notesReadAll)) onChanged?.call();
       if (tool.name == 'notes.create') {
@@ -809,8 +924,9 @@ extension _Rounds on AssistantChat {
       final ofNote = turn.beside && const {'note.get', 'note.pages', 'note.find', 'pdf.read', 'pdf.search'}.contains(tool.name) && '${call.args['id'] ?? ''}'.isEmpty;
       final doc = ofNote ? await index!() : null;
       step.state = AgentStepState.done;
+      final lost = deletedForHeading([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && s != step) (s.tool!.name, s.args)], tool.name, call.args);
       return () {
-        final told = _fit(call.name, result);
+        final told = '${_fit(call.name, result)}$lost';
         if (doc != null) _citable(turn.answer, doc, told);
         return told;
       };
@@ -819,7 +935,8 @@ extension _Rounds on AssistantChat {
         ..state = AgentStepState.failed
         ..result = userMessage(e);
       turn.done.remove(key);
-      return () => 'Error in ${call.name}: ${step.result}';
+      final lost = deletedBefore([for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null) (s.tool!.name, s.args)], call.name, call.args);
+      return () => 'Error in ${call.name}: ${e is ToldError ? e.forModel : step.result}$lost';
     } finally {
       _notify();
     }

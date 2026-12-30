@@ -11,7 +11,7 @@
 ///    notes.page_width wide`, origin top-left, y down. Storing the width lets
 ///    a note be rescaled if the editor's page size ever changes.
 ///  - the order rows were drawn in is their rowid / `seq`.
-const int schemaVersion = 92;
+const int schemaVersion = 93;
 
 const List<String> createStatements = [
   _createFolders,
@@ -156,6 +156,7 @@ const List<String> createStatements = [
   _createFacts,
   _indexFacts,
   _createFactState,
+  ..._conceptTables,
   _createSavedGraphs,
   _createGraphVersions,
   _createGraphVersionsIndex,
@@ -481,6 +482,67 @@ const String _createFactState = '''
   )
 ''';
 
+/// What `ConceptExtractor` found in the notes (version 92): the places a concept is mentioned (`norm` is the name as it is compared),
+/// the relations a note states, what a note was read from, the kept yes or no to whether two names are one concept (`scope_*` tells
+/// homonyms apart) and the relations the person took out (`concept_wrong`; no foreign key in the last two, so that locking takes out the names no unlocked note uses any more, see `ConceptRepository`).
+const List<String> _conceptTables = [
+  '''
+  CREATE TABLE IF NOT EXISTS concept_mentions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    note_id    TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    page       INTEGER,                              -- zero-based; null: no page
+    name       TEXT NOT NULL,
+    norm       TEXT NOT NULL,
+    kind       TEXT NOT NULL DEFAULT 'concept',
+    definition TEXT NOT NULL DEFAULT '',
+    quote      TEXT NOT NULL DEFAULT '',
+    vector     BLOB                                  -- packed little-endian float32
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_concept_mentions_note ON concept_mentions(note_id)',
+  'CREATE INDEX IF NOT EXISTS idx_concept_mentions_norm ON concept_mentions(norm)',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_relations (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    note_id   TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    page      INTEGER,
+    from_name TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    to_name   TEXT NOT NULL,
+    quote     TEXT NOT NULL DEFAULT ''
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_concept_relations_note ON concept_relations(note_id)',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_state (
+    note_id   TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+    text_hash INTEGER NOT NULL,
+    model     TEXT NOT NULL,                        -- the sentence model (or 'lexical')
+    extractor TEXT NOT NULL
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_same (
+    name_a  TEXT NOT NULL,
+    scope_a TEXT NOT NULL DEFAULT '',
+    name_b  TEXT NOT NULL,
+    scope_b TEXT NOT NULL DEFAULT '',
+    same    INTEGER NOT NULL,
+    PRIMARY KEY (name_a, scope_a, name_b, scope_b)
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS concept_wrong (
+    from_name  TEXT NOT NULL,                        -- as concept_same has names
+    from_scope TEXT NOT NULL DEFAULT '',
+    kind       TEXT NOT NULL,
+    to_name    TEXT NOT NULL,
+    to_scope   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (from_name, from_scope, kind, to_name, to_scope)
+  )
+  ''',
+];
+
 /// The graphs the person made and kept (see `GraphService`), with their layout, to show at once; one row each, shown as tabs.
 /// `folder_id` is the folder the graph was made of (NULL: all notes), to make it again the same way. `uid` is the same on every device
 /// of the profile (the sync names a graph by it; `id` is only this device's), `updated_at` when it was made, renamed or made again (what
@@ -748,7 +810,7 @@ const String _createNoteLocks = '''
     wrapped_key    BLOB,                             -- the note's random data key, encrypted under the key the secret makes (nonce first)
     data_sha       TEXT,                             -- the SHA-256 naming the file of the encrypted copy in the content store (version 69)
     kdf            TEXT,                             -- key derivation parameters ('pbkdf2' or 'argon2id:<m>:<t>:<p>', version 81)
-    aad_version    INTEGER NOT NULL DEFAULT 0,       -- 0: legacy optional/empty AAD; 1: strict note-bound AES-GCM AAD (version 92)
+    aad_version    INTEGER NOT NULL DEFAULT 0,       -- 0: legacy optional/empty AAD; 1: strict note-bound AES-GCM AAD (version 93)
     aad_note_id    TEXT,                             -- original note id whose AAD binds a locked conflict copy (NULL: this note_id)
     aad_origin_ver INTEGER                           -- original note version that produced the conflict copy id (NULL: not a conflict copy)
   )
@@ -1185,12 +1247,14 @@ const List<String> _v90Indexes = [
 /// `migrations[v]` upgrades a database from version `v` to `v + 1`.
 const Map<int, List<String>> migrations = {
   // AAD-versioned note lock binding and locked conflict-copy origin tracking (SealedLock v3)
-  91: [
+  92: [
     _createNoteLocks,
     'ALTER TABLE note_locks ADD COLUMN aad_version INTEGER NOT NULL DEFAULT 0',
     'ALTER TABLE note_locks ADD COLUMN aad_note_id TEXT',
     'ALTER TABLE note_locks ADD COLUMN aad_origin_ver INTEGER',
   ],
+  // the concepts of the notes, their relations and the kept answers to which names are one
+  91: _conceptTables,
   // indexes for sync, tasks, reminders, sharing, file GC, and note sorting
   90: _v90Indexes,
   // what is kept by page number follows its page: every change of the pages is written down

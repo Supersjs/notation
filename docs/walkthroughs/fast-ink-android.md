@@ -2,7 +2,7 @@
 
 A test of a lower-latency way to draw the line while you write. Off by default. It only changes how the line is shown **while the pen is down**; the saved line is exactly the same.
 
-How it works, in short: a see-through native layer (a `SurfaceView` using `GLFrontBufferedRenderer`, with `MotionEventPredictor` for the guess ahead) sits above the Flutter view. The activity passes every touch event to it first and then to Flutter as always (nothing is consumed), so the pen keeps working as before. When a line of the plain round pen begins, Flutter tells native colour, width and the pressure settings, and does not paint that line itself. After the pen is up and Flutter has painted the finished line, Flutter tells native to clear the layer.
+How it works, in short: a see-through native layer (a `SurfaceView` using `GLFrontBufferedRenderer`, with `MotionEventPredictor` for the guess ahead) sits above the Flutter view. The activity passes every touch event to it first and then to Flutter as always (nothing is consumed), so the pen keeps working as before. When a line of the plain round pen begins, Flutter tells native colour, width and the pressure settings, and does not paint that line itself. After the pen is up and Flutter has drawn the frame with the finished line, Flutter tells native, which clears the layer three screen refreshes later. A line begun before that does not clear the one before it.
 
 Needs Android 10 or newer with OpenGL. Otherwise the setting does nothing and Flutter draws as usual.
 

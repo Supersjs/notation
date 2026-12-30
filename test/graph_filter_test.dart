@@ -80,6 +80,16 @@ void main() {
       expect(loose.shows(4), isFalse);
     });
 
+    test('showing all links counts as a setting and leaves nothing out', () {
+      const f = GraphFilter(showAllLinks: true);
+      expect(f.active, isTrue);
+      expect(f.narrows, isFalse);
+      expect(f.count, 1);
+      expect(f, isNot(const GraphFilter()));
+      expect(f.apply(_graph()).nodes, isNull);
+      expect(f.copyWith(hideLoose: true).showAllLinks, isTrue);
+    });
+
     test('count and equality', () {
       expect(const GraphFilter(tags: {'Data'}, hideLoose: true).count, 2);
       expect(const GraphFilter(tags: {'Data'}), const GraphFilter(tags: {'Data'}));

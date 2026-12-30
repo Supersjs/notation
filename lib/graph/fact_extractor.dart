@@ -83,7 +83,8 @@ List<ParsedFact> parseFacts(String text) {
 /// What the person is told when there is no model to write the facts.
 String get noFactWriterMessage => tr('Writing the facts needs an AI model: set one up in the Settings (on this device, or a service), or choose another one with the arrows above.');
 
-/// Takes the facts out of the notes and keeps them (with a vector each), a note at a time and only when its text changed. A model
+/// Takes the facts out of the notes and keeps them (with a vector each), a note at a time and only when its text changed (vectors made
+/// another way are made again from the kept facts, see [readBy]). A model
 /// writes them - what a fact is, is decided by the prompt (see [system]), which follows the one of OpenKnowledgeBase. Without a
 /// model there are none: pieces of the slides are not facts.
 class FactExtractor {
@@ -95,6 +96,13 @@ class FactExtractor {
 
   /// What `fact_state.extractor` says of facts written with this prompt (a different prompt is a different version).
   static const version = 'llm2';
+
+  /// What a fact is embedded by. The sentence too: the keywords alone left out what is said of them.
+  static String textToEmbed(String title, String sentence) => '$title. $sentence';
+
+  /// What `fact_state.model` says of vectors made by this sentence model from [textToEmbed] (counted up when that changes). Vectors
+  /// marked otherwise are made again from the kept facts, without asking the AI.
+  String get readBy => '${embedder.modelId}#2';
 
   /// How many times a window the model gave nothing usable for is asked again.
   static const retries = 2;
@@ -121,14 +129,39 @@ class FactExtractor {
   /// How many windows the model gave nothing usable for in the runs of this extractor (after the retries).
   int unreadWindows = 0;
 
-  /// Makes the facts of note [id] now unless they are up to date. Returns how many there are. Throws when there is no model.
+  /// The notes this extractor found read as they are, or read: note -> the hash of the text.
+  final readHashes = <String, int>{};
+
+  /// How many requests reading note [id] would take (0: something to write down without asking); null: it is read as it is.
+  Future<int?> pendingRequests(String id) async {
+    final chunks = await chunksOfNote(_notes, id);
+    final text = chunks.map((c) => c.text).join('\n');
+    final state = await _notes.knowledge.factState(id);
+    if (state != null && state.textHash == NoteSorter.hashOf(text) && state.extractor == version) return null;
+    if (text.trim().length < NoteSorter.minText) return 0;
+    return _windows(chunks).where((w) => w.text.trim().length >= 40).length;
+  }
+
+  /// Makes the facts of note [id] now unless they are up to date. Returns how many there are (0 when cancelled). Throws when the AI
+  /// is needed and there is no model for it.
   Future<int> extract(String id, {AiCancel? cancel, AiPool? pool}) async {
     final chunks = await chunksOfNote(_notes, id);
     final text = chunks.map((c) => c.text).join('\n');
     final hash = NoteSorter.hashOf(text);
     final state = await _notes.knowledge.factState(id);
-    if (state != null && state.textHash == hash && state.model == embedder.modelId && state.extractor == version) {
-      return (await _notes.knowledge.allFacts()).where((f) => f.noteId == id).length;
+    if (state != null && state.textHash == hash && state.extractor == version) {
+      final kept = await _notes.knowledge.factsOf(id);
+      readHashes[id] = hash;
+      if (state.model == readBy) return kept.length;
+      // (only the vectors are out of date: what the AI wrote is kept, and so are the rows, whose ids the kept graphs name their nodes by)
+      final vectors = <int, Float32List>{};
+      for (final f in kept) {
+        if (cancel?.cancelled ?? false) return 0;
+        vectors[f.id!] = await embedder.embed(textToEmbed(f.title, f.sentence));
+      }
+      if (cancel?.cancelled ?? false) return 0;
+      await _notes.knowledge.updateFactVectors(id, readBy, vectors);
+      return kept.length;
     }
     final provider = ai?.provider;
     if (provider == null || provider.state != ProviderState.ready) throw StateError(noFactWriterMessage);
@@ -167,7 +200,6 @@ class FactExtractor {
       }
     }
     if (cancel?.cancelled ?? false) return 0;
-    // like OpenKnowledgeBase, a fact is placed by its keywords (its title when it has none)
     final withVectors = [
       for (final f in facts)
         StoredFact(
@@ -177,9 +209,10 @@ class FactExtractor {
             tag: f.tag,
             sentence: f.sentence,
             keywords: f.keywords,
-            vector: await embedder.embed(f.keywords.isEmpty ? f.title : f.keywords.join(' '))),
+            vector: await embedder.embed(textToEmbed(f.title, f.sentence))),
     ];
-    await _notes.knowledge.replaceFacts(id, hash, embedder.modelId, version, withVectors);
+    await _notes.knowledge.replaceFacts(id, hash, readBy, version, withVectors);
+    readHashes[id] = hash;
     return withVectors.length;
   }
 

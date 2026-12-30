@@ -131,6 +131,10 @@ void main() {
     expect(notes.firstWhere((n) => n.title == 'Gamma').folderId, isNull);
 
     // select all in "All notes" and move them out again
+    // (the selection ends when the last note has moved and the list was read again)
+    for (var i = 0; i < 100 && find.byKey(const ValueKey('select-notes')).evaluate().isEmpty; i++) {
+      await settle(tester);
+    }
     await tester.tap(find.byKey(const ValueKey('select-notes')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('selection-all')));

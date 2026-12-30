@@ -283,12 +283,13 @@ class MasteryIndex {
   static List<Place> placesOfUnit(StudyUnit u) => u.manual ? const [] : u.hasPages ? [for (var p = u.fromPage!; p <= u.toPage!; p++) Place(u.noteId, p)] : [Place(u.noteId)];
 
   /// The places of a topic (graph cluster): those of its facts in a graph of facts (a fact with no page is its note as a whole), its notes
-  /// in a graph of notes.
+  /// in a graph of notes, and in a graph of concepts where they are defined and their relations stated, each once (see
+  /// [KnowledgeGraph.topicPlaces]).
   static List<Place> placesOfTopic(KnowledgeGraph g, int cluster) {
-    final kind = g.mode == 'facts' ? GraphNodeKind.fact : GraphNodeKind.note;
+    if (g.kind == GraphMode.concepts) return [for (final (noteId, page) in g.topicPlaces(cluster).keys) Place(noteId, page)];
     return [
       for (final n in g.nodes)
-        if (n.cluster == cluster && n.kind == kind && n.noteId != null) Place(n.noteId!, kind == GraphNodeKind.fact ? n.page : null),
+        if (n.cluster == cluster && n.kind == g.kind.nodeKind && n.noteId != null) Place(n.noteId!, g.kind.hasPages ? n.page : null),
     ];
   }
 

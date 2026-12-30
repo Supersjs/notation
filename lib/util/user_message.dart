@@ -6,6 +6,32 @@ import 'package:flutter/foundation.dart';
 import '../cloudsync/cloud_folder.dart' show CloudFolderException;
 import '../l10n/language.dart';
 
+/// What an AI service refused a request with. [message] is what it said, for the log and for finding out what to do about it; the person
+/// is told in words of the app when a limit is used up or the service is overloaded (see [explainError]).
+class AiServiceError extends StateError {
+  /// The HTTP status.
+  final int? status;
+
+  /// How long the service said to wait.
+  final Duration? retryAfter;
+  AiServiceError(super.message, {this.status, this.retryAfter});
+
+  /// The sentence for the person, or null when what the service said tells them more.
+  String? get explained {
+    if (status == 503 || status == 529) return tr('The AI service is overloaded right now. Try again in a moment.');
+    if (status == 413 && RegExp(r'per ?minute|\bTPM\b', caseSensitive: false).hasMatch(message)) {
+      return tr('The AI service takes less text a minute with this model than this needs. Choose another model, or have less text sent in the settings of the AI.');
+    }
+    if (status != 429) return null;
+    final daily = RegExp(r'per ?day|\b(?:RPD|TPD)\b', caseSensitive: false).hasMatch(message);
+    final minutes = ((retryAfter ?? Duration.zero).inSeconds / 60).ceil();
+    return [
+      daily ? tr('The daily limit of the AI service is used up.') : tr('The limit of the AI service is reached, or there is no credit left.'),
+      if (minutes > 90) tr('Try again in about {n} hours.', {'n': (minutes / 60).ceil()}) else if (minutes > 1) tr('Try again in about {n} minutes.', {'n': minutes}) else if (!daily) tr('Try again in a minute.'),
+    ].join(' ');
+  }
+}
+
 /// A short, plain sentence for [error], to show a person instead of the raw exception. Messages the app wrote itself (a `StateError`
 /// or `Exception` with a readable text, the app's own exception classes) are shown as they are, without the class prefix; the
 /// common technical causes (no network, a timeout, an HTTP status, a file that cannot be read or written, a full disk, a broken
@@ -22,6 +48,11 @@ String explainError(Object error) {
   final raw = '$error';
   final type = error.runtimeType.toString();
   final low = raw.toLowerCase();
+  if (error is AiServiceError) {
+    // (some services name the account in what they say: that is no help, and nothing for a screenshot)
+    final said = error.explained ?? error.message.replaceAll(RegExp(r' ?(?:in )?(?:organization|project) `?(?:org|proj)[-_]\w+`?'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return said.length > 300 ? '${said.substring(0, 299)}…' : said;
+  }
   if (error is DioException) {
     final code = error.response?.statusCode;
     if (code != null) return explainError(CloudFolderException(error.message ?? '', code));

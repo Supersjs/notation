@@ -78,7 +78,7 @@ void main() {
 
         final read = await agent.text('read_note', {'note_id': id});
         expect(read, startsWith('# Project plan v2'));
-        expect(read, contains('Ship the beta.\nKickoff done.'));
+        expect(read, contains('Ship the beta.\n\nKickoff done.'));
         expect(read, contains('**Slipping schedule.**'));
         expect(read, endsWith('Review on Friday.'));
 

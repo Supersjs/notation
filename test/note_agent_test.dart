@@ -18,6 +18,19 @@ RichInlineTextController text(String t) => RichInlineTextController()..text = t;
 
 NoteFormat fmt(Map<String, Object?> json) => NoteFormat.fromJson(json);
 
+/// A note in which text can be moved too, as in the one that is open.
+class _Editor extends _Note implements PlacingApi {
+  _Editor(super.t);
+  @override
+  Future<bool> moveText(String t, {String? after, String? before, bool atStart = false, bool atEnd = false}) async => moveNoteText([body], t, after: after, before: before, atStart: atStart, atEnd: atEnd);
+  @override
+  Future<({bool changed, List<String> apart})> arrangeText(String text) async => arrangeNoteText([body], text);
+  @override
+  Future<String?> sectionOf(String heading) async => sectionOfNoteText([body], heading);
+  @override
+  Future<String> placeOfText(String t) async => placeOfNoteText([body], t);
+}
+
 /// A note in memory: the API an assistant works on in these tests.
 class _Note extends ExtensionApi {
   final RichInlineTextController body;
@@ -30,7 +43,9 @@ class _Note extends ExtensionApi {
   @override
   Future<void> insertText(String t) async => body.text = '${body.text}\n$t';
   @override
-  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all);
+  Future<void> insertTextAt(String t, {String? after, String? before, bool atStart = false}) async => insertNoteText([body], t, after: after, before: before, atStart: atStart);
+  @override
+  Future<int> replaceText(String find, String replacement, {bool all = false}) async => replaceNoteText([body], find, replacement, all: all, keepNumbers: true);
   @override
   Future<String> formatText(Map<String, Object?> options) async => formatNoteText([body], NoteFormat.fromJson(options));
   @override
@@ -208,6 +223,217 @@ void main() {
       insertNoteText([c], 'Zero', atStart: true);
       expect(c.text, startsWith('Zero\nFirst\n'));
       expect(() => insertNoteText([c], 'x', after: 'nowhere'), throwsA(isA<ExtensionError>()));
+    });
+
+    test('a place is found when it is quoted a little differently, never when another one could be meant', () {
+      String placed(String note, String after) {
+        final c = text(note);
+        insertNoteText([c], 'NEW', after: after);
+        return c.text;
+      }
+
+      const note = 'The “left join” keeps every row – of the first table.\nExercise 3 is due on Tuesday\nExercise 4 is due on Tuesday\nEnd';
+      const first = 'The “left join” keeps every row – of the first table.\nNEW\n';
+      expect(placed(note, 'The "left join" keeps every row - of the'), startsWith(first));
+      expect(placed(note, 'The left join keeps every row of the first table'), startsWith(first));
+      expect(placed(note, '"The “left join” keeps...'), startsWith(first));
+      expect(placed(note, 'Exercise 3 is due on Tuesday\nExercise 4 is due on Tuesday'), contains('Exercise 4 is due on Tuesday\nNEW\nEnd'));
+      expect(placed(note, 'Exercise 4 is due Tuesday'), contains('Exercise 4 is due on Tuesday\nNEW\nEnd'));
+      expect(() => placed(note, 'Exercise 5 is due Tuesday'), throwsA(isA<TextNotFound>().having((e) => e.lines, 'lines', contains('End'))));
+      expect(() => placed(note, 'Exercise is due Tuesday'), throwsA(isA<TextNotFound>())); // (3 or 4?)
+      expect(() => placed(note, 'The first table is due every row'), throwsA(isA<TextNotFound>()));
+    });
+
+    test('a new section goes after the whole section, other text right after the heading, and nothing into a table', () {
+      const note = '# Joins\nTwo tables.\n## Inner\nPartners.\n\n# Keys\nOne row.';
+      final section = text(note);
+      insertNoteText([section], '# Views\nA stored query.', after: 'Joins');
+      expect(section.text, '# Joins\nTwo tables.\n## Inner\nPartners.\n\n# Views\nA stored query.\n\n# Keys\nOne row.');
+      final line = text(note);
+      insertNoteText([line], 'In short.', after: 'Joins');
+      expect(line.text, startsWith('# Joins\nIn short.\nTwo tables.'));
+      final last = text(note);
+      insertNoteText([last], '# Views', after: '# Keys');
+      expect(last.text, endsWith('One row.\n\n# Views'));
+      final table = text('| a | b |\n|---|---|\n| 1 | 2 |\nEnd');
+      insertNoteText([table], 'Under it', after: 'a | b');
+      expect(table.text, '| a | b |\n|---|---|\n| 1 | 2 |\nUnder it\nEnd');
+    });
+
+    test('a text that was moved in this request is not deleted as if it were still at the old place', () {
+      const section = '## Locks\nAll or nothing.';
+      const moved = ('note.moveText', {'text': section, 'after': 'x'});
+      expect(deletesMoved([moved], 'note.deleteText', {'text': '$section\n✎ ask in the exercise'}), isTrue);
+      expect(deletesMoved([moved], 'note.replaceText', {'find': section, 'replacement': ''}), isTrue);
+      expect(deletesMoved([('note.moveText', {'text': '## Locks', 'after': 'x'})], 'note.deleteText', {'text': section}), isTrue);
+      // (a line of it may go, another text too, and all of it once the move was taken back)
+      expect(deletesMoved([moved], 'note.deleteText', {'text': 'All or nothing.'}), isFalse);
+      expect(deletesMoved([moved], 'note.replaceText', {'find': section, 'replacement': 'x'}), isFalse);
+      expect(deletesMoved([moved, ('note.undo', {})], 'note.deleteText', {'text': section}), isFalse);
+      expect(deletesMoved(const [], 'note.deleteText', {'text': section}), isFalse);
+    });
+
+    test('a heading put into a note: the model is told all the lines that are under it now', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
+      final note = _Editor('- Cells\nHomework: page 34\n- Ribosomes: proteins\nHomework: page 41\n## Dates\nExam in April');
+      final told = await tool.run(note, {'text': '## Homework tasks', 'before': 'Homework: page 34'});
+      expect(told, allOf(startsWith('Done'), contains('- Cells\n## Homework tasks\nHomework: page 34\n- Ribosomes: proteins\nHomework: page 41\n## Dates\n'), contains('note.moveText'), isNot(contains('Exam in April'))));
+      // (nothing to move: a heading with its own text, one with nothing under it)
+      expect(await tool.run(note, {'text': '## Sources\nThe book.', 'before': '## Dates'}), isNot(contains('note.moveText')));
+      expect(await tool.run(note, {'text': '## Questions'}), isNot(contains('note.moveText')));
+      expect(await tool.run(note, {'text': '## Rooms', 'before': '## Dates'}), isNot(contains('note.moveText')));
+      // (after another heading it stands below the lines that one has: the model is told that it is empty, and how it gets lines)
+      final parent = _Editor('## Biology\n- Cells\n- Ribosomes: proteins');
+      expect(await tool.run(parent, {'text': '### Parts of a cell', 'after': '## Biology'}), allOf(contains('no lines under it'), contains('"before" the first of them')));
+      expect(parent.body.text, endsWith('proteins\n### Parts of a cell'));
+      // (a line put at the end for want of a place: the model is told which section that is, and no more when it named the place itself)
+      final two = _Editor('# History\n## Causes\n- coal\n\n## Questions\nWhen was that?');
+      expect(await tool.run(two, {'text': '- railways'}), contains('in the section "## Questions". Was it meant for another section?'));
+      expect(await tool.run(two, {'text': '- steam', 'after': '- coal'}), isNot(contains('another section')));
+      expect(await tool.run(_Editor('# History\nCoal.'), {'text': 'Steam.'}), isNot(contains('another section')));
+      // (line breaks written as two characters are line breaks, but not in a formula or in code)
+      final broken = _Editor('One.');
+      await tool.run(broken, {'text': r'A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'});
+      expect(broken.body.text, endsWith('A loop:\n```python\ni = 0\nwhile i < 5:\n    i += 1\n```'));
+      await tool.run(broken, {'text': r'$a \neq b$ and $\nabla f$, print("a\n")'});
+      expect(broken.body.text, endsWith(r'$a \neq b$ and $\nabla f$, print("a\n")'));
+      await tool.run(broken, {'text': r'''## New
+One thing.\n\nAnother, with $\nu$.'''});
+      expect(broken.body.text, endsWith('One thing.\n\nAnother, with \$\\nu\$.'));
+      // (the name over the text, as the model reads it, is its top)
+      final top = _Editor('One.\nTwo.');
+      await tool.run(top, {'text': 'Zero.', 'after': '[Document]'});
+      await agentTools.firstWhere((t) => t.name == 'note.moveText').run(top, {'text': 'Two.', 'after': '[Document]'});
+      expect(top.body.text, 'Two.\nZero.\nOne.');
+      // (a long section is not told whole)
+      final long = _Editor([for (var i = 0; i < 40; i++) 'Line $i.'].join('\n'));
+      expect(await tool.run(long, {'text': '# All', 'at': 'start'}), allOf(contains('Line 14.\n...'), isNot(contains('Line 15.'))));
+    });
+
+    test('new lines in a new order, a number that goes on a list, and a line that is there twice after a replacement', () async {
+      AgentTool named(String name) => agentTools.firstWhere((t) => t.name == name);
+      const books = 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n\nfinished: 2';
+      final a = _Editor(books);
+      expect(await named('note.arrange').run(a, {'text': 'Books\n1. Dracula\n2. Frankenstein\n3. The Trial\n4. Emma\n\nfinished: 2'}), contains('was added: "1. Dracula"'));
+      expect(a.body.text, 'Books\n1. Dracula\n2. Frankenstein\n3. The Trial\n4. Emma\n\nfinished: 2');
+      // (a line that was left out, or written twice, is still told)
+      await expectLater(named('note.arrange').run(a, {'text': 'Books\n1. Dune\n2. Frankenstein\n4. Emma\nfinished: 2'}), throwsA(isA<ToldError>()));
+      await expectLater(named('note.arrange').run(a, {'text': '${a.body.text}\n5. Emma'}), throwsA(isA<ToldError>()));
+      final b = _Editor(books);
+      await named('note.insertText').run(b, {'text': '4. Dracula', 'at': 'end'});
+      expect(b.body.text, 'Books\n1. Frankenstein\n2. The Trial\n3. Emma\n4. Dracula\n\nfinished: 2');
+      await named('note.insertText').run(b, {'text': '1. Dune', 'before': '1. Frankenstein', 'at': 'start'});
+      expect(b.body.text, startsWith('Books\n1. Dune\n2. Frankenstein\n'));
+      // (two sections put together: the heading that was left out goes; a line of text that was left out is still told)
+      final m = _Editor('# Cell\n\n## Nucleus\nDNA.\n\n## ATP\nMitochondria.\n\n## Nucleus (more)\nMembrane.');
+      expect(await named('note.arrange').run(m, {'text': '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.'}), contains('"## Nucleus (more)" was not in your text and was taken out'));
+      expect(m.body.text, '# Cell\n\n## Nucleus\nDNA.\nMembrane.\n\n## ATP\nMitochondria.');
+      await expectLater(named('note.arrange').run(m, {'text': '# Cell\n## ATP\nMitochondria.\n## Nucleus\nMembrane.'}), throwsA(isA<ToldError>()));
+      // (a column that is added row by row: the line under the head goes with it)
+      final w = _Editor('| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km |', 'replacement': '| River | Km | Land |'});
+      expect(w.body.text, '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 |');
+      await named('note.replaceText').run(w, {'find': '| River | Km | Land |', 'replacement': '| River | Km |'});
+      expect(w.body.text, '| River | Km |\n|---|---|\n| Rhine | 1230 |');
+      // (a sentence deleted to get a section of its own, of which only the heading was written)
+      const gone = ('note.deleteText', {'text': 'The third normal form: every column depends on the key.'});
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form'}), contains('nowhere in the note now'));
+      expect(deletedForHeading([gone], 'note.insertText', {'text': '## Third normal form\nEvery column.'}), '');
+      expect(deletedForHeading([('note.deleteText', {'text': 'Keys'})], 'note.insertText', {'text': '## Views'}), '');
+      // (a line that an earlier call of the same request deleted)
+      expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'})], 'note.replaceText', {'find': '1. Frankenstein\n2. The Trial', 'replacement': 'x'}), contains('You deleted "1. Frankenstein"'));
+      expect(deletedBefore([('note.deleteText', {'text': '1. Frankenstein'}), ('note.undo', const {})], 'note.replaceText', {'find': '1. Frankenstein', 'replacement': 'x'}), '');
+      // (a line said again with more to it is to be completed; a table of lines that are there is told so)
+      final d = _Editor('## Painters\n- Raffaello\n\nla maison = house\nle jardin = garden');
+      await expectLater(named('note.insertText').run(d, {'text': 'Raffaello: a painter', 'after': 'Raffaello'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.replaceText'))));
+      expect(await named('note.insertText').run(d, {'text': '- Botticelli: a painter', 'after': 'Raffaello'}), startsWith('Done'));
+      expect(await named('note.insertText').run(d, {'text': '| F | E |\n|---|---|\n| la maison | house |\n| le jardin | garden |'}), contains('2 lines of the note say the same'));
+      // (the whole table written for its first row, and a heading that is left alone)
+      final t = _Editor('| River | Km |\n|---|---|\n| Rhine | 1230 |\n| Rhone | 812 |\n\nSource: atlas');
+      await expectLater(named('note.replaceText').run(t, {'find': '| River | Km |', 'replacement': '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 | CH |\n| Rhone | 812 | F |'}), throwsA(isA<ToldError>()));
+      expect(await named('note.replaceText').run(t, {'find': '| River | Km |\n|---|---|\n| Rhine | 1230 |\n| Rhone | 812 |', 'replacement': '| River | Km | Land |\n|---|---|---|\n| Rhine | 1230 | CH |\n| Rhone | 812 | F |'}), startsWith('Done'));
+      final h = _Editor('## Noyau\nADN.\n\n## Noyau (suite)\nMembrane.');
+      expect(await named('note.moveText').run(h, {'text': 'Membrane.', 'after': 'ADN.'}), contains('"## Noyau (suite)" has no lines under it'));
+      final c = _Editor(books);
+      expect(await named('note.replaceText').run(c, {'find': '1. Frankenstein', 'replacement': '3. Emma'}), contains('twice now'));
+    });
+
+    test('the note is put in order in one call, and the model is told which lines it lost', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.arrange');
+      final note = _Editor('Biology\n- Cells\nHomework: page 34\n- Ribosomes: proteins');
+      const wanted = '## Biology\n- Cells\n- Ribosomes: proteins\n### Homework\n';
+      await expectLater(tool.run(note, {'text': wanted}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', allOf(contains('missing'), contains('- Homework: page 34'), isNot(contains('- - Cells'))))));
+      expect(note.body.text, startsWith('Biology\n- Cells\nHomework'));
+      expect(await tool.run(note, {'text': 'Title: Notes\n$wanted✎ by hand\nHomework: page 34'}), allOf(startsWith('Done'), contains('handwriting')));
+      expect(note.body.text, '## Biology\n- Cells\n- Ribosomes: proteins\n### Homework\nHomework: page 34');
+    });
+
+    test('a place that is not there: the model is told which lines are, the person is not shown them', () async {
+      final tool = agentTools.firstWhere((t) => t.name == 'note.insertText');
+      final note = _Note('# Joins\nTwo tables.');
+      await expectLater(
+        tool.run(note, {'text': 'x', 'after': 'photosynthesis'}),
+        throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('- # Joins')).having((e) => e.message, 'shown', isNot(contains('Joins')))),
+      );
+      expect(note.body.text, '# Joins\nTwo tables.');
+      // (next to handwriting nothing can go: the text goes to the end, and the model is to say so)
+      final mixed = _Note('# Locks\nTyped.');
+      // (a line that is there is not added once more, unless it is to stand there twice)
+      final twice = _Editor('## Keys\nA primary key names each row.');
+      const again = {'text': '## Rows\nA primary key names each row.'};
+      await expectLater(tool.run(twice, again), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('note.moveText'))));
+      expect(twice.body.text, '## Keys\nA primary key names each row.');
+      expect(await tool.run(twice, {...again, 'twice': true}), startsWith('Done'));
+      // (a title that is there as plain text is made a heading, not written above itself; one that is a heading is not added next to it)
+      final titled = _Editor('Biology 12.3.\n- Cells\n- Joins');
+      for (final args in [
+        {'text': '# Biology 12.3.', 'at': 'start'},
+        {'text': '## Biology 12.3', 'before': 'Biology 12.3.'},
+      ]) {
+        await expectLater(tool.run(titled, args), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', contains('"find": "Biology 12.3."'))));
+      }
+      final headed = _Editor('## Biology 12.3\n- Cells');
+      await expectLater(tool.run(headed, {'text': '## Biology 12.3', 'before': '## Biology 12.3'}), throwsA(isA<ToldError>()));
+      expect(headed.body.text, '## Biology 12.3\n- Cells');
+      // (the same heading in another section, or that of a point of a list, is a new one)
+      expect(await tool.run(titled, {'text': '## Joins\nTwo tables.'}), startsWith('Done'));
+      final parts = _Editor('## Reformation\n### Causes\n- a\n\n## Industry\n- b');
+      expect(await tool.run(parts, {'text': '### Causes', 'after': '## Industry'}), startsWith('Done'));
+      final listed = _Editor('x');
+      await tool.run(listed, {'text': '### - Cells\n- one'});
+      expect(listed.body.text, allOf(contains('### Cells\n- one'), isNot(contains('- Cells'))));
+      // (handwriting in a passage does not keep its typed lines from being moved or deleted)
+      final move = agentTools.firstWhere((t) => t.name == 'note.moveText'), replace = agentTools.firstWhere((t) => t.name == 'note.replaceText');
+      final inked = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
+      const section = {'## Locks\nAll or nothing.\n✎ ask in the exercise'};
+      expect(await move.run(inked, {'text': section.single, 'before': '## Joins'}), allOf(startsWith('Done'), contains('the handwriting stayed')));
+      expect(inked.body.text, '## Locks\nAll or nothing.\n\n## Joins\nTables.');
+      expect(await replace.run(inked, {'find': section.single, 'replacement': '## Locks\nA lock waits.\n✎ ask in the exercise'}), allOf(startsWith('Done: replaced'), contains('the handwriting stayed')));
+      expect(inked.body.text, '## Locks\nA lock waits.\n\n## Joins\nTables.');
+      expect(await replace.run(inked, {'find': '## Locks\nA lock waits.\n✎ ask in the exercise', 'replacement': ''}), startsWith('Done: deleted'));
+      expect(inked.body.text.trim(), '## Joins\nTables.');
+      final delete = agentTools.firstWhere((t) => t.name == 'note.deleteText');
+      final gone = _Editor('## Joins\nTables.\n\n## Locks\nAll or nothing.');
+      expect(await delete.run(gone, {'text': '## Locks\nAll or nothing.\n✎ ask in the exercise'}), allOf(startsWith('Done: deleted'), contains('the handwriting stayed')));
+      expect(gone.body.text, '## Joins\nTables.');
+      // (a heading with lines under it: the model has to say whether it means the section)
+      await expectLater(delete.run(gone, {'text': '## Joins'}), throwsA(isA<ToldError>().having((e) => e.forModel, 'told', allOf(contains('1 line'), contains('"section": true')))));
+      expect(gone.body.text, '## Joins\nTables.');
+      expect(await delete.run(gone, {'text': '## Joins', 'section': false}), contains('the heading alone'));
+      expect(gone.body.text, 'Tables.');
+      // (the heading is gone already: the rest of the section is what is meant)
+      expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
+      expect(gone.body.text.trim(), '');
+      final whole = _Editor('# A\n\n## B\nOne.\n\n### C\nTwo.\n\n## D\nThree.');
+      expect(await delete.run(whole, {'text': 'B', 'section': true}), contains('the whole section'));
+      expect(whole.body.text, '# A\n\n## D\nThree.');
+      expect(await delete.run(whole, {'text': 'Three.'}), startsWith('Done: deleted'), reason: 'a line is just deleted');
+      expect(await tool.run(mixed, {'text': 'A deadlock is a circle.', 'after': '✎ Locks: ask in the exercise'}), allOf(startsWith('Done'), contains('at the end of the typed text')));
+      expect(mixed.body.text, '# Locks\nTyped.\nA deadlock is a circle.');
+      // (a note of handwriting only has no line to go next to)
+      final ink = _Note('');
+      expect(await tool.run(ink, {'text': 'x', 'after': 'photosynthesis'}), contains('not at the place'));
+      expect(ink.body.text, contains('x'));
     });
 
     test('selection and clear', () {
@@ -526,11 +752,13 @@ void main() {
         '<tool>{"name":"note.format","args":{"target":"Intro"}}</tool>',
         call('network.fetch', {'url': 'https://example.com'}),
         'Could not.',
+        'It could not be done.',
       ];
       await chat.ask('Fix things');
       expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.failed, AgentStepState.failed], reason: 'what went wrong is shown');
       expect(chat.messages.last.steps.first.result, contains('Say what to change'));
-      expect(model.prompts.last.user, contains('there is no tool "network.fetch"'));
+      expect(model.prompts[2].user, contains('there is no tool "network.fetch"'));
+      expect(chat.messages.last.text, 'It could not be done.');
       expect(model.prompts[1].user, contains('Say what to change'));
     });
 
