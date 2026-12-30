@@ -3403,6 +3403,7 @@ const italianTexts = <String, String>{
   'Assistant: a change that is only claimed': 'Assistente: una modifica solo dichiarata',
   'This line is in the note more than once: "{text}"': 'Questa riga è più di una volta nella nota: «{text}»',
   'This text does not go there: "{text}"': 'Questo testo non va lì: «{text}»',
+  'Assistant: a note written out that is not so': 'Assistente: una nota riscritta che non è così',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

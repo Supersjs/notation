@@ -266,7 +266,9 @@ String? exceptedLine(String request, String note) {
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
         // ("He corregido la fórmula", "La fórmula se ha corregido", "È stato aggiunto alla lista", "La ligne a été ajoutée")
-        r"^[^.\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
+        r"(?:^|[.!:\n]\s*)[^.!:\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
+        // ("The list of numbers has been moved to the top of the note.")
+        r"\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?|sentence|paragraph)\b[^.\n]{0,80}\b(?:has|have) been (?:moved|added|deleted|removed|updated|changed|replaced|corrected|renamed|inserted)\b|"
         // ("Homework updated.")
         r"^\W*(?:(?:the|your) )?(?:[\w-]+ ){1,3}(?:updated|corrected|adjusted|aktualisiert|angepasst|korrigiert|ergänzt)[.:!](?:\s|$)|"
         // ("Got it: ...", "Room updated to B21.")
@@ -304,6 +306,19 @@ String restOfRange(String request, String from, String to) {
   final end = int.parse(was[2]!), done = int.parse(far[1]!);
   if (now[2] != far[1] || was[1] != now[1] || done >= end || done < int.parse(was[1]!)) return '';
   return '\n${now[1]} to $done is what the user has done already. What is left to do is ${done + 1} to $end: write that into the line now, before you answer.';
+}
+
+/// The lines of [answer] that are not in [note], when the answer is the note written out ("this is how it is now"). Empty when it is not.
+List<String> onlyInAnswer(String answer, String note) {
+  String bare(String l) => l.toLowerCase().replaceAll(RegExp(r'[^\p{L}\d]+', unicode: true), ' ').trim();
+  final heading = RegExp(r'^#{1,6} ');
+  final there = {for (final l in note.split('\n')) if (bare(l).isNotEmpty) bare(l)}, titles = {for (final l in note.split('\n')) if (heading.hasMatch(l)) bare(l)};
+  final lines = [for (final l in answer.split('\n')) if (bare(l).isNotEmpty && !l.trimLeft().startsWith('```')) l.trim()];
+  final from = lines.indexWhere((l) => heading.hasMatch(l) && titles.contains(bare(l)));
+  if (from < 0 || lines.where((l) => heading.hasMatch(l) && titles.contains(bare(l))).length < 2) return const [];
+  final said = lines.sublist(from), kept = said.where((l) => there.contains(bare(l))).length;
+  final other = [for (final l in said) if (!there.contains(bare(l)) && !there.any((t) => t.length > 6 && _nearly(t, bare(l)))) l];
+  return kept * 2 < said.length || other.length > 8 ? const [] : other;
 }
 
 /// Whether [request] speaks of handwriting.
@@ -368,6 +383,12 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
     for (var i = 0; i < parts.length; i++) {
       final words = _words(parts[i]);
       if (words.isNotEmpty) yield (words: words, question: m[2]!.contains('?'));
+      // ("Explain the first line and delete the second.": the second half is a request of its own)
+      if (!m[2]!.contains('?') && !_asksFirst.hasMatch(parts[i].trim())) {
+        for (final also in _alsoDo.allMatches(parts[i])) {
+          yield (words: _words(parts[i].substring(also.start).replaceFirst(RegExp(r'^\W*(?:and|und|et|y|e)\s+'), '')), question: false);
+        }
+      }
       // ("The homework is done, take it out.": what is the matter, and then the request)
       if (m[2]!.contains('?') || !_matter.hasMatch(parts[i].trim())) continue;
       for (final later in parts[i].split(',').skip(1)) {
@@ -377,6 +398,12 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
     }
   }
 }
+
+/// A verb of change with what it is about, after an "and".
+final _alsoDo = RegExp(r'(?:,\s*|\s)(?:and|und|et|y|e)\s+(?:move|delete|remove|add|insert|put|replace|rename|correct|fix|verschiebe?|losche?|loesche?|entferne?|erganze?|ergaenze?|fuge?|ersetze?|korrigiere?|deplace|supprime|ajoute|remplace|corrige|renomme|mueve|borra|elimina|anade|agrega|reemplaza|sposta|cancella|aggiungi|sostituisci|correggi)\s+(?:the|a|an|my|this|these|those|die|den|das|der|eine?n?|meine?n?|le|la|les|une?|ma|mes|el|los|las|una|mi|mis|il|lo|i|gli)\s');
+
+/// What is asked about doing something, which is no request to do it ("how do I select a line and delete the ...").
+final _asksFirst = RegExp(r'^(?:how|what|why|when|where|which|who|can i|should i|wie|was|warum|wann|wo|comment|pourquoi|como|por que|come|perche)\b|\b(?:how (?:to|do|does|can|you)|ways? to|wie (?:man|ich)|comment|como|come (?:si|posso)|what it means|difference|steps to)\b');
 
 /// A message that says of something of the note what is the matter with it, before the first comma.
 final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|one|two|an|a|ein|eine|zwei|un|une|una|uno|unas|unos|alguna|deux|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'

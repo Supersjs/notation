@@ -567,6 +567,22 @@ extension _Rounds on AssistantChat {
           continue;
         }
       }
+      // (the note is written out in the answer as it should be, and is not so)
+      if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && !readOnly && (directly || !_nothingTried(answer)) && RegExp(r'^#{1,6} \S', multiLine: true).allMatches(split.text).length > 1) {
+        var other = const <String>[];
+        try {
+          other = onlyInAnswer(split.text, '${(await agent.api.note())['text']}');
+        } catch (_) {}
+        if (other.isNotEmpty) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          turns.add(AiTurn(false, reply));
+          user = AiTexts.saidNotDone.fill({'lines': other.map((l) => '"$l"').join(', ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (it added a text, took it out again, and says that it is there)
       if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && (saysItChanged(split.text) || directly && !split.text.trim().endsWith('?') && !wantsBack(request) && !rejectsChange(request) && !meansOther(request)) && onlyAddedAndDeleted([for (final s in answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)])) {
         reminded = true;
@@ -824,6 +840,13 @@ extension _Rounds on AssistantChat {
       final lost = wordsNotInTable('${call.args['text'] ?? ''}', [for (final (_, a) in made) for (final k in const ['text', 'replacement']) if (a[k] is String) a[k] as String]);
       if (lost.isNotEmpty && done.add('not in table')) {
         return not(null, '${call.name}: nothing was deleted yet. The table does not say what this line says: ${lost.join(', ')} would be lost. Put that into the table first (a column more, for every row) with note.replaceText, then delete the line.');
+      }
+    }
+    // (what the last answer did was not what was meant: it was taken back, and is not done once more)
+    if (tool.changesNote && tool.name != 'note.undo' && meansOther(turn.request)) {
+      String what(Map<String, Object?> a) => [for (final k in const ['text', 'find', 'replacement', 'after', 'before']) '${a[k] ?? ''}'.trim()].join('\u0000');
+      if (_lastCalls.any((c) => c.$1 == tool.name && what(c.$2) == what(call.args)) && (done.add('once more') || done.add('once more 2'))) {
+        return not(null, '${call.name}: not done. That is exactly what your last answer did, and the user says it was not what they meant ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). Look which text or place they name now, and change that one.');
       }
     }
     // (the same is wanted for something else as well: what was added before stays)

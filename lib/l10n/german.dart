@@ -3573,6 +3573,7 @@ const germanTexts = <String, String>{
   'Assistant: a change that is only claimed': 'Assistent: eine Änderung, die nur behauptet wird',
   'This line is in the note more than once: "{text}"': 'Diese Zeile steht mehr als einmal in der Notiz: „{text}“',
   'This text does not go there: "{text}"': 'Dieser Text gehört nicht dorthin: „{text}“',
+  'Assistant: a note written out that is not so': 'Assistent: eine ausgeschriebene Notiz, die so nicht ist',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

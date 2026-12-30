@@ -247,6 +247,18 @@ void main() {
     for (final a in ['He is the author.', 'La guerra empieza en 1936.', 'La note ne mentionne pas son œuvre.']) {
       expect(saysItChanged(a), isFalse, reason: a);
     }
+    for (final m in ['Answer the question at the end and move the numbers to the top.', 'Explain the first line and delete the second.', 'Erkläre den Satz und lösche die Überschrift.']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['How do I select a row and delete the others', 'Explain how to add and remove a row', 'What does it mean to add a row and delete the old one?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Methane is stronger. The list of CO2 concentrations has been moved to the top of the note.'), isTrue);
+    expect(saysItChanged('El valor es 9.\n\nHe actualizado la línea del ejercicio.'), isTrue);
+    const plants = '# Photosynthese\n## Lichtreaktion\n- macht ATP\n\n## Calvin-Zyklus\n- macht Zucker';
+    expect(onlyInAnswer('# Photosynthese\n## Lichtreaktion\n- macht ATP\n## Calvin-Zyklus\n- macht Zucker\n- Ort: Stroma', plants), ['- Ort: Stroma']);
+    expect(onlyInAnswer(plants, plants), isEmpty);
+    expect(onlyInAnswer('## Lichtreaktion\nSie braucht Licht.', plants), isEmpty);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
