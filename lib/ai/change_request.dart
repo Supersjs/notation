@@ -5,17 +5,25 @@
 library;
 
 const _dayWords = r'\d+|tomorrow|tonight|today|later|next|every|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morgen|heute|ubermorgen|uebermorgen|abend|nachher|jeden|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|demain|ce soir|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo|domani|stasera|oggi|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica';
+// ("an hour before": a time that hangs on something said before)
+const _hoursBefore = r'(?:hours?|minutes?|days?|weeks?|stunden?|minuten?|tage?|wochen?|heures?|jours?|semaines?|horas?|minutos?|dias?|semanas?|ore|ora|minuti?|giorn[oi]|settiman[ae]) (?:before|earlier|ahead|vorher|zuvor|davor|avant|antes|prima)';
 const _studyThings = r'(?:flash ?cards?|cards|quiz\w*|practice exam|mock exam|summary|study plan|karteikarten|lernkarten|karten|probeprufung|zusammenfassung|lernplan|fiches|cartes|resume|examen blanc|tarjetas|fichas|resumen|simulacro|schede|riassunto|simulazione)';
 
 /// Whether [request] wants something of the app beside the text of the note: a reminder, an appointment, pages, folders, study material
 /// ("Remind me tomorrow at 8 ...", "Bereite mich auf die Pr\u00fcfung vor"). "Remind me what osmosis is" is a question.
 bool asksOfTheApp(String request) {
+  // ("I missed the last sessions. Plan them again.": what is asked for may come after what happened)
+  final parts = request.split(RegExp(r'(?<=[.!;])\s+(?=\S)|\n+')).where((p) => p.trim().isNotEmpty).toList();
+  return parts.length < 2 || request.contains('?') ? _asksOfTheApp(request) : _asksOfTheApp(request) || parts.any(_asksOfTheApp);
+}
+
+bool _asksOfTheApp(String request) {
   final said = _words(_plain(request)).join(' ');
   final remind = RegExp(r'\b(?:remind me|erinner\w* mich|rappell?e moi|recuerdame|ricordami|avvisami|avisame|previens moi)\b(.*)|\bmich\b(.*)\berinnern\b').firstMatch(said);
   if (remind != null) {
     final rest = (remind[1] ?? remind[2] ?? '').trim();
     if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
-    return RegExp('\\b(?:$_dayWords)\\b|^to \\w').hasMatch(rest);
+    return RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w').hasMatch(rest);
   }
   if (request.contains('?')) return false;
   const start = r'^(?:(?:please|bitte|now|jetzt|ok|and|und|et|y|e) )*';
@@ -24,6 +32,12 @@ bool asksOfTheApp(String request) {
       RegExp('$start(?:make me|give me|mach\\w* mir|erstell\\w* mir|gib mir|fais moi|fais nous|hazme|creame|fammi|creami) (?:(?!\\b(?:fur|for|about)\\b)\\w+ ){0,4}?$_studyThings\\b').hasMatch(said) && !RegExp(r'\bgive me|gib mir\b').hasMatch(said) ||
       RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:my|the|mein\\w*|die|das|mon|ma|mes|mi|mis|il mio|la mia) (?:\\w+ ){0,2}?(?:learning|studying|study|studies|revision|week|lernen|woche|lernzeit|revisions?|semaine|estudio|semana|studio|settimana)\\b').hasMatch(said) ||
       RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:\\w+ ){0,3}?(?:sessions?|lernzeiten|lerneinheiten|seances|sesiones|sessioni)\\b').hasMatch(said) ||
+      RegExp('$start(?:accept|reject|discard|settle|keep|verwirf|verwerfe|nimm|akzeptier\\w*|ubernimm|uebernimm|behalte|lehne?|accepte\\w*|refuse|rejette|garde|acepta|rechaza|descarta|accetta|rifiuta|scarta) (?:(?:all|the|my|every|both|these|those|tracked|suggested|proposed|of|alle|die|diese|meine|samtliche|vorgeschlagenen|verfolgten|toutes|tous|les|ces|todos|los|estos|las|tutte|le|queste|i) )*(?:changes?|edits|suggestions?|insertions|anderungen|aenderungen|vorschlage|modifications?|changements|suggestions|cambios|sugerencias|modifiche|cambiamenti)\\b(?! in mind)').hasMatch(said) ||
+      RegExp('$start(?:replan|reschedule|postpone|replanifie|reprogramma|reprograma|pospon|aplaza|reporte|rimanda|ripianifica) (?:the|my|this|that|it|them|le|la|les|mon|ma|mes|el|los|las|mi|mis|il|lo|i|gli|l) ?\\w*').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:\\w+ ){1,8}?(?:again|anew|neu|nochmals?|de nouveau|a nouveau|de nuevo|otra vez|di nuovo|da capo)\$').hasMatch(said) ||
+      RegExp('$start(?:push|move|put) (?:\\w+ ){1,6}?(?:back|forward|out) (?:by|to|until|a|one|two|three|\\d+)\\b').hasMatch(said) ||
+      RegExp('$start(?:(?:pin|unpin) (?:this|the|my|it)(?: (?:note|page))?\$|(?:give|gib) (?:the|this|my|der|dieser) (?:note|page|notiz|seite) (?:\\w+ ){0,3}?(?:paper|papier)\\b)').hasMatch(said) ||
+      RegExp('$start(?:(?:a|an|one|eine|une|una) )?(?:empty|blank|leere|vide|vacia|vuota) (?:page|seite|pagina)\\b').hasMatch(said) ||
       RegExp('${start}block (?:\\w+ ){1,5}(?:$_dayWords)\\b').hasMatch(said) ||
       RegExp('$start(?:favorisiere?|bookmark|duplicate|duplizier\\w*|star|unstar) (?:this|the|my|diese?\\w*|die|meine) (?:note|page|notiz|seite)\\b').hasMatch(said) ||
       RegExp('$start(?:empty the trash|leere? den papierkorb|vide la corbeille|vacia la papelera|svuota il cestino)\\b').hasMatch(said) ||
@@ -85,6 +99,8 @@ bool correctsChange(String request) {
   // ("Sorry, B21.", "B21, not B22")
   if (const {'sorry', 'oops', 'ups', 'entschuldigung', 'pardon', 'perdon', 'scusa'}.contains(words.first) && words.length <= 6 && words.any((w) => !_pleasant.contains(w))) return true;
   if (words.length <= 6 && RegExp(r'^(?!(?:i|ich|je|yo|io|we|wir|it|that|this|das)\b)(?:\w+ ){1,3}(?:not|nicht|pas|no|non) \w+').hasMatch(words.join(' '))) return true;
+  // ("Wait, Thursday.")
+  if (RegExp('^(?:wait|warte|attends|espera|aspetta) (?:(?:at|on|um|am|a|le|el|il|de|lieber|rather|better) )*(?:$_dayWords)\\b').hasMatch(words.join(' '))) return true;
   final at = words.indexWhere((w) => !_pleasant.contains(w));
   return at >= 0 && _corrects.contains(words[at]);
 }
@@ -773,9 +789,9 @@ const _corrects = {
   'no', 'nope', 'not', 'shorter', 'longer', 'simpler', 'smaller', 'bigger', 'larger', 'clearer', 'instead', 'rather', 'actually', 'but', 'and', 'also', 'same', 'too', 'only', 'without', 'with', //
   'under', 'below', 'above', 'after', 'before', 'at', 'in', 'further', 'higher', 'lower', //
   'nein', 'nicht', 'doch', 'kurzer', 'kuerzer', 'langer', 'laenger', 'einfacher', 'kleiner', 'grosser', 'groesser', 'lieber', 'stattdessen', 'aber', 'und', 'auch', 'ohne', 'mit', 'unter', 'uber', 'ueber', 'nach', 'vor', 'am', 'im', 'weiter', //
-  'non', 'pas', 'plus', 'moins', 'plutot', 'mais', 'et', 'aussi', 'sans', 'avec', 'sous', 'apres', 'avant', 'dans', 'au', //
+  'non', 'pas', 'plus', 'moins', 'plutot', 'finalement', 'mais', 'et', 'aussi', 'sans', 'avec', 'sous', 'apres', 'avant', 'dans', 'au', //
   'mas', 'menos', 'mejor', 'pero', 'y', 'tambien', 'sin', 'con', 'bajo', 'debajo', 'despues', 'antes', 'en', 'al', //
-  'piu', 'meno', 'meglio', 'invece', 'ma', 'anche', 'senza', 'sotto', 'sopra', 'dopo', 'prima', 'nel', 'nella', 'alla',
+  'piu', 'meno', 'meglio', 'invece', 'anzi', 'ma', 'anche', 'senza', 'sotto', 'sopra', 'dopo', 'prima', 'nel', 'nella', 'alla',
 };
 
 const _goStarts = {
