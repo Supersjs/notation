@@ -661,6 +661,65 @@ String? withinLine(String note, String find, String to) {
   return RegExp(r'[\p{L}\d]', unicode: true).hasMatch(before) ? line.trim() : null;
 }
 
+/// [to] without its last word when that word follows [find] in [note] already ("stormed" to "stormed the", before "the Bastille").
+String withoutDoubled(String note, String find, String to) {
+  final own = find.trim(), at = own.isEmpty ? -1 : note.indexOf(own);
+  if (at < 0) return to;
+  final next = RegExp(r'^[ \t]+(\p{L}+)', unicode: true).firstMatch(note.substring(at + own.length))?[1];
+  final last = RegExp(r'[^\s,;:.]([ \t]+(\p{L}+))$', unicode: true).firstMatch(to);
+  if (next == null || last == null || last[2]!.toLowerCase() != next.toLowerCase() || own.toLowerCase().endsWith(next.toLowerCase())) return to;
+  return to.substring(0, to.length - last[1]!.length);
+}
+
+/// The line of [note] with the same name and another number as [text] ("finished: 2" for "finished: 5"), when it is to go right beside that one.
+String? otherValue(String note, String text, List<Object?> beside) {
+  final value = RegExp(r'^\W*([\p{L}][\p{L} ]{1,30}):\s*\d+(?:[.,]\d+)?\s*\S{0,6}$', unicode: true), own = value.firstMatch(text.trim())?[1]?.trim().toLowerCase();
+  if (own == null || text.trim().contains('\n')) return null;
+  for (final l in note.split('\n')) {
+    if (value.firstMatch(l.trim())?[1]?.trim().toLowerCase() == own && l.trim() != text.trim() && beside.any((b) => b is String && b.trim().isNotEmpty && l.contains(b.trim()))) return l.trim();
+  }
+  return null;
+}
+
+/// What to say when [request] names a number of people and [note] still says another one ("Serves 4").
+String peopleLeft(String request, String note) {
+  const who = r'(?:people|persons?|servings?|portions?|guests?|personen|leute|portionen|g\u00e4ste|personnes?|parts|personas|raciones|persone|porzioni)';
+  final now = RegExp('(\\d+)\\s+$who\\b', caseSensitive: false).allMatches(request).toList();
+  if (now.length != 1) return '';
+  final line = RegExp('^\\W*(?:(?:serves|makes|yields|for|f\u00fcr|pour|para|per|ergibt|reicht f\u00fcr)\\s+(\\d+)|(\\d+)\\s+$who)\\b[^\\n]{0,20}\$', caseSensitive: false);
+  for (final l in note.split('\n')) {
+    final m = line.firstMatch(l.trim());
+    if (m != null && (m[1] ?? m[2]) != now.single[1]) return '\nThe note still says "${l.trim()}". If that is the number the user wants to be another, change that line too, before you answer.';
+  }
+  return '';
+}
+
+/// What to say when a section was deleted for [request], which is to move it, and its heading is not in [note] any more.
+String headingLost(String request, String note, Iterable<(String, Map<String, Object?>)> before) {
+  if (!RegExp(r'\b(?:mov(?:e|ed|ing)|verschieb\w*|versetz\w*|d\u00e9plac\w*|muev\w*|mover|spost\w*)\b', caseSensitive: false).hasMatch(request)) return '';
+  final undone = before.toList().lastIndexWhere((b) => b.$1 == 'note.undo');
+  for (final (tool, sent) in before.skip(undone + 1)) {
+    final gone = tool == 'note.deleteText' && sent['section'] == true ? '${sent['text'] ?? ''}'.trim().split('\n').first : '';
+    if (!gone.startsWith('#') || _bareTitle(gone).isEmpty || note.split('\n').any((l) => _bareTitle(l) == _bareTitle(gone))) continue;
+    return '\nThe heading "$gone" was deleted with its section and is not in the note now. The section was to be moved, not to lose its heading: add it above its lines now, before you answer.';
+  }
+  return '';
+}
+
+/// What to say when something that is no heading was put above the title at the top of [note].
+String aboveTitle(String note) {
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  if (lines.length < 2 || lines[0].startsWith('#') || !RegExp(r'^# \S').hasMatch(lines[1])) return '';
+  return '\nIt stands above the title "${lines[1]}" now. Unless the user wants it there, move it below: note.moveText with the text and "after": "${lines[1]}".';
+}
+
+/// What to say when [find] was to be replaced everywhere and [note] still has it with other capitals.
+String otherCapitals(Object? find, Object? to, String note) {
+  if (find is! String || to is! String || to.toLowerCase().contains(find.toLowerCase()) || !RegExp(r"^\p{L}[\p{L} '-]{2,}$", unicode: true).hasMatch(find)) return '';
+  final left = {for (final m in RegExp(RegExp.escape(find), caseSensitive: false, unicode: true).allMatches(note)) m[0]!}..remove(find);
+  return left.isEmpty ? '' : '\nThe note still has it written ${left.map((l) => '"$l"').join(' and ')}. If that is meant too, replace it as well, with capitals as they stand there, before you answer.';
+}
+
 /// What to say when [to] has another number of people than [from] had ("for 4 people") and [note] still has its amounts.
 String portionsChanged(Object? from, Object? to, String note) {
   final people = RegExp(r'(\d+)\s+(?:people|persons?|servings?|portions?|guests?|personen|leute|portionen|g\u00e4ste|personnes?|parts|personas|raciones|persone|porzioni)\b', caseSensitive: false);
@@ -1081,9 +1140,12 @@ String _outOfRow(String note, String text) {
 }
 
 /// Fails when only the number of an item of a list is to be another: the lines are to change places, and the numbers follow by themselves.
-void _notItsNumber(String find, String to) {
+void _notItsNumber(String note, String find, String to) {
   final item = RegExp(r'^(\d{1,3})[.)] +(\S.*)$'), a = item.firstMatch(find.trim()), b = item.firstMatch(to.trim());
   if (a == null || b == null || a[1] == b[1] || a[2] != b[2]) return;
+  if (note.split('\n').any((l) => l.trim() == to.trim())) {
+    throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(to.trim())}), 'Nothing was changed, and nothing has to be: the line reads "${to.trim()}" in the note now, since the numbers of a list follow by themselves. You are done with it.');
+  }
   throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(find.trim())}),
       'Nothing was changed: only the number would be another, and the line would stay where it is. The numbers of a list follow by themselves. To put the line at another place, call note.moveText with it, or note.arrange with all the lines in their new order.');
 }
@@ -1298,6 +1360,9 @@ final agentTools = <AgentTool>[
         }
       }
       if (args['twice'] != true) {
+        if (otherValue(await _noteText(api), text, [after, before]) case final line?) {
+          throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was added: "$line" is in the note already, and "${text.trim()}" would stand beside it with another value. If the value is to be another, call note.replaceText with "$line" as "find". If both are to stand there, call this again with "twice": true.');
+        }
         if (_fillsIn(await _noteText(api), text) case final line?) {
           throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line.open)}), 'Nothing was added: the line "${line.open}" is open in the note, and would stand there beside the one that fills it in. Fill in the open lines where they are: call note.replaceText with "${line.open}" as "find" and "${line.filled}" as "replacement", and the same for each other one. If it is to stand there twice, call this again with "twice": true.');
         }
@@ -1500,7 +1565,7 @@ final agentTools = <AgentTool>[
       );
     },
     run: (api, args) async {
-      final find = _typedOf(_text(args, 'find')), to = withLanguage(await _noteText(api), find.text, _replacementOf(args));
+      final find = _typedOf(_text(args, 'find')), to = withoutDoubled(await _noteText(api), find.text, withLanguage(await _noteText(api), find.text, _replacementOf(args)));
       _noPicture(to, await _noteText(api));
       if (args['twice'] != true) {
         if (withinLine(await _noteText(api), find.text, to) case final line?) {
@@ -1510,7 +1575,7 @@ final agentTools = <AgentTool>[
       if (args['all'] != true) _onlyAMark(await _noteText(api), find.text);
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
-      _notItsNumber(find.text, to);
+      _notItsNumber(await _noteText(api), find.text, to);
       // (a point that gets the mark of a list once more: "- - Short-term memory")
       if (RegExp(r'^[-*+] ').firstMatch(to.trimLeft())?[0] case final mark? when to.trim() == '$mark${find.text.trim()}') {
         final has = [for (final l in (await _noteText(api)).split('\n')) if (l.contains(find.text.trim())) l.trim()];

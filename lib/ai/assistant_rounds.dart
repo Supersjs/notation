@@ -872,6 +872,27 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && call.args['section'] == true && !letsGo(turn.request) && (done.add('keep section') || done.add('keep section 2'))) {
       return not(null, '${call.name}: nothing was deleted. The user did not ask for a section to be deleted, and its lines would be lost. Change only what they want: note.insertText adds a line at its place, note.replaceText changes one.');
     }
+    // (what the user says to the assistant is written into the note as it stands: "L'examen a lieu en salle 5, finalement.")
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && tellsFact(turn.request)) {
+      String words(Object? t) => RegExp(r'[\p{L}\d]+', unicode: true).allMatches('${t ?? ''}'.toLowerCase()).map((m) => m[0]!).join(' ');
+      if (words(turn.request) == words(call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']) && done.add('own words')) {
+        return not(null, '${call.name}: not done. That is word for word what the user said to you. Work out what it means for the note, and change that: put the new value into the line that has the old one, or write what is missing the way the lines beside it are written. If their very words are to stand in the note, call this again.');
+      }
+    }
+    // (what was just written is not what is there too much: the line that is left over is the other one)
+    if (tool.name == 'note.deleteText' && call.args['section'] != true) {
+      String bare(Object? t) => '${t ?? ''}'.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )'), '').toLowerCase();
+      final undone = made.lastIndexWhere((m) => m.$1 == 'note.undo');
+      if (bare(call.args['text']).isNotEmpty && made.skip(undone + 1).any((m) => m.$1 == 'note.replaceText' && bare(m.$2['replacement']) == bare(call.args['text'])) && done.add('own line')) {
+        return not(null, '${call.name}: nothing was deleted. "${'${call.args['text']}'.trim()}" is the line you have just written, and what you put into it would be lost. If another line is left over now, delete that one.');
+      }
+    }
+    // (something is to be put in, and would take the place of a line of theirs: "Put Dracula first")
+    if (tool.name == 'note.replaceText' && onlyPutsIn(turn.request) && '${call.args['replacement'] ?? ''}'.trim().isNotEmpty && !'${call.args['find'] ?? ''}'.trim().contains('\n')) {
+      if (!resemblesOne('${call.args['find'] ?? ''}', ['${call.args['replacement'] ?? ''}']) && (done.add('takes place') || done.add('takes place 2'))) {
+        return not(null, '${call.name}: nothing was changed. "${'${call.args['find']}'.trim()}" would be gone from the note, and the user only wants something put in. Call note.insertText with the new line, and that one as "before" or "after". Lists are numbered anew by themselves.');
+      }
+    }
     // (nor for a line of theirs, when something was only to be put in and is; what was put in itself, or stands elsewhere now, may go)
     if (tool.name == 'note.deleteText' && call.args['section'] != true && onlyPutsIn(turn.request)) {
       final put = [for (final m in made) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
@@ -1195,7 +1216,15 @@ extension _Rounds on AssistantChat {
     }
     if (name == 'note.replaceText') {
       try {
-        final hint = portionsChanged(args['find'], args['replacement'], '${(await agent.api.note())['text']}');
+        final note = '${(await agent.api.note())['text']}';
+        final hint = '${portionsChanged(args['find'], args['replacement'], note)}${peopleLeft(turn.request, note)}${args['all'] == true ? otherCapitals(args['find'], args['replacement'], note) : ''}';
+        if (hint.isNotEmpty) return hint;
+      } catch (_) {}
+    }
+    if (name == 'note.insertText' || name == 'note.moveText') {
+      try {
+        final note = '${(await agent.api.note())['text']}';
+        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }

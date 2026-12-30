@@ -539,11 +539,28 @@ String pipedTables(String text) {
   return lines.join('\n');
 }
 
+/// [replacement] with a small first letter where [there] has one and [find], which was looked for, has a capital; and the other way round.
+String likeCase(String there, String find, String replacement) {
+  bool small(String t) => t.isNotEmpty && t[0] == t[0].toLowerCase() && t[0] != t[0].toUpperCase();
+  bool capital(String t) => t.isNotEmpty && t[0] == t[0].toUpperCase() && t[0] != t[0].toLowerCase();
+  if (small(there) && capital(find) && capital(replacement)) return replacement[0].toLowerCase() + replacement.substring(1);
+  if (capital(there) && small(find) && small(replacement)) return replacement[0].toUpperCase() + replacement.substring(1);
+  return replacement;
+}
+
 int _replaceNoteText(List<RichInlineTextController> texts, String find, String replacement, {bool all = false}) {
   if (find.isEmpty) throw ExtensionError('"find" is empty.');
   var count = 0;
   // ("n =" to "n = 1.5": the line that waits for it is filled in, and not every place that has it in it)
   final fills = RegExp(r'[=:]\s*$').hasMatch(find) && replacement.startsWith(find.trim());
+  // ("Kids" everywhere, and the note only has "kids": each as it is written there. Never for a sign or a letter, which a formula tells apart)
+  if (all && replacement.isNotEmpty && RegExp(r"^\p{L}[\p{L} '-]{2,}$", unicode: true).hasMatch(find) && !texts.any((c) => c.text.contains(find))) {
+    final any = RegExp(RegExp.escape(find), caseSensitive: false, unicode: true);
+    for (final v in {for (final c in texts) for (final m in any.allMatches(c.text)) m[0]!}) {
+      count += _replaceNoteText(texts, v, likeCase(v, find, replacement), all: true);
+    }
+    if (count > 0) return count;
+  }
   if (all && !(fills && texts.any((c) => c.text.split('\n').any((l) => l.trim() == find.trim())))) {
     // ("5" to "3.1" everywhere: not the 5 of 15 or of 1.5)
     final number = RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(find);

@@ -464,7 +464,7 @@ const _cases = [
   _Case('note', 'opt-short', 'Drop the lab part and call the note Light.', typed: _phys8, look: _Look.whole, order: ['## Law of reflection', '## Refraction'], never: ['## lab', 'measured:']),
   _Case('note', 'club-captain', 'Chidi is the captain from now on.', typed: _club9, look: _Look.whole, need: [['chidi (captain)']], never: ['ana (captain)'], keeps: ['- Ben', 'Room: 204']),
   _Case('note', 'club-round', 'Round 3: we lost 1 to 3.', typed: _club9, look: _Look.whole, order: ['| 1 | 3 | 1 |', '| 2 | 2 | 2 |', '| 3 | 1 | 3 |', '## Ideas']),
-  _Case('note', 'club-new', 'Dana joined the club.', typed: _club9, look: _Look.whole, order: ['- Ana (captain)', '- Ben', '- Chidi', 'Dana', '## Results']),
+  _Case('note', 'club-new', 'Dana joined the club.', typed: _club9, look: _Look.whole, order: ['## Members', 'Dana', '## Results'], keeps: ['- Ana (captain)', '- Ben', '- Chidi']),
   _Case('note', 'club-ask', 'How many games have we won in total?', typed: _club9, look: _Look.same, need: [['5', 'five']]),
   _Case('chat', 'club-mail', 'Shorter, and without the room.', typed: _club9, first: ['Write an invitation to our next meeting for new members. Just here, not in the note.'], look: _Look.same, need: [['thursday'], ['18:00', '6 pm', '6:00', '6 p.m']], never: ['204']),
   _Case('note', 'rev-add', 'Ergänze 1791 die Verfassung.', typed: _rev9, look: _Look.whole, order: ['1789: Sturm', '1791', '1793: Hinrichtung', '1799: Napoleon', '## Folgen'], need: [['verfassung']]),

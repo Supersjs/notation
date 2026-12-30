@@ -345,6 +345,7 @@ void main() {
       expect(speaksOfDouble(m), isFalse, reason: m);
     }
     expect(saysItChanged('Added the idea to the note.'), isTrue);
+    expect(saysItChanged('I have added the July entry to the Calendar.'), isTrue);
     for (final m in ['When is the final exam?', 'Wann ist die Prüfung?', 'Quand est-ce que je dois rendre le travail ?', 'What room is the seminar in?']) {
       expect(asksOwnDate(m), isTrue, reason: m);
     }
