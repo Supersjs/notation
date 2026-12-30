@@ -413,6 +413,12 @@ void main() {
     expect(daysOutOfOrder(due, '- [ ] lab (Tuesday)\n- [x] read (Wednesday)\n- [ ] maths (Friday)'), isEmpty);
     expect(daysOutOfOrder('Sort the list by name.', '- b (Friday)\n- a (Monday)'), isEmpty);
     expect(rowBefore('| a | b |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |', '75 | 1.7', '100'), '| 50 | 1.4 |');
+    const lengths = '| a | b |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+    expect(rowBefore(lengths, '75 | 1.7 |', '100 | 2.0 |'), '| 50 | 1.4 |');
+    expect(asRow(lengths, '75 | 1.7 |'), '| 75 | 1.7 |');
+    expect(asRow(lengths, '| 75 | 1.7'), '| 75 | 1.7 |');
+    expect(asRow(lengths, 'a | b | c'), 'a | b | c');
+    expect(asRow('no table', '75 | 1.7'), '75 | 1.7');
     expect(namesOtherPlace('That belongs at the very top.'), isTrue);
     expect(namesOtherPlace('That goes well with the text.'), isFalse);
     expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);

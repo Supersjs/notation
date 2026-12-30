@@ -410,13 +410,22 @@ bool asksIfStillTrue(String request) {
       RegExp(r'\b(?:true|valid|correct|right|believe\w*|think|accepted|used|current|holds?|outdated|out of date|up to date|gultig|gueltig|richtig|glaubt|denkt|stand|verwendet|veraltet|aktuell|stimmt|vrai\w*|valable|valide|croit|pense|depasse|actuel\w*|verdad\w*|valid\w*|cree|piensa|usa|vero|valid[oa]|crede|pensa)\b').hasMatch(said);
 }
 
+/// [text] as a whole row ("| 75 | 1.7 |") when it is one of a table of [note] without the sign at one of its ends ("75 | 1.7 |").
+String asRow(String note, String text) {
+  final own = text.trim();
+  if (own.contains('\n') || !own.contains('|') || own.startsWith('|') && own.endsWith('|') || own.contains(r'$')) return text;
+  final row = '| ${own.replaceAll(RegExp(r'^\|\s*|\s*\|$'), '')} |', cells = '|'.allMatches(row).length;
+  final lines = [for (final l in note.split('\n')) l.trim()];
+  return lines.any((l) => l.startsWith('|') && RegExp(r'^[|:\s-]+$').hasMatch(l) && l.contains('-') && '|'.allMatches(l).length == cells) ? row : text;
+}
+
 /// Where the row [text] belongs in the table of [note] when it is to go after the row [after]: the row before it by the numbers of the
 /// first column, which go up. Null when it is right there, or the table has no such order.
 String? rowBefore(String note, String text, Object? after) {
   List<String> cells(String l) => [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()];
   double? key(String l) => double.tryParse(cells(l).first.replaceAll(',', '.'));
   // (some leave out the signs at both ends)
-  final own = !text.trim().startsWith('|') && text.contains('|') ? '| ${text.trim()} |' : text.trim();
+  final own = asRow(note, text).trim();
   if (own.contains('\n') || !own.startsWith('|') || key(own) == null) return null;
   final lines = note.split('\n');
   for (var i = 0; i < lines.length; i++) {

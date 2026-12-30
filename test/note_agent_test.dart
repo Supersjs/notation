@@ -605,6 +605,13 @@ One thing.\n\nAnother, with $\nu$.'''});
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      // (a row of a table named without the sign at one of its ends: the whole row is put in, and the whole row goes)
+      const table = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+      final rows = _Editor('## Pendel\n$table\n\nBericht');
+      await agentTools.firstWhere((t) => t.name == 'note.insertText').run(rows, {'text': '75 | 1.7 |', 'after': '50 | 1.4 |'});
+      expect(rows.body.text, contains('| 50 | 1.4 |\n| 75 | 1.7 |\n| 100 | 2.0 |'));
+      expect(await delete.run(rows, {'text': '75 | 1.7 |', 'section': false}), startsWith('Done: deleted'));
+      expect(rows.body.text, '## Pendel\n$table\n\nBericht');
       final whole = _Editor('# A\n\n## B\nOne.\n\n### C\nTwo.\n\n## D\nThree.');
       expect(await delete.run(whole, {'text': 'B', 'section': true}), contains('the whole section'));
       expect(whole.body.text, '# A\n\n## D\nThree.');

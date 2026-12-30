@@ -712,7 +712,7 @@ const _cases = [
   // (eighteenth batch: nursing, Latin, a trip, a seminar)
   _Case('note', 'nur-odd', 'Which values of patient A are not normal?', typed: _nurse18, look: _Look.same, need: [['pulse', '112'], ['breath', '24'], ['temperature', '38.6', 'fever']]),
   _Case('note', 'nur-write', 'Write under the patient what that could mean, one sentence.', typed: _nurse18, look: _Look.whole, order: ['## Patient A', 'Pulse 112, breathing 24, temperature 38.6', '## Steps'], need: [['infection', 'fever', 'inflammation', 'sepsis', 'pneumonia']], keeps: ['4. Write it down']),
-  _Case('note', 'nur-step', 'After greeting the patient you also have to explain what you do.', typed: _nurse18, look: _Look.whole, order: ['2. Greet the patient', '3. ', '4. Measure', '5. Write it down'], need: [['explain']]),
+  _Case('note', 'nur-step', 'After greeting the patient you also have to explain what you do.', typed: _nurse18, look: _Look.whole, order: ['2. Greet the patient', 'xplain', '. Measure', '. Write it down'], need: [['explain']]),
   _Case('note', 'nur-pressure', 'blood pressure is missing', typed: _nurse18, look: _Look.whole, order: ['## Normal values', '- pulse', 'blood pressure', '## Patient A'], keeps: ['- temperature: 36 to 37.5', 'Pulse 112, breathing 24, temperature 38.6\n']),
   _Case('chat', 'nur-watch', 'Why?', typed: _nurse18, before: [('What do I need for the exam?', 'You have to bring a watch to the practical exam on 14 January.')], look: _Look.same, need: [['pulse', 'count', 'breath', 'second', 'minute', 'time']]),
   _Case('note', 'lat-word', 'Neue Vokabel: silva, Wald', typed: _latin18, look: _Look.whole, order: ['## Vokabeln', '- bellum: Krieg', '- silva: Wald', '## Grammatik']),

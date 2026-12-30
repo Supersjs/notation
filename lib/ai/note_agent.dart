@@ -755,6 +755,12 @@ String pointAtEnd(String request, String note, Object? text) {
   return '\nIt stands alone at the very end now, below "${_shortened(lines[lines.length - 2])}", and that is no list. ${fit.length == 1 ? 'Move it to the list it belongs to' : 'If it belongs to one of these lists, move it there'}, before you answer: note.moveText with "text": "${text.trim()}" and "after": ${fit.take(5).map((l) => '"${l.last}"${l.heading.isEmpty ? '' : ' (under "${l.heading}")'}').join(' or ')}.';
 }
 
+/// The whole row of a table of [note] that [text] is without the sign at one of its ends: deleted without it, a "| " would be left over.
+String _rowIn(String note, String text) {
+  final row = asRow(note, text);
+  return row != text && note.split('\n').any((l) => l.trim() == row) ? row : text;
+}
+
 /// What to say when something that is no heading was put above the title at the top of [note].
 String aboveTitle(String note) {
   final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
@@ -1395,7 +1401,7 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = asPointBefore(await _noteText(api), asNextStep(await _noteText(api), asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true)))), args['after']), args['before']);
+      final plain = asPointBefore(await _noteText(api), asNextStep(await _noteText(api), asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true)))), args['after']), args['before']), text = asRow(await _noteText(api), plain);
       _noPicture(text, await _noteText(api));
       final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
       final before = top ? null : args['before'], at = top ? 'start' : args['at'];
@@ -1659,12 +1665,13 @@ final agentTools = <AgentTool>[
     }, required: ['text']),
     preview: (copies, args) => _changed(copies, () {
       final place = args['under'] is String && args['all'] != true ? lineUnder(copies.map((c) => c.text).join('\n\n'), _toDelete(args).text, args['under'] as String) : null;
-      place != null ? replaceNoteText(copies, place.find, place.keep, keepNumbers: true) : replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _toDelete(args).text, '', all: args['all'] == true, keepNumbers: true);
+      place != null ? replaceNoteText(copies, place.find, place.keep, keepNumbers: true) : replaceNoteText(copies, (args['section'] == true ? sectionOfNoteText(copies, _toDelete(args).text) : null) ?? _rowIn(copies.map((c) => c.text).join('\n\n'), _toDelete(args).text), '', all: args['all'] == true, keepNumbers: true);
     }),
     permission: ExtensionPermission.noteWrite,
     describe: (args) => AgentAction(tr('Delete "{text}"', {'text': _shortened(_toDelete(args).text)})),
     run: (api, args) async {
-      final (:text, :ink) = _toDelete(args);
+      final (text: given, :ink) = _toDelete(args);
+      final text = _rowIn(await _noteText(api), given);
       final section = api is PlacingApi ? await (api as PlacingApi).sectionOf(text) : null;
       // (a model that wants a section gone names its heading, and one that wants the heading gone does too: it has to say which)
       if (section != null && args['section'] is! bool) {
