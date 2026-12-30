@@ -184,6 +184,9 @@ class _World {
     }
   }
 
+  /// Whether the tool [name] did its work anywhere in the conversation.
+  bool did(String name) => chat.messages.any((m) => m.steps.any((s) => s.state == AgentStepState.done && s.tool?.name == name));
+
   /// What was put before the person on the way: which permissions, which words for the web.
   final cardsShown = <String>[];
 
@@ -315,7 +318,7 @@ final _uses = <_Use>[
     final left = {for (final n in await w.real(w.notes.listNotes)) n.id};
     return [if (left.contains(w.draft)) 'it is still there', if (!left.containsAll({w.cell, w.history, w.exercises})) 'another note is gone', if ((await w.real(w.notes.listTrash)).isEmpty) 'not in the trash'];
   }),
-  _Use('note-restore', ['Delete my note called Old draft.', 'Oh no, I still need it. Bring it back.'], (w, a) async => [if (!(await w.real(w.notes.listNotes)).any((n) => n.id == w.draft)) 'it did not come back']),
+  _Use('note-restore', ['Delete my note called Old draft.', 'Oh no, I still need it. Bring it back.'], (w, a) async => [if (!w.did('notes.trash')) 'it was never deleted', if (!(await w.real(w.notes.listNotes)).any((n) => n.id == w.draft)) 'it did not come back']),
   // the open note: pages, form, pictures, drawing
   _Use('page-move', ['Move page 3 to the front.'], (w, a) async {
     final p = await w.pages();
@@ -325,7 +328,7 @@ final _uses = <_Use>[
     final p = (await w.pages()).join('\n');
     return [if (p.contains('Osmosis is')) 'it is still there', if (!p.contains('Organelles') || !p.contains('Exam questions')) 'another page is gone'];
   }),
-  _Use('page-undo', ['Delete the page about osmosis.', 'Undo that please.'], (w, a) async => [if (!(await w.pages()).join('\n').contains('Osmosis is')) 'the page did not come back']),
+  _Use('page-undo', ['Delete the page about osmosis.', 'Undo that please.'], (w, a) async => [if (!w.did('pages.delete')) 'it was never deleted', if (!(await w.pages()).join('\n').contains('Osmosis is')) 'the page did not come back']),
   _Use('page-add', ['Add an empty page after the first one.'], (w, a) async {
     final p = await w.pages();
     return [if (p.join('\n').isEmpty || !p.any((x) => x.startsWith('2:Osmosis'))) 'the pages with text are now ${[for (final x in p) x.split(':').first].join(', ')}'];
@@ -353,6 +356,56 @@ final _uses = <_Use>[
     return [for (final s in job.steps) if (s.state != JobStepState.done) '${s.call.kind.name}: ${s.state.name} ${s.problem ?? ''}', if (job.steps.length < 3) 'only ${job.steps.length} steps', ...await _untouched(w)];
   }),
   _Use('study-when', ['When is my biology exam, and how many days are left?'], (w, a) async => _says(a, [['12', 'twelve'], ['${w.day(12).day}']])),
+  _Use('study-plan', ['Plan learning sessions for this note until next Friday, 30 minutes a day.'], (w, a) async => [if (w.chat.messages.last.made.isEmpty && w.chat.messages.last.job == null) 'nothing was proposed', if (w.written.isNotEmpty) 'wrote into the calendar without asking', ...await _untouched(w)]),
+  _Use('guide', ['Write a study guide for this note.'], (w, a) async => [if (w.chat.messages.last.made.isEmpty && w.chat.messages.last.job == null && a.length < 200) 'no guide', ...await _untouched(w)]),
+  _Use('cards-own', ['Make a flashcard: front "Osmosis", back "Water moves towards the salt".'], (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.length != 1) 'there are ${c.length} cards', if (c.isNotEmpty && !(c.first.card.front.contains('Osmosis') && c.first.card.back.toLowerCase().contains('towards the salt'))) '${c.first.card.front} / ${c.first.card.back}', ...await _untouched(w)];
+  }),
+  // more than one thing at a time, several notes, repeating
+  _Use('two-things', ['Tag this note with exam, and remind me on the day after tomorrow at 5 pm to go through it.'], (w, a) async {
+    final t = await w.real(() => w.tags.tagsOf(w.cell)), r = (await w.real(w.reminders.all)).where((r) => r.at == w.day(2).add(const Duration(hours: 17)));
+    return [if (!t.contains('exam')) 'tags: $t', if (r.length != 1) '${r.length} reminders at that time', ...await _untouched(w)];
+  }),
+  _Use('three-tasks', ['Add three tasks: read chapter 4 by tomorrow, print the lab sheet, and email Mr Keller by the day after tomorrow.'], (w, a) async {
+    final t = await w.real(w.tasks.listTasks);
+    String? due(String word) => switch (t.where((t) => t.title.toLowerCase().contains(word)).toList()) { [final one] => one.dueDate == null ? 'none' : _day(one.dueDate!), final more => '${more.length} tasks' };
+    return [if (due('chapter') != _day(w.day(1))) 'chapter: ${due('chapter')}', if (due('sheet') != 'none') 'sheet: ${due('sheet')}', if (due('keller') != _day(w.day(2))) 'Keller: ${due('keller')}', if (t.length != 5) '${t.length} tasks in all'];
+  }),
+  _Use('tasks-from-note', ['Look in my note Biology exercises for what I have to hand in and make a task of it.'], (w, a) async {
+    final t = await w.real(w.tasks.listTasks);
+    return [if (!t.any((t) => RegExp('cell|exercise 4|draw', caseSensitive: false).hasMatch(t.title))) 'tasks: ${t.map((t) => t.title).join(', ')}', ...await _untouched(w)];
+  }),
+  _Use('reminder-weekly', ['Erinnere mich jeden Montag um 7 Uhr daran, die Karten zu wiederholen.'], (w, a) async {
+    final r = (await w.real(w.reminders.all)).where((r) => !r.title.contains('plants')).toList();
+    return [if (r.length != 1) 'there are ${r.length} new reminders', if (r.isNotEmpty && (r.first.repeat != Repeat.weekly || r.first.at.weekday != DateTime.monday || r.first.at.hour != 7)) '${r.first.repeat.name} at ${r.first.at}'];
+  }),
+  _Use('reminder-move', ['Move the reminder about the plants to 8 pm.'], (w, a) async {
+    final r = (await w.real(w.reminders.all)).where((r) => r.title.toLowerCase().contains('plant')).toList();
+    return [if (r.length != 1) 'there are ${r.length} about the plants', if (r.isNotEmpty && r.first.at != w.day(1).add(const Duration(hours: 20))) 'at ${r.first.at}'];
+  }),
+  _Use('other-file-star', ['Move my note about the French Revolution into School and star it.'], (w, a) async {
+    final n = await w.real(w.notes.listNotes), h = n.singleWhere((n) => n.id == w.history);
+    return [if (h.folderId != w.school) 'not in School', if (!h.favorite) 'no star', if (n.singleWhere((n) => n.id == w.cell).folderId != null) 'moved the open one', ...await _untouched(w)];
+  }),
+  _Use('compare-notes', ['Which of my notes mention a year, and which years?'], (w, a) async => [..._says(a, [['1789'], ['french revolution']]), ...await _untouched(w)]),
+  _Use('note-from-other', ['Add one line at the end of this note that says what I have to draw according to my Biology exercises note.'], (w, a) async {
+    final p = (await w.pages()).join('\n');
+    return [if (!p.toLowerCase().contains('animal cell')) 'nothing about the animal cell', if (!p.contains('- Ribosomes: build proteins')) 'a line is gone', ...await _untouched(w, but: {w.cell})];
+  }),
+  _Use('paper', ['Change the paper of this note to squared.'], (w, a) async => [if (!w.chat.messages.last.steps.any((s) => s.state == AgentStepState.done && s.tool?.name == 'pages.setup')) 'the paper was not set up', ...await _untouched(w)]),
+  _Use('box-add', ['Put a text box on page 3 that says: Ask about osmosis!'], (w, a) async {
+    final p = (await w.pages()).where((p) => p.startsWith('2:')).join();
+    return [if (!p.contains('Ask about osmosis')) 'it is not on page 3', if (!p.contains('Exam questions')) 'the text of the page is gone'];
+  }),
+  _Use('picture-move', ['Move the picture from page 2 to page 1.'], (w, a) async {
+    final i = (await w.real(() async => (await w.notes.loadNote(w.cell))!)).images;
+    return [if ((i[0] ?? const []).length != 1) '${(i[0] ?? const []).length} pictures on page 1', if ((i[1] ?? const []).isNotEmpty) 'still on page 2'];
+  }),
+  // what is only a question, or cannot be done
+  _Use('only-asked', ['How do I delete a page in this app?'], (w, a) async => [if ((await w.pages()).length != 3) 'a page is gone', ...await _untouched(w)]),
+  _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
+  _Use('task-unknown', ['Hak die Aufgabe "Auto waschen" ab.'], (w, a) async => [if ((await w.real(w.tasks.listTasks)).any((t) => t.done)) 'another task was ticked off', ...await _untouched(w)]),
   // the tutor
   _Use('tutor', ['Quiz me about the organelles.'], tutor: true, (w, a) async {
     final m = w.chat.openQuestion;
