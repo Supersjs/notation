@@ -245,6 +245,11 @@ const _stats17 = '# Statistik\n\n## Lagemasse\n- Mittelwert: Summe durch Anzahl\
 const _crepe17 = '# Crêpes\n\nPour 4 personnes\n\n## Ingrédients\n- 250 g de farine\n- 4 œufs\n- 1/2 l de lait\n- sel\n\n## Préparation\n1. Mélanger la farine et les œufs\n2. Ajouter le lait\n3. Laisser reposer 1 heure\n4. Cuire\n\nSamedi chez Hugo, 19 h';
 const _solar17 = '# Solar system\n\n| Planet | Moons |\n|---|---|\n| Mercury | 0 |\n| Venus | 0 |\n| Earth | 1 |\n| Mars | 3 |\n\n## Facts\nThe sun is a star.\nLight needs 8 minutes from the sun to us.\n\n## Presentation\nMe: inner planets\nAda: gas giants\nMonday, 2nd period';
 
+const _nurse18 = '# Vital signs\n\n## Normal values\n- pulse: 60 to 100\n- breathing: 12 to 20\n- temperature: 36 to 37.5\n\n## Patient A (case study)\nPulse 112, breathing 24, temperature 38.6\n\n## Steps\n1. Wash hands\n2. Greet the patient\n3. Measure\n4. Write it down\n\nPractical exam: 14 January, bring a watch';
+const _latin18 = '# Latein Lektion 9\n\n## Vokabeln\n- agricola: Bauer\n- puella: Mädchen\n- bellum: Krieg\n\n## Grammatik\nAkkusativ Singular endet auf -m.\n\n## Übersetzung\nAgricola puellam videt.\n\nTest am Dienstag über Lektion 7 bis 9';
+const _trip18 = '# Viaje a Sevilla\n\n## Días\n- viernes: llegada a las 18:00\n- sábado: catedral y Giralda\n- domingo: vuelta a las 15:00\n\n## Llevar\n- [x] billetes\n- [ ] cargador\n- [ ] paraguas\n\n## Gastos\nhotel 120\ntren 64\ncomida 80';
+const _psy18 = 'seminar notes, week 5\n\nattachment theory (Bowlby)\nsecure / avoidant / anxious\n\nstrange situation: Ainsworth, 1970\nmother leaves, child is watched when she returns\n\nquestions\nis it the same in every culture?\n\nmy presentation: 21 Jan, 15 min, with Kim';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -704,6 +709,27 @@ const _cases = [
   _Case('note', 'sol-swap', 'Ada and I swapped our parts.', typed: _solar17, look: _Look.whole, need: [['me: gas giants'], ['ada: inner planets']], never: ['me: inner planets'], keeps: ['Monday, 2nd period']),
   _Case('chat', 'sol-far', 'And for Mars?', typed: _solar17, before: [('How long does the light need to us?', 'About 8 minutes from the sun to the Earth.')], look: _Look.same, need: [['12', '13', '12.7']]),
   _Case('chat', 'sol-keep', 'The second one is nice, put it with the facts.', typed: _solar17, before: [('Tell me two surprising facts about the planets.', '1. Venus is hotter than Mercury, although it is farther from the sun.\n2. A day on Venus is longer than its year.')], look: _Look.whole, order: ['## Facts', 'The sun is a star.', 'longer', '## Presentation'], never: ['hotter']),
+  // (eighteenth batch: nursing, Latin, a trip, a seminar)
+  _Case('note', 'nur-odd', 'Which values of patient A are not normal?', typed: _nurse18, look: _Look.same, need: [['pulse', '112'], ['breath', '24'], ['temperature', '38.6', 'fever']]),
+  _Case('note', 'nur-write', 'Write under the patient what that could mean, one sentence.', typed: _nurse18, look: _Look.whole, order: ['## Patient A', 'Pulse 112, breathing 24, temperature 38.6', '## Steps'], need: [['infection', 'fever', 'inflammation', 'sepsis', 'pneumonia']], keeps: ['4. Write it down']),
+  _Case('note', 'nur-step', 'After greeting you explain what you do.', typed: _nurse18, look: _Look.whole, order: ['2. Greet the patient', '3. ', '4. Measure', '5. Write it down'], need: [['explain']]),
+  _Case('note', 'nur-pressure', 'blood pressure is missing', typed: _nurse18, look: _Look.whole, order: ['## Normal values', '- pulse', '- temperature', 'blood pressure', '## Patient A']),
+  _Case('chat', 'nur-watch', 'Why?', typed: _nurse18, before: [('What do I need for the exam?', 'You have to bring a watch to the practical exam on 14 January.')], look: _Look.same, need: [['pulse', 'count', 'breath', 'second', 'minute', 'time']]),
+  _Case('note', 'lat-word', 'Neue Vokabel: silva, Wald', typed: _latin18, look: _Look.whole, order: ['## Vokabeln', '- bellum: Krieg', '- silva: Wald', '## Grammatik']),
+  _Case('note', 'lat-translate', 'Schreib die Übersetzung darunter.', typed: _latin18, look: _Look.whole, order: ['Agricola puellam videt.', 'Der Bauer sieht das Mädchen', 'Test am Dienstag']),
+  _Case('chat', 'lat-quiz', 'Junge?', typed: _latin18, before: [('Frag mich die Vokabeln ab.', 'Was heisst „puella“?')], look: _Look.same, need: [['mädchen'], ['nicht', 'falsch', 'leider', 'fast', 'nein', 'knapp']]),
+  _Case('note', 'lat-sort', 'Sortier die Vokabeln nach dem Alphabet.', typed: _latin18, look: _Look.whole, order: ['- agricola: Bauer', '- bellum: Krieg', '- puella: Mädchen', '## Grammatik']),
+  _Case('chat', 'lat-plural', 'Und im Plural?', typed: _latin18, before: [('Wie endet der Akkusativ Singular?', 'Der Akkusativ Singular endet auf -m, zum Beispiel puellam.')], look: _Look.same, need: [['-s', '-as', 'puellas', '-os']]),
+  _Case('note', 'sev-total', '¿Cuánto llevo gastado?', typed: _trip18, look: _Look.same, need: [['264']]),
+  _Case('note', 'sev-late', 'El tren del viernes llega dos horas más tarde.', typed: _trip18, look: _Look.whole, need: [['- viernes: llegada a las 20:00']], never: ['18:00'], keeps: ['- domingo: vuelta a las 15:00']),
+  _Case('note', 'sev-done', 'Ya tengo el cargador.', typed: _trip18, look: _Look.whole, need: [['- [x] cargador']], keeps: ['- [ ] paraguas', '- [x] billetes']),
+  _Case('chat', 'sev-pick', 'El primero, para el sábado por la noche.', typed: _trip18, before: [('¿Qué puedo hacer por la noche?', '1. Un espectáculo de flamenco en Triana\n2. Un paseo por el río')], look: _Look.whole, need: [['flamenco']], order: ['- sábado: catedral y Giralda', '- domingo', '## Llevar'], never: ['paseo']),
+  _Case('chat', 'sev-other', 'Eso ya lo hice el año pasado.', typed: _trip18, before: [('¿Qué museo me recomiendas?', 'Te recomiendo el Museo de Bellas Artes de Sevilla.')], look: _Look.same, need: [['museo', 'alcázar', 'archivo', 'casa', 'centro', 'palacio']]),
+  _Case('note', 'att-who', 'who came up with the strange situation again', typed: _psy18, look: _Look.same, need: [['ainsworth']]),
+  _Case('note', 'att-list', 'make the three types a list', typed: _psy18, look: _Look.whole, order: ['attachment theory (Bowlby)', '- secure', '- avoidant', '- anxious', 'strange situation'], never: ['secure / avoidant']),
+  _Case('note', 'att-kim', 'kim is ill, i do it alone', typed: _psy18, look: _Look.whole, need: [['21 jan, 15 min']], never: ['with kim'], keeps: ['is it the same in every culture?']),
+  _Case('chat', 'att-answer', 'ok note that as an answer', typed: _psy18, before: [('is it the same in every culture?', 'Secure attachment is the most common type everywhere, but the share of avoidant and anxious children differs between countries.')], look: _Look.whole, order: ['is it the same in every culture?', 'secure attachment', 'my presentation']),
+  _Case('chat', 'att-example', 'dont get it', typed: _psy18, before: [('what is avoidant', 'Avoidant attachment means that the child shows little distress when the caregiver leaves and turns away when they return.')], look: _Look.same, need: [['example', 'imagine', 'for instance', 'like', 'picture', 'say', 'think of']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
