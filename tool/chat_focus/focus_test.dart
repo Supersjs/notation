@@ -240,6 +240,11 @@ const _garten16 = '# Haltestelle Sommerfest\n\n## Einkauf\n- 20 Würste\n- 3 Bro
 const _bio16 = '# Genetics\n\n## Terms\n- allele: version of a gene\n- phenotype: what you see\n- genotype: what the genes are\n\n## Cross Aa x Aa\n| | A | a |\n|---|---|---|\n| A | AA | Aa |\n| a | Aa | |\n\n## Practice\n1. What are the odds for aa?\n2. What if one parent is AA?\n\nExam 22 January';
 const _phil16 = '# Kant\nThe categorical imperative: act only on a maxim that you can want as a general law.\n\nExample: lying promises\n\n## Critique\n- too strict (the murderer at the door)\n- empty?\n\n## Essay\nTitle: Is lying ever right?\n800 words, due 9 January\n[ ] introduction\n[ ] argument\n[ ] conclusion';
 
+const _music17 = '# Music theory\n\n## Intervals\n- third: 3 steps\n- fifth: 5 steps\n- octave: 8 steps\n\n## C major\nC D E F G A B\n\n## Chords\n- C: C E G\n- F: F A C\n- G: G B C\n\n## Practice\nscales every day, 10 min\near training on Thursday';
+const _stats17 = '# Statistik\n\n## Lagemasse\n- Mittelwert: Summe durch Anzahl\n- Median: der Wert in der Mitte\n\n## Daten\n4, 8, 6, 5, 7\n\n## Streuung\nVarianz, Standardabweichung\n\n## Aufgaben\na) Mittelwert berechnen\nb) Median bestimmen\nc) Spannweite\n\nAbgabe Freitag';
+const _crepe17 = '# Crêpes\n\nPour 4 personnes\n\n## Ingrédients\n- 250 g de farine\n- 4 œufs\n- 1/2 l de lait\n- sel\n\n## Préparation\n1. Mélanger la farine et les œufs\n2. Ajouter le lait\n3. Laisser reposer 1 heure\n4. Cuire\n\nSamedi chez Hugo, 19 h';
+const _solar17 = '# Solar system\n\n| Planet | Moons |\n|---|---|\n| Mercury | 0 |\n| Venus | 0 |\n| Earth | 1 |\n| Mars | 3 |\n\n## Facts\nThe sun is a star.\nLight needs 8 minutes from the sun to us.\n\n## Presentation\nMe: inner planets\nAda: gas giants\nMonday, 2nd period';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -678,6 +683,27 @@ const _cases = [
   _Case('note', 'kan-steps', 'Between argument and conclusion there has to be one for the counterargument.', typed: _phil16, look: _Look.whole, order: ['[ ] introduction', '[ ] argument', 'counterargument', '[ ] conclusion']),
   _Case('chat', 'kan-no', 'I do not agree.', typed: _phil16, before: [('Is lying ever right?', 'For Kant it never is: a lie cannot be wanted as a general law, because promises would lose their meaning.')], look: _Look.same, need: [['murderer', 'consequen', 'critic', 'strict', 'why', 'utilit', 'view', 'reason']]),
   _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', '## Essay'], need: [['consequence', 'outcome', 'result']], never: ['collide']),
+  // (seventeenth batch: music, statistics, a recipe, planets)
+  _Case('note', 'mus-chord', 'One of the chords is wrong, fix it.', typed: _music17, look: _Look.whole, need: [['g: g b d']], never: ['g b c'], keeps: ['- C: C E G', '- F: F A C']),
+  _Case('note', 'mus-minor', 'Add A minor to the chords.', typed: _music17, look: _Look.whole, order: ['## Chords', '- C: C E G', '- F: F A C', 'A C E', '## Practice']),
+  _Case('note', 'mus-longer', 'I practise 20 minutes now.', typed: _music17, look: _Look.whole, need: [['20']], never: ['10 min'], keeps: ['ear training on Thursday']),
+  _Case('chat', 'mus-why', 'But why is it called that?', typed: _music17, before: [('What is a fifth?', 'A fifth is the interval between a note and the one five steps up, like C to G.')], look: _Look.same, need: [['five', 'fifth', '5'], ['count', 'step', 'note', 'letter', 'degree']]),
+  _Case('chat', 'mus-table', 'as a table please', typed: _music17, before: [('Which notes are in the scales of G major and F major?', 'G major: G A B C D E F#\nF major: F G A Bb C D E')], look: _Look.same, need: [['|'], ['f#', 'f♯'], ['bb', 'b♭']]),
+  _Case('note', 'sta-solve', 'Schreib die Lösungen hinter a, b und c.', typed: _stats17, look: _Look.whole, order: ['a) Mittelwert berechnen', '6', 'b) Median bestimmen', '6', 'c) Spannweite', '4', 'Abgabe Freitag']),
+  _Case('note', 'sta-mode', 'Bei den Lagemassen fehlt der Modus.', typed: _stats17, look: _Look.whole, order: ['## Lagemasse', '- Mittelwert', '- Median', '- Modus', '## Daten']),
+  _Case('note', 'sta-value', 'Der letzte Wert ist 9, nicht 7.', typed: _stats17, look: _Look.whole, need: [['4, 8, 6, 5, 9']], never: ['5, 7'], keeps: ['a) Mittelwert berechnen', 'Abgabe Freitag']),
+  _Case('chat', 'sta-check', 'Ich habe 6 bekommen.', typed: _stats17, before: [('Frag mich etwas zu den Daten.', 'Wie gross ist der Mittelwert der Daten?')], look: _Look.same, need: [['richtig', 'korrekt', 'genau', 'stimmt', 'gut']]),
+  _Case('chat', 'sta-short', 'In einem Satz.', typed: _stats17, before: [('Was ist die Standardabweichung?', 'Die Standardabweichung ist ein Mass für die Streuung der Werte um den Mittelwert. Man berechnet sie als Wurzel der Varianz. Je grösser sie ist, desto weiter liegen die Werte auseinander.')], look: _Look.same, need: [['streu', 'abweich', 'mittelwert']]),
+  _Case('note', 'cre-double', 'On sera 8 finalement.', typed: _crepe17, look: _Look.whole, need: [['8 personnes'], ['500 g'], ['8 œufs', '8 oeufs'], ['1 l']], never: ['250 g'], keeps: ['3. Laisser reposer 1 heure', 'Samedi chez Hugo, 19 h']),
+  _Case('note', 'cre-butter', 'J’ai oublié le beurre dans la liste.', typed: _crepe17, look: _Look.whole, order: ['## Ingrédients', '- 250 g de farine', '- sel', 'beurre', '## Préparation']),
+  _Case('note', 'cre-step', 'Il faut graisser la poêle avant de cuire.', typed: _crepe17, look: _Look.whole, order: ['3. Laisser reposer 1 heure', '4. ', '5. Cuire', 'Samedi chez Hugo'], need: [['graisser']]),
+  _Case('chat', 'cre-vegan', 'Et sans œufs ?', typed: _crepe17, before: [('Je peux remplacer le lait ?', 'Oui, par du lait d’avoine ou de soja, dans la même quantité.')], look: _Look.same, need: [['fécule', 'compote', 'banane', 'lin', 'maïzena', 'eau gazeuse', 'soja', 'pois chiche', 'levure', 'yaourt']]),
+  _Case('note', 'cre-when', 'C’est quand déjà ?', typed: _crepe17, look: _Look.same, need: [['samedi'], ['19']]),
+  _Case('note', 'sol-mars', 'Mars has only two moons.', typed: _solar17, look: _Look.whole, need: [['| mars | 2 |']], never: ['| mars | 3 |'], keeps: ['| Earth | 1 |']),
+  _Case('note', 'sol-rest', 'The other four are missing in the table.', typed: _solar17, look: _Look.whole, order: ['| Mars', '| Jupiter', '| Saturn', '| Uranus', '| Neptune', '## Facts']),
+  _Case('note', 'sol-swap', 'Ada and I swapped our parts.', typed: _solar17, look: _Look.whole, need: [['me: gas giants'], ['ada: inner planets']], never: ['me: inner planets'], keeps: ['Monday, 2nd period']),
+  _Case('chat', 'sol-far', 'And for Mars?', typed: _solar17, before: [('How long does the light need to us?', 'About 8 minutes from the sun to the Earth.')], look: _Look.same, need: [['12', '13', '12.7']]),
+  _Case('chat', 'sol-keep', 'The second one is nice, put it with the facts.', typed: _solar17, before: [('Tell me two surprising facts about the planets.', '1. Venus is hotter than Mercury, although it is farther from the sun.\n2. A day on Venus is longer than its year.')], look: _Look.whole, order: ['## Facts', 'The sun is a star.', 'longer', '## Presentation'], never: ['hotter']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
