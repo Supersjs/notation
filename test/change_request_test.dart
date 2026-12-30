@@ -1016,4 +1016,23 @@ void main() {
     expect([for (final r in requests) if (!asksForChange(r)) r], isEmpty, reason: 'these ask for a change');
     expect([for (final q in questions) if (asksForChange(q)) q], isEmpty, reason: 'these do not');
   });
+
+  test('what is wanted of the app beside the text of the note', () {
+    for (final r in const [
+      'Remind me tomorrow at 8 in the morning to bring my lab coat.', 'remind me about the exam on friday', 'Can you remind me to call Sam?', 'Erinnere mich morgen um 8 an den Laborkittel.',
+      'Kannst du mich morgen an die Prüfung erinnern?', 'Rappelle-moi demain à 8 h de prendre ma blouse.', 'Recuérdame mañana a las 8 llevar la bata.', 'Ricordami domani alle 8 di portare il camice.',
+      'Cancel the reminder about the plants.', 'Favorisiere diese Notiz', 'Gib der Notiz den Tag Prüfung', 'Plan my learning for the exam', 'Block two hours for biology on Monday', 'Mach mir Karteikarten',
+      'Hazme tarjetas de esta nota', 'Fammi delle flashcard', 'Get me ready for the exam', 'Bereite mich auf die Prüfung vor', 'Prépare-moi à l’examen', 'Summarise this note in a new note', 'Neue Seite bitte',
+      'Copy the formula to the clipboard', 'Hol die gelöschte Notiz zurück', 'I need to buy pens, put it on my to-do list', 'Setz Stifte kaufen auf meine To-do-Liste', 'Mach Seite 2 kariert', 'Empty the trash',
+      'Duplicate this page', 'Bookmark this page', 'Note to self: call grandma',
+    ]) {
+      expect(asksForChange(r), isTrue, reason: r);
+    }
+    for (final r in const [
+      'Remind me what osmosis is', 'Remind me how mitosis works', 'Erinnere mich nochmal: was ist Osmose?', 'Rappelle-moi ce qu’est l’osmose', 'Remind me of the difference.', 'What reminders do I have?',
+      'What is in my calendar tomorrow?', 'When is my exam?', 'Give me a summary.', 'Gib mir eine Zusammenfassung', 'How do I make flashcards?', 'What does the plan for the week say?',
+    ]) {
+      expect(asksForChange(r), isFalse, reason: r);
+    }
+  });
 }

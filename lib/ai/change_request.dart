@@ -4,10 +4,43 @@
 /// every change needs leave.
 library;
 
+const _dayWords = r'\d+|tomorrow|tonight|today|later|next|every|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morgen|heute|ubermorgen|uebermorgen|abend|nachher|jeden|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|demain|ce soir|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|manana|hoy|lunes|martes|miercoles|jueves|viernes|sabado|domingo|domani|stasera|oggi|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica';
+const _studyThings = r'(?:flash ?cards?|cards|quiz\w*|practice exam|mock exam|summary|study plan|karteikarten|lernkarten|karten|probeprufung|zusammenfassung|lernplan|fiches|cartes|resume|examen blanc|tarjetas|fichas|resumen|simulacro|schede|riassunto|simulazione)';
+
+/// Whether [request] wants something of the app beside the text of the note: a reminder, an appointment, pages, folders, study material
+/// ("Remind me tomorrow at 8 ...", "Bereite mich auf die Pr\u00fcfung vor"). "Remind me what osmosis is" is a question.
+bool asksOfTheApp(String request) {
+  final said = _words(_plain(request)).join(' ');
+  final remind = RegExp(r'\b(?:remind me|erinner\w* mich|rappell?e moi|recuerdame|ricordami|avvisami|avisame|previens moi)\b(.*)|\bmich\b(.*)\berinnern\b').firstMatch(said);
+  if (remind != null) {
+    final rest = (remind[1] ?? remind[2] ?? '').trim();
+    if (RegExp(r'^(?:(?:again|nochmals?|noch|mal|once more|encore|please|bitte|kurz) )*(?:what|how|who|why|when|which|where|whether|if|of|was|wie|wer|warum|wann|wo|welche\w*|ob|ce qu\w*|comment|qui|pourquoi|quand|quel\w*|que es|como|quien|por que|cuando|cosa|come|chi|perche|quando|qual\w*)\b').hasMatch(rest)) return false;
+    return RegExp('\\b(?:$_dayWords)\\b|^to \\w').hasMatch(rest);
+  }
+  if (request.contains('?')) return false;
+  const start = r'^(?:(?:please|bitte|now|jetzt|ok|and|und|et|y|e) )*';
+  return RegExp('$start(?:cancel|delete|remove|losch\\w*|streich\\w*|annule\\w*|supprime\\w*|cancela|borra|elimina|annulla|cancella) (?:\\w+ ){0,3}(?:reminders?|alarm|event|appointment|erinnerung|termin|rappel|evenement|recordatorio|cita|evento|promemoria|appuntamento)\\b').hasMatch(said) ||
+      RegExp('$start(?:get me ready|prepare me|help me prepare|bereite mich|prepare moi|preparame|preparami) (?:\\w+ ){0,4}(?:exams?|tests?|finals?|midterms?|quiz|prufung\\w*|klausur\\w*|examens?|controle|examen\\w*|esami?|verifica)\\b').hasMatch(said) ||
+      RegExp('$start(?:make me|give me|mach\\w* mir|erstell\\w* mir|gib mir|fais moi|fais nous|hazme|creame|fammi|creami) (?:(?!\\b(?:fur|for|about)\\b)\\w+ ){0,4}?$_studyThings\\b').hasMatch(said) && !RegExp(r'\bgive me|gib mir\b').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:my|the|mein\\w*|die|das|mon|ma|mes|mi|mis|il mio|la mia) (?:\\w+ ){0,2}?(?:learning|studying|study|studies|revision|week|lernen|woche|lernzeit|revisions?|semaine|estudio|semana|studio|settimana)\\b').hasMatch(said) ||
+      RegExp('${start}block (?:\\w+ ){1,5}(?:$_dayWords)\\b').hasMatch(said) ||
+      RegExp('$start(?:favorisiere?|bookmark|duplicate|duplizier\\w*|star|unstar) (?:this|the|my|diese?\\w*|die|meine) (?:note|page|notiz|seite)\\b').hasMatch(said) ||
+      RegExp('$start(?:empty the trash|leere? den papierkorb|vide la corbeille|vacia la papelera|svuota il cestino)\\b').hasMatch(said) ||
+      RegExp('$start(?:copy|kopier\\w*|copie|copia) (?:\\w+ ){1,8}(?:clipboard|zwischenablage|presse papiers|portapapeles|appunti)\\b').hasMatch(said) ||
+      RegExp('${start}gib (?:der|dieser|meiner) notiz (?:den|die|das|einen|eine) \\w').hasMatch(said) ||
+      RegExp('${start}hol\\w* (?:\\w+ ){1,5}(?:zuruck|zurueck|wieder her)\\b').hasMatch(said) ||
+      RegExp('${start}mach\\w* seite \\d+ \\w').hasMatch(said) ||
+      RegExp('$start(?:(?:a|an|one|eine|une|una) )?(?:new|neue|nouvelle|nueva|nuova) (?:page|seite|pagina)(?: (?:please|bitte|s il te plait|por favor|per favore))?\$').hasMatch(said) ||
+      RegExp('${start}note to self\\b').hasMatch(said) ||
+      RegExp(r'\b(?:put|add|set) (?:it|that|this|them) (?:on|to) (?:my|the) (?:to ?do|to do|shopping|task) ?list\b|\bsetz\w* (?:\w+ ){1,6}auf (?:meine|die) (?:\w+ ){0,2}liste\b').hasMatch(said) ||
+      RegExp('$start(?:summari[sz]e|fasse?) (?:\\w+ ){1,5}(?:in|into) (?:a|einer) (?:new|neuen) (?:note|notiz)\\b').hasMatch(said);
+}
+
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request) || onlyHere(request)) return false;
+  if (asksOfTheApp(request)) return true;
   // ("Noch ein Fehler: der Faden dehnt sich.": it goes on with a list of the note. A question, or something said about the chat, does not)
   if (!request.contains('?') &&
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
