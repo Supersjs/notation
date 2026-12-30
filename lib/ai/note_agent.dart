@@ -591,7 +591,7 @@ String? _completes(String note, String text, List<Object?> place) {
   if (text.trim().contains('\n') || RegExp(r'^#{1,6} ').hasMatch(text.trim())) return null;
   for (final p in place.whereType<String>()) {
     final words = _wordsOf(p);
-    if (words.length < 3 || p.trim().contains('\n') || !said.startsWith(words) || !RegExp(r'^\s*[:=(,\u2013\u2014-]').hasMatch(said.substring(words.length))) continue;
+    if (words.length < 3 || p.trim().contains('\n') || !said.startsWith(words) || said == words || !RegExp(r'[=:]$').hasMatch(words) && !RegExp(r'^\s*[:=(,\u2013\u2014-]').hasMatch(said.substring(words.length))) continue;
     final line = note.split('\n').where((l) => _wordsOf(l) == words && !RegExp(r'^#{1,6} ').hasMatch(l.trim())).firstOrNull;
     if (line != null) return line.trim();
   }
@@ -911,6 +911,15 @@ void _notItsNumber(String find, String to) {
       'Nothing was changed: only the number would be another, and the line would stay where it is. The numbers of a list follow by themselves. To put the line at another place, call note.moveText with it, or note.arrange with all the lines in their new order.');
 }
 
+/// Fails when a sentence is to go after the regards of a letter ([after]), where the name stands: it belongs into the letter.
+void _notAfterRegards(String note, String after, String text) {
+  if (!RegExp(r'^\W*(?:(?:mit )?(?:freundliche[nr]?|beste[nr]?|liebe[nr]?|viele[nr]?|herzliche[nr]?) gr(?:\u00fc|ue)(?:\u00df|ss)en?|hochachtungsvoll|(?:kind|best|warm) (?:regards|wishes)|regards|(?:yours )?sincerely|yours (?:truly|faithfully)|cordialement|bien \u00e0 vous|sinc\u00e8res salutations|atentamente|un cordial saludo|saludos(?: cordiales)?|cordiali saluti|distinti saluti)\W*$', caseSensitive: false).hasMatch(after.trim())) return;
+  if (!RegExp(r'[.!?]\W*$').hasMatch(text.trim()) || RegExp(r'^\W*p\.?\s?s\b', caseSensitive: false).hasMatch(text)) return;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.indexWhere((l) => _wordsOf(l) == _wordsOf(after));
+  if (at < 1) return;
+  throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(after)}), 'Nothing was added: "${after.trim()}" are the regards at the end of a letter, and the name stands below them. A sentence of the letter goes above: call note.insertText with "after": "${_shortened(lines[at - 1].split(RegExp(r'(?<=[.!?]) ')).last)}".');
+}
+
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
 ({String open, String filled})? _fillsIn(String note, String text) {
   for (final l in note.split('\n')) {
@@ -1109,6 +1118,7 @@ final agentTools = <AgentTool>[
         }
       }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
+      if (args['twice'] != true && after is String) _notAfterRegards(await _noteText(api), after, text);
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
       final head = !named && at == 'start' ? _headOfList(await _noteText(api), text) : null;
       final goesOn = named || at == 'start' ? null : _numberBefore(await _noteText(api), text);

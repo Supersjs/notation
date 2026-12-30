@@ -234,6 +234,19 @@ void main() {
     expect(restOfRange('I have read up to page 27, update the homework.', '- [ ] read pages 20 to 34', '- [ ] read pages 20 to 27'), contains('28 to 34'));
     expect(restOfRange('Ich habe bis Seite 27 gelesen.', 'Seiten 20-34 lesen', 'Seiten 20-27 lesen'), contains('28 to 34'));
     expect(restOfRange('We only have to read up to page 27.', 'pages 20 to 34', 'pages 28 to 34'), isEmpty);
+    for (final m in ['whats teh diffrence betwen climat and wether', 'waht does it mean', 'wat is a join', 'explane the last part to me', 'wich one is bigger here']) {
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    for (final m in ['Wheat is missing in the table', 'Chen plays Claudius.', 'Whales are mammals too']) {
+      expect(tellsFact(m), isTrue, reason: m);
+    }
+    expect(asksForChange('Una de las fórmulas está mal, corrígela.'), isTrue);
+    for (final a in ['La fórmula del círculo se ha corregido a r^2.', 'He añadido la línea.', 'Botticelli è stato aggiunto alla lista degli artisti.', 'Berthe Morisot a été ajoutée à la liste.']) {
+      expect(saysItChanged(a), isTrue, reason: a);
+    }
+    for (final a in ['He is the author.', 'La guerra empieza en 1936.', 'La note ne mentionne pas son œuvre.']) {
+      expect(saysItChanged(a), isFalse, reason: a);
+    }
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

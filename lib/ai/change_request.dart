@@ -135,6 +135,27 @@ bool rescales(String request) => RegExp(
       r'per (?:\d+|due|tre|quattro|cinque|sei|otto|dieci) (?:persone|porzioni)|raddoppia\w*|dimezza\w*)\b',
     ).hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [said] begins with a question word or a word like "explain" that was typed in a hurry ("whats", "waht", "explane"), or speaks of
+/// a difference between two things.
+bool _asksMisspelt(String said) {
+  if (RegExp(r'^(?:(?:and|so|ok|hey|und|et|y|e) )*(?:whats|whos|whys|hows|wheres|whens|wats?|wht|wut|expla[a-z]{1,4}|exp[a-z]?lain|pk|pq|xq|q es|kesako)\b|\b(?:diff?[a-z]{4,9}) betw?[a-z]{3,5}\b|\bunterschied\w* (?:zwischen|von)\b').hasMatch(said)) return true;
+  final first = said.split(' ').first;
+  return first.length > 3 && !const {'wheat', 'wham', 'whey', 'compared', 'comments', 'explains', 'explained'}.contains(first) && const ['what', 'which', 'where', 'when', 'explain', 'describe', 'translate', 'summarize', 'summarise', 'compare', 'warum', 'welche', 'welcher', 'welches', 'erklare', 'erklaere', 'ubersetze', 'pourquoi', 'explique', 'comment', 'explica', 'perche', 'spiega'].any((w) => w[0] == first[0] && _nearly(w, first));
+}
+
+/// Whether [a] and [b] are the same but for one letter: another one, one too many or missing, or two that changed places.
+bool _nearly(String a, String b) {
+  if (a == b) return true;
+  if ((a.length - b.length).abs() > 1) return false;
+  var i = 0;
+  while (i < a.length && i < b.length && a[i] == b[i]) {
+    i++;
+  }
+  final x = a.substring(i), y = b.substring(i);
+  if (x.length == y.length) return x.substring(1) == y.substring(1) || x.length > 1 && x[0] == y[1] && x[1] == y[0] && x.substring(2) == y.substring(2);
+  return x.length > y.length ? x.substring(1) == y : y.substring(1) == x;
+}
+
 final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|paid)$');
 
 /// Whether [request] is a statement ("Dana joined the club", "I also spent 45 on books") and neither a question nor an order, nor thanks or
@@ -145,6 +166,7 @@ bool tellsFact(String request) {
   final all = said.join(' ');
   // ("Da ist ein Beispiel falsch zugeordnet")
   if (RegExp(r'^(?:da|hier|there|here|one|ein|eine|einer|eines|il y a|un|une|hay|una|c)\b.*\b(?:wrong|wrongly|incorrect|mistakes?|errors?|falsch\w*|fehler|faux|fausse|erreurs?|mal|errores|equivocad\w|sbagliat\w|errore|errori)\b').hasMatch(all)) return true;
+  if (_asksMisspelt(all)) return false;
   // (what is asked without a question mark, and what is to be answered in the conversation)
   if (RegExp(r'^(?:(?:please|bitte|and|und|now|jetzt|ok|okay|so|then|also|dann|et|y|e) )*(?:'
           r'what|why|who|whose|whom|when|where|which|how|is|are|was|were|do|does|did|can|could|would|will|should|has|have|'
@@ -243,6 +265,8 @@ String? exceptedLine(String request, String note) {
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
+        // ("He corregido la fórmula", "La fórmula se ha corregido", "È stato aggiunto alla lista", "La ligne a été ajoutée")
+        r"^[^.\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
         // ("Homework updated.")
         r"^\W*(?:(?:the|your) )?(?:[\w-]+ ){1,3}(?:updated|corrected|adjusted|aktualisiert|angepasst|korrigiert|ergänzt)[.:!](?:\s|$)|"
         // ("Got it: ...", "Room updated to B21.")
@@ -250,7 +274,7 @@ bool saysItChanged(String answer) => RegExp(
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write|edit|rearrange|reorder|swap|sort)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
         r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
-        caseSensitive: false)
+        caseSensitive: false, unicode: true)
     .hasMatch(answer.trim());
 
 /// Whether [request] asks for text to be written or added, and not for what is there to become something else.
@@ -355,7 +379,7 @@ Iterable<({List<String> words, bool question})> _clauses(String text) sync* {
 }
 
 /// A message that says of something of the note what is the matter with it, before the first comma.
-final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|one|two|an|a|ein|eine|zwei|un|une|deux|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
+final _matter = RegExp(r'^(?:(?:the|this|that|these|those|my|one|two|an|a|ein|eine|zwei|un|une|una|uno|unas|unos|alguna|deux|die|der|das|diese|dieser|dieses|meine|mein|le|la|les|ce|cette|ma|mon|el|los|las|esta|este|il|lo|i|gli|questo|questa) (?:\w+ ){0,4}?|that |it |das |es |c )'
     r'(?:is|are|was|were|has|s|ist|sind|war|hat|steht|stehen|fehlt|est|sont|son|e|mal)\b[^,]*,|^esta mal,|^e sbagliat[oa],|^(?:(?:mir|uns|es) (?:fehlt|fehlen)|il manque|manca|falta|faltan|mancano)\b[^,]*,|^(?:in (?:der|dem)|im|bei|unter)\b[^,]*\b(?:fehlt|fehlen|ist|sind|steht)\b[^,]*,|'
     // ("I have read up to page 27, update the homework.")
     r'^(?:i (?:have|ve|had|just|already|did|finished|read|got)|ich (?:habe|hab|bin|hatte)|j ai|je suis|he|ya he|ho|sono)\b[^,]*,');

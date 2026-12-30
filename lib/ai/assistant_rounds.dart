@@ -369,7 +369,9 @@ extension _Rounds on AssistantChat {
     final done = <String>{};
     final rounds = ai.contextChars >= _roomyChars ? _roomyRounds : _agentRounds;
     final most = ai.contextChars >= _roomyChars ? _roomyCalls : _agentCalls;
-    var shrunk = false, lessRoom = false, reminded = false, silent = false, wroteCall = false;
+    // (how often nothing at all came back)
+    var silent = 0;
+    var shrunk = false, lessRoom = false, reminded = false, wroteCall = false;
     // how many rounds in a row asked only for what was done already
     var circles = 0;
     // (an answer that was held back because it may say that something was done)
@@ -588,8 +590,8 @@ extension _Rounds on AssistantChat {
         continue;
       }
       // (nothing at all came back, which happens now and then: asked once more, the same way)
-      if (calls.isEmpty && !silent && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
-        silent = true;
+      if (calls.isEmpty && silent < 2 && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
+        silent++;
         answer.text = '';
         continue;
       }

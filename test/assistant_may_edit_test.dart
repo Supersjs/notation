@@ -206,12 +206,12 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
-  test('a model that says nothing at all is asked once more, and only then it is an error', () async {
+  test('a model that says nothing at all is asked twice more, and only then it is an error', () async {
     model.replies.addAll([const AiToolReply(''), const AiToolReply('They make ATP.')]);
     final c = chat();
     await c.ask('What do mitochondria do?');
     expect((c.messages.last.text, c.messages.last.failed), ('They make ATP.', false));
-    model.replies.addAll([const AiToolReply(''), const AiToolReply('')]);
+    model.replies.addAll([const AiToolReply(''), const AiToolReply(''), const AiToolReply('')]);
     await c.ask('And what do ribosomes do?');
     expect((c.messages.last.text, c.messages.last.failed), ('The model gave no answer.', true));
     expect(model.replies, isEmpty);
