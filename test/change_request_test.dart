@@ -356,6 +356,10 @@ void main() {
     for (final m in ['too complicated', 'Das ist mir zu lang', 'Mit Uhrzeit bitte.', "That's still too long"]) {
       expect(aboutLastAnswer(m, 'We invite you to the party.'), m != 'Das ist mir zu lang', reason: m);
     }
+    for (final m in ['as a table please', 'Als Tabelle bitte', 'In einem Satz.', 'en una tabla, por favor']) {
+      expect(aboutLastAnswer(m, 'G major: G A B C D E F#'), isTrue, reason: m);
+    }
+    expect(aboutLastAnswer('The vocabulary as a table please', 'G major: G A B C D E F#'), isFalse);
     expect(aboutLastAnswer('Too much sugar in the cake', 'It is a cake.'), isFalse);
     for (final m in ['I do not agree.', "I don't think so", 'Das sehe ich anders.', 'Je ne suis pas d’accord']) {
       expect(disagrees(m), isTrue, reason: m);

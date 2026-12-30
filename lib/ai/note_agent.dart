@@ -669,7 +669,7 @@ String sameAsHeading(String request, String note, Object? title) {
   if (_bareTitle(top) != _bareTitle(title)) {
     Set<String> words(String s) => {for (final w in RegExp(r'[\p{L}\d]{4,}', unicode: true).allMatches(s.toLowerCase())) w[0]!};
     if (words(top).intersection(words(title)).isEmpty) return '';
-    return '\nThe heading at the top of the note still reads "${top.trim()}". That is the title the user sees in the note: put it right as well with note.replaceText, before you answer, unless the user wants it to stay.';
+    return '\nThe heading at the top of the note still reads "${top.trim()}". That is the title the user sees in the note, so nothing has changed for them yet: call note.replaceText now with "${top.trim()}" as "find", and answer only after that.';
   }
   return '\nThat is the very text of the heading at the top of the note, "${top.trim()}". If the user says that something in it is wrong, the heading still has it: put it right there with note.replaceText, and give the note the same title without it, before you answer.';
 }

@@ -17,6 +17,16 @@ const _tell = {
       'togli sposta spiega spiegami dammi mostra correggi traduci riassumi più ancora questo quello nel nella '
       'se ogni due tre prima primo ultima ultimo stesso ma no sì frase riga titolo lista ordina nota questa due dai dammi esempio primo definizione',
 };
+
+/// More of them that messages have and notes need not be told by: a word that another language has too would make a note less clear.
+const _talk = {
+  'English': 'now today tomorrow yesterday minutes hours week weeks practise practice study learn work am im ive think know due too much many really just also still already finally we our us he she him her will won don didn doesn got finished done agree without next monday tuesday wednesday thursday friday saturday sunday',
+  'German': 'einem jetzt heute morgen gestern schon doch mal zu viel viele wir uns unser unsere ohne nächste nächsten sehr fehlt fehlen steht falsch montag dienstag mittwoch donnerstag freitag samstag sonntag',
+  'French': 'on nous vous sera serons sommes était déjà sans très trop aussi ne finalement maintenant aujourd hui demain hier manque lundi mardi mercredi jeudi vendredi samedi dimanche',
+  'Spanish': 'él ella nosotros somos ya ahora hoy mañana ayer sin muy también falta faltan demasiado lunes martes miércoles jueves viernes sábado domingo',
+  'Italian': 'noi siamo erano era già ora adesso oggi domani ieri senza molto troppo anche manca mancano lunedì martedì mercoledì giovedì venerdì sabato domenica',
+};
+final _talked = {for (final e in _talk.entries) e.key: e.value.split(' ').toSet()};
 final _words = {for (final e in _tell.entries) e.key: e.value.split(' ').toSet()};
 
 /// The language of what a person asks, by its English name: that of the first of [messages] (the newest first) that shows one. Words
@@ -35,7 +45,7 @@ String? _languageOf(Iterable<String> messages, {required bool surely}) {
     final count = {for (final l in _words.keys) l: 0};
     for (final m in RegExp(r'\p{L}+', unicode: true).allMatches(text)) {
       for (final e in _words.entries) {
-        if (e.value.contains(m[0])) count[e.key] = count[e.key]! + 1;
+        if (e.value.contains(m[0]) || !surely && _talked[e.key]!.contains(m[0])) count[e.key] = count[e.key]! + 1;
       }
     }
     final ranked = count.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
