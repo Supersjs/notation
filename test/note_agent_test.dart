@@ -605,6 +605,12 @@ One thing.\n\nAnother, with $\nu$.'''});
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      // (a line copied with a full stop it does not have: it is found all the same, and gets none)
+      final stop = _Editor('Musik bis 22 Uhr.\nVermieter kommt um 10 Uhr');
+      await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(stop, {'find': 'Vermieter kommt um 10 Uhr.', 'replacement': 'Vermieter kommt um 11 Uhr.'});
+      expect(stop.body.text, 'Musik bis 22 Uhr.\nVermieter kommt um 11 Uhr');
+      expect(await delete.run(stop, {'text': 'Vermieter kommt um 11 Uhr.', 'section': false}), startsWith('Done: deleted'));
+      expect(stop.body.text.trim(), 'Musik bis 22 Uhr.');
       // (a row of a table named without the sign at one of its ends: the whole row is put in, and the whole row goes)
       const table = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
       final rows = _Editor('## Pendel\n$table\n\nBericht');

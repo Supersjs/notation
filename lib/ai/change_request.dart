@@ -283,6 +283,8 @@ bool saysItChanged(String answer) => RegExp(
         r"[.!\n]\s*(?:i['\u2019]ll|i will) (?:now )?(?:add|insert|put|move|delete|remove|replace|correct|change|update) [^?\n]*$|"
         // ("He corregido la fórmula", "La fórmula se ha corregido", "È stato aggiunto alla lista", "La ligne a été ajoutée")
         r"(?:^|[.!:\n]\s*)[^.!:\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
+        // ("Die Zeile „...“ wurde durch „...“ ersetzt.")
+        r"\b(?:zeile|eintrag|regel|punkt|datum|termin|satz|tabelle|liste)\b[^?]{0,200}\b(?:wurde|ist jetzt|ist nun)\b[^?]{0,200}\b(?:ersetzt|geändert|gelöscht|entfernt|verschoben|hinzugefügt|eingefügt)\b|"
         // ("The list of numbers has been moved to the top of the note.")
         r"\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?|sentence|paragraph)\b[^.\n]{0,80}\b(?:has|have) been (?:moved|added|deleted|removed|updated|changed|replaced|corrected|renamed|inserted)\b|"
         // ("Ich f\u00fcge die fehlende Zeile hinzu: ...", "Added to the note: ...")
@@ -412,6 +414,32 @@ bool asksIfStillTrue(String request) {
   return request.contains('?') &&
       RegExp(r'\b(?:still|today|nowadays|these days|outdated|out of date|up to date|heute|noch|veraltet|aktuell|encore|aujourd hui|depasse|actuel\w*|todavia|hoy|aun|actual\w*|ancora|oggi|attual\w*)\b').hasMatch(said) &&
       RegExp(r'\b(?:true|valid|correct|right|believe\w*|think|accepted|used|current|holds?|outdated|out of date|up to date|gultig|gueltig|richtig|glaubt|denkt|stand|verwendet|veraltet|aktuell|stimmt|vrai\w*|valable|valide|croit|pense|depasse|actuel\w*|verdad\w*|valid\w*|cree|piensa|usa|vero|valid[oa]|crede|pensa)\b').hasMatch(said);
+}
+
+/// [text] without the full stop (or other sign) at its end, when the only line of [note] it can be has none there: models put one
+/// where they copy a line, and it was not found then. [text] itself otherwise.
+String withoutAddedStop(String note, String text) {
+  final own = text.trim();
+  if (own.length < 6 || own.contains('\n') || !RegExp(r'[^.;,:!\s][.;,:!]$').hasMatch(own) || note.contains(own)) return text;
+  final bare = own.substring(0, own.length - 1), mark = RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )');
+  return note.split('\n').where((l) => l.trim() == bare || l.trim().replaceFirst(mark, '') == bare).length == 1 ? bare : text;
+}
+
+/// Whether [text], which is to be put into the note, is only the question [request] begins with ("what is a kernel" out of "what is a
+/// kernel, one line under the dim line"): its answer was wanted there.
+bool isTheQuestion(String request, Object? text) {
+  final put = _words(_plain('${text ?? ''}')).join(' '), said = _words(_plain(request)).join(' ');
+  return put.split(' ').length > 2 &&
+      '$said '.startsWith('$put ') &&
+      RegExp(r'^(?:what|why|how|who|when|where|which|was|warum|wieso|wie|wer|wann|wo|welche[rs]?|qu est ce|que|quoi|pourquoi|comment|qui|quand|quel(?:le)?s?|cual|como|quien|cuando|por que|che cos|cosa|cos|perche|come|chi|quando|quale) ').hasMatch(put);
+}
+
+/// What to say when [request] tells of something new ("sheet 5 done, sheet 6 is new") that is not in [note] yet.
+String newNotIn(String request, String note) {
+  final m = RegExp(r'(?:^|[,;.]\s*|\b(?:and|und|et|y|e)\s+)([\p{L}]{3,20} \d{1,4}) (?:is|ist|est|es|\u00e8) (?:new|neu|nouveau|nouvelle|nuev[oa]|nuov[oa])(?![\p{L}])', caseSensitive: false, unicode: true).firstMatch(request);
+  final what = m?[1];
+  if (what == null || RegExp('(?<![\\p{L}\\d])${RegExp.escape(what)}(?!\\d)', caseSensitive: false, unicode: true).hasMatch(note)) return '';
+  return '\nThe user also says that "$what" is new, and it is not in the note yet. Add it now, the way the lines like it are written, before you answer.';
 }
 
 /// [text] as a whole row ("| 75 | 1.7 |") when it is one of a table of [note] without the sign at one of its ends ("75 | 1.7 |").

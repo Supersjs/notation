@@ -740,7 +740,7 @@ extension _Rounds on AssistantChat {
       answer.next = split.next;
       // (a model that has called tools all along may call one even now, which leaves no words, or say that it made a change it did not make:
       // asked again without a trace of the calls, only with what came of them)
-      bool claims() => _nothingTried(answer) && saysItChanged(said);
+      bool claims() => (_nothingTried(answer) || _noChangeWorked(answer)) && saysItChanged(said);
       for (var again = 0; again < 3 && (said.isEmpty || claims()) && !cancel.cancelled; again++) {
         final asked = first < turns.length ? turns[first].text : user;
         final cameOf = <String>{for (final t in turns.skip(first)) if (t.resultOf != null && !t.text.endsWith(AiTexts.repeatedTool.fill())) t.text}.join('\n');
@@ -878,6 +878,9 @@ extension _Rounds on AssistantChat {
       if (words(turn.request) == words(call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']) && done.add('own words')) {
         return not(null, '${call.name}: not done. That is word for word what the user said to you. Work out what it means for the note, and change that: put the new value into the line that has the old one, or write what is missing the way the lines beside it are written. If their very words are to stand in the note, call this again.');
       }
+    }
+    if (tool.name == 'note.insertText' && isTheQuestion(turn.request, call.args['text']) && (done.add('question') || done.add('question 2'))) {
+      return not(null, '${call.name}: not done. That is the question of the user, not its answer. Write the answer itself at that place, as short as the user wants it.');
     }
     // (what was just written is not what is there too much: the line that is left over is the other one)
     if (tool.name == 'note.deleteText' && call.args['section'] != true) {
@@ -1244,6 +1247,12 @@ extension _Rounds on AssistantChat {
     if (name == 'note.undo') {
       final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
       return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
+    }
+    if (const {'note.replaceText', 'note.format'}.contains(name)) {
+      try {
+        final hint = newNotIn(turn.request, '${(await agent.api.note())['text']}');
+        if (hint.isNotEmpty) return hint;
+      } catch (_) {}
     }
     if (name == 'note.replaceText') {
       try {
