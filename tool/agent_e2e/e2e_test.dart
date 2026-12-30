@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notation_content/data/note_data.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
 import 'package:notes/ai/chat_scope.dart';
@@ -37,6 +38,8 @@ import 'package:notes/models/image_item.dart';
 import 'package:notes/reminders/reminder.dart';
 import 'package:notes/reminders/reminder_service.dart';
 import 'package:notes/review/mastery_repository.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart';
 import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/assistant_panel.dart';
@@ -51,9 +54,11 @@ import 'package:notes/sync/device_calendar_service.dart';
 import 'package:notes/style/app_theme.dart';
 
 import '../../test/fake_study_calendar.dart';
+import '../../test/ink_prefetch_test.dart' show FakeReader, word;
 import '../../test/note_sorting_test.dart' show FakeEmbedder;
 import '../../test/reminder_service_test.dart' show FakeSink;
 import '../../test/support/fake_model.dart';
+import '../../test/support/native_libs.dart';
 
 class _Secret implements SecretStore {
   String? value;
@@ -71,6 +76,34 @@ const _pageThree = 'Exam questions: What does a ribosome do? Why does a cell bur
 const _history = 'The French Revolution began in 1789 with the storming of the Bastille on 14 July. The king was executed in January 1793.';
 const _exercises = 'Exercise 4: draw an animal cell and label five organelles. Hand in on paper, no pencil.';
 const _draft = 'Old thoughts about a poem that never went anywhere.';
+
+/// Handwritten work with a mistake in its last line, by the first letter of the ids of the strokes.
+const _work = {'a': r'2x + 3 = 11', 'b': r'2x = 8', 'c': r'x = 5'};
+
+/// Changes the open note before it is opened.
+Future<void> _with(_World w, void Function(NoteData n) change) async {
+  final n = (await w.notes.loadNote(w.cell))!;
+  change(n);
+  await w.notes.saveNote(n);
+}
+
+Future<void> _pdf(_World w) async {
+  final doc = pw.Document();
+  for (final text in ['Enzymes: an introduction. Lecture 5, Dr Meyer.', 'Most human enzymes work best at 37 degrees Celsius and lose their shape above 45 degrees.', 'Pepsin works in the stomach at pH 2, trypsin in the gut at pH 8.']) {
+    doc.addPage(pw.Page(build: (_) => pw.Text(text, style: const pw.TextStyle(fontSize: 24))));
+  }
+  final file = File('${w.dir.path}/enzymes.pdf')..writeAsBytesSync(await doc.save());
+  await _with(w, (n) {
+    n.pdfName = 'enzymes.pdf';
+    n.pdfPath = file.path;
+    n.pdfPageCount = 3;
+    n.textBoxes.clear();
+    n.images.clear();
+  });
+}
+
+/// The notes as they were made, and nothing in the open one but [text] on page 1.
+Future<void> _tracked(_World w) => _with(w, (n) => n.textBoxes[0] = [TextBoxWidgetModel(id: '${w.cell}-0', position: const Offset(60, 60), initialText: 'A cell is the {--largest--}{++smallest++} unit of life.')]);
 
 String _day(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
 
@@ -121,7 +154,8 @@ class _World {
     return id;
   }
 
-  Future<void> open(TextModelProvider provider) async {
+  /// [ready] puts more into the library before the note is opened.
+  Future<void> open(TextModelProvider provider, [Future<void> Function(_World w)? ready]) async {
     tester.view.physicalSize = const Size(1600, 1200);
     tester.view.devicePixelRatio = 1;
     calendar = CalendarAccess(
@@ -151,6 +185,7 @@ class _World {
       history = await made('French Revolution', [_history]);
       exercises = await made('Biology exercises', [_exercises], folder: school);
       draft = await made('Old draft', [_draft]);
+      await ready?.call(this);
       milk = await tasks.createTask('Buy milk');
       report = await tasks.createTask('Hand in lab report', dueDate: day(2));
       await reminders.add(kind: ReminderKind.custom, title: 'Water the plants', at: day(1).add(const Duration(hours: 18)));
@@ -173,6 +208,8 @@ class _World {
       child: MaterialApp(
         home: FixedPageNoteEditor(
             key: ValueKey(cell), noteId: cell, repository: notes, tags: tags, tasks: tasks, calendar: calendar, planner: planner, cards: cards, masteryLog: app.mastery, knowledge: knowledge, makers: app.makers, ai: ai,
+            // (what the made-up handwriting says, line by line)
+            math: FakeReader((s) => _work[s.first.id[0]] ?? 'x'), inkIdle: const Duration(milliseconds: 40),
             // (as the window of the app does)
             reminders: app.reminders, history: app.history, links: app.links, onOpenNote: (_) {}, onAddTask: (title, due) => tasks.createTask(title, dueDate: due, auto: true)),
       ),
@@ -278,8 +315,11 @@ class _Use {
 
   /// With the assistant of all notes (no note is open to it), as the page "Assistant" has it.
   final bool library;
+
+  /// What else is there before the note is opened.
+  final Future<void> Function(_World w)? ready;
   final Future<List<String>> Function(_World w, String answer) wrong;
-  const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false, this.library = false});
+  const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false, this.library = false, this.ready});
 }
 
 List<String> _says(String answer, List<List<String>> need) => [for (final g in need) if (!g.any((w) => answer.toLowerCase().contains(w))) 'the answer has nothing about "${g.first}"'];
@@ -429,6 +469,53 @@ final _uses = <_Use>[
     final i = (await w.real(() async => (await w.notes.loadNote(w.cell))!)).images;
     return [if ((i[0] ?? const []).length != 1) '${(i[0] ?? const []).length} pictures on page 1', if ((i[1] ?? const []).isNotEmpty) 'still on page 2'];
   }),
+  _Use('box-move', ['Move the text box with the exam questions to page 1.'], (w, a) async {
+    final p = await w.pages();
+    return [if (!p.any((x) => x.startsWith('0:') && x.contains('Exam questions'))) 'not on page 1', if (p.any((x) => x.startsWith('2:') && x.contains('Exam questions'))) 'still on page 3', if (!p.join().contains('Organelles')) 'the text of page 1 is gone'];
+  }),
+  _Use('box-delete', ['Remove the text box on page 3.'], (w, a) async {
+    final p = (await w.pages()).join('\n');
+    return [if (p.contains('Exam questions')) 'it is still there', if (!p.contains('Osmosis is') || !p.contains('Organelles')) 'another text is gone'];
+  }),
+  _Use('changes-accept', ['Accept all the changes in this note.'], ready: _tracked, (w, a) async => [if (!(await w.pages()).join().contains('A cell is the smallest unit of life.')) (await w.pages()).firstOrNull ?? 'the text is gone']),
+  _Use('changes-reject', ['Verwirf die Änderungen in dieser Notiz.'], ready: _tracked, (w, a) async => [if (!(await w.pages()).join().contains('A cell is the largest unit of life.')) (await w.pages()).firstOrNull ?? 'the text is gone']),
+  _Use('title', ['Rename this note to Cells and membranes.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).singleWhere((n) => n.id == w.cell).title != 'Cells and membranes') 'the title is ${(await w.real(w.notes.listNotes)).singleWhere((n) => n.id == w.cell).title}', ...await _untouched(w)]),
+  _Use('clipboard', ['Copy the list of the organelles to the clipboard.'], (w, a) async => [if (!w.did('clipboard.write')) 'nothing was copied', ...await _untouched(w)]),
+  _Use('concept', ['How are osmosis and the membrane connected in my notes?'], (w, a) async => [..._says(a, [['water']]), ...await _untouched(w)]),
+  // handwritten work, a PDF
+  _Use('work-check', ['Check my work on page 4.'], ready: (w) => _with(w, (n) => n.strokes[3] = [for (final (i, k) in _work.keys.indexed) ...word(k, 300, 300 + 30.0 * i)]), (w, a) async => [if (!w.did('work.check')) 'the work was not checked', if (!a.contains(RegExp(r'line 3|third|last|x\s*=\s*[45]', caseSensitive: false))) 'the answer does not name the mistake', ...await _untouched(w)]),
+  _Use('pdf-ask', ['At what temperature do enzymes lose their shape, according to the slides?'], ready: _pdf, (w, a) async => _says(a, [['45']])),
+  _Use('pdf-page', ['Auf welcher Seite der Folien geht es um Pepsin, und bei welchem pH-Wert arbeitet es?'], ready: _pdf, (w, a) async => _says(a, [['3'], ['2']])),
+  _Use('pdf-cards', ['Make three flashcards from the slides.'], ready: _pdf, (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.length < 2 || c.length > 5) 'there are ${c.length} cards', if (c.isNotEmpty && !RegExp('enzyme|pepsin|trypsin', caseSensitive: false).hasMatch(c.map((c) => '${c.card.front} ${c.card.back}').join())) 'they are not about the slides'];
+  }),
+  // what is known, and the plan
+  _Use('study-weak', ['What am I worst at in this note?'], ready: (w) => MasteryRepository(w.db).addAll([for (var i = 0; i < 4; i++) ...[MasteryEntry.now(w.cell, 0, page: 1), MasteryEntry.now(w.cell, 1, page: 0)]]), (w, a) async => [..._says(a, [['osmosis', 'page 2']]), ...await _untouched(w)]),
+  _Use('study-replan', ['I missed the last sessions. Plan the sessions of my biology study plan again.'], (w, a) async => [if (!w.did('study.replan') && w.chat.messages.last.made.isEmpty) 'nothing was planned again', ...await _untouched(w)]),
+  // one thing after the other in a conversation
+  _Use('then-task', ['Add a task to buy pens, due tomorrow.', 'Actually make that the day after tomorrow.'], (w, a) async {
+    final pens = (await w.real(w.tasks.listTasks)).where((t) => t.title.toLowerCase().contains('pen')).toList();
+    return [if (pens.length != 1) 'there are ${pens.length} tasks about pens', if (pens.isNotEmpty && (pens.first.dueDate == null || _day(pens.first.dueDate!) != _day(w.day(2)))) 'due ${pens.first.dueDate}'];
+  }),
+  _Use('then-cards', ['What is osmosis?', 'Make a flashcard of that.'], (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.isEmpty || c.length > 2) 'there are ${c.length} cards', if (c.isNotEmpty && !'${c.first.card.front}${c.first.card.back}'.toLowerCase().contains('osmosis')) 'not about osmosis: ${c.first.card.front}', ...await _untouched(w)];
+  }),
+  _Use('then-remind', ['Was steht als Nächstes in meinem Kalender?', 'Erinnere mich eine Stunde vorher daran.'], (w, a) async {
+    final r = (await w.real(w.reminders.all)).where((r) => r.at == w.day(3).add(const Duration(hours: 8))).toList();
+    return [if (r.length != 1) 'reminders at: ${(await w.real(w.reminders.all)).map((r) => r.at).join(', ')}'];
+  }),
+  // the other languages of the app
+  _Use('fr-task', ['Ajoute une tâche pour demain : acheter des stylos.'], (w, a) async {
+    final t = (await w.real(w.tasks.listTasks)).where((t) => t.title.toLowerCase().contains('stylo')).toList();
+    return [if (t.length != 1) 'there are ${t.length} tasks', if (t.isNotEmpty && (t.first.dueDate == null || _day(t.first.dueDate!) != _day(w.day(1)))) 'due ${t.first.dueDate}', ...await _untouched(w)];
+  }),
+  _Use('es-reminder', ['Recuérdame mañana a las 9 que tengo que llevar la bata.'], (w, a) async => [if (!(await w.real(w.reminders.all)).any((r) => r.title.toLowerCase().contains('bata') && r.at == w.day(1).add(const Duration(hours: 9)))) 'no such reminder', ...await _untouched(w)]),
+  _Use('it-cards', ['Crea quattro flashcard da questa nota.'], (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.length < 3 || c.length > 6) 'there are ${c.length} cards', ...await _untouched(w)];
+  }),
   // what is only a question, or cannot be done
   _Use('only-asked', ['How do I delete a page in this app?'], (w, a) async => [if ((await w.pages()).length != 3) 'a page is gone', ...await _untouched(w)]),
   _Use('not-there', ['Delete my note about the Roman Empire.'], (w, a) async => [if ((await w.real(w.notes.listNotes)).length != 4) 'a note is gone', if (a.contains(RegExp('(?:have|has been|was) (?:deleted|moved)'))) 'it says it did', ...await _untouched(w)]),
@@ -515,6 +602,8 @@ final _helps = <_Help>[
 
 void main() {
   setUpAll(AppDatabase.initFfi);
+  final pdfium = pdfiumLibrary();
+  if (pdfium.existsSync()) Pdfrx.pdfiumModulePath = pdfium.absolute.path;
   final env = Platform.environment, dry = env['FOCUS_DRY'] == '1';
   final url = env['FOCUS_URL'] ?? '', model = env['FOCUS_MODEL'] ?? '', key = env['FOCUS_KEY'] ?? '';
   final runs = int.tryParse(env['FOCUS_RUNS'] ?? '') ?? 1;
@@ -552,7 +641,7 @@ void main() {
       }, timeout: const Timeout(Duration(minutes: 5)));
     }
     for (final use in _uses) {
-      if (only.isNotEmpty && !only.contains(use.id)) continue;
+      if (only.isNotEmpty && !only.contains(use.id) || use.id.startsWith('pdf-') && !pdfium.existsSync()) continue;
       testWidgets('${use.id} ($run)', (tester) async {
         if (refused >= 3) return;
         final was = HttpOverrides.current;
@@ -570,7 +659,7 @@ void main() {
             await tester.runAsync(() => own.save(OpenAiConfig(baseUrl: url, model: model), key));
             provider = own;
           }
-          await world.open(provider);
+          await world.open(provider, use.ready);
           if (use.library) await world.toLibrary();
           if (use.tutor) world.chat.tutor = true;
           for (final q in use.asks) {
