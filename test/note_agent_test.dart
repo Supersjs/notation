@@ -605,6 +605,10 @@ One thing.\n\nAnother, with $\nu$.'''});
       // (the heading is gone already: the rest of the section is what is meant)
       expect(await delete.run(gone, {'text': '## Joins\nTables.'}), startsWith('Done: deleted'));
       expect(gone.body.text.trim(), '');
+      // (the numbers moved on: the step is meant, and not the same word in the line before it)
+      final moved = _Editor('3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire\n\nSamedi');
+      await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(moved, {'find': '4. Cuire', 'replacement': '4. Cuire 2 minutes'});
+      expect(moved.body.text, '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire 2 minutes\n\nSamedi');
       // (a line copied with a full stop it does not have: it is found all the same, and gets none)
       final stop = _Editor('Musik bis 22 Uhr.\nVermieter kommt um 10 Uhr');
       await agentTools.firstWhere((t) => t.name == 'note.replaceText').run(stop, {'find': 'Vermieter kommt um 10 Uhr.', 'replacement': 'Vermieter kommt um 11 Uhr.'});

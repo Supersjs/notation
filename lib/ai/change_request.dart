@@ -139,6 +139,9 @@ bool namesException(String request) => RegExp(r'\b(?:except|apart from|but not|b
 
 /// Whether [request] wants amounts for another number of people, or doubled or halved: all that depends on it changes too.
 bool rescales(String request) => RegExp(
+      // ("Siamo in 8.", "We are eight people now": that and nothing else)
+      r'^(?:(?:ok|now|so|also|jetzt|nun|alors|entonces|allora|adesso) )*(?:we are|we re|there are|there will be|we will be|wir sind|wir werden|es kommen|on est|on sera|nous sommes|nous serons|somos|seremos|siamo|saremo) (?:(?:now|jetzt|nun|zu|in|en|maintenant|ahora|adesso) )*(?:\d{1,3}|two|three|four|five|six|eight|ten|twelve|zwei|drei|vier|funf|sechs|acht|zehn|zwolf|deux|trois|quatre|cinq|huit|dix|dos|tres|cuatro|cinco|seis|ocho|diez|due|tre|quattro|cinque|sei|otto|dieci)(?: (?:people|persons?|guests|of us|personen|leute|gaste|personnes|personas|persone))?(?: (?:now|jetzt|maintenant|ahora|adesso))?$').hasMatch(_words(_plain(request)).join(' ')) ||
+    RegExp(
       r'\b(?:for (?:\d+|two|three|four|five|six|eight|ten|twelve) (?:people|persons?|servings|portions|guests)|double (?:the|my|this|it|all|everything)|halve|(?:twice|half) the (?:amounts?|recipe|quantit\w+)|triple (?:the|this|it)|'
       r'fur (?:\d+|zwei|drei|vier|funf|sechs|acht|zehn|zwolf) (?:personen|leute|portionen|gaste)|verdopp\w*|halbier\w*|verdreifach\w*|(?:doppelte|halbe) menge|'
       r'pour (?:\d+|deux|trois|quatre|cinq|six|huit|dix) (?:personnes|portions|gens)|doubl(?:e|er|ez) (?:les|la|le|tout)|divise\w* par deux|'
@@ -398,6 +401,11 @@ bool aboutLastAnswer(String request, String last) {
   // ("As a table please": of what was just said)
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt|ok|the same|dasselbe|das|that) )*(?:as|in|als|en|sous forme de|come|como|in form) (?:(?:a|an|one|eine[rnm]?|un|une|una|der|the) )?(?:short |small |kurze |kleine )?(?:table|list|bullets?|bullet points?|keywords|sentence|tabelle|liste|stichpunkte\w*|stichworte\w*|satz|tableau|liste|points|phrase|tabla|lista|puntos|frase|tabella|punti)(?: (?:please|bitte|s il te plait|s il vous plait|por favor|per favore))?$').hasMatch(said)) return true;
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt) )*(?:with|without|mit|ohne|avec|sans|con|sin|senza) (?:\w+ ){0,2}?\w+(?: (?:please|bitte|s il te plait|por favor|per favore))?$').hasMatch(said) && said.split(' ').length <= 5) return true;
+  final list = RegExp(r'^\s*(?:[-*+\u2022]|\d+[.)]) ', multiLine: true).allMatches(last).length, ofNote = RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|page|abschnitt|seite|titre|seccion|sezione|pagina|recipe|rezept|recette|receta|ricetta)\b').hasMatch(said);
+  // ("Senza il caff\u00e8, ce l'ho gi\u00e0": without one of the points of the list that was just given)
+  if (RegExp(r'^(?:(?:ok|but|aber|mais|pero|ma|please|bitte) )*(?:without|ohne|sans|sin|senza) (?:(?:the|den|die|das|le|la|les|l|el|los|las|il|lo|gli|i) )?(\w{3,})').firstMatch(said)?[1] case final left? when list > 1 && !ofNote && _words(_plain(last)).contains(left)) return true;
+  // ("The second one, but with the date")
+  if (RegExp(r'^(?:(?:ok|the|der|die|das|den|le|la|el|il|lo) )*(first|second|third|fourth|last|erste[nrs]?|zweite[nrs]?|dritte[nrs]?|letzte[nrs]?|premiere?|deuxieme|seconde?|troisieme|derniere?|primer[oa]?|segund[oa]|tercer[oa]?|ultim[oa]|prim[oa]|second[oa]|terz[oa]) (?:one |version |option |line |variante |zeile |ligne |frase )?(?:but|with|without|only|aber|mit|ohne|nur|mais|avec|sans|pero|con|sin|ma|senza) \w').hasMatch(said) && list > 1 && !ofNote) return true;
   final form = asksForOtherForm(request) || RegExp(r'\b(?:too (?:long|short|complicated|difficult|formal|vague)|zu (?:lang|kurz|kompliziert|schwierig|formell|vage)|trop (?:long|court|complique|difficile|vague)\w*|demasiado (?:larg|cort|complicad|dificil)\w*|troppo (?:lung|cort|brev|complicat|difficil)\w*|raccourcis\w*|acorta\w*|accorcia\w*|kurz\w*)\b').hasMatch(said);
   if (!form || RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|paragraph|page|abschnitt|uberschrift|ueberschrift|absatz|seite|paragraphe|titre|seccion|parrafo|sezione|paragrafo|pagina)\b').hasMatch(said)) return false;
   if (RegExp(r'\b(?:(?:the|your|that) (?:answer|reply|explanation|flashcard|question)|(?:die|deine) (?:antwort|erklarung|erklaerung|karte|frage)|(?:la|ta) (?:reponse|question|carte)|l explication|(?:la|tu) (?:respuesta|pregunta|explicacion|tarjeta)|(?:la|tua) (?:risposta|domanda|spiegazione|scheda))\b').hasMatch(said)) return true;
@@ -414,6 +422,23 @@ bool asksIfStillTrue(String request) {
   return request.contains('?') &&
       RegExp(r'\b(?:still|today|nowadays|these days|outdated|out of date|up to date|heute|noch|veraltet|aktuell|encore|aujourd hui|depasse|actuel\w*|todavia|hoy|aun|actual\w*|ancora|oggi|attual\w*)\b').hasMatch(said) &&
       RegExp(r'\b(?:true|valid|correct|right|believe\w*|think|accepted|used|current|holds?|outdated|out of date|up to date|gultig|gueltig|richtig|glaubt|denkt|stand|verwendet|veraltet|aktuell|stimmt|vrai\w*|valable|valide|croit|pense|depasse|actuel\w*|verdad\w*|valid\w*|cree|piensa|usa|vero|valid[oa]|crede|pensa)\b').hasMatch(said);
+}
+
+/// The step of [note] that is meant by [text], which has the number it had before the numbers moved on ("4. Cuire" when it is "5. Cuire"
+/// now): without this the words alone were looked for, and found in the middle of another line. [text] itself otherwise.
+String withItsNumber(String note, String text) {
+  final item = RegExp(r'^(\d{1,3})([.)]) +(\S.*)$'), own = item.firstMatch(text.trim());
+  if (own == null || note.split('\n').any((l) => l.trim() == text.trim())) return text;
+  final same = [for (final l in note.split('\n')) if (item.firstMatch(l.trim()) case final m? when m[3]!.toLowerCase() == own[3]!.toLowerCase()) l.trim()];
+  return same.length == 1 ? same.single : text;
+}
+
+/// [text] without the "Yes:" it has from the answer [last] it was taken from: that was said to the user, and is no text for the note.
+/// Null when there is none.
+String? withoutYes(String last, Object? text) {
+  final yes = RegExp(r'^(\s*(?:[-*+] |\d+[.)] )?)(?:yes|yeah|ja|oui|s\u00ed|s\u00ec|si)[:,.!] +(?=\S)', caseSensitive: false), put = '${text ?? ''}';
+  final m = yes.firstMatch(put);
+  return m == null || !yes.hasMatch(last.trimLeft()) ? null : '${m[1]}${put.substring(m.end)}';
 }
 
 /// [text] without the full stop (or other sign) at its end, when the only line of [note] it can be has none there: models put one

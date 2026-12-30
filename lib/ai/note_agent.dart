@@ -755,15 +755,22 @@ String pointAtEnd(String request, String note, Object? text) {
   return '\nIt stands alone at the very end now, below "${_shortened(lines[lines.length - 2])}", and that is no list. ${fit.length == 1 ? 'Move it to the list it belongs to' : 'If it belongs to one of these lists, move it there'}, before you answer: note.moveText with "text": "${text.trim()}" and "after": ${fit.take(5).map((l) => '"${l.last}"${l.heading.isEmpty ? '' : ' (under "${l.heading}")'}').join(' or ')}.';
 }
 
+/// [text] as [note] has it: with the number the step has now, and without a full stop it does not have.
+String _asInNote(String note, String text) => withItsNumber(note, withoutAddedStop(note, text));
+
 /// [to] without the sign at its end that [asked] had and [find], which is what the note has, does not.
 String _sameEnd(String asked, String find, String to) {
-  final own = asked.trim(), end = to.trimRight();
+  final own = asked.trim(), end = to.trimRight(), number = RegExp(r'^\d{1,3}[.)] ');
+  // (the step has another number by now: so does what is put there)
+  if ((number.firstMatch(own)?[0], number.firstMatch(find.trim())?[0]) case (final was?, final now?) when was != now) {
+    return to.trimLeft().startsWith(was) ? '$now${to.trimLeft().substring(was.length)}' : to;
+  }
   return find.trim() != own && own.isNotEmpty && end.endsWith(own[own.length - 1]) ? end.substring(0, end.length - 1) : to;
 }
 
 /// The whole row of a table of [note] that [given] is without the sign at one of its ends: deleted without it, a "| " would be left over.
 String _rowIn(String note, String given) {
-  final text = withoutAddedStop(note, given), row = asRow(note, text);
+  final text = _asInNote(note, given), row = asRow(note, text);
   return row != text && note.split('\n').any((l) => l.trim() == row) ? row : text;
 }
 
@@ -1621,7 +1628,7 @@ final agentTools = <AgentTool>[
       'twice': _flag('Only when the new line is in the note already and is to stand there twice.'),
     }, required: ['find', 'replacement']),
     preview: (copies, args) => _changed(copies, () {
-      final asked = _typedOf(_text(args, 'find')).text, find = withoutAddedStop(copies.map((c) => c.text).join('\n\n'), asked);
+      final asked = _typedOf(_text(args, 'find')).text, find = _asInNote(copies.map((c) => c.text).join('\n\n'), asked);
       replaceNoteText(copies, find, _sameEnd(asked, find, _replacementOf(args)), all: args['all'] == true, keepNumbers: true);
     }),
     permission: ExtensionPermission.noteWrite,
@@ -1634,7 +1641,7 @@ final agentTools = <AgentTool>[
       );
     },
     run: (api, args) async {
-      final asked = _typedOf(_text(args, 'find')), find = (text: withoutAddedStop(await _noteText(api), asked.text), ink: asked.ink), to = withoutDoubled(await _noteText(api), find.text, withLanguage(await _noteText(api), find.text, _sameEnd(asked.text, find.text, _replacementOf(args))));
+      final asked = _typedOf(_text(args, 'find')), find = (text: _asInNote(await _noteText(api), asked.text), ink: asked.ink), to = withoutDoubled(await _noteText(api), find.text, withLanguage(await _noteText(api), find.text, _sameEnd(asked.text, find.text, _replacementOf(args))));
       _noPicture(to, await _noteText(api));
       if (args['twice'] != true) {
         if (withinLine(await _noteText(api), find.text, to) case final line?) {

@@ -879,6 +879,21 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. That is word for word what the user said to you. Work out what it means for the note, and change that: put the new value into the line that has the old one, or write what is missing the way the lines beside it are written. If their very words are to stand in the note, call this again.');
       }
     }
+    if (tool.name == 'note.insertText' || tool.name == 'note.replaceText') {
+      final said = [for (final m in messages) if (!m.fromUser && m != turn.answer) m.text].lastOrNull;
+      final bare = said == null ? null : withoutYes(said, call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']);
+      if (bare != null && done.add('yes')) return not(null, '${call.name}: not done. The "yes" at the beginning was your answer to the user, and is no text for the note. Call this again with: "$bare".');
+    }
+    // (more people, and a line without any amount would go for it: "Compleanno di Sara: sabato")
+    if (tool.name == 'note.replaceText' && rescales(turn.request) && !RegExp(r'\d').hasMatch('${call.args['find'] ?? ''}') && (done.add('amounts') || done.add('amounts 2'))) {
+      return not(null, '${call.name}: not done. "${call.args['find']}" has no amount in it and stays as it is. The number of people is another one now: change the line that says for how many it is, and work out every amount that depends on it, line by line.');
+    }
+    // (a point that was filled in is there: once more below it would be twice)
+    if (tool.name == 'note.insertText') {
+      final text = '${call.args['text'] ?? ''}'.trim(), since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+      final label = since.where((m) => m.$1 == 'note.replaceText').map((m) => '${m.$2['find'] ?? ''}'.trim()).where((f) => f.length > 3 && f.endsWith(':') && text.startsWith(f)).firstOrNull;
+      if (label != null && done.add('filled in')) return not(null, '${call.name}: not done. You have filled in "$label" in this request already, and it would be there twice. Is it right as it is? Then you are done. Otherwise change that line with note.replaceText.');
+    }
     if (tool.name == 'note.insertText' && isTheQuestion(turn.request, call.args['text']) && (done.add('question') || done.add('question 2'))) {
       return not(null, '${call.name}: not done. That is the question of the user, not its answer. Write the answer itself at that place, as short as the user wants it.');
     }

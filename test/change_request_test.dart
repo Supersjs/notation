@@ -454,6 +454,26 @@ void main() {
     expect(stillEmpty('Complète la personnification avec un exemple.', figures, '- « Ô temps »'), contains('"- personnification :"'));
     expect(stillEmpty('Ajoute un exemple.', figures, '- « Ô temps »'), '');
     expect(stillEmpty('Complète la personnification.', figures.replaceFirst(':\n- « Ô', ': « Ô'), '« Ô temps »'), '');
+    const shopping = '- mascarpone\n- uova\n- caffè', posters = '1. Our Town: a play about all of us\n2. Come and see Our Town';
+    expect(aboutLastAnswer('Senza il caffè, ce l’ho già.', shopping), isTrue);
+    expect(aboutLastAnswer('Senza il cacao, non mi piace per niente.', shopping), isFalse);
+    expect(aboutLastAnswer('Senza il caffè nella ricetta, per favore.', shopping), isFalse);
+    expect(aboutLastAnswer('The second one, but with the date.', posters), isTrue);
+    expect(aboutLastAnswer('The second one, but with the date.', 'It is on Monday.'), isFalse);
+    expect(aboutLastAnswer('Take the second and add it to the examples.', posters), isFalse);
+    for (final r in ['Siamo in 8.', 'We are eight people now.', 'Wir sind jetzt zu 6.', 'On est 10.']) {
+      expect(rescales(r), isTrue, reason: r);
+    }
+    for (final r in ['We are 8 minutes late.', 'We are in room 8.', 'Siamo in ritardo.']) {
+      expect(rescales(r), isFalse, reason: r);
+    }
+    const steps = '3. Reposer\n4. Il faut graisser avant de cuire.\n5. Cuire';
+    expect(withItsNumber(steps, '4. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '5. Cuire'), '5. Cuire');
+    expect(withItsNumber(steps, '4. Servir'), '4. Servir');
+    expect(withoutYes('Ja: die Zusammenarbeit zu fördern.', '- Ja: die Zusammenarbeit zu fördern.'), '- die Zusammenarbeit zu fördern.');
+    expect(withoutYes('Ja: die Zusammenarbeit.', '- die Zusammenarbeit'), isNull);
+    expect(withoutYes('Die Zusammenarbeit.', '- Ja: 5 Stimmen'), isNull);
     expect(namesOtherPlace('That belongs at the very top.'), isTrue);
     expect(namesOtherPlace('That goes well with the text.'), isFalse);
     expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);
