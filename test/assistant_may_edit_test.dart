@@ -228,6 +228,18 @@ void main() {
     expect(model.prompts.last.user, isNot(contains('Answer of the user')));
   });
 
+  test('an answer in another language does not change that of the conversation, and a hint and the next question are asked for as such', () async {
+    model.replies.addAll([const AiToolReply('Wie heisst «ich bin gegangen» auf Französisch?'), const AiToolReply('Richtig.'), const AiToolReply('Und wie heisst «wir sind gekommen»?'), const AiToolReply('Mit être.')]);
+    final c = chat();
+    await c.ask('Frag mich ab zu den Verben in der Notiz');
+    await c.ask('je suis allée');
+    expect(model.prompts.last.user, contains('answer in German'));
+    await c.ask('Nächste Frage bitte');
+    expect(model.prompts.last.user, contains('none of those you asked already: "Wie heisst «ich bin gegangen» auf Französisch?"'));
+    await c.ask('Gib mir einen Tipp');
+    expect(model.prompts.last.user, contains('want a hint'));
+  });
+
   test('an answer that was held back is not lost when only asking again failed', () async {
     // (no second reply: the model throws, as a service at its limit does)
     model.replies.add(const AiToolReply('Mitochondria make ATP.'));

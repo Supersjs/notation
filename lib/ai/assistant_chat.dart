@@ -935,7 +935,7 @@ class AssistantChat extends ChangeNotifier {
         final last = earlier > 0 ? messages[earlier - 1] : null;
         if (goingOn) {
           edit = last?.edit;
-        } else if (asksForChange(raw)) {
+        } else if (asksForChange(raw) || (_lastQuestion != null && acceptsChange(raw, _lastQuestion!))) {
           edit = TurnEdit.asked;
         } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && (goesOn(raw) || last.acted && correctsChange(raw))) {
           edit = last.edit;

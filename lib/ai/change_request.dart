@@ -271,6 +271,8 @@ bool saysItChanged(String answer) => RegExp(
         r"(?:^|[.!:\n]\s*)[^.!:\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
         // ("The list of numbers has been moved to the top of the note.")
         r"\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?|sentence|paragraph)\b[^.\n]{0,80}\b(?:has|have) been (?:moved|added|deleted|removed|updated|changed|replaced|corrected|renamed|inserted)\b|"
+        // ("Ich f\u00fcge die fehlende Zeile hinzu: ...", "Added to the note: ...")
+        r"^\W*ich f\u00fcge [^.\n]{0,120}\b(?:hinzu|ein)\b|^\W*(?:added|written|inserted|put) (?:in|into|to) (?:the|your) (?:note|list|table|section)\b|"
         // ("Homework updated.")
         r"^\W*(?:(?:the|your) )?(?:[\w-]+ ){1,3}(?:updated|corrected|adjusted|aktualisiert|angepasst|korrigiert|ergänzt)[.:!](?:\s|$)|"
         // ("Got it: ...", "Room updated to B21.")
@@ -364,6 +366,21 @@ DateTime? _dayIn(String line) {
   }
   return found.length == 1 ? found.single : null;
 }
+
+/// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
+bool acceptsChange(String said, String question) {
+  final words = _words(_plain(said));
+  if (said.contains('?') || words.isEmpty || words.length > 8 || words.any(const {'not', 'no', 'but', 'later', 'nicht', 'nein', 'kein', 'aber', 'spater', 'pas', 'non', 'mais', 'pero', 'ma', 'dopo'}.contains)) return false;
+  if (!goesOn(said) && !const {'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'please', 'ja', 'gerne', 'klar', 'bitte', 'oui', 'volontiers', 'si', 'claro', 'vale', 'certo', 'volentieri'}.contains(words.first)) return false;
+  return RegExp(r'\b(?:(?:shall|should|can|may) i|(?:do you )?want me to|would you like me to|soll ich|mochtest du dass ich|willst du dass ich|dois je|veux tu que|voulez vous que|souhaites tu que|quieres que|debo|vuoi che|devo) (?:\w+ ){0,12}?(?:add|insert|put|write|move|delete|remove|change|correct|fix|update|tick|erganze?n?|ergaenze?n?|hinzufuge?n?|hinzufuegen|einfugen|einfuegen|eintragen|schreibe?n?|losche?n?|loeschen|entfernen|andern|aendern|korrigieren|verschieben|abhaken|ajoute\w*|mette|ecri\w*|supprime\w*|corrige\w*|deplace\w*|anad\w*|agreg\w*|escrib\w*|borr\w*|corrij\w*|corregir|aggiung\w*|scriv\w*|cancell\w*|corregg\w*|spost\w*)\b').hasMatch(_words(_plain(question)).join(' '));
+}
+
+/// Whether [request] wants the next question of a quiz, and nothing else.
+bool wantsNext(String request) => RegExp(r'^(?:(?:ok|okay|and|und|et|y|e|now|jetzt|please|bitte|the|die|das|la|le) )*(?:next(?: (?:one|question|please))*|another (?:one|question)|one more|nachste(?: frage)?|naechste(?: frage)?|weiter|noch eine(?: frage)?|suivante?|(?:question )?suivante|encore une(?: question)?|siguiente(?: pregunta)?|otra(?: pregunta)?|prossima(?: domanda)?|un altra(?: domanda)?)(?: (?:please|bitte|s il (?:te|vous) plait|por favor|per favore))?$')
+    .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] asks for a hint.
+bool wantsHint(String request) => RegExp(r'\b(?:hints?|clue|tipp|hinweis|indice|pista|suggerimento|aiuto|help me|hilf mir)\b').hasMatch(_words(_plain(request)).join(' ')) && _words(request).length <= 10 && !asksForChange(request);
 
 /// Whether [said] can be the answer to [question], which the assistant asked: also one that is not sure of itself ("The consul?").
 bool answersIt(String said, String question) {

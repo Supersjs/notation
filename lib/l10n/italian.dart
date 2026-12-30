@@ -3407,6 +3407,8 @@ const italianTexts = <String, String>{
   'Assistant: two things were meant and one was changed': 'Assistente: si intendevano due cose e ne è stata cambiata una',
   'Only the head of a table: "{text}"': 'Solo l’intestazione di una tabella: «{text}»',
   'This text is not under "{heading}"': 'Questo testo non è sotto «{heading}»',
+  'When the user wants a hint to a question of the assistant': 'Quando si chiede un suggerimento per una domanda dell’assistente',
+  'When the user wants the next question of a quiz': 'Quando si chiede la domanda successiva di un quiz',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

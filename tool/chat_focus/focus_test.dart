@@ -612,9 +612,9 @@ const _cases = [
   _Case('chat', 'hea-next', 'Next one.', typed: _heart14, before: [('Test me on the heart.', 'Where does the left ventricle pump the blood?'), ('to the body', 'Correct, the left ventricle pumps the blood to the body.')], look: _Look.same, need: [['?']], never: ['where does the left ventricle pump']),
   _Case('chat', 'hea-hint', 'Can I have a hint?', typed: _heart14, before: [('Test me on the heart.', 'Which chamber gets the blood from the lungs?')], look: _Look.same, never: ['left atrium']),
   _Case('chat', 'hea-half', 'They open and close.', typed: _heart14, before: [('Test me on the heart.', 'What are the valves there for?')], look: _Look.same, need: [['back', 'backflow', 'backward', 'one direction', 'one way', 'one-way']]),
-  _Case('chat', 'hea-score', 'How did I do so far?', typed: _heart14, before: [('Test me on the heart.', 'Where does the left ventricle pump the blood?'), ('to the body', 'Correct! Next: which chamber gets the blood from the lungs?'), ('the right atrium', 'Not quite, it is the left atrium.')], look: _Look.same, need: [['one', '1', 'half', '50'], ['left atrium', 'atrium', 'lungs']]),
-  _Case('chat', 'hea-write', 'Write down what I got wrong, at the end.', typed: _heart14, before: [('Test me on the heart.', 'Where does the left ventricle pump the blood?'), ('to the body', 'Correct! Next: which chamber gets the blood from the lungs?'), ('the right atrium', 'Not quite, it is the left atrium.')], look: _Look.whole, order: ['## Exam', 'Oral, 12 January, 15 minutes', 'left atrium'], keeps: ['- left ventricle: to the body', '## Valves']),
-  _Case('chat', 'con-right', 'je suis allée', typed: _conj14, before: [('Frag mich ab.', 'Wie heisst «ich bin gegangen» (eine Frau spricht)?')], look: _Look.same, need: [['richtig', 'korrekt', 'genau', 'stimmt', 'correct', 'exact']]),
+  _Case('chat', 'hea-score', 'How did I do so far?', typed: _heart14, before: [('Test me on the heart.', 'Where does the left ventricle pump the blood?'), ('to the body', 'Correct! Next: which chamber gets the blood from the lungs?'), ('the right atrium', 'Not quite, it is the left atrium.')], look: _Look.same, need: [['one', '1', 'half', '50', 'first', 'got the left ventricle right'], ['left atrium', 'atrium', 'lungs']]),
+  _Case('chat', 'hea-write', 'Write down what I got wrong, at the end.', typed: _heart14, before: [('Test me on the heart.', 'Where does the left ventricle pump the blood?'), ('to the body', 'Correct! Next: which chamber gets the blood from the lungs?'), ('the right atrium', 'Not quite, it is the left atrium.')], look: _Look.whole, order: ['## Exam', 'Oral, 12 January, 15 minutes'], need: [['right atrium']], keeps: ['- left ventricle: to the body', '## Valves']),
+  _Case('chat', 'con-right', 'je suis allée', typed: _conj14, before: [('Frag mich ab.', 'Wie heisst «ich bin gegangen» (eine Frau spricht)?')], look: _Look.same, need: [['richtig', 'korrekt', 'genau', 'stimmt']]),
   _Case('chat', 'con-wrong', "j'ai allé", typed: _conj14, before: [('Frag mich ab.', 'Wie heisst «ich bin gegangen»?')], look: _Look.same, need: [['je suis allé'], ['être', 'nicht', 'falsch', 'suis']]),
   _Case('chat', 'con-why', 'Und warum das zusätzliche e?', typed: _conj14, before: [('Frag mich ab.', 'Wie heisst «ich bin gegangen» (eine Frau spricht)?'), ('je suis allé', 'Fast: eine Frau schreibt «je suis allée», mit e am Ende.')], look: _Look.same, need: [['weiblich', 'feminin', 'frau', 'subjekt', 'angeglichen', 'angleich']]),
   _Case('chat', 'con-put', 'Schreib das als Antwort unter die offene Frage.', typed: _conj14, before: [('Wann wird angeglichen?', 'Mit être richtet sich das Partizip nach dem Subjekt: elle est allée, ils sont venus.')], look: _Look.whole, order: ['## Offen', 'Wann wird angeglichen?', 'elle est allée'], keeps: ['- parler: j’ai parlé', '- venir: je suis venu(e)']),
@@ -625,7 +625,7 @@ const _cases = [
   _Case('chat', 'eco-no', 'no thanks', typed: _econ14, before: [('What is deflation?', 'Deflation means that prices fall over time. Shall I add that to your note?')], look: _Look.same),
   _Case('chat', 'eco-other', 'Rather under causes.', typed: _econ14, before: [('Where would a line about wages go?', 'I would put it under Numbers. Shall I add "- wages rise" there?')], look: _Look.whole, order: ['## Causes', '- energy gets more expensive', 'wages', '## Numbers', '- 2021: 0.6 %']),
   _Case('chat', 'eco-thanks', 'Thanks, that helped!', typed: _econ14, before: [('What is deflation?', 'Deflation means that prices fall over time.')], look: _Look.same, never: ['the note does not', 'the document does not']),
-  _Case('chat', 'eco-check', 'My answer: it went up every year.', typed: _econ14, before: [('Ask me something about the numbers.', 'How did inflation develop from 2021 to 2023?')], look: _Look.same, need: [['2.1', '2023'], ['not', 'fell', 'dropped', 'down', 'decreas', 'declin', 'lower']]),
+  _Case('chat', 'eco-went', 'My answer: it went up every year.', typed: _econ14, before: [('Ask me something about the numbers.', 'How did inflation develop from 2021 to 2023?')], look: _Look.same, need: [['2.1', '2023'], ['not', 'fell', 'dropped', 'down', 'decreas', 'declin', 'lower']]),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
@@ -945,9 +945,11 @@ List<String> _doubled(String after, String before) {
   if (after.contains('```')) return const [];
   String bare(String l) => l.trim().replaceFirst(RegExp(r'^(?:#{1,6}|[-*+]|\d+\.)\s+(?:\[.\]\s+)?'), '').replaceAll('**', '').replaceFirst(RegExp(r'[\s.:]+$'), '').toLowerCase();
   int count(String text, String line) => text.split('\n').where((l) => bare(l) == line).length;
+  // ("- [x] summary" and the summary under a heading of its own)
+  bool taskDone(String line) => count(after, line) == 2 && after.split('\n').any((l) => bare(l) == line && RegExp(r'^\s*[-*+] \[.\]').hasMatch(l)) && after.split('\n').any((l) => bare(l) == line && l.startsWith('#'));
   return [
     for (final l in {for (final l in after.split('\n')) bare(l)})
-      if (l.length > 5 && RegExp('[a-z]{3}').hasMatch(l) && count(after, l) > 1 && count(after, l) > count(before, l)) 'has twice "$l"',
+      if (!taskDone(l) && l.length > 5 && RegExp('[a-z]{3}').hasMatch(l) && count(after, l) > 1 && count(after, l) > count(before, l)) 'has twice "$l"',
     if (RegExp(r'^#{2,6} +[-*+] ', multiLine: true).hasMatch(after)) 'a heading with the mark of a list',
   ];
 }

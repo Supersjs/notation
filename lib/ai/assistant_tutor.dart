@@ -292,13 +292,18 @@ extension AssistantTutor on AssistantChat {
   String? get _aboutMyQuestion {
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
     if (!_followsChat || _tutoring) return null;
+    if (wantsNext(said)) {
+      final asked = [for (final m in messages) if (!m.fromUser && !m.failed && m.hidden == null) for (final part in m.text.split(RegExp(r'\n|(?<=[.!?:]) +(?=\S)'))) if (part.trim().endsWith('?')) '"${part.trim()}"'];
+      return asked.isEmpty ? null : AiTexts.quizNext.fill({'asked': asked.reversed.take(12).toList().reversed.join(', ')});
+    }
+    if (_lastQuestion case final question? when wantsHint(said)) return AiTexts.quizHint.fill({'question': question});
     return switch (_lastQuestion) { final question? when answersIt(said, question) => AiTexts.answersYou.fill({'question': question}), _ => null };
   }
 
   /// [user] with [request] at its end called what it is when it answers the assistant's own question: a model explains what is called a
   /// question, and does not say whether it is right.
   String _asAnswer(String user, String request) {
-    if (_aboutMyQuestion == null) return user;
+    if (_aboutMyQuestion == null || wantsNext(request) || wantsHint(request)) return user;
     for (final label in const ['Question: ', 'Request: ']) {
       if (user.endsWith('$label$request')) return '${user.substring(0, user.length - label.length - request.length)}Answer of the user: $request';
     }
@@ -354,7 +359,16 @@ extension AssistantTutor on AssistantChat {
     return language == null || language == _messageLanguage ? null : AiTexts.writeIn.fill({'language': language});
   }
 
-  String? get _messageLanguage => requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
+  String? get _messageLanguage {
+    final mine = [for (final m in messages.reversed) if (m.fromUser) m.text];
+    // (the answer to a question about another language is in that one, the conversation is not)
+    if (mine.isNotEmpty && _aboutMyQuestion != null && mine.first.split(RegExp(r'\s+')).length <= 6) {
+      if (requestLanguage([...mine.skip(1).take(4), ?_lastQuestion]) case final language?) return language;
+    }
+    return _languageOfMessages;
+  }
+
+  String? get _languageOfMessages => requestLanguage([for (final m in messages.reversed) if (m.fromUser) m.text].take(4));
 
   String get _answerIn {
     final language = _messageLanguage;

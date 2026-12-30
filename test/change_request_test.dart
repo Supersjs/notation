@@ -285,6 +285,26 @@ void main() {
     expect(wrongShift('Die Prüfung wurde um zwei Wochen verschoben.', 'Prüfung am 14. Januar', 'Prüfung am 21. Januar')?.now, '28.1.');
     expect(wrongShift('L’examen est une semaine plus tôt.', 'Jeudi 8 janvier', 'Jeudi 1 janvier'), isNull);
     expect(wrongShift('The paper is due on 6 January.', 'Due: 14 February', 'Due: 6 January'), isNull);
+    const offer = 'Shall I add that to your note?';
+    for (final m in ['yes please', 'Sure!', 'ja gerne', 'ok, do it']) {
+      expect(acceptsChange(m, offer), isTrue, reason: m);
+    }
+    for (final m in ['no thanks', 'yes, but later', 'The consul', 'yes?']) {
+      expect(acceptsChange(m, offer), isFalse, reason: m);
+    }
+    expect(acceptsChange('Ja bitte', 'Soll ich das in deine Notiz schreiben?'), isTrue);
+    expect(acceptsChange('yes', 'Do you want to know more?'), isFalse);
+    expect(acceptsChange('yes', 'Does the left ventricle add pressure?'), isFalse);
+    for (final m in ['Next one.', 'Nächste Frage bitte', 'Weiter', 'next question please', 'Suivante']) {
+      expect(wantsNext(m), isTrue, reason: m);
+    }
+    for (final m in ['Next week is the exam', 'The next line is wrong', 'Another example']) {
+      expect(wantsNext(m), isFalse, reason: m);
+    }
+    expect(wantsHint('Can I have a hint?'), isTrue);
+    expect(wantsHint('Add a hint to the note.'), isFalse);
+    expect(saysItChanged('Added to the note:\n\n# Deflation'), isTrue);
+    expect(saysItChanged('Ich füge die fehlende Zeile hinzu: voir'), isTrue);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
