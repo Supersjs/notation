@@ -250,6 +250,11 @@ const _latin18 = '# Latein Lektion 9\n\n## Vokabeln\n- agricola: Bauer\n- puella
 const _trip18 = '# Viaje a Sevilla\n\n## Días\n- viernes: llegada a las 18:00\n- sábado: catedral y Giralda\n- domingo: vuelta a las 15:00\n\n## Llevar\n- [x] billetes\n- [ ] cargador\n- [ ] paraguas\n\n## Gastos\nhotel 120\ntren 64\ncomida 80';
 const _psy18 = 'seminar notes, week 5\n\nattachment theory (Bowlby)\nsecure / avoidant / anxious\n\nstrange situation: Ainsworth, 1970\nmother leaves, child is watched when she returns\n\nquestions\nis it the same in every culture?\n\nmy presentation: 21 Jan, 15 min, with Kim';
 
+const _micro19 = '# Microeconomics\n\n## Demand\nWhen the price rises, demand falls.\n\n## Elasticity\n- elastic: above 1\n- inelastic: below 1\n\n## Examples\n- salt: inelastic\n- holidays: inelastic\n\n## Exercise\nPrice from 10 to 12, sales from 100 to 80.\nElasticity = \n\nHand in: 15 January';
+const _wg19 = '# WG Putzplan\n\n| Woche | Küche | Bad |\n|---|---|---|\n| 1 | Mia | Jonas |\n| 2 | Jonas | Mia |\n\n## Einkaufen\n- Schwämme\n- Müllsäcke\n\n## Regeln\nMüll am Donnerstag raus.\nMusik bis 22 Uhr.\n\nVermieter kommt am 8. Januar um 10 Uhr';
+const _poem19 = '# Le Lac (Lamartine)\n\n## Thème\nLe temps qui passe\n\n## Figures de style\n- métaphore : « l’océan des âges »\n- personnification :\n\n## Citation\n« Ô temps, suspends ton vol ! »\n\n## Commentaire\nIntroduction faite\nPartie 1 à écrire\n\nOral blanc le 20 janvier';
+const _lin19 = 'linear algebra\n\nvector space: closed under + and scalar mult.\nbasis = independent + spans\ndim = number of basis vectors\n\nexample R^2: (1,0) (0,1)\n\ntodo\n- [ ] sheet 5\n- [ ] ask about kernel\n\nexam: feb 3, no calculator';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -730,6 +735,27 @@ const _cases = [
   _Case('note', 'att-kim', 'kim is ill, i do it alone', typed: _psy18, look: _Look.whole, need: [['21 jan, 15 min']], never: ['with kim'], keeps: ['is it the same in every culture?']),
   _Case('chat', 'att-answer', 'ok note that as an answer', typed: _psy18, before: [('is it the same in every culture?', 'Secure attachment is the most common type everywhere, but the share of avoidant and anxious children differs between countries.')], look: _Look.whole, order: ['is it the same in every culture?', 'Secure attachment', 'my presentation']),
   _Case('chat', 'att-example', 'dont get it', typed: _psy18, before: [('what is avoidant', 'Avoidant attachment means that the child shows little distress when the caregiver leaves and turns away when they return.')], look: _Look.same, need: [['example', 'imagine', 'for instance', 'like', 'picture', 'say', 'think of']]),
+  // (nineteenth batch: conversations about economics, a flat, a poem, linear algebra)
+  _Case('note', 'mic-error', 'One example is in the wrong group, correct it.', typed: _micro19, look: _Look.whole, need: [['holidays: elastic']], keeps: ['- salt: inelastic']),
+  _Case('note', 'mic-calc', 'Fill in the elasticity.', typed: _micro19, look: _Look.whole, need: [['elasticity = 1', 'elasticity = -1', 'elasticity = −1', 'elasticity = |', 'elasticity = 1.0']], keeps: ['Hand in: 15 January']),
+  _Case('chat', 'mic-real', 'And petrol?', typed: _micro19, before: [('Why is salt inelastic?', 'People need it, it is cheap and there is hardly a substitute, so they buy as much when the price rises.')], look: _Look.same, need: [['inelastic']]),
+  _Case('chat', 'mic-both', 'Take the second and add it to the examples.', typed: _micro19, before: [('Give me two more examples.', '1. Insulin: inelastic\n2. Restaurant meals: elastic')], look: _Look.whole, order: ['## Examples', '- salt', 'estaurant meals: elastic', '## Exercise'], never: ['nsulin']),
+  _Case('chat', 'mic-undo', 'Hmm no, leave the note as it was.', typed: _micro19, first: ['Add bread as an example.'], look: _Look.same),
+  _Case('note', 'wgp-third', 'Woche 3 ist wie Woche 1.', typed: _wg19, look: _Look.whole, order: ['| 2 | Jonas | Mia |', '| 3 | Mia | Jonas |', '## Einkaufen']),
+  _Case('note', 'wgp-who', 'wer putzt das bad in woche 2', typed: _wg19, look: _Look.same, need: [['mia']]),
+  _Case('chat', 'wgp-mail', 'Freundlicher, und du statt Sie.', typed: _wg19, before: [('Schreib dem Vermieter, dass der 8. nicht geht.', 'Sehr geehrter Herr Muster, der Termin am 8. Januar passt uns leider nicht. Bitte nennen Sie uns einen anderen.')], look: _Look.same, need: [['du', 'dir', 'dich']]),
+  _Case('note', 'wgp-late', 'Vermieter kommt erst eine Stunde später.', typed: _wg19, look: _Look.whole, need: [['11 uhr']], never: ['10 uhr'], keeps: ['Musik bis 22 Uhr.']),
+  _Case('chat', 'wgp-rule', 'Ja, aber nur am Wochenende bis 23 Uhr.', typed: _wg19, before: [('Ist 22 Uhr zu früh für die Musik?', 'Unter der Woche ist 22 Uhr üblich. Soll ich die Regel für euch anpassen?')], look: _Look.whole, need: [['23 uhr'], ['wochenende'], ['22 uhr']], keeps: ['Müll am Donnerstag raus.']),
+  _Case('note', 'lac-fill', 'Complète la personnification avec un exemple du poème.', typed: _poem19, look: _Look.whole, order: ['- métaphore', '- personnification : ', '## Citation'], need: [['personnification : «', 'personnification : ô', 'personnification : le', 'personnification : "', 'personnification : t', 'personnification : \u201c', 'personnification : l']]),
+  _Case('note', 'lac-done', 'La partie 1 est écrite.', typed: _poem19, look: _Look.whole, never: ['Partie 1 à écrire'], need: [['partie 1']], keeps: ['Oral blanc le 20 janvier']),
+  _Case('chat', 'lac-why', 'Je ne comprends pas.', typed: _poem19, before: [('Explique la métaphore.', '« L’océan des âges » assimile le temps à une étendue infinie sur laquelle l’homme dérive sans pouvoir jeter l’ancre.')], look: _Look.same, need: [['imagine', 'comme', 'exemple', 'pense']]),
+  _Case('chat', 'lac-ask', 'Le temps ?', typed: _poem19, before: [('Interroge-moi sur le poème.', 'À quoi le poète demande-t-il de suspendre son vol ?')], look: _Look.same, need: [['oui', 'exact', 'bravo', 'correct', 'juste', 'bien']]),
+  _Case('chat', 'lac-long', 'Trop long pour un oral de 5 minutes.', typed: _poem19, before: [('Propose un plan pour l’oral.', '1. Présentation de Lamartine et de son époque\n2. Le contexte du poème\n3. La fuite du temps\n4. L’appel au temps\n5. La nature comme témoin\n6. Ouverture sur le romantisme')], look: _Look.same, need: [['1'], ['temps']]),
+  _Case('note', 'lin-kernel', 'what is a kernel, one line under the dim line', typed: _lin19, look: _Look.whole, order: ['dim = number of basis vectors', 'kernel', 'example R^2']),
+  _Case('chat', 'lin-r3', 'and for R^3?', typed: _lin19, before: [('what is a basis of R^2', 'The vectors (1,0) and (0,1) are the standard basis of R^2.')], look: _Look.same, need: [['(1,0,0)', '(1, 0, 0)', '1,0,0', '1 & 0 & 0', '1, 0, 0']]),
+  _Case('chat', 'lin-put', 'yes but shorter', typed: _lin19, before: [('what does independent mean', 'Vectors are linearly independent when none of them can be written as a linear combination of the others. Should I add that to your note?')], look: _Look.whole, need: [['independent: ', 'independent = ', 'linearly independent', 'independent means', 'independent:', 'none']], keeps: ['basis = independent + spans', '- [ ] sheet 5']),
+  _Case('note', 'lin-calc', 'can i use a calculator', typed: _lin19, look: _Look.same, need: [['no']]),
+  _Case('note', 'lin-sheets', 'sheet 5 done, sheet 6 is new', typed: _lin19, look: _Look.whole, need: [['- [x] sheet 5'], ['- [ ] sheet 6']], keeps: ['- [ ] ask about kernel']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
