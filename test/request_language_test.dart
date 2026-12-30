@@ -60,4 +60,11 @@ void main() {
     expect(requestLanguage(['Mitochondrien?']), isNull);
     expect(requestLanguage(const []), isNull);
   });
+
+  test('a name that is a word of another language does not make a note one in that language', () {
+    const plan = '# WG Putzplan\n\n| Woche | Küche | Bad |\n|---|---|---|\n| 1 | Mia | Jonas |\n| 2 | Jonas | Mia |\n\n## Regeln\nMüll am Donnerstag raus.\nMusik bis 22 Uhr.\n\nVermieter kommt am 8. Januar um 10 Uhr';
+    expect(noteLanguage(plan), 'German');
+    expect(noteLanguage('| 1 | Mia | Jonas |\n| 2 | Jonas | Mia |\n| 3 | Mia | Jonas |'), isNull);
+    expect(noteLanguage('Il Rinascimento nasce a Firenze. La famiglia Medici è una delle più potenti.'), 'Italian');
+  });
 }

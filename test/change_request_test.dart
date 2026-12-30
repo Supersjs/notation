@@ -422,6 +422,13 @@ void main() {
     expect(namesOtherPlace('That belongs at the very top.'), isTrue);
     expect(namesOtherPlace('That goes well with the text.'), isFalse);
     expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);
+    expect(acceptsChange('yes but shorter', 'It means this. Should I add that to your note?'), isTrue);
+    expect(acceptsChange('Ja, aber nur am Wochenende bis 23 Uhr.', 'Soll ich die Regel für euch anpassen?'), isTrue);
+    expect(acceptsChange('Ja, aber später', 'Soll ich die Regel für euch anpassen?'), isFalse);
+    expect(acceptsChange('Yes, but why?', 'Should I add that to your note?'), isFalse);
+    expect(asksForChange('what is a kernel, one line under the dim line'), isTrue);
+    expect(asksForChange('What is a kernel, in one line?'), isFalse);
+    expect(aboutLastAnswer('Trop long pour un oral de 5 minutes.', '1. Lamartine\n2. Le temps'), isTrue);
     expect(goesFurther('Und im Plural?'), isTrue);
     expect(goesFurther('Is it the same in the plural?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);

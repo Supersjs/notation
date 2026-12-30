@@ -3417,6 +3417,7 @@ const italianTexts = <String, String>{
   'When the user did not understand an answer': 'Quando una risposta non è stata capita',
   'When the user knows a suggestion already': 'Quando un suggerimento è già noto',
   'When a short question goes on with the last one': 'Quando una breve domanda continua la precedente',
+  'When the user says yes with a condition': 'Quando l’utente accetta a una condizione',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

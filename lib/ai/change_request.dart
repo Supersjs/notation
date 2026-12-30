@@ -13,6 +13,10 @@ bool asksForChange(String request) {
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
     return true;
   }
+  // ("what is a kernel, one line under the dim line": a question whose answer is given a place)
+  if (RegExp(r'[,:;]\s*(?:in |as |als |en )?(?:just |only |nur )?(?:one|a|two|1|2|einen?|eine[rm]?|zwei|une?|deux|una?|dos|due)\s+(?:short |kurze[rn]? |courte |breve )?(?:lines?|sentences?|zeilen?|satz|s\u00e4tze|lignes?|phrases?|l\u00edneas?|frases?|righe|riga|frasi?|frase)\s+(?:right |directly |direkt |juste )?(?:under|below|after|above|before|unter|nach|\u00fcber|vor|sous|apr\u00e8s|avant|debajo|despu\u00e9s|bajo|sotto|dopo)\b', caseSensitive: false, unicode: true).hasMatch(request)) {
+    return true;
+  }
   // ("Group the plants by how often they need water." The same as a question is about the words, and may be answered)
   if (!request.contains('?') && RegExp(r'^(?:(?:please|now|then) )*(?:re)?group (?:the|my|these|those|all) [\w ]{2,60} (?:by|into|under|according to)\b').hasMatch(_words(_plain(request)).join(' '))) return true;
   // ("Mach aus dem, was noch beiliegen muss, Aufgaben.")
@@ -388,7 +392,7 @@ bool aboutLastAnswer(String request, String last) {
   final said = _words(_plain(request)).join(' ');
   if (request.contains('?') || said.split(' ').length > 12) return false;
   // ("Too complicated", "With the time, please": nothing else is there to be meant)
-  if (RegExp(r'^(?:(?:hm|ok|but|und|aber|mais|pero|ma|that|this|it|das|es|c|ca) )*(?:(?:is|s|ist|war|est|es|e|was) )?(?:(?:still|way|much|noch|immer|viel|encore|bien) )*(?:too|zu|trop|demasiado|troppo) \w+(?: (?:for me|fur mich|pour moi|para mi|per me))?$').hasMatch(said)) return true;
+  if (RegExp(r'^(?:(?:hm|ok|but|und|aber|mais|pero|ma|that|this|it|das|es|c|ca) )*(?:(?:is|s|ist|war|est|es|e|was) )?(?:(?:still|way|much|noch|immer|viel|encore|bien) )*(?:too|zu|trop|demasiado|troppo) \w+(?: (?:for|fur|pour|para|per) (?:\w+ ){0,6}?\w+)?$').hasMatch(said)) return true;
   // ("As a table please": of what was just said)
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt|ok|the same|dasselbe|das|that) )*(?:as|in|als|en|sous forme de|come|como|in form) (?:(?:a|an|one|eine[rnm]?|un|une|una|der|the) )?(?:short |small |kurze |kleine )?(?:table|list|bullets?|bullet points?|keywords|sentence|tabelle|liste|stichpunkte\w*|stichworte\w*|satz|tableau|liste|points|phrase|tabla|lista|puntos|frase|tabella|punti)(?: (?:please|bitte|s il te plait|s il vous plait|por favor|per favore))?$').hasMatch(said)) return true;
   if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt) )*(?:with|without|mit|ohne|avec|sans|con|sin|senza) (?:\w+ ){0,2}?\w+(?: (?:please|bitte|s il te plait|por favor|per favore))?$').hasMatch(said) && said.split(' ').length <= 5) return true;
@@ -566,12 +570,17 @@ bool asksWhy(String request) => request.contains('?') && _words(request).length 
 bool disagrees(String request) => !request.contains('?') && _words(request).length <= 9 && RegExp(r'^(?:(?:no|nein|non|sorry|but|aber|mais|pero|ma|hm|well) )*(?:i (?:do not|don t|dont|can t|cannot) (?:really )?(?:agree|think so|believe (?:that|it|this)|see it that way)|i disagree|i see (?:it|that) differently|(?:da |das )?(?:bin ich|ich bin) (?:da )?(?:nicht einverstanden|anderer meinung)|das (?:sehe|finde) ich (?:nicht|anders)\w*|das glaube ich nicht|ich (?:sehe|finde) das (?:nicht|anders)\w*|je ne suis pas d accord|je ne (?:crois|pense) pas|no estoy de acuerdo|no lo creo|non sono d accordo|non credo)')
     .hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [said] is a yes that wants it a little different ("Yes, but shorter").
+bool yesBut(String said) => RegExp(r'^(?:yes|yeah|yep|sure|ok|okay|ja|gerne|klar|oui|d accord|si|claro|vale|certo)(?: (?:please|bitte|gerne))? (?:but|aber|mais|pero|ma) \w').hasMatch(_words(_plain(said)).join(' '));
+
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {
   final words = _words(_plain(said));
-  if (said.contains('?') || words.isEmpty || words.length > 8 || words.any(const {'not', 'no', 'but', 'later', 'nicht', 'nein', 'kein', 'aber', 'spater', 'pas', 'non', 'mais', 'pero', 'ma', 'dopo'}.contains)) return false;
+  // ("Yes, but shorter", "Ja, aber nur am Wochenende": yes, in another way)
+  if (yesBut(said)) words.removeWhere(const {'but', 'aber', 'mais', 'pero', 'ma'}.contains);
+  if (said.contains('?') || words.isEmpty || words.length > (yesBut(said) ? 12 : 8) || words.any(const {'not', 'no', 'but', 'later', 'nicht', 'nein', 'kein', 'aber', 'spater', 'pas', 'non', 'mais', 'pero', 'ma', 'dopo'}.contains)) return false;
   if (!goesOn(said) && !const {'yes', 'yeah', 'yep', 'sure', 'ok', 'okay', 'please', 'ja', 'gerne', 'klar', 'bitte', 'oui', 'volontiers', 'si', 'claro', 'vale', 'certo', 'volentieri'}.contains(words.first)) return false;
-  return RegExp(r'\b(?:(?:shall|should|can|may) i|(?:do you )?want me to|would you like me to|soll ich|mochtest du dass ich|willst du dass ich|dois je|veux tu que|voulez vous que|souhaites tu que|quieres que|debo|vuoi che|devo) (?:\w+ ){0,12}?(?:add|insert|put|write|move|delete|remove|change|correct|fix|update|tick|erganze?n?|ergaenze?n?|hinzufuge?n?|hinzufuegen|einfugen|einfuegen|eintragen|schreibe?n?|losche?n?|loeschen|entfernen|andern|aendern|korrigieren|verschieben|abhaken|ajoute\w*|mette|ecri\w*|supprime\w*|corrige\w*|deplace\w*|anad\w*|agreg\w*|escrib\w*|borr\w*|corrij\w*|corregir|aggiung\w*|scriv\w*|cancell\w*|corregg\w*|spost\w*)\b').hasMatch(_words(_plain(question)).join(' '));
+  return RegExp(r'\b(?:(?:shall|should|can|may) i|(?:do you )?want me to|would you like me to|soll ich|mochtest du dass ich|willst du dass ich|dois je|veux tu que|voulez vous que|souhaites tu que|quieres que|debo|vuoi che|devo) (?:\w+ ){0,12}?(?:add|insert|put|write|move|delete|remove|change|correct|fix|update|tick|erganze?n?|ergaenze?n?|hinzufuge?n?|hinzufuegen|einfugen|einfuegen|eintragen|schreibe?n?|losche?n?|loeschen|entfernen|andern|aendern|korrigieren|verschieben|abhaken|anpassen|anpasse|umschreiben|adapt\w*|adjust|shorten|modifi\w*|ajoute\w*|mette|ecri\w*|supprime\w*|corrige\w*|deplace\w*|anad\w*|agreg\w*|escrib\w*|borr\w*|corrij\w*|corregir|aggiung\w*|scriv\w*|cancell\w*|corregg\w*|spost\w*)\b').hasMatch(_words(_plain(question)).join(' '));
 }
 
 /// Whether [request] wants the next question of a quiz, and nothing else.
