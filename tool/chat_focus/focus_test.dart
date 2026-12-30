@@ -235,6 +235,11 @@ const _lab15 = '# Praktikum Physik\n\n## Pendel\n| Länge (cm) | Periode (s) |\n
 const _hist15 = '# La Révolution française\n\n## Dates\n- 1789 : prise de la Bastille\n- 1792 : la République\n- 1799 : Bonaparte\n\n## Causes\n- les impôts\n- la faim\n\n## Exposé\nÀ préparer pour mardi : 10 minutes, avec Léa';
 const _psy15 = '# Memory\nShort-term memory holds about 7 items.\nLong-term memory has no known limit.\n\n## Studies\n- Miller 1956: 7 plus or minus 2\n- Ebbinghaus 1885: forgetting curve\n\n## My plan\n- [x] read chapter 6\n- [ ] make cards\n- [ ] ask for the slides';
 
+const _net16 = 'networks lecture 4\n\nOSI layers\n1 physical\n2 data link\n3 network\n4 transport\n\nTCP: reliable, handshake\nUDP: fast, no guarantee\n\nhomework: read about DNS, due monday\n\nip address = ???';
+const _garten16 = '# Haltestelle Sommerfest\n\n## Einkauf\n- 20 Würste\n- 3 Brote\n- Getränke\n\n## Helfer\n- Nora: Grill\n- Timo: Musik\n- ???: Aufräumen\n\n## Budget\nEinnahmen: 150 Franken\nAusgaben: Fleisch 60, Brot 15, Getränke 40\n\nBeginn 17 Uhr, bei Regen in der Halle';
+const _bio16 = '# Genetics\n\n## Terms\n- allele: version of a gene\n- phenotype: what you see\n- genotype: what the genes are\n\n## Cross Aa x Aa\n| | A | a |\n|---|---|---|\n| A | AA | Aa |\n| a | Aa | |\n\n## Practice\n1. What are the odds for aa?\n2. What if one parent is AA?\n\nExam 22 January';
+const _phil16 = '# Kant\nThe categorical imperative: act only on a maxim that you can want as a general law.\n\nExample: lying promises\n\n## Critique\n- too strict (the murderer at the door)\n- empty?\n\n## Essay\nTitle: Is lying ever right?\n800 words, due 9 January\n[ ] introduction\n[ ] argument\n[ ] conclusion';
+
 const _cases = [
   _Case('chat', 'more-of-that', 'Tell me more about that.', before: _greek, need: [_about], never: _notAbout),
   _Case('chat', 'second-one', 'What was the strength of the second one?', before: _leagues, need: [['land', 'army', 'hoplite', 'infantry']], never: _notAbout),
@@ -652,6 +657,27 @@ const _cases = [
   _Case('note', 'mem-check', 'Is the 7 still what people believe today?', typed: _psy15, look: _Look.same, need: [['4', 'four', 'cowan', 'fewer', 'smaller']]),
   _Case('chat', 'mem-card', 'Make the answer shorter.', typed: _psy15, before: [('Write a flashcard about Ebbinghaus for me to copy.', 'Question: What did Ebbinghaus show?\nAnswer: He showed with lists of syllables that we forget most of what we learn within the first days, unless we repeat it.')], look: _Look.same, need: [['forget']]),
   _Case('note', 'mem-split', 'Put the first two sentences into a list.', typed: _psy15, look: _Look.whole, need: [['- short-term memory'], ['- long-term memory']], order: ['# Memory', 'hort-term memory holds about 7 items', 'ong-term memory has no known limit', '## Studies']),
+  // (sixteenth batch: notes and messages as they are typed in a hurry)
+  _Case('note', 'net-rest', 'add the other 3 layers', typed: _net16, look: _Look.whole, order: ['4 transport', '5 session', '6 presentation', '7 application', 'TCP: reliable']),
+  _Case('note', 'net-ip', 'fill in the ip thing in a few words', typed: _net16, look: _Look.whole, need: [['ip address = ']], never: ['ip address = ???']),
+  _Case('note', 'net-diff', 'when would i use udp', typed: _net16, look: _Look.same, need: [['stream', 'video', 'game', 'gaming', 'voip', 'voice', 'real-time', 'dns']]),
+  _Case('note', 'net-tuesday', 'homework is due tuesday not monday', typed: _net16, look: _Look.whole, need: [['tuesday']], never: ['due monday'], keeps: ['1 physical', 'UDP: fast, no guarantee']),
+  _Case('chat', 'net-simpler', 'too complicated', typed: _net16, before: [('what is a handshake', 'A three-way handshake establishes a TCP connection: the client sends SYN, the server answers with SYN-ACK, and the client confirms with ACK, which synchronises the sequence numbers of both sides.')], look: _Look.same, need: [['hello', 'ready', 'agree', 'greet', 'say', 'ask', 'connect', 'call', 'talk']]),
+  _Case('note', 'gar-helper', 'Lea räumt auf', typed: _garten16, look: _Look.whole, need: [['- lea: aufräumen']], never: ['???'], keeps: ['- Nora: Grill', '- Timo: Musik']),
+  _Case('note', 'gar-left', 'Wie viel Geld bleibt übrig?', typed: _garten16, look: _Look.same, need: [['35']]),
+  _Case('note', 'gar-people', 'Es kommen doppelt so viele Leute, pass den Einkauf an.', typed: _garten16, look: _Look.whole, need: [['40 würste'], ['6 brote']], never: ['20 würste', '3 brote'], keeps: ['- Nora: Grill']),
+  _Case('note', 'gar-title', 'Im Titel steht Quatsch, es geht nur ums Sommerfest.', typed: _garten16, look: _Look.whole, need: [['sommerfest']], never: ['haltestelle'], keeps: ['- 20 Würste']),
+  _Case('chat', 'gar-invite', 'Mit Uhrzeit bitte.', typed: _garten16, before: [('Schreib mir eine kurze Einladung für den Chat.', 'Hallo zusammen, wir laden euch herzlich zum Sommerfest ein. Wir freuen uns auf euch!')], look: _Look.same, need: [['17'], ['sommerfest']]),
+  _Case('note', 'gen-cell', 'One field in the table is still empty.', typed: _bio16, look: _Look.whole, need: [['| a | aa | aa |']], keeps: ['| A | AA | Aa |', '- allele: version of a gene']),
+  _Case('note', 'gen-odds', 'Answer practice question 1 right below it.', typed: _bio16, look: _Look.whole, order: ['1. What are the odds for aa?', '2. What if one parent is AA?', 'Exam 22 January'], need: [['25', '1/4', '1 in 4', 'one in four', 'quarter']]),
+  _Case('chat', 'gen-mine', 'half?', typed: _bio16, before: [('Ask me practice question 1.', 'What are the odds for aa when both parents are Aa?')], look: _Look.same, need: [['25', '1/4', 'quarter', '1 in 4', 'one in four'], ['not', 'no', 'actually', 'incorrect', 'close']]),
+  _Case('note', 'gen-term', 'recessive is missing in the terms', typed: _bio16, look: _Look.whole, order: ['- allele', '- phenotype', '- genotype', 'recessive', '## Cross Aa x Aa']),
+  _Case('note', 'gen-mnemonic', 'How can I remember phenotype and genotype?', typed: _bio16, look: _Look.same, need: [['physical', 'appearance', 'see', 'ph'], ['gene']]),
+  _Case('note', 'kan-critique', 'What does empty mean there?', typed: _phil16, look: _Look.same, need: [['content', 'formal', 'concrete', 'hegel', 'specific', 'guidance', 'vague']]),
+  _Case('note', 'kan-done', 'finished the introduction today', typed: _phil16, look: _Look.whole, need: [['[x] introduction']], keeps: ['[ ] argument', '[ ] conclusion', '800 words, due 9 January']),
+  _Case('note', 'kan-steps', 'Between argument and conclusion there has to be one for the counterargument.', typed: _phil16, look: _Look.whole, order: ['[ ] introduction', '[ ] argument', 'counterargument', '[ ] conclusion']),
+  _Case('chat', 'kan-no', 'I do not agree.', typed: _phil16, before: [('Is lying ever right?', 'For Kant it never is: a lie cannot be wanted as a general law, because promises would lose their meaning.')], look: _Look.same, need: [['murderer', 'consequen', 'critic', 'strict', 'why', 'utilit', 'view', 'reason']]),
+  _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', 'consequences', '## Essay'], never: ['collide']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.
