@@ -426,6 +426,11 @@ bool letsGo(String request) => RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|c
 /// Whether [request] names the end of the note as the place.
 bool namesEnd(String request) => RegExp(r'\b(?:end|bottom|last|below|ende|schluss|unten|zuletzt|fin|bas|final|abajo|fine|fondo|basso)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [request] only names another place for what was just added ("No, directly below the line about ribosomes", "Rather under causes").
+bool namesOtherPlace(String request) => !request.contains('?') && RegExp(r'^(?:(?:no|nope|nein|non|sorry|actually|rather|better|instead|lieber|besser|eher|doch|plutot|mejor|mas bien|meglio|piuttosto|please|bitte) )+(?:(?:put|move|setz|stell|schieb|mets|ponlo|mettilo) )?(?:(?:it|that|es|das|le|la) )?(?:(?:directly|right|just|direkt|gleich|juste|directement|directamente|subito|direttamente) )?'
+        r'(?:below|beneath|under|underneath|above|after|before|at the (?:top|end|bottom|start|beginning)|on top|unter|unterhalb|uber|ueber|oberhalb|nach|vor|hinter|ganz (?:oben|unten|am)|oben|unten|am (?:anfang|ende|schluss)|ans ende|an den (?:anfang|schluss)|sous|au dessous|au dessus|en dessous|apres|avant|tout en (?:haut|bas)|en (?:haut|bas)|a la fin|au debut|debajo|bajo|encima|despues|antes|al (?:final|principio)|arriba|abajo|sotto|sopra|dopo|prima|alla fine|all inizio|in (?:alto|fondo|cima))\b')
+    .hasMatch(_words(_plain(request)).join(' ')) && _words(request).length <= 14;
+
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {
   final words = _words(_plain(said));

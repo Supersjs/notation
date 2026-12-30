@@ -272,6 +272,7 @@ extension AssistantTutor on AssistantChat {
   String? get _aboutLastChange {
     if (!_lastChangedNote) return null;
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
+    if (_toMove(said) case final text?) return AiTexts.placeMeant.fill({'text': text});
     return rejectsChange(said) ? AiTexts.changeRejected.fill() : (meansOther(said) ? AiTexts.meantOther.fill() : keepsOld(said) && !_lastTookBack ? AiTexts.keepOld.fill() : (wantsBack(said) ? (_lastTookBack ? AiTexts.putBackMore : AiTexts.putBack).fill() : null));
   }
 
@@ -346,6 +347,16 @@ extension AssistantTutor on AssistantChat {
   List<(String, Map<String, Object?>)> get _lastCalls {
     final answers = [for (final m in messages) if (!m.fromUser) m];
     return answers.length < 2 ? const [] : [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) (s.tool!.name, s.args)];
+  }
+
+  /// The one text the answer before added to the note, when [said] names another place for it. Null when it did more than that, or none.
+  String? _toMove(String said) {
+    if (!namesOtherPlace(said)) return null;
+    final answers = [for (final m in messages) if (!m.fromUser) m];
+    if (answers.length < 2) return null;
+    final did = [for (final s in answers[answers.length - 2].steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
+    final text = did.length == 1 && did.single.tool!.name == 'note.insertText' ? '${did.single.args['text'] ?? ''}'.trim() : '';
+    return text.isEmpty || text.length > 1500 ? null : text;
   }
 
   /// What the answer before put into the note.

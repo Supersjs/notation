@@ -324,6 +324,12 @@ void main() {
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 100 | 2.0 |'), '| 50 | 1.4 |');
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 50 | 1.4 |'), isNull);
     expect(rowBefore(periods, '| 125 | 2.2 |', '| 100 | 2.0 |'), isNull);
+    for (final m in ['No, directly below the line about ribosomes.', 'Nein, unter die Überschrift Keys.', 'Rather under causes.', 'no, at the top', 'Non, après la première ligne']) {
+      expect(namesOtherPlace(m), isTrue, reason: m);
+    }
+    for (final m in ['No, I meant the second title', 'Under causes there is a typo', 'No, keep the kilometres', 'No, after all it was right?']) {
+      expect(namesOtherPlace(m), isFalse, reason: m);
+    }
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

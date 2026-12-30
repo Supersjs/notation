@@ -872,6 +872,11 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && call.args['section'] == true && !letsGo(turn.request) && (done.add('keep section') || done.add('keep section 2'))) {
       return not(null, '${call.name}: nothing was deleted. The user did not ask for a section to be deleted, and its lines would be lost. Change only what they want: note.insertText adds a line at its place, note.replaceText changes one.');
     }
+    if (const {'note.insertText', 'note.deleteText', 'note.replaceText'}.contains(tool.name) && made.isEmpty && tools.any((t) => t.name == 'note.moveText')) {
+      if (_toMove(turn.request) case final text? when done.add('to move') || done.add('to move 2')) {
+        return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');
+      }
+    }
     // (what was added before stands at the wrong place: it is moved, not written once more)
     if (tool.name == 'note.insertText' && call.args['twice'] == true && _lastAdded.any((t) => t.trim() == '${call.args['text'] ?? ''}'.trim()) && !made.any((m) => m.$1 == 'note.undo') && done.add('move it')) {
       return not(null, '${call.name}: nothing was added. This text is in the note already, you added it in your last answer. It is to stand there once: bring it to the place that is meant with note.moveText.');
