@@ -20,10 +20,12 @@ import 'package:notes/automations/note_sorter.dart';
 import 'package:notes/data/app_database.dart';
 import 'package:notes/editor/text_box_editing.dart';
 import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/link_repository.dart';
 import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/history/note_history.dart';
 import 'package:notes/jobs/job.dart';
 import 'package:notes/models/canvas_models.dart';
 import 'package:notes/models/image_item.dart';
@@ -150,7 +152,7 @@ class _World {
       await planner.load();
       ai = AiService(providers: [provider]);
       final caldav = CalDavService(notes.settings, tasks);
-      app = AppServices(repository: notes, tasks: tasks, tags: tags, cards: cards, mastery: MasteryRepository(database), planner: planner, reminders: service, ai: ai, caldav: caldav, device: DeviceCalendarService(notes.settings), style: StyleService.inMemory(), appTheme: AppTheme.inMemory());
+      app = AppServices(history: NoteHistory(database, notes), links: LinkRepository(database), repository: notes, tasks: tasks, tags: tags, cards: cards, mastery: MasteryRepository(database), planner: planner, reminders: service, ai: ai, caldav: caldav, device: DeviceCalendarService(notes.settings), style: StyleService.inMemory(), appTheme: AppTheme.inMemory());
       for (final n in [cell, history, exercises, draft]) {
         before[n] = (await notes.loadNote(n))!.textBoxes.values.expand((l) => l).map((b) => b.controller.text).join('\n');
       }
@@ -161,7 +163,9 @@ class _World {
       services: app,
       child: MaterialApp(
         home: FixedPageNoteEditor(
-            key: ValueKey(cell), noteId: cell, repository: notes, tags: tags, tasks: tasks, calendar: calendar, planner: planner, cards: cards, masteryLog: app.mastery, knowledge: knowledge, makers: app.makers, ai: ai),
+            key: ValueKey(cell), noteId: cell, repository: notes, tags: tags, tasks: tasks, calendar: calendar, planner: planner, cards: cards, masteryLog: app.mastery, knowledge: knowledge, makers: app.makers, ai: ai,
+            // (as the window of the app does)
+            reminders: app.reminders, history: app.history, links: app.links, onOpenNote: (_) {}, onAddTask: (title, due) => tasks.createTask(title, dueDate: due, auto: true)),
       ),
     ));
     await wait(10);
@@ -404,6 +408,12 @@ void main() {
           for (final q in use.asks) {
             if (use.web) world.chat.webOnce = true;
             if (!await world.through(() => world.chat.ask(q))) why.add('took too long');
+            // (a service that is overloaded for a moment says nothing about the assistant)
+            for (var again = 0; again < 4 && world.chat.messages.last.failed && !world.chat.messages.last.acted && world.chat.messages.last.text.contains(RegExp(r'overloaded|in a moment|in a minute|answered 5\d\d')); again++) {
+              await world.wait(300 << again);
+              if (use.web) world.chat.webOnce = true;
+              await world.through(() => world.chat.ask(q));
+            }
             failed = world.chat.messages.last.failed;
             if (failed) break;
           }
