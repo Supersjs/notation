@@ -902,6 +902,28 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. "${addedOnceMore(added, from, to)}" was missing and is in the note now, where you put it. A second place was not asked for, and a value of the user that is not in the note may not be made up. Say what you added and, if it can be wanted elsewhere too, ask.');
       }
     }
+    // (to look something up is to look it up, and not to write what one knows)
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && asksWeb(turn.request) && tools.any((t) => t.name == 'web.search') && !made.any((m) => m.$1 == 'web.search') && (messages.isEmpty || !messages.last.steps.any((s) => s.tool?.name == 'web.search')) && done.add('web first')) {
+      return not(null, '${call.name}: not done yet. The user wants this looked up on the web. Call web.search first, and write what you find there.');
+    }
+    // (its own report of what it did, put into the note)
+    if (tool.name == 'note.insertText' || tool.name == 'note.replaceText') {
+      final text = '${call.args[tool.name == 'note.insertText' ? 'text' : 'replacement'] ?? ''}'.trim();
+      if (text.isNotEmpty && !text.contains('\n') && saysItChanged(text) && messages.any((m) => !m.fromUser && m.text.contains(text)) && (done.add('own report') || done.add('own report 2'))) {
+        return not(null, '${call.name}: not done. "$text" is what you told the user about your change, and no text for the note.${_lastAdded.isEmpty ? '' : ' What you put into the note was: "${_lastAdded.last.trim()}". To put that elsewhere, call note.moveText with it.'}');
+      }
+      final denied = tellsFact(turn.request) ? deniedIn(turn.request, '${call.args['find'] ?? ''}', text) : null;
+      if (denied != null && done.add('denied')) {
+        return not(null, '${call.name}: not done. "$denied" tells you what does not hold any more. The note only says what holds now: leave it out, together with what it was before, and call this again.');
+      }
+      if (tool.name == 'note.replaceText' && text.contains('\n')) {
+        String flat(Object? t) => '${t ?? ''}'.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+        final since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+        if (since.any((m) => m.$1 == 'note.insertText' && flat(m.$2['text']) == flat(text)) && done.add('in already')) {
+          return not(null, '${call.name}: not done. You put this very text into the note already, and it would be there twice. If the old lines are to go, take them out with note.deleteText.');
+        }
+      }
+    }
     // (nor for a line of theirs, when something was only to be put in and is; what was put in itself, or stands elsewhere now, may go)
     if (tool.name == 'note.deleteText' && call.args['section'] != true && (onlyPutsIn(turn.request) || saysMissing(turn.request))) {
       final put = [for (final m in made) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
@@ -1237,6 +1259,7 @@ extension _Rounds on AssistantChat {
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }
+    if (name == 'note.arrange') return daysOutOfOrder(turn.request, args['text']);
     if (name == 'note.setTitle') {
       try {
         return sameAsHeading(turn.request, '${(await agent.api.note())['text']}', args['title']);
@@ -1247,7 +1270,8 @@ extension _Rounds on AssistantChat {
     // (it went to the end, and the message names the heading it belongs under)
     if (name == 'note.insertText' && args['text'] is String && '${args['after'] ?? ''}${args['before'] ?? ''}'.trim().isEmpty && args['at'] != 'start' && !namesEnd(turn.request)) {
       try {
-        return namedElsewhere(turn.request, '${(await agent.api.note())['text']}', args['text'] as String);
+        final note = '${(await agent.api.note())['text']}', named = namedElsewhere(turn.request, note, args['text'] as String);
+        return named.isNotEmpty ? named : pointAtEnd(turn.request, note, args['text']);
       } catch (_) {
         return '';
       }

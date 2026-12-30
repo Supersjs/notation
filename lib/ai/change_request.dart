@@ -7,7 +7,7 @@ library;
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
-  if (goesOn(request)) return false;
+  if (goesOn(request) || onlyHere(request)) return false;
   // ("Noch ein Fehler: der Faden dehnt sich.": it goes on with a list of the note. A question, or something said about the chat, does not)
   if (!request.contains('?') &&
       RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
@@ -275,6 +275,8 @@ String? exceptedLine(String request, String note) {
 
 /// Whether [answer] says that the note was changed ("Note updated.", "I've added the line to the note").
 bool saysItChanged(String answer) => RegExp(
+        // ("Yes, that is right. I will add “- wages rise” under Causes.")
+        r"[.!\n]\s*(?:i['\u2019]ll|i will) (?:now )?(?:add|insert|put|move|delete|remove|replace|correct|change|update) [^?\n]*$|"
         // ("He corregido la fórmula", "La fórmula se ha corregido", "È stato aggiunto alla lista", "La ligne a été ajoutée")
         r"(?:^|[.!:\n]\s*)[^.!:\n]{0,80}(?:^|\s)(?:(?:he|hemos|se ha|se han|ha sido|han sido) (?:corregido|cambiado|añadido|agregado|actualizado|movido|eliminado|borrado|reemplazado|sustituido)[as]?s?|se (?:corrigió|añadió|agregó|actualizó|eliminó|reemplazó)|(?:ho|è stat[oa]|sono stat[ie]) (?:aggiunt|corrett|modificat|spostat|eliminat|cambiat|sostituit)[oaie]|(?:a|ont) été (?:ajout|corrig|modifi|supprim|remplac|déplac)ée?s?)(?![\p{L}])|"
         // ("The list of numbers has been moved to the top of the note.")
@@ -413,7 +415,8 @@ bool asksIfStillTrue(String request) {
 String? rowBefore(String note, String text, Object? after) {
   List<String> cells(String l) => [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()];
   double? key(String l) => double.tryParse(cells(l).first.replaceAll(',', '.'));
-  final own = text.trim();
+  // (some leave out the signs at both ends)
+  final own = !text.trim().startsWith('|') && text.contains('|') ? '| ${text.trim()} |' : text.trim();
   if (own.contains('\n') || !own.startsWith('|') || key(own) == null) return null;
   final lines = note.split('\n');
   for (var i = 0; i < lines.length; i++) {
@@ -471,6 +474,52 @@ String? addedOnceMore(Iterable<String> added, String from, String to) {
   return null;
 }
 
+/// Whether [request] says that the answer is for the conversation and not for the note ("Just here, not in the note").
+bool onlyHere(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return RegExp(r'\b(?:not|don t (?:write|put|add) (?:it|this|that|anything)) (?:in|into|to) (?:the|my) notes?$|\bnot (?:in|into) (?:the|my) notes?(?: please| yet)?$|^not (?:in|into) (?:the|my) notes? (?:just|only)\b|\b(?:just|only) (?:here|in (?:the|this) chat)(?: please)?$|\b(?:just|only) (?:here|in (?:the|this) chat) not\b|\bhere in (?:the|this) chat\b|'
+          r'\bnicht in (?:die|der|meine|meiner) notiz(?: bitte)?$|\b(?:nur|bloss) (?:hier|im chat)(?: bitte)?$|\b(?:nur|bloss) (?:hier|im chat) nicht\b|\bhier im chat\b|'
+          r'\bpas dans (?:la|ma) note$|\b(?:juste|seulement) (?:ici|dans le chat)\b|\bici dans (?:le|ce) chat\b|'
+          r'\bno en (?:la|mi) nota$|\b(?:solo|solamente) (?:aqui|en el chat)\b|\baqui en el chat\b|\bnon n?ella (?:mia )?nota$|\bsolo (?:qui|nella chat)\b|\bqui (?:nella|in) chat\b')
+      .hasMatch(said);
+}
+
+/// Whether [request] wants something looked up on the web.
+bool asksWeb(String request) => RegExp(r'\b(?:look (?:it|that|this|them) up (?:on|in)|search|check|find|google|from|on|im|aus dem|auf|sur|en|in|su)\b(?: \w+){0,4} (?:web|internet|online|netz|wikipedia|google)\b|\b(?:google|recherchier\w*) (?:it|that|das|es|online|im)\b|\blook (?:it|that|this) up online\b|\ben (?:ligne|linea)\b').hasMatch(_words(_plain(request)).join(' '));
+
+/// What [request] says does not hold any more, when it names what holds instead ("avec Hugo, pas avec L\u00e9a"), and [to] has it all the same.
+String? deniedIn(String request, String from, String to) {
+  String flat(String t) => t.toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  for (final m in RegExp(r"[,;]\s*(?:et |und |and |y |e )?((?:not|nicht|pas|non|no)\s+[\p{L}\d'\u2019]+(?:\s+[\p{L}\d]+)?)", caseSensitive: false, unicode: true).allMatches(request)) {
+    if (flat(to).contains(flat(m[1]!)) && !flat(from).contains(flat(m[1]!))) return m[1];
+  }
+  return null;
+}
+
+const _weekdays = [
+  ['monday', 'montag', 'lundi', 'lunes', 'lunedi'], ['tuesday', 'dienstag', 'mardi', 'martes', 'martedi'], ['wednesday', 'mittwoch', 'mercredi', 'miercoles', 'mercoledi'],
+  ['thursday', 'donnerstag', 'jeudi', 'jueves', 'giovedi'], ['friday', 'freitag', 'vendredi', 'viernes', 'venerdi'], ['saturday', 'samstag', 'samedi', 'sabado', 'sabato'], ['sunday', 'sonntag', 'dimanche', 'domingo', 'domenica'],
+];
+
+/// What to say when [request] wants lines in the order of their days and the list in [text], as it was arranged, is not.
+String daysOutOfOrder(String request, Object? text) {
+  if (text is! String || !RegExp(r'\b(?:due|dates?|days?|deadlines?|weekdays?|datum|daten|tag|tagen?|termin\w*|fallig\w*|faellig\w*|jours?|echeances?|fechas?|dias?|scadenz\w*|giorn\w*)\b').hasMatch(_words(_plain(request)).join(' ')) || !RegExp(r'\b(?:order\w*|sort\w*|arrang\w*|ordn\w*|reihenfolge|tri\w*|ordre|rang\w*|orden\w*|ordin\w*)\b').hasMatch(_words(_plain(request)).join(' '))) return '';
+  var last = -1;
+  String? before;
+  for (final l in text.split('\n')) {
+    if (!RegExp(r'^\s*(?:[-*+]|\d+[.)]) ').hasMatch(l)) {
+      last = -1;
+      continue;
+    }
+    final has = [for (final (i, names) in _weekdays.indexed) if (_words(_plain(l)).any(names.contains)) i];
+    if (has.length != 1) return '';
+    if (has.single < last) return '\nThat is not the order of the days yet: "${l.trim()}" comes before "$before". Arrange the lines again now, ticked ones too, before you answer.';
+    last = has.single;
+    before = l.trim();
+  }
+  return '';
+}
+
 /// Whether the line [text] says about the same as one of the texts [written]: half of its words are in it.
 bool resemblesOne(String text, Iterable<String> written) {
   final own = _words(_plain(text)).where((w) => w.length > 2).toSet();
@@ -481,8 +530,12 @@ bool resemblesOne(String text, Iterable<String> written) {
 /// Whether [request] names the end of the note as the place.
 bool namesEnd(String request) => RegExp(r'\b(?:end|bottom|last|below|ende|schluss|unten|zuletzt|fin|bas|final|abajo|fine|fondo|basso)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// ("That belongs at the very top.")
+bool _belongsElsewhere(String request) => _words(request).length <= 12 && RegExp(r'^(?:(?:no|but|nein|aber|non|mais|pero|ma) )*(?:that|this|it|das|es|ca|cela|eso|esto|questo|quello) (?:line |one )?(?:belongs|goes|should (?:go|be|stand)|has to (?:go|be|stand)|gehort|gehoert|kommt|soll|sollte|muss|va|doit (?:aller|etre)|debe ir|deberia ir|deve andare) (?:\w+ ){0,3}?(?:top|bottom|beginning|start|end|under|below|above|after|before|unter|unterhalb|uber|ueber|nach|vor|oben|unten|anfang|ende|schluss|debut|fin|haut|bas|sous|apres|avant|principio|final|debajo|encima|despues|antes|inizio|fine|sotto|sopra|dopo|prima)\b')
+    .hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [request] only names another place for what was just added ("No, directly below the line about ribosomes", "Rather under causes").
-bool namesOtherPlace(String request) => !request.contains('?') && RegExp(r'^(?:(?:no|nope|nein|non|sorry|actually|rather|better|instead|lieber|besser|eher|doch|plutot|mejor|mas bien|meglio|piuttosto|please|bitte) )+(?:(?:put|move|setz|stell|schieb|mets|ponlo|mettilo) )?(?:(?:it|that|es|das|le|la) )?(?:(?:directly|right|just|direkt|gleich|juste|directement|directamente|subito|direttamente) )?'
+bool namesOtherPlace(String request) => !request.contains('?') && _belongsElsewhere(request) || !request.contains('?') && RegExp(r'^(?:(?:no|nope|nein|non|sorry|actually|rather|better|instead|lieber|besser|eher|doch|plutot|mejor|mas bien|meglio|piuttosto|please|bitte) )+(?:(?:put|move|setz|stell|schieb|mets|ponlo|mettilo) )?(?:(?:it|that|es|das|le|la) )?(?:(?:directly|right|just|direkt|gleich|juste|directement|directamente|subito|direttamente) )?'
         r'(?:below|beneath|under|underneath|above|after|before|at the (?:top|end|bottom|start|beginning)|on top|unter|unterhalb|uber|ueber|oberhalb|nach|vor|hinter|ganz (?:oben|unten|am)|oben|unten|am (?:anfang|ende|schluss)|ans ende|an den (?:anfang|schluss)|sous|au dessous|au dessus|en dessous|apres|avant|tout en (?:haut|bas)|en (?:haut|bas)|a la fin|au debut|debajo|bajo|encima|despues|antes|al (?:final|principio)|arriba|abajo|sotto|sopra|dopo|prima|alla fine|all inizio|in (?:alto|fondo|cima))\b')
     .hasMatch(_words(_plain(request)).join(' ')) && _words(request).length <= 14;
 

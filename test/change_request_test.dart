@@ -396,6 +396,26 @@ void main() {
     expect(addedOnceMore(['- blood pressure: 120/80'], 'Pulse 112, breathing 24', 'Pulse 112, breathing 24, blood pressure 140/90'), 'blood pressure');
     expect(addedOnceMore(['- blood pressure'], '- blood pressure', '- blood pressure: 120/80'), isNull);
     expect(addedOnceMore(['- voir: j’ai vu'], '', '- partir: je suis parti'), isNull);
+    for (final m in ['Write an invitation to our next meeting for new members. Just here, not in the note.', 'Fais-moi un plan pour cet exposé, ici dans le chat.', 'Schreib mir eine kurze Einladung, nur hier.', 'Write a poem about it, not in the note']) {
+      expect(onlyHere(m), isTrue, reason: m);
+      expect(asksForChange(m), isFalse, reason: m);
+    }
+    for (final m in ['Not in the note under causes, but under effects.', 'Put that in the note.', 'Delete only here the last word']) {
+      expect(onlyHere(m), isFalse, reason: m);
+    }
+    expect(asksWeb('Add more info about Greek history. Look it up on the web.'), isTrue);
+    expect(asksWeb('Suche das im Internet'), isTrue);
+    expect(asksWeb('Add a line about the spider web'), isFalse);
+    expect(deniedIn('Je le fais avec Hugo, pas avec Léa.', '10 minutes, avec Léa', '10 minutes, avec Hugo, pas avec Léa'), 'pas avec Léa');
+    expect(deniedIn('Je le fais avec Hugo, pas avec Léa.', '10 minutes, avec Léa', '10 minutes, avec Hugo'), isNull);
+    const due = 'Put the to-dos in the order of their due dates, leave everything else.';
+    expect(daysOutOfOrder(due, '## To do\n- [ ] lab (Tuesday)\n- [ ] maths (Friday)\n- [x] read (Wednesday)'), contains('"- [x] read (Wednesday)" comes before "- [ ] maths (Friday)"'));
+    expect(daysOutOfOrder(due, '- [ ] lab (Tuesday)\n- [x] read (Wednesday)\n- [ ] maths (Friday)'), isEmpty);
+    expect(daysOutOfOrder('Sort the list by name.', '- b (Friday)\n- a (Monday)'), isEmpty);
+    expect(rowBefore('| a | b |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |', '75 | 1.7', '100'), '| 50 | 1.4 |');
+    expect(namesOtherPlace('That belongs at the very top.'), isTrue);
+    expect(namesOtherPlace('That goes well with the text.'), isFalse);
+    expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);
     expect(goesFurther('Und im Plural?'), isTrue);
     expect(goesFurther('Is it the same in the plural?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);

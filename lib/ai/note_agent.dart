@@ -735,6 +735,26 @@ String answerApart(String request, Iterable<String> asked, String note, Object? 
   return '';
 }
 
+/// What to say when the point [text] stands alone at the end of [note], below something that is no list, while [note] has lists it can belong to.
+String pointAtEnd(String request, String note, Object? text) {
+  if (text is! String || text.trim().contains('\n') || !RegExp(r'^[-*+] (?!\[)\S').hasMatch(text.trim())) return '';
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  bool point(String l) => RegExp(r'^[-*+] (?!\[)\S').hasMatch(l);
+  if (lines.length < 4 || lines.last != text.trim() || point(lines[lines.length - 2]) || lines[lines.length - 2].startsWith('#')) return '';
+  final lists = <({String heading, String last})>[];
+  var heading = '';
+  for (var i = 0; i < lines.length - 1; i++) {
+    if (lines[i].startsWith('#')) heading = lines[i];
+    if (point(lines[i]) && !point(lines[i + 1])) lists.add((heading: heading, last: lines[i]));
+  }
+  if (lists.isEmpty) return '';
+  // (the message names one of them: "Vokabel" for "## Vokabeln")
+  Set<String> stems(String s) => {for (final w in _wordsOf(s).split(' ')) if (w.length > 3) w.substring(0, w.length > 5 ? 5 : w.length)};
+  final named = [for (final l in lists) if (stems(l.heading).intersection(stems(request)).isNotEmpty) l];
+  final fit = named.length == 1 ? named : lists;
+  return '\nIt stands alone at the very end now, below "${_shortened(lines[lines.length - 2])}", and that is no list. ${fit.length == 1 ? 'Move it to the list it belongs to' : 'If it belongs to one of these lists, move it there'}, before you answer: note.moveText with "text": "${text.trim()}" and "after": ${fit.take(5).map((l) => '"${l.last}"${l.heading.isEmpty ? '' : ' (under "${l.heading}")'}').join(' or ')}.';
+}
+
 /// What to say when something that is no heading was put above the title at the top of [note].
 String aboveTitle(String note) {
   final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];

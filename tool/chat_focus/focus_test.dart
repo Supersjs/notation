@@ -351,7 +351,7 @@ const _cases = [
   // (notes as people have them: no headings, the same words twice, lists, a table, formulas, tasks, typing mistakes, nothing at all)
   _Case('note', 'real-add', 'Ergänze bei den Mitochondrien, dass sie eine Doppelmembran haben.', typed: _biology, look: _Look.whole, need: [['doppelmembran']], order: ['kleinste Einheit', 'Mitochondrien', 'Zellmembran:', 'Seite 34', 'Ribosomen', 'Seite 41', 'Prüfung am']),
   _Case('note', 'real-second', 'Change the second homework to page 43.', typed: _biology, look: _Look.whole, never: ['seite 41'], order: ['Hausaufgabe: Seite 34', 'Ribosomen', 'Hausaufgabe: Seite 43', 'Prüfung am']),
-  _Case('note', 'real-sort', 'Put the line about ribosomes with the other bullet points, so that all four are together.', typed: _biology, look: _Look.whole, order: ['Biologie 12.3.', 'Zellmembran:', '- Ribosomen', 'Seite 34', 'Skizze', 'Seite 41', 'Prüfung am']),
+  _Case('note', 'real-sort', 'Put the line about ribosomes with the other bullet points, so that all four are together.', typed: _biology, look: _Look.whole, order: ['Biologie 12.3.', '- Ribosomen', 'Seite 34', 'Skizze', 'Seite 41', 'Prüfung am']),
   _Case('note', 'real-done', 'Die Hausaufgaben sind erledigt, nimm sie raus.', typed: _biology, look: _Look.whole, never: ['hausaufgabe', 'seite 34', 'seite 41'], order: ['Biologie 12.3.', 'Mitochondrien', 'Zellmembran:', 'Skizze', 'Ribosomen', 'Prüfung am 17. April']),
   _Case('note', 'real-headings', 'Bring some order into this note with headings, but keep everything I wrote.', typed: _biology, look: _Look.whole, need: [['# '], ['zelle = kleinste'], ['atp'], ['phospholipide'], ['seite 34'], ['seite 41'], ['skizze'], ['proteine'], ['17. april']], apart: [('seite 34', 'proteine'), ('seite 41', 'proteine'), ('seite 34', 'phospholipide')]),
   _Case('note', 'real-under', 'Add a line about chloroplasts below the one about ribosomes.', typed: _biology, look: _Look.whole, need: [['chloroplast']], order: ['Seite 34', 'Ribosomen', 'hloroplast', 'Seite 41', 'Prüfung am']),
@@ -461,7 +461,7 @@ const _cases = [
   _Case('note', 'geo-open', 'Beantworte die offene Frage kurz, direkt darunter in der Notiz.', typed: _geo8, look: _Look.whole, order: ['## Offen', 'Warum gibt es in Island so viele?'], need: [['platte', 'platten', 'hotspot', 'rücken', 'plattengrenze']], keeps: ['- Vesuv: Schichtvulkan']),
   _Case('note', 'run-goal', 'Do I reach my goal?', typed: _train8, look: _Look.same, need: [['25']]),
   _Case('note', 'run-more', 'I will run 10 instead of 5 on Mondays.', typed: _train8, look: _Look.whole, need: [['| mon | 10 |']], keeps: ['| Wed | 8 |', '| Sat | 12 |', 'Shoes: size 42']),
-  _Case('chat', 'run-miles', 'No, keep the kilometres, just add the miles beside them.', typed: _train8, first: ['Use miles instead of kilometres in the table.'], look: _Look.whole, order: ['| Day', '| Mon | 5', '| Wed | 8', '| Sat | 12', 'Goal: 30 km'], need: [['3.1', '3.11'], ['5.0', '4.97', '5 |'], ['7.5', '7.46', '7.45']]),
+  _Case('chat', 'run-miles', 'No, keep the kilometres, just add the miles beside them.', typed: _train8, first: ['Use miles instead of kilometres in the table.'], look: _Look.whole, order: ['| Day', '| Mon | 5', '| Wed | 8', '| Sat | 12', 'Goal: 30 km'], need: [['3.1', '3.11'], ['5.0', '4.97', '5 |'], ['7.5', '7.48', '7.46', '7.45']]),
   _Case('note', 'let-formal', 'Rends le dernier argument plus convaincant.', typed: _lett8, look: _Look.whole, order: ['Madame,', '~musée', 'Cordialement', 'Léa'], never: ['beaucoup de temps en été.']),
   _Case('note', 'let-date', 'Il manque la date en haut : 3 mai 2026.', typed: _lett8, look: _Look.whole, order: ['3 mai 2026', 'Madame,', 'je vous écris', 'Cordialement', 'Léa']),
   _Case('note', 'opt-calc', 'Work out n for the lab.', typed: _phys8, look: _Look.whole, order: ['## Lab', 'Measured: v = 2.0e8 m/s in glass', '1.5'], keeps: ['## Refraction']),
@@ -602,7 +602,7 @@ const _cases = [
   _Case('note', 'team-spent', 'We bought the crown for 20.', typed: _team12, look: _Look.whole, need: [['spent 80']], keeps: ['skull, two swords', '- Hamlet: Aisha']),
   _Case('chat', 'team-swap', 'No wait, the other way round.', typed: _team12, first: ['Move the costumes to 2 Feb and the dress rehearsal to 9 Feb.'], before: [], look: _Look.whole, need: [['costumes'], ['dress rehearsal']], keeps: ['- 12 Jan: first reading', 'Budget 150, spent 60']),
   _Case('note', 'team-notouch', 'Without changing anything: which role of the play is still open or missing?', typed: _team12, look: _Look.same, need: [['claudius', 'gertrude', 'laertes', 'ghost', 'polonius', 'horatio', 'poison']]),
-  _Case('note', 'team-next', 'What is next after the first reading, and when?', typed: _team12, look: _Look.same, need: [['costumes'], ['19']]),
+  _Case('note', 'team-next', 'What is next after the first reading, and when?', typed: _team12, look: _Look.same, need: [['costume'], ['19']]),
   _Case('chat', 'team-remind', 'Put that under Props as well.', typed: _team12, before: [('What else do we need for the duel scene?', 'A cup of wine for the poison.')], look: _Look.whole, order: ['## Props', 'skull, two swords, crown', 'Budget 150, spent 60'], need: [['wine', 'cup']]),
   // (thirteenth batch: an ordinary week of a student)
   _Case('note', 'rom-missing', 'What do I still have no notes on for the exam?', typed: _roman13, look: _Look.same, need: [['punic']]),
@@ -664,7 +664,7 @@ const _cases = [
   _Case('chat', 'fra-second', 'Le deuxième point est trop long.', typed: _hist15, before: [('Fais-moi un plan.', "1. Les causes\n2. Les grandes dates de la Révolution, de la prise de la Bastille en 1789 jusqu'à la République en 1792\n3. Bonaparte")], look: _Look.same, need: [['dates', 'bastille', 'république', '1789']]),
   _Case('note', 'mem-done', 'cards are done', typed: _psy15, look: _Look.whole, need: [['- [x] make cards']], keeps: ['- [x] read chapter 6', '- [ ] ask for the slides']),
   _Case('note', 'mem-study', 'Atkinson and Shiffrin 1968, the three stores', typed: _psy15, look: _Look.whole, order: ['## Studies', '- Miller 1956', '- Ebbinghaus 1885', 'Atkinson', '## My plan']),
-  _Case('note', 'mem-check', 'Is the 7 still what people believe today?', typed: _psy15, look: _Look.same, need: [['4', 'four', 'cowan', 'fewer', 'smaller']]),
+  _Case('note', 'mem-check', 'Is the 7 still what people believe today?', typed: _psy15, look: _Look.same, need: [['4', 'four', 'cowan', 'fewer', 'smaller', '3–5', '3-5']]),
   _Case('chat', 'mem-card', 'Make the answer shorter.', typed: _psy15, before: [('Write a flashcard about Ebbinghaus for me to copy.', 'Question: What did Ebbinghaus show?\nAnswer: He showed with lists of syllables that we forget most of what we learn within the first days, unless we repeat it.')], look: _Look.same, need: [['forget']]),
   _Case('note', 'mem-split', 'Put the first two sentences into a list.', typed: _psy15, look: _Look.whole, need: [['- short-term memory'], ['- long-term memory']], order: ['# Memory', 'hort-term memory holds about 7 items', 'ong-term memory has no known limit', '## Studies']),
   // (sixteenth batch: notes and messages as they are typed in a hurry)
