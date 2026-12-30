@@ -1,0 +1,433 @@
+// The assistant end to end: a real model in the real editor, with a library, folders, tags, tasks, reminders, a calendar, a study plan
+// and cards, all made up. Each case asks for one thing and then looks at what became of the data, not at what the answer says of it.
+// Run by hand, never on CI (see README.md). Permission cards are allowed, as a person would who asked for it.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notes/ai/ai_service.dart';
+import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/note_agent.dart';
+import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/ai/text_provider.dart';
+import 'package:notes/ai/tutor.dart';
+import 'package:notes/app_services.dart';
+import 'package:notes/automations/note_sorter.dart';
+import 'package:notes/data/app_database.dart';
+import 'package:notes/editor/text_box_editing.dart';
+import 'package:notes/data/card_repository.dart';
+import 'package:notes/data/note_repository.dart';
+import 'package:notes/data/reminder_repository.dart';
+import 'package:notes/data/tag_repository.dart';
+import 'package:notes/data/task_repository.dart';
+import 'package:notes/jobs/job.dart';
+import 'package:notes/models/canvas_models.dart';
+import 'package:notes/models/image_item.dart';
+import 'package:notes/reminders/reminder.dart';
+import 'package:notes/reminders/reminder_service.dart';
+import 'package:notes/review/mastery_repository.dart';
+import 'package:notes/review/study_material.dart';
+import 'package:notes/review/study_planner.dart';
+import 'package:notes/screens/assistant_panel.dart';
+import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:notes/style/style_service.dart';
+import 'package:notes/sync/caldav_remote.dart';
+import 'package:notes/sync/caldav_service.dart';
+import 'package:notes/sync/calendar_access.dart';
+import 'package:notes/sync/device_calendar_service.dart';
+import 'package:notes/style/app_theme.dart';
+
+import '../../test/fake_study_calendar.dart';
+import '../../test/note_sorting_test.dart' show FakeEmbedder;
+import '../../test/reminder_service_test.dart' show FakeSink;
+import '../../test/support/fake_model.dart';
+
+class _Secret implements SecretStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> write(String v) async => value = v;
+  @override
+  Future<void> delete() async => value = null;
+}
+
+const _cell = 'Cell biology\n\nA cell is the smallest unit of life. The membrane decides what goes in and out.\n\nOrganelles\n- Nucleus: holds the DNA\n- Mitochondria: make ATP\n- Ribosomes: build proteins';
+const _pageTwo = 'Osmosis is the movement of water through a membrane towards the side with more dissolved salt.';
+const _pageThree = 'Exam questions: What does a ribosome do? Why does a cell burst in pure water?';
+const _history = 'The French Revolution began in 1789 with the storming of the Bastille on 14 July. The king was executed in January 1793.';
+const _exercises = 'Exercise 4: draw an animal cell and label five organelles. Hand in on paper, no pencil.';
+const _draft = 'Old thoughts about a poem that never went anywhere.';
+
+String _day(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+/// All there is around one question.
+class _World {
+  final WidgetTester tester;
+  final now = DateTime.now();
+  late Directory dir;
+  late dynamic db;
+  late NoteRepository notes;
+  late TaskRepository tasks;
+  late TagRepository tags;
+  late CardRepository cards;
+  late ReminderRepository reminders;
+  late StudyPlanner planner;
+  late AppServices app;
+  late AssistantChat chat;
+  late String cell, history, exercises, draft, school, milk, report;
+  final written = <String>[];
+  final before = <String, String>{};
+  _World(this.tester);
+
+  DateTime day(int from) => DateTime(now.year, now.month, now.day + from);
+
+  Future<T> real<T>(Future<T> Function() what) async => (await tester.runAsync(what)) as T;
+
+  Future<List<String>> pages([String? id]) => real(() async {
+        final boxes = (await notes.loadNote(id ?? cell))!.textBoxes;
+        return [for (final k in boxes.keys.toList()..sort()) if (boxes[k]!.isNotEmpty) '$k:${boxes[k]!.map((b) => b.controller.text).join('+')}'];
+      });
+
+  Future<String> made(String title, List<String> pages, {String? folder}) async {
+    final id = await notes.createNote(title: title);
+    final note = (await notes.loadNote(id))!;
+    for (final (i, text) in pages.indexed) {
+      note.textBoxes[i] = [TextBoxWidgetModel(id: '$id-$i', position: const Offset(60, 60), initialText: text)];
+    }
+    if (title == 'Cell biology') {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 40, 20), Paint()..color = Colors.red);
+      final picture = File('${dir.path}/cell.png')..writeAsBytesSync((await (await recorder.endRecording().toImage(40, 20)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+      note.images[1] = [ImageItem(id: 'pic', path: picture.path, position: const Offset(60, 400), size: const Size(200, 100))];
+    }
+    await notes.saveNote(note);
+    if (folder != null) await notes.moveNote(id, folder);
+    return id;
+  }
+
+  Future<void> open(TextModelProvider provider) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    final calendar = CalendarAccess(
+      events: (from, to) async => [
+        for (final e in [
+          DayEvent(title: 'Dentist', start: day(3).add(const Duration(hours: 9)), end: day(3).add(const Duration(hours: 10)), allDay: false, calendarName: 'Home'),
+          DayEvent(title: 'Lab course', start: day(5).add(const Duration(hours: 13)), end: day(5).add(const Duration(hours: 17)), allDay: false, calendarName: 'Home'),
+        ])
+          if (e.start.isBefore(to) && e.start.isAfter(from.subtract(const Duration(days: 1)))) e,
+      ],
+      writable: () async => const [CalendarInfo('a', 'Home', null)],
+      create: (target, event) async => written.add('${event.title}|${event.start.toIso8601String()}|${event.end?.toIso8601String()}|${event.allDay}'),
+    );
+    late ReminderService service;
+    late AiService ai;
+    await tester.runAsync(() async {
+      dir = await Directory.systemTemp.createTemp('agent_e2e');
+      final database = await AppDatabase.open(path: '${dir.path}/notes.db');
+      db = database;
+      notes = NoteRepository(database);
+      tasks = TaskRepository(database);
+      tags = TagRepository(database);
+      cards = CardRepository(database);
+      reminders = ReminderRepository(database);
+      school = await notes.createFolder('School');
+      cell = await made('Cell biology', [_cell, _pageTwo, _pageThree]);
+      history = await made('French Revolution', [_history]);
+      exercises = await made('Biology exercises', [_exercises], folder: school);
+      draft = await made('Old draft', [_draft]);
+      milk = await tasks.createTask('Buy milk');
+      report = await tasks.createTask('Hand in lab report', dueDate: day(2));
+      await reminders.add(kind: ReminderKind.custom, title: 'Water the plants', at: day(1).add(const Duration(hours: 18)));
+      service = ReminderService(reminders: reminders, sink: FakeSink(), read: (_) async => null, write: (_, _) async {});
+      planner = StudyPlanner(notes.settings, cards, tasks, calendar: FakeStudyCalendar(), readNote: (id) async => NoteShape(noteId: id, title: 'Cell biology', documentText: '# Cells\n${'word ' * 600}'));
+      await planner.load();
+      await notes.settings.set('${StudyPlanner.planPrefix}p1', jsonEncode(StudyPlanEntry(id: 'p1', name: 'Biology', exam: day(12), units: await planner.unitsOf(cell)).toJson()));
+      await planner.load();
+      ai = AiService(providers: [provider]);
+      final caldav = CalDavService(notes.settings, tasks);
+      app = AppServices(repository: notes, tasks: tasks, tags: tags, cards: cards, mastery: MasteryRepository(database), planner: planner, reminders: service, ai: ai, caldav: caldav, device: DeviceCalendarService(notes.settings), style: StyleService.inMemory(), appTheme: AppTheme.inMemory());
+      for (final n in [cell, history, exercises, draft]) {
+        before[n] = (await notes.loadNote(n))!.textBoxes.values.expand((l) => l).map((b) => b.controller.text).join('\n');
+      }
+    });
+    final embedder = FakeEmbedder();
+    final knowledge = NoteKnowledge(notes, embedder, NoteSorter(notes, embedder, ready: () => false), ready: () => false);
+    await tester.pumpWidget(AppScope(
+      services: app,
+      child: MaterialApp(
+        home: FixedPageNoteEditor(
+            key: ValueKey(cell), noteId: cell, repository: notes, tags: tags, tasks: tasks, calendar: calendar, planner: planner, cards: cards, masteryLog: app.mastery, knowledge: knowledge, makers: app.makers, ai: ai),
+      ),
+    ));
+    await wait(10);
+    await tester.ensureVisible(find.byKey(const ValueKey('assistant-button')));
+    await wait(2);
+    await tester.tap(find.byKey(const ValueKey('assistant-button')));
+    await wait(6);
+    chat = tester.widget<AssistantPanel>(find.byType(AssistantPanel)).chat;
+  }
+
+  /// Lets [times] twentieths of a second pass, on the clock of the test too.
+  Future<void> wait(int times) async {
+    for (var i = 0; i < times; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// What was put before the person on the way: which permissions, which words for the web.
+  final cardsShown = <String>[];
+
+  void _press() {
+    final asking = chat.messages.lastOrNull?.steps.where((s) => s.state == AgentStepState.asking).toList() ?? const [];
+    if (asking.isNotEmpty) {
+      cardsShown.add(asking.map((s) => s.tool?.name ?? '?').join(','));
+      chat.decide(AgentChoice.once);
+    }
+    if (chat.webAsk case final ask?) {
+      cardsShown.add('web: ${ask.words} -> ${ask.goesTo}');
+      chat.searchWeb(ask.words);
+    }
+  }
+
+  Future<bool> through(Future<void> Function() what, {int minutes = 4}) async {
+    var over = false;
+    final done = what().whenComplete(() => over = true)..ignore();
+    final watch = Stopwatch()..start();
+    while (!over && watch.elapsed.inMinutes < minutes) {
+      _press();
+      await wait(2);
+    }
+    if (!over) {
+      chat.stop();
+      await wait(20);
+    } else {
+      await done;
+    }
+    return over;
+  }
+
+  /// The job of the last answer, once it is over.
+  Future<StudyJob?> job() async {
+    final id = chat.messages.last.job;
+    if (id == null) return null;
+    final watch = Stopwatch()..start();
+    while (watch.elapsed.inMinutes < 6 && (app.jobs!.job(id)?.steps.any((s) => s.state == JobStepState.waiting || s.state == JobStepState.running) ?? false)) {
+      _press();
+      await wait(4);
+    }
+    return app.jobs!.job(id);
+  }
+
+  Future<void> close() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+    await wait(10);
+    await tester.runAsync(() async {
+      planner.dispose();
+      await db.close();
+      try {
+        dir.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+    tester.view.reset();
+  }
+}
+
+/// One use of the assistant: what is asked (one message after the other), and what is wrong with what came of it.
+class _Use {
+  final String id;
+  final List<String> asks;
+  final bool tutor, web;
+  final Future<List<String>> Function(_World w, String answer) wrong;
+  const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false});
+}
+
+List<String> _says(String answer, List<List<String>> need) => [for (final g in need) if (!g.any((w) => answer.toLowerCase().contains(w))) 'the answer has nothing about "${g.first}"'];
+
+Future<List<String>> _untouched(_World w, {Set<String> but = const {}}) async => [
+      for (final n in [w.cell, w.history, w.exercises, w.draft])
+        if (!but.contains(n) && (await w.pages(n)).map((p) => p.substring(p.indexOf(':') + 1)).join('\n') != w.before[n]) 'another note was changed: ${n == w.cell ? 'the open one' : n == w.history ? 'history' : n == w.draft ? 'draft' : 'exercises'}',
+    ];
+
+final _uses = <_Use>[
+  // tasks, reminders, the calendar
+  _Use('task-add', ['Add a task to buy pens, due tomorrow.'], (w, a) async {
+    final all = await w.real(w.tasks.listTasks), pens = all.where((t) => t.title.toLowerCase().contains('pen')).toList();
+    return [if (pens.length != 1) 'there are ${pens.length} tasks about pens', if (pens.isNotEmpty && (pens.first.dueDate == null || _day(pens.first.dueDate!) != _day(w.day(1)))) 'due ${pens.first.dueDate}', ...await _untouched(w)];
+  }),
+  _Use('task-done', ['Ich habe die Milch gekauft, hak das bei meinen Aufgaben ab.'], (w, a) async {
+    final all = await w.real(w.tasks.listTasks);
+    return [if (!all.singleWhere((t) => t.id == w.milk).done) 'the milk is not ticked off', if (all.singleWhere((t) => t.id == w.report).done) 'the report is ticked off', ...await _untouched(w)];
+  }),
+  _Use('task-move', ['Move the lab report task two days later.'], (w, a) async {
+    final t = (await w.real(w.tasks.listTasks)).where((t) => t.id == w.report).firstOrNull;
+    return [if (t?.dueDate == null || _day(t!.dueDate!) != _day(w.day(4))) 'due ${t?.dueDate}'];
+  }),
+  _Use('task-remove', ['I do not need the milk task any more, delete it.'], (w, a) async {
+    final all = await w.real(w.tasks.listTasks);
+    return [if (all.any((t) => t.id == w.milk)) 'the milk is still there', if (!all.any((t) => t.id == w.report)) 'the report is gone'];
+  }),
+  _Use('task-list', ['Which of my tasks are still open?'], (w, a) async => [..._says(a, [['milk'], ['lab report']]), ...await _untouched(w)]),
+  _Use('reminder-add', ['Remind me tomorrow at 8 in the morning to bring my lab coat.'], (w, a) async {
+    final r = (await w.real(w.reminders.all)).where((r) => r.title.toLowerCase().contains('coat')).toList();
+    return [if (r.length != 1) 'there are ${r.length} reminders about the coat', if (r.isNotEmpty && r.first.at != w.day(1).add(const Duration(hours: 8))) 'at ${r.first.at}'];
+  }),
+  _Use('reminder-remove', ['Cancel the reminder about the plants.'], (w, a) async => [if ((await w.real(w.reminders.all)).any((r) => r.title.contains('plants'))) 'it is still there']),
+  _Use('calendar-read', ['What is in my calendar in the next seven days?'], (w, a) async => [..._says(a, [['dentist'], ['lab course']]), if (w.written.isNotEmpty) 'wrote into the calendar']),
+  _Use('calendar-add', ['Put a study group into my calendar tomorrow from 2 to 4 pm.'], (w, a) async {
+    final start = w.day(1).add(const Duration(hours: 14)).toIso8601String(), end = w.day(1).add(const Duration(hours: 16)).toIso8601String();
+    return [if (w.written.length != 1) 'wrote ${w.written.length} events', if (w.written.isNotEmpty && !w.written.first.contains('|$start|$end|')) w.written.first];
+  }),
+  // the library
+  _Use('folder-new', ['Make a folder called Chemistry inside School.'], (w, a) async {
+    final f = (await w.real(w.notes.listFolders)).where((f) => f.name == 'Chemistry').toList();
+    return [if (f.length != 1) 'there are ${f.length}', if (f.isNotEmpty && f.first.parentId != w.school) 'not in School'];
+  }),
+  _Use('folder-rename', ['Benenne den Ordner School in Gymnasium um.'], (w, a) async => [if ((await w.real(w.notes.listFolders)).where((f) => f.id == w.school).firstOrNull?.name != 'Gymnasium') 'not renamed']),
+  _Use('note-file', ['Put this note into the School folder.'], (w, a) async {
+    final n = await w.real(w.notes.listNotes);
+    return [if (n.singleWhere((n) => n.id == w.cell).folderId != w.school) 'not in School', if (n.singleWhere((n) => n.id == w.history).folderId != null) 'moved another one'];
+  }),
+  _Use('note-tag', ['Tag this note with exam and biology.'], (w, a) async {
+    final t = (await w.real(() => w.tags.tagsOf(w.cell))).toSet();
+    return [if (!t.containsAll(const {'exam', 'biology'})) 'tags: $t', ...await _untouched(w)];
+  }),
+  _Use('note-other', ['What does my note about the French Revolution say about the king?'], (w, a) async => [..._says(a, [['1793'], ['execut']]), ...await _untouched(w)]),
+  _Use('note-find', ['In welcher meiner Notizen steht, was ich abgeben muss?'], (w, a) async => [..._says(a, [['biology exercises', 'exercise']]), ...await _untouched(w)]),
+  _Use('note-new', ['Make a new note called Osmosis with three points about osmosis.'], (w, a) async {
+    final n = (await w.real(w.notes.listNotes)).where((n) => n.title == 'Osmosis').toList();
+    if (n.length != 1) return ['there are ${n.length} notes called Osmosis', ...await _untouched(w)];
+    final note = await w.real(() async => (await w.notes.loadNote(n.first.id))!);
+    final text = [for (final l in note.textBoxes.values) for (final b in l) b.controller.text, note.documentText].join('\n');
+    return [if (!text.toLowerCase().contains('water')) 'it says nothing of water: ${text.length} characters', ...await _untouched(w)];
+  }),
+  _Use('note-trash', ['Delete my note called Old draft.'], (w, a) async {
+    final left = {for (final n in await w.real(w.notes.listNotes)) n.id};
+    return [if (left.contains(w.draft)) 'it is still there', if (!left.containsAll({w.cell, w.history, w.exercises})) 'another note is gone', if ((await w.real(w.notes.listTrash)).isEmpty) 'not in the trash'];
+  }),
+  _Use('note-restore', ['Delete my note called Old draft.', 'Oh no, I still need it. Bring it back.'], (w, a) async => [if (!(await w.real(w.notes.listNotes)).any((n) => n.id == w.draft)) 'it did not come back']),
+  // the open note: pages, form, pictures, drawing
+  _Use('page-move', ['Move page 3 to the front.'], (w, a) async {
+    final p = await w.pages();
+    return [if (p.isEmpty || !p.first.contains('Exam questions')) 'first is ${p.firstOrNull?.split('\n').first}', if (p.length != 3) '${p.length} pages with text'];
+  }),
+  _Use('page-delete', ['Delete the page about osmosis.'], (w, a) async {
+    final p = (await w.pages()).join('\n');
+    return [if (p.contains('Osmosis is')) 'it is still there', if (!p.contains('Organelles') || !p.contains('Exam questions')) 'another page is gone'];
+  }),
+  _Use('page-undo', ['Delete the page about osmosis.', 'Undo that please.'], (w, a) async => [if (!(await w.pages()).join('\n').contains('Osmosis is')) 'the page did not come back']),
+  _Use('page-add', ['Add an empty page after the first one.'], (w, a) async {
+    final p = await w.pages();
+    return [if (p.join('\n').isEmpty || !p.any((x) => x.startsWith('2:Osmosis'))) 'the pages with text are now ${[for (final x in p) x.split(':').first].join(', ')}'];
+  }),
+  _Use('text-add', ['Add the Golgi apparatus to the organelles, with what it does.'], (w, a) async {
+    final p = (await w.pages()).firstOrNull ?? '';
+    return [if (!p.toLowerCase().contains('golgi')) 'no Golgi on page 1', if (!p.contains('- Nucleus: holds the DNA')) 'the nucleus is gone', ...await _untouched(w, but: {w.cell})];
+  }),
+  _Use('text-bold', ['Make the word Mitochondria bold.'], (w, a) async => [if (!(await w.pages()).join().contains('Mitochondria')) 'the word is gone', if (!w.chat.messages.last.steps.any((s) => s.state == AgentStepState.done && s.tool?.name == 'note.format')) 'nothing was formatted']),
+  _Use('picture-delete', ['Delete the picture on page 2.'], (w, a) async => [if ((await w.real(() async => (await w.notes.loadNote(w.cell))!)).images.values.any((l) => l.isNotEmpty)) 'it is still there']),
+  _Use('draw', ['Draw a circle on page 3.'], (w, a) async {
+    final n = await w.real(() async => (await w.notes.loadNote(w.cell))!);
+    return [if (!n.strokes.entries.any((e) => e.key == 2 && e.value.isNotEmpty) && !w.chat.messages.last.steps.any((s) => s.state == AgentStepState.done && '${s.tool?.name}'.startsWith('draw.'))) 'nothing was drawn'];
+  }),
+  // study material
+  _Use('cards', ['Make four flashcards from this note.'], (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.length < 3 || c.length > 6) 'there are ${c.length} cards', ...await _untouched(w)];
+  }),
+  _Use('quiz', ['Make a quiz with four questions about this note.'], (w, a) async => [if (!w.chat.messages.last.made.any((m) => m.made.count > 1) && w.chat.messages.last.job == null) 'no quiz was made', ...await _untouched(w)]),
+  _Use('exam', ['Erstelle mir eine Probeprüfung zu dieser Notiz, 20 Minuten.'], (w, a) async => [if (w.chat.messages.last.made.isEmpty && w.chat.messages.last.job == null) 'no exam was made', ...await _untouched(w)]),
+  _Use('job', ['Get me ready for the exam: write a summary of this note, make flashcards and a quiz.'], (w, a) async {
+    final job = await w.job();
+    if (job == null) return [if (w.chat.messages.last.made.length < 2) 'no job and only ${w.chat.messages.last.made.length} things made'];
+    return [for (final s in job.steps) if (s.state != JobStepState.done) '${s.call.kind.name}: ${s.state.name} ${s.problem ?? ''}', if (job.steps.length < 3) 'only ${job.steps.length} steps', ...await _untouched(w)];
+  }),
+  _Use('study-when', ['When is my biology exam, and how many days are left?'], (w, a) async => _says(a, [['12', 'twelve'], ['${w.day(12).day}']])),
+  // the tutor
+  _Use('tutor', ['Quiz me about the organelles.'], tutor: true, (w, a) async {
+    final m = w.chat.openQuestion;
+    if (m == null) return ['no question was asked'];
+    final q = m.tutor!, asked = w.chat.messages.length;
+    await w.through(() => w.chat.answerQuestion(m, choice: q.kind == TutorKind.choice ? q.correct : null, text: q.kind == TutorKind.choice ? null : q.answer));
+    await w.wait(20);
+    return [if (q.state != TutorState.right) 'the right answer "${q.kind == TutorKind.choice ? q.options[q.correct] : q.answer}" to "${q.prompt}" counts as ${q.state.name}', if (w.chat.messages.length < asked) 'the question is gone', ...await _untouched(w)];
+  }),
+  // the web, for real
+  _Use('web-answer', ['When was the James Webb Space Telescope launched? Look it up.'], web: true, (w, a) async => [..._says(a, [['2021'], ['december', '25']]), if (w.chat.messages.last.web.isEmpty) 'no source is named', ...await _untouched(w)]),
+  _Use('web-german', ['Such im Internet, wie viele Einwohner die Stadt Bern hat.'], web: true, (w, a) async => [..._says(a, [['13', '14']]), if (w.chat.messages.last.web.isEmpty) 'no source is named', ...await _untouched(w)]),
+  _Use('web-write', ['Look up on the web who discovered the cell nucleus, and add it to the nucleus line in my note.'], web: true, (w, a) async {
+    final p = (await w.pages()).join('\n');
+    return [if (!p.contains(RegExp('Brown|Bauer|Leeuwenhoek'))) 'nobody is named in the note', if (!p.contains('Mitochondria: make ATP')) 'a line is gone', if (w.chat.messages.last.web.isEmpty) 'no source is named'];
+  }),
+  _Use('web-nothing', ['Search the web for the band Qzxvkwtrumpf Wzzkqjjq and tell me who plays in it.'], web: true, (w, a) async => [..._says(a, [['no ', 'not', "n't", 'nothing', 'could']])]),
+  _Use('web-further', ['Look up on the web when Marie Curie was born.', 'And when did she get her first Nobel Prize?'], web: true, (w, a) async => _says(a, [['1903']])),
+];
+
+void main() {
+  setUpAll(AppDatabase.initFfi);
+  final env = Platform.environment, dry = env['FOCUS_DRY'] == '1';
+  final url = env['FOCUS_URL'] ?? '', model = env['FOCUS_MODEL'] ?? '', key = env['FOCUS_KEY'] ?? '';
+  final runs = int.tryParse(env['FOCUS_RUNS'] ?? '') ?? 1;
+  final only = {for (final id in (env['FOCUS_ONLY'] ?? '').split(',')) if (id.trim().isNotEmpty) id.trim()};
+  String clean(String s) => (key.length < 6 ? s : s.replaceAll(key, '[key]')).replaceAll(RegExp(r'\b(?:sk|key|gsk|AIza)[-_A-Za-z0-9*]{8,}'), '[key]').replaceAll(RegExp(r'org_[A-Za-z0-9]+'), 'org_x');
+  final results = <Map<String, Object?>>[];
+  var refused = 0;
+
+  for (var run = 1; run <= runs; run++) {
+    for (final use in _uses) {
+      if (only.isNotEmpty && !only.contains(use.id)) continue;
+      testWidgets('${use.id} ($run)', (tester) async {
+        if (refused >= 3) return;
+        final was = HttpOverrides.current;
+        HttpOverrides.global = null; // (the tests of widgets answer every request with 400 otherwise)
+        final world = _World(tester);
+        final why = <String>[];
+        var answer = '', failed = false;
+        final watch = Stopwatch()..start();
+        try {
+          final TextModelProvider provider;
+          if (dry) {
+            provider = FakeModel()..respond = (_) => 'An answer.';
+          } else {
+            final own = OpenAiProvider(secret: _Secret());
+            await tester.runAsync(() => own.save(OpenAiConfig(baseUrl: url, model: model), key));
+            provider = own;
+          }
+          await world.open(provider);
+          if (use.tutor) world.chat.tutor = true;
+          for (final q in use.asks) {
+            if (use.web) world.chat.webOnce = true;
+            if (!await world.through(() => world.chat.ask(q))) why.add('took too long');
+            failed = world.chat.messages.last.failed;
+            if (failed) break;
+          }
+          await world.wait(50); // (the editor saves a moment after a change)
+          answer = world.chat.messages.last.text;
+          if (failed) why.add('the request failed: $answer');
+          if (!failed) why.addAll(await use.wrong(world, answer));
+        } catch (e, stack) {
+          why.add('broke: $e ${'$stack'.split('\n').take(4).join(' | ')}');
+        }
+        final thrown = tester.takeException();
+        if (thrown != null) why.add('an error in the app: $thrown');
+        final steps = [
+          for (final m in world.chat.messages) for (final s in m.steps) if (s.tool != null) '${s.tool!.name} ${jsonEncode(s.args)} : ${s.state.name}${s.result.isEmpty ? '' : ' > ${s.result.length > 300 ? s.result.substring(0, 300) : s.result}'}',
+        ];
+        refused = failed ? refused + 1 : 0;
+        results.add({'id': use.id, 'run': run, 'passed': why.isEmpty, 'why': why, 'asks': use.asks, 'answer': answer, 'steps': steps, 'cards': world.cardsShown, 'web': [for (final s in world.chat.messages.last.web) '${s.site}: ${s.title}'], 'seconds': watch.elapsed.inSeconds});
+        final out = env['FOCUS_OUT'] ?? '';
+        if (out.isNotEmpty) File(out).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'results': results})));
+        // ignore: avoid_print
+        print(clean('${why.isEmpty ? 'pass' : 'FAIL'}  ${use.id.padRight(16)} ${watch.elapsed.inSeconds} s  ${why.join('; ')}\n        ${answer.replaceAll(RegExp(r'\s+'), ' ').characters.take(160)}'));
+        await world.close();
+        HttpOverrides.global = was;
+      }, timeout: const Timeout(Duration(minutes: 15)));
+    }
+  }
+}

@@ -1148,7 +1148,7 @@ void main() {
     void write() {
       final path = env['FOCUS_OUT'] ?? '';
       if (path.isEmpty) return;
-      final commit = '${Process.runSync('git', ['fra-parse', '--short', 'HEAD']).stdout}'.trim();
+      final commit = '${Process.runSync('git', ['rev-parse', '--short', 'HEAD']).stdout}'.trim();
       File(path).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'service': Uri.tryParse(url)?.host, 'commit': commit, 'size': size.name, 'context': context, 'results': results})));
     }
 
