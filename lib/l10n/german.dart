@@ -3581,6 +3581,8 @@ const germanTexts = <String, String>{
   'When the user wants the next question of a quiz': 'Wenn die nächste Frage eines Quiz gewünscht ist',
   'When the user asks whether something still holds': 'Wenn gefragt wird, ob etwas noch gilt',
   'When what was added is to stand at another place': 'Wenn Hinzugefügtes an einer anderen Stelle stehen soll',
+  'When the user asks when or where something of their own is': 'Wenn gefragt wird, wann oder wo etwas Eigenes ist',
+  'When the user asks for the reason of something': 'Wenn nach dem Grund von etwas gefragt wird',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

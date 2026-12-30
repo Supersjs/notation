@@ -3411,6 +3411,8 @@ const frenchTexts = <String, String>{
   'When the user wants the next question of a quiz': 'Quand la question suivante d’un quiz est demandée',
   'When the user asks whether something still holds': 'Quand on demande si quelque chose est encore valable',
   'When what was added is to stand at another place': 'Quand ce qui a été ajouté doit être placé ailleurs',
+  'When the user asks when or where something of their own is': 'Quand on demande quand ou où a lieu quelque chose de personnel',
+  'When the user asks for the reason of something': 'Quand on demande la raison de quelque chose',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',

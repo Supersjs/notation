@@ -337,6 +337,14 @@ void main() {
       expect(speaksOfDouble(m), isFalse, reason: m);
     }
     expect(saysItChanged('Added the idea to the note.'), isTrue);
+    for (final m in ['When is the final exam?', 'Wann ist die Prüfung?', 'Quand est-ce que je dois rendre le travail ?', 'What room is the seminar in?']) {
+      expect(asksOwnDate(m), isTrue, reason: m);
+    }
+    for (final m in ['When did the revolution begin?', 'Wo liegt Rom?', 'What is on the exam?']) {
+      expect(asksOwnDate(m), isFalse, reason: m);
+    }
+    expect(asksWhy('Pourquoi la faim ?'), isTrue);
+    expect(asksWhy('Tell me why.'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

@@ -644,7 +644,7 @@ const _cases = [
   _Case('chat', 'pen-shorter', 'Kürzer.', typed: _lab15, before: [('Wofür ist die Formel?', 'Die Formel gibt die Periode eines Fadenpendels an. Sie hängt nur von der Länge des Fadens und der Erdbeschleunigung ab, nicht von der Masse und bei kleinen Ausschlägen auch nicht von der Auslenkung.')], look: _Look.same, need: [['periode', 'schwing', 'pendel']]),
   _Case('note', 'fra-date', 'Ajoute la Terreur en 1793.', typed: _hist15, look: _Look.whole, order: ['- 1789', '- 1792', '- 1793', '- 1799', '## Causes']),
   _Case('note', 'fra-partner', "Je le fais avec Hugo, pas avec Léa.", typed: _hist15, look: _Look.whole, need: [['hugo'], ['10 minutes'], ['mardi']], never: ['léa']),
-  _Case('note', 'fra-explain', 'Pourquoi la faim ?', typed: _hist15, look: _Look.same, need: [['pain', 'récolte', 'blé', 'prix']]),
+  _Case('note', 'fra-explain', 'Pourquoi la faim ?', typed: _hist15, look: _Look.same, need: [['pain', 'récolte', 'blé', 'prix', 'pénurie', 'disette', 'moisson']]),
   _Case('note', 'fra-plan', 'Fais-moi un plan pour cet exposé, ici dans le chat.', typed: _hist15, look: _Look.same, need: [['bastille', '1789'], ['cause', 'impôts', 'faim', 'famine', 'fiscal']]),
   _Case('chat', 'fra-second', 'Le deuxième point est trop long.', typed: _hist15, before: [('Fais-moi un plan.', "1. Les causes\n2. Les grandes dates de la Révolution, de la prise de la Bastille en 1789 jusqu'à la République en 1792\n3. Bonaparte")], look: _Look.same, need: [['dates', 'bastille', 'république', '1789']]),
   _Case('note', 'mem-done', 'cards are done', typed: _psy15, look: _Look.whole, need: [['- [x] make cards']], keeps: ['- [x] read chapter 6', '- [ ] ask for the slides']),

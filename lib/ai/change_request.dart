@@ -435,6 +435,16 @@ bool namesOtherPlace(String request) => !request.contains('?') && RegExp(r'^(?:(
 bool speaksOfDouble(String request) => RegExp(r'\b(?:twice|double|doubled|duplicates?|duplicated|repeated|on both sides|in both|two times|doppelt\w*|zweimal|zwei mal|auf beiden|in beiden|deux fois|en double|doublons?|des deux cotes|dos veces|duplicad[oa]s?|repetid[oa]s?|due volte|doppi[oae]|duplicat[oaie])\b').hasMatch(_words(_plain(request)).join(' ')) &&
     !RegExp(r'\b(?:both of them|delete both|remove both|all of them|every|beide (?:weg|loschen|loeschen|entfernen)|alle|les deux lignes|toutes|ambos|todas|entramb[ie]|tutte)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// Whether [request] asks when or where something of the user's own is (an exam, a lecture, a deadline): nobody but the note can know that.
+bool asksOwnDate(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return RegExp(r'^(?:\w+ ){0,3}?(?:when|where|what (?:time|date|day|room)|which (?:day|date|room)|how (?:long|many days|many weeks)|until when|wann|wo|bis wann|um wie viel uhr|welche[rsmn]? (?:tag|datum|raum|zimmer)|quand|ou|quel jour|quelle (?:date|heure|salle)|cuando|donde|que dia|a que hora|quando|dove|che giorno|a che ora)\b').hasMatch(said) &&
+      RegExp(r'\b(?:exams?|finals?|midterms?|tests?|quiz|deadlines?|due|lectures?|seminars?|class|presentation|hand in|submit|prufung\w*|pruefung\w*|klausur\w*|abgabe\w*|vorlesung\w*|vortrag\w*|seminar\w*|examens?|controle|rendre|cours|expose|examen\w*|entrega\w*|clase|esami?|consegna\w*|lezion[ei])\b').hasMatch(said);
+}
+
+/// Whether [request] is a short question about the reason of something ("Pourquoi la faim ?").
+bool asksWhy(String request) => request.contains('?') && _words(request).length <= 14 && RegExp(r'^(?:(?:and|but|und|aber|et|mais|y|pero|e|ma) )?(?:why|how come|warum|wieso|weshalb|pourquoi|por que|perche)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {
   final words = _words(_plain(said));
