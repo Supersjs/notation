@@ -105,7 +105,9 @@ void main() {
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
     expect(sameAsHeading('Im Titel steht Quatsch.', '# Halt Fest\nx', 'Halt Fest'), contains('"# Halt Fest"'));
-    expect(sameAsHeading('Im Titel steht Quatsch.', '# Halt Fest\nx', 'Fest'), isEmpty);
+    expect(sameAsHeading('Im Titel steht Quatsch.', '# Haltestelle Sommerfest\nx', 'Sommerfest'), contains('still reads "# Haltestelle Sommerfest"'));
+    expect(sameAsHeading('Give it a title.', '# Introduction\nx', 'Waves and light'), isEmpty);
+    expect(sameAsHeading('Im Titel steht Quatsch.', 'Haltestelle Sommerfest\nx', 'Sommerfest'), isEmpty);
     expect(sameAsHeading('Tidy up this note.', '# Halt Fest\nx', 'Halt Fest'), isEmpty);
     const verbs = '| Yo | Tú |\n|---|---|\n| hablo | hablas |\n| como | comes |';
     expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | |\n| como | comes | |'), contains('"Él" is empty'));

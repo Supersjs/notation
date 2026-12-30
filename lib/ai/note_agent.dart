@@ -664,7 +664,13 @@ String? withinLine(String note, String find, String to) {
 /// What to say when the new title [title] is what the heading at the top of [note] says already, and [request] is about the title.
 String sameAsHeading(String request, String note, Object? title) {
   final top = note.split('\n').where((l) => l.trim().isNotEmpty).firstOrNull ?? '';
-  if (title is! String || !top.startsWith('#') || _bareTitle(top) != _bareTitle(title) || !RegExp(r'\b(?:title|heading|titel|\u00fcberschrift|titre|t\u00edtulo|titolo)\b', caseSensitive: false).hasMatch(request)) return '';
+  if (title is! String || !top.startsWith('#') || !RegExp(r'\b(?:title|heading|titel|\u00fcberschrift|titre|t\u00edtulo|titolo)\b', caseSensitive: false).hasMatch(request)) return '';
+  // (the title was put right, the heading that says nearly the same was not)
+  if (_bareTitle(top) != _bareTitle(title)) {
+    Set<String> words(String s) => {for (final w in RegExp(r'[\p{L}\d]{4,}', unicode: true).allMatches(s.toLowerCase())) w[0]!};
+    if (words(top).intersection(words(title)).isEmpty) return '';
+    return '\nThe heading at the top of the note still reads "${top.trim()}". That is the title the user sees in the note: put it right as well with note.replaceText, before you answer, unless the user wants it to stay.';
+  }
   return '\nThat is the very text of the heading at the top of the note, "${top.trim()}". If the user says that something in it is wrong, the heading still has it: put it right there with note.replaceText, and give the note the same title without it, before you answer.';
 }
 
