@@ -320,6 +320,14 @@ void main() {
     expect(asksIfStillTrue('What is still to do today?'), isFalse);
     expect(letsGo('Nach dem Füllen muss man noch das Volumen ablesen.'), isFalse);
     expect(letsGo('I do not need the part about joins.'), isTrue);
+    for (final m in ['Put the first one in the critique, but in your own words shorter.', 'Bitte ergänze einen Punkt bei den Terminen.', 'Ajoute un exemple au conditionnel.']) {
+      expect(onlyPutsIn(m), isTrue, reason: m);
+    }
+    for (final m in ['Put a better word in place of this one.', 'Add the sums and delete the old ones.', 'Schreib den Satz um.', 'Tidy up the list.', 'Put only the first one there.']) {
+      expect(onlyPutsIn(m), isFalse, reason: m);
+    }
+    expect(resemblesOne('- too strict (the murderer at the door)', ['- ignores outcomes, even horrible.']), isFalse);
+    expect(resemblesOne('2. Dracula (Stoker)', ['1. Dracula']), isTrue);
     const periods = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 100 | 2.0 |'), '| 50 | 1.4 |');
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 50 | 1.4 |'), isNull);
@@ -354,6 +362,12 @@ void main() {
       expect(tellsFact(m), isFalse, reason: m);
     }
     expect(disagrees('I do not agree with the second line, delete it and write that lying can be right.'), isFalse);
+    for (final m in ['Noch ein Fehler: der Faden dehnt sich.', 'One more reason: it is cheaper.', 'Encore une date : 1804, Napoléon empereur']) {
+      expect(asksForChange(m), isTrue, reason: m);
+    }
+    for (final m in ['Noch eine Frage: warum ist das so', 'One more thing: thank you', 'Another example', 'Noch ein Fehler: ist das wahr?']) {
+      expect(asksForChange(m), isFalse, reason: m);
+    }
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

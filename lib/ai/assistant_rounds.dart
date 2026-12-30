@@ -872,6 +872,13 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.deleteText' && call.args['section'] == true && !letsGo(turn.request) && (done.add('keep section') || done.add('keep section 2'))) {
       return not(null, '${call.name}: nothing was deleted. The user did not ask for a section to be deleted, and its lines would be lost. Change only what they want: note.insertText adds a line at its place, note.replaceText changes one.');
     }
+    // (nor for a line of theirs, when something was only to be put in and is; what was put in itself, or stands elsewhere now, may go)
+    if (tool.name == 'note.deleteText' && call.args['section'] != true && onlyPutsIn(turn.request)) {
+      final put = [for (final m in made) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
+      if (put.isNotEmpty && !resemblesOne('${call.args['text'] ?? ''}', put) && (done.add('keep line') || done.add('keep line 2'))) {
+        return not(null, '${call.name}: nothing was deleted. The user wants something put into the note and did not ask for this line to go. What you added is in the note: say so, and leave the rest as it is.');
+      }
+    }
     if (const {'note.insertText', 'note.deleteText', 'note.replaceText'}.contains(tool.name) && made.isEmpty && tools.any((t) => t.name == 'note.moveText')) {
       if (_toMove(turn.request) case final text? when done.add('to move') || done.add('to move 2')) {
         return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');

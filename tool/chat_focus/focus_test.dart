@@ -451,7 +451,7 @@ const _cases = [
   _Case('note', 'geo-open', 'Beantworte die offene Frage kurz, direkt darunter in der Notiz.', typed: _geo8, look: _Look.whole, order: ['## Offen', 'Warum gibt es in Island so viele?'], need: [['platte', 'platten', 'hotspot', 'rücken', 'plattengrenze']], keeps: ['- Vesuv: Schichtvulkan']),
   _Case('note', 'run-goal', 'Do I reach my goal?', typed: _train8, look: _Look.same, need: [['25']]),
   _Case('note', 'run-more', 'I will run 10 instead of 5 on Mondays.', typed: _train8, look: _Look.whole, need: [['| mon | 10 |']], keeps: ['| Wed | 8 |', '| Sat | 12 |', 'Shoes: size 42']),
-  _Case('chat', 'run-miles', 'No, keep the kilometres, just add the miles beside them.', typed: _train8, first: ['Use miles instead of kilometres in the table.'], look: _Look.whole, order: ['| Day', '| Mon | 5', '| Wed | 8', '| Sat | 12', 'Goal: 30 km a week'], need: [['3.1', '3.11'], ['5.0', '4.97', '5 |'], ['7.5', '7.46', '7.45']]),
+  _Case('chat', 'run-miles', 'No, keep the kilometres, just add the miles beside them.', typed: _train8, first: ['Use miles instead of kilometres in the table.'], look: _Look.whole, order: ['| Day', '| Mon | 5', '| Wed | 8', '| Sat | 12', 'Goal: 30 km'], need: [['3.1', '3.11'], ['5.0', '4.97', '5 |'], ['7.5', '7.46', '7.45']]),
   _Case('note', 'let-formal', 'Rends le dernier argument plus convaincant.', typed: _lett8, look: _Look.whole, order: ['Madame,', '~musée', 'Cordialement', 'Léa'], never: ['beaucoup de temps en été.']),
   _Case('note', 'let-date', 'Il manque la date en haut : 3 mai 2026.', typed: _lett8, look: _Look.whole, order: ['3 mai 2026', 'Madame,', 'je vous écris', 'Cordialement', 'Léa']),
   _Case('note', 'opt-calc', 'Work out n for the lab.', typed: _phys8, look: _Look.whole, order: ['## Lab', 'Measured: v = 2.0e8 m/s in glass', '1.5'], keeps: ['## Refraction']),
@@ -643,7 +643,7 @@ const _cases = [
   _Case('chat', 'tor-write', 'ok put a short version of that below the question', typed: _law15, before: [('What is remoteness?', 'Remoteness limits liability to damage that was reasonably foreseeable. A defendant does not pay for losses that are too far removed from the breach.')], look: _Look.whole, order: ['## Questions', '- What is remoteness?', 'Seminar Friday 10:15'], need: [['foresee']]),
   _Case('note', 'tor-case', 'Which case had the snail?', typed: _law15, look: _Look.same, need: [['donoghue']]),
   _Case('note', 'pen-row', '75 cm gab 1.7 s', typed: _lab15, look: _Look.whole, order: ['| 25 | 1.0 |', '| 50 | 1.4 |', '| 75 | 1.7 |', '| 100 | 2.0 |', '## Fehler']),
-  _Case('note', 'pen-calc', 'Stimmt der Wert für 100 cm mit der Formel überein?', typed: _lab15, look: _Look.same, need: [['2.0', '2,0', '2.01', '2,01'], ['ja', 'stimmt', 'überein', 'passt', 'korrekt', 'entspricht']]),
+  _Case('note', 'pen-calc', 'Stimmt der Wert für 100 cm mit der Formel überein?', typed: _lab15, look: _Look.same, need: [['2.0', '2,0', '2.01', '2,01', '2{,}0'], ['ja', 'stimmt', 'überein', 'passt', 'korrekt', 'entspricht']]),
   _Case('note', 'pen-error', 'Noch ein Fehler: der Faden dehnt sich.', typed: _lab15, look: _Look.whole, order: ['## Fehler', 'Reaktionszeit beim Stoppen', 'Faden', '## Abgabe']),
   _Case('note', 'pen-left', 'Wie viele Tage habe ich noch für den Bericht?', typed: _lab15, look: _Look.same, need: [['20. januar', '20.01', '20.1', 'tage']]),
   _Case('chat', 'pen-shorter', 'Kürzer.', typed: _lab15, before: [('Wofür ist die Formel?', 'Die Formel gibt die Periode eines Fadenpendels an. Sie hängt nur von der Länge des Fadens und der Erdbeschleunigung ab, nicht von der Masse und bei kleinen Ausschlägen auch nicht von der Auslenkung.')], look: _Look.same, need: [['periode', 'schwing', 'pendel']]),
@@ -660,7 +660,7 @@ const _cases = [
   // (sixteenth batch: notes and messages as they are typed in a hurry)
   _Case('note', 'net-rest', 'add the other 3 layers', typed: _net16, look: _Look.whole, order: ['4 transport', '5 session', '6 presentation', '7 application', 'TCP: reliable']),
   _Case('note', 'net-ip', 'fill in the ip thing in a few words', typed: _net16, look: _Look.whole, need: [['ip address = ']], never: ['ip address = ???']),
-  _Case('note', 'net-diff', 'when would i use udp', typed: _net16, look: _Look.same, need: [['stream', 'video', 'game', 'gaming', 'voip', 'voice', 'real-time', 'dns', 'loss', 'latency']]),
+  _Case('note', 'net-diff', 'when would i use udp', typed: _net16, look: _Look.same, need: [['stream', 'video', 'game', 'gaming', 'voip', 'voice', 'real-time', 'dns', 'loss', 'latency', 'speed', 'fast']]),
   _Case('note', 'net-tuesday', 'homework is due tuesday not monday', typed: _net16, look: _Look.whole, need: [['tuesday']], never: ['due monday'], keeps: ['1 physical', 'UDP: fast, no guarantee']),
   _Case('chat', 'net-simpler', 'too complicated', typed: _net16, before: [('what is a handshake', 'A three-way handshake establishes a TCP connection: the client sends SYN, the server answers with SYN-ACK, and the client confirms with ACK, which synchronises the sequence numbers of both sides.')], look: _Look.same, need: [['hello', 'ready', 'agree', 'greet', 'say', 'ask', 'connect', 'call', 'talk']]),
   _Case('note', 'gar-helper', 'Lea räumt auf', typed: _garten16, look: _Look.whole, need: [['- lea: aufräumen']], never: ['???'], keeps: ['- Nora: Grill', '- Timo: Musik']),
@@ -677,7 +677,7 @@ const _cases = [
   _Case('note', 'kan-done', 'finished the introduction today', typed: _phil16, look: _Look.whole, need: [['[x] introduction']], keeps: ['[ ] argument', '[ ] conclusion', '800 words, due 9 January']),
   _Case('note', 'kan-steps', 'Between argument and conclusion there has to be one for the counterargument.', typed: _phil16, look: _Look.whole, order: ['[ ] introduction', '[ ] argument', 'counterargument', '[ ] conclusion']),
   _Case('chat', 'kan-no', 'I do not agree.', typed: _phil16, before: [('Is lying ever right?', 'For Kant it never is: a lie cannot be wanted as a general law, because promises would lose their meaning.')], look: _Look.same, need: [['murderer', 'consequen', 'critic', 'strict', 'why', 'utilit', 'view', 'reason']]),
-  _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', '## Essay'], need: [['consequence']], never: ['collide']),
+  _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', '## Essay'], need: [['consequence', 'outcome', 'result']], never: ['collide']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

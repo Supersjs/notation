@@ -8,6 +8,11 @@ library;
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
   if (goesOn(request)) return false;
+  // ("Noch ein Fehler: der Faden dehnt sich.": it goes on with a list of the note. A question, or something said about the chat, does not)
+  if (!request.contains('?') &&
+      RegExp(r'^\W*(?:(?:and|und|et|y|e|oh|ah|ok) )?(?:one more|another|noch eine?n?|encore une?|une? autre|otr[oa]|un.?altr[oa])\s+(?!(?:question|thing|idea|problem|request|frage|sache|idee|problem|bitte|chose|id\u00e9e|probl\u00e8me|pregunta|cosa|idea|problema|domanda|time|try|mal|versuch)\b)[\p{L}-]+(?: [\p{L}-]+)?\s*:\s*\S', caseSensitive: false, unicode: true).hasMatch(request)) {
+    return true;
+  }
   // ("Group the plants by how often they need water." The same as a question is about the words, and may be answered)
   if (!request.contains('?') && RegExp(r'^(?:(?:please|now|then) )*(?:re)?group (?:the|my|these|those|all) [\w ]{2,60} (?:by|into|under|according to)\b').hasMatch(_words(_plain(request)).join(' '))) return true;
   // ("Mach aus dem, was noch beiliegen muss, Aufgaben.")
@@ -426,6 +431,20 @@ String? rowBefore(String note, String text, Object? after) {
 /// Whether [request] may cost the note a section: something is to go, to be put elsewhere or together, or to be written anew.
 bool letsGo(String request) => RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|cut|rid|without|out|away|clear\w*|empty|merg\w*|combin\w*|join\w*|together|replac\w*|instead|mov\w*|put|reorder\w*|rearrang\w*|sort\w*|order\w*|swap\w*|clean\w*|tidy|short\w*|summar\w*|rewrit\w*|redo|restructur\w*|turn|convert|not need\w*|don t need|no longer|losch\w*|loesch\w*|entfern\w*|streich\w*|weg|raus|ohne|leer\w*|zusammen\w*|ersetz\w*|statt\w*|verschieb\w*|stell\w*|sortier\w*|ordne\w*|tausch\w*|aufraum\w*|raum\w*|kurz\w*|kuerz\w*|umschreib\w*|brauch\w*|supprim\w*|enlev\w*|retir\w*|sans|fusionn\w*|regroup\w*|remplac\w*|deplac\w*|mets|tri\w*|range\w*|nettoi\w*|raccourc\w*|resum\w*|borr\w*|elimin\w*|quit\w*|sin|junt\w*|combina\w*|reemplaz\w*|muev\w*|pon|orden\w*|limpi\w*|acort\w*|cancell\w*|togli\w*|senza|unisc\w*|sostitu\w*|spost\w*|metti|riordin\w*|pulisc\w*|accorci\w*)\b')
     .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] only wants something put into the note ("Put the first one in the critique, but shorter"): no line of it has to go for that.
+bool onlyPutsIn(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return RegExp(r'^(?:(?:please|bitte|ok|okay|and|und|et|y|e|now|jetzt|can you|could you|kannst du|also|then|dann) )*(?:add|put|write|insert|note|include|append|fuge?|fueg\w*|erganz\w*|ergaenz\w*|schreib\w*|setz\w*|notier\w*|ajout\w*|mets|ecris|insere\w*|anad\w*|agreg\w*|pon|escrib\w*|aggiung\w*|metti|scrivi|inserisc\w*)\b').hasMatch(said) &&
+      !RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|rid|out|away|replac\w*|instead|mov\w*|swap\w*|rewrit\w*|only|merg\w*|combin\w*|together|losch\w*|loesch\w*|entfern\w*|streich\w*|weg|raus|ersetz\w*|statt\w*|verschieb\w*|tausch\w*|nur|zusammen\w*|um|supprim\w*|enlev\w*|remplac\w*|deplac\w*|seulement|place|lieu|borr\w*|elimin\w*|quit\w*|reemplaz\w*|muev\w*|solo|lugar|cancell\w*|togli\w*|sostitu\w*|spost\w*|posto)\b').hasMatch(said);
+}
+
+/// Whether the line [text] says about the same as one of the texts [written]: half of its words are in it.
+bool resemblesOne(String text, Iterable<String> written) {
+  final own = _words(_plain(text)).where((w) => w.length > 2).toSet();
+  if (own.isEmpty) return true;
+  return written.any((w) => own.intersection(_words(_plain(w)).toSet()).length * 2 >= own.length);
+}
 
 /// Whether [request] names the end of the note as the place.
 bool namesEnd(String request) => RegExp(r'\b(?:end|bottom|last|below|ende|schluss|unten|zuletzt|fin|bas|final|abajo|fine|fondo|basso)\b').hasMatch(_words(_plain(request)).join(' '));
