@@ -445,6 +445,43 @@ String misquoted(String note, Object? text) {
   return '';
 }
 
+/// Whether writing [to] in the place of the step [from] swallows it: "Graisser la po\u00eale avant de cuire" for "4. Cuire". What comes
+/// before a step is one of its own.
+bool swallowsStep(String request, String from, String to) {
+  final step = _words(_plain(from.trim().replaceFirst(RegExp(r'^(?:[-*+]|\d+[.)])\s+'), ''))).join(' '), put = _words(_plain(to)).join(' ');
+  if (step.isEmpty || from.trim().contains('\n') || to.trim().contains('\n')) return false;
+  final before = RegExp('\\b(?:before|avant (?:de |d |la |le |les )?|bevor|vor (?:dem |der |den )?|antes de(?:l)?|prima di|prima del(?:la)?) ?(?:you |du |man |the |on )?${RegExp.escape(step)}\\b');
+  return before.hasMatch(put) && before.hasMatch(_words(_plain(request)).join(' '));
+}
+
+/// Whether [to] loses the number of the rule [from] though [request] changes it for one case only ("Yes, but only at the weekend until 11").
+bool losesRule(String request, String from, String to) {
+  if (!yesBut(request) || !RegExp(r'\b(?:only|just|nur|seulement|uniquement|que|solo|solamente|soltanto)\b').hasMatch(_words(_plain(request)).join(' '))) return false;
+  final number = RegExp(r'\d+'), was = {for (final m in number.allMatches(from)) m[0]!}, now = {for (final m in number.allMatches(to)) m[0]!};
+  return was.isNotEmpty && now.isNotEmpty && was.intersection(now).isEmpty;
+}
+
+/// The one of the texts [added] in this request that says already what [to] adds to the line [from] ("Mitochondrien haben eine
+/// Doppelmembran." and then ", Doppelmembran"). Null when there is none.
+String? saidAlready(List<String> added, String from, String to) {
+  Set<String> of(String s) => {for (final w in _words(_plain(s))) if (w.length > 3) w};
+  final more = of(to).difference(of(from));
+  if (more.isEmpty || !of(to).containsAll(of(from)) || to.trim().contains('\n')) return null;
+  return added.where((t) => !from.contains(t.trim()) && !t.trim().contains('\n') && of(t).containsAll(more) && of(t).intersection(of(from)).isNotEmpty).firstOrNull;
+}
+
+/// What to say when [put] was added below a point of [note] that was only to be filled in: "- personnification :" is still empty, while
+/// the points beside it have what they say behind the colon.
+String stillEmpty(String request, String note, Object? put) {
+  if (!RegExp(r'\b(?:fill\w*|complet\w*|finish|erganz\w*|ergaenz\w*|vervollstandig\w*|full\w* (?:\w+ ){0,6}aus|ausfull\w*|rempli\w*|rellen\w*|riempi\w*)\b').hasMatch(_words(_plain(request)).join(' '))) return '';
+  final first = '${put ?? ''}'.trim().split('\n').first.trim(), lines = [for (final l in note.split('\n')) l.trim()];
+  if (first.isEmpty) return '';
+  final at = lines.indexWhere((l) => l == first || l.endsWith(' $first'));
+  if (at < 1 || !RegExp(r'^[-*+] [^:]{2,60}:$').hasMatch(lines[at - 1])) return '';
+  if (!lines.any((l) => RegExp(r'^[-*+] [^:]{2,60}: ?\S').hasMatch(l) && l != lines[at])) return '';
+  return '\nThat stands on a line of its own now, and "${lines[at - 1]}" is still empty. Take your line out with note.deleteText, and write the text behind the colon with note.replaceText: "${lines[at - 1]} ...", like the points beside it.';
+}
+
 /// Whether [text], which is to be put into the note, is only the question [request] begins with ("what is a kernel" out of "what is a
 /// kernel, one line under the dim line"): its answer was wanted there.
 bool isTheQuestion(String request, Object? text) {

@@ -873,7 +873,7 @@ extension _Rounds on AssistantChat {
       return not(null, '${call.name}: nothing was deleted. The user did not ask for a section to be deleted, and its lines would be lost. Change only what they want: note.insertText adds a line at its place, note.replaceText changes one.');
     }
     // (what the user says to the assistant is written into the note as it stands: "L'examen a lieu en salle 5, finalement.")
-    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && tellsFact(turn.request)) {
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && (tellsFact(turn.request) || turn.request.trim().split(RegExp(r'\s+')).length > 7)) {
       String words(Object? t) => RegExp(r'[\p{L}\d]+', unicode: true).allMatches('${t ?? ''}'.toLowerCase()).map((m) => m[0]!).join(' ');
       if (words(turn.request) == words(call.args[tool.name == 'note.insertText' ? 'text' : 'replacement']) && done.add('own words')) {
         return not(null, '${call.name}: not done. That is word for word what the user said to you. Work out what it means for the note, and change that: put the new value into the line that has the old one, or write what is missing the way the lines beside it are written. If their very words are to stand in the note, call this again.');
@@ -996,6 +996,26 @@ extension _Rounds on AssistantChat {
       final find = '${call.args['find'] ?? call.args['text'] ?? ''}'.trim();
       if (find.length > 14 && !'${call.args['replacement'] ?? ''}'.contains(find) && _lastAdded.any((t) => t.contains(find)) && done.add('same for')) {
         return not(null, '${call.name}: not done yet. That is what your last answer put into the note, and it stays there. The user wants the same for something else now, besides it: leave it as it is, and add the new text at the place that is named now: "${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}".');
+      }
+    }
+    if (tool.name == 'note.replaceText') {
+      final from = '${call.args['find'] ?? ''}', to = '${call.args['replacement'] ?? ''}';
+      if (swallowsStep(turn.request, from, to) && (done.add('step') || done.add('step 2'))) {
+        return not(null, '${call.name}: not done. "${from.trim()}" is a step of its own and has to stay. What is done before it is a new step: put it in with note.insertText and "before": "${from.trim()}".');
+      }
+      if (losesRule(turn.request, from, to) && (done.add('rule') || done.add('rule 2'))) {
+        return not(null, '${call.name}: not done. The user wants this for one case only, and for all the others "${from.trim()}" still holds: it would be lost. Leave that line as it is, and add the exception to it or below it.');
+      }
+      final rest = restOfRange(turn.request, from, to);
+      if (rest.isNotEmpty && (done.add('range') || done.add('range 2'))) return not(null, '${call.name}: not done. ${rest.trim()}');
+      if (!wantsBoth(turn.request)) {
+        final since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+        String bare(Object? t) => '${t ?? ''}'.trim();
+        final gone = {for (final m in since) if (m.$1 == 'note.deleteText') bare(m.$2['text'])};
+        final twice = saidAlready([for (final m in since) if (m.$1 == 'note.insertText' && !gone.contains(bare(m.$2['text']))) bare(m.$2['text'])], from, to);
+        if (twice != null && done.add('said twice')) {
+          return not(null, '${call.name}: not done. You have added that to the note in this request already: "$twice". Once is enough. If it is better placed in this line, delete "$twice" first and then call this again. Otherwise you are done.');
+        }
       }
     }
     // (text was to be added, and a line of the person would go for it. Said once, in case that is meant)
@@ -1265,7 +1285,7 @@ extension _Rounds on AssistantChat {
     if (name == 'note.insertText' || name == 'note.moveText') {
       try {
         final note = '${(await agent.api.note())['text']}';
-        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}${name == 'note.insertText' ? answerApart(turn.request, [for (final m in messages.reversed) if (m.fromUser) m.text].skip(1).take(3), note, args['text']) : ''}';
+        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}${name == 'note.insertText' ? stillEmpty(turn.request, note, args['text']) : ''}${name == 'note.insertText' ? answerApart(turn.request, [for (final m in messages.reversed) if (m.fromUser) m.text].skip(1).take(3), note, args['text']) : ''}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }
