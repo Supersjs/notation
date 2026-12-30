@@ -590,7 +590,7 @@ extension _Rounds on AssistantChat {
         continue;
       }
       // (nothing at all came back, which happens now and then: asked once more, the same way)
-      if (calls.isEmpty && silent < 2 && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && !answer.steps.any((s) => !s.isNote)) {
+      if (calls.isEmpty && silent < 2 && split.text.trim().isEmpty && unseen.isEmpty && round + 1 < rounds && (!answer.steps.any((s) => !s.isNote) || _noChangeWorked(answer))) {
         silent++;
         answer.text = '';
         continue;
@@ -606,8 +606,10 @@ extension _Rounds on AssistantChat {
         }
         if (answer.text.isEmpty) {
           final worked = answer.steps.any((s) => !s.isNote);
-          answer.text = worked ? tr('Done.') : tr('The model gave no answer.');
-          answer.failed = !worked;
+          // (every change failed: that is not "Done")
+          final none = _noChangeWorked(answer);
+          answer.text = none ? tr('(Nothing was changed.)') : (worked ? tr('Done.') : tr('The model gave no answer.'));
+          answer.failed = none || !worked;
         }
         return false;
       }

@@ -234,6 +234,17 @@ void main() {
     expect(done, ['note.replaceText', 'note.deleteText']);
   });
 
+  test('a change that failed and nothing said after it is not "Done"', () async {
+    var asked = 0;
+    final model = _Model(answer: (prompt, _, _) async => asked++ == 0 ? const AiToolReply('', [AiToolCall('1', 'note_replaceText', {'find': 'x', 'replacement': 'y'})]) : const AiToolReply(''));
+    final chat = _chat(model, granted: const {ExtensionPermission.noteWrite}, tools: [
+      _tool('note.replaceText', (a) async => throw ExtensionError('This text is not in the note.'), permission: ExtensionPermission.noteWrite),
+    ]);
+    await chat.ask('Replace x by y in the note.');
+    expect(chat.messages.last.text, '(Nothing was changed.)');
+    expect(chat.messages.last.failed, isTrue);
+  });
+
   test('a model that asks for the same again and again gets no tools any more, and answers', () async {
     var n = 0;
     final model = _Model(answer: (prompt, _, _) async => prompt.user.contains(AiTexts.inCircles.standard) ? const AiToolReply('Here is what I know.') : AiToolReply('', [_c('${n++}', 'note.get', 'a')]));

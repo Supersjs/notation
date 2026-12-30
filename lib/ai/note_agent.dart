@@ -529,10 +529,9 @@ String namedElsewhere(String request, String note, String put) {
 List<String> wordsNotInTable(String text, List<String> written) {
   final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
   if (table == null || text.contains('|') || text.trim().contains('\n')) return const [];
-  const small = {'sind', 'ihre', 'ihr', 'sein', 'seine', 'eine', 'einen', 'einer', 'haben', 'wird', 'werden', 'auch', 'aber', 'oder', 'they', 'their', 'have', 'with', 'that', 'this', 'which', 'from', 'were', 'does', 'also', 'sont', 'leur', 'leurs', 'avec', 'dans', 'elle', 'elles', 'tienen', 'para', 'sono', 'hanno', 'della', 'loro'};
   return [
     for (final m in RegExp(r'\p{L}{4,}', unicode: true).allMatches(text))
-      if (m[0]!.toLowerCase() case final w when !small.contains(w) && !table.contains(w.length > 6 ? w.substring(0, w.length - 2) : w)) m[0]!,
+      if (m[0]!.toLowerCase() case final w when !_smallWords.contains(w) && !table.contains(w.length > 6 ? w.substring(0, w.length - 2) : w)) m[0]!,
   ];
 }
 
@@ -749,13 +748,16 @@ String _lostOnTheWay(List<String> gone, String text) {
   return '';
 }
 
+/// Words that say nothing by themselves, which a table made of sentences leaves out.
+const _smallWords = {'sind', 'ihre', 'ihr', 'sein', 'seine', 'eine', 'einen', 'einer', 'haben', 'wird', 'werden', 'auch', 'aber', 'oder', 'they', 'their', 'have', 'with', 'that', 'this', 'which', 'from', 'were', 'does', 'also', 'sont', 'leur', 'leurs', 'avec', 'dans', 'elle', 'elles', 'tienen', 'para', 'sono', 'hanno', 'della', 'loro', 'are', 'nicht', 'noch', 'dann', 'when', 'than', 'then', 'dieser', 'diese', 'dieses', 'jeder', 'jede', 'gibt', 'hatte', 'cette', 'esta', 'este', 'estan', 'questo', 'questa'};
+
 /// What to say when lines [from] were made into a table [to] and words of them are not in it: a column may be missing.
 String _lostInTable(String from, String to) {
   if (from.contains('|') || !RegExp(r'^\s*\|', multiLine: true).hasMatch(to)) return '';
   final there = to.toLowerCase();
   final lost = <String>{
     for (final m in RegExp(r'[\p{L}\d][\p{L}\d-]{3,}', unicode: true).allMatches(from))
-      if (!there.contains(m[0]!.toLowerCase().substring(0, m[0]!.length > 6 ? m[0]!.length - 2 : m[0]!.length))) m[0]!,
+      if (!_smallWords.contains(m[0]!.toLowerCase()) && !there.contains(m[0]!.toLowerCase().substring(0, m[0]!.length > 6 ? m[0]!.length - 2 : m[0]!.length))) m[0]!,
   };
   if (lost.isEmpty || lost.length > 12) return '';
   return '\nWords of the lines you replaced that are not in the table: ${lost.join(', ')}. If one of them says something the lines were about, it is lost now: put it into the table (a column more, if it needs one) before you answer. The lines are gone, so "find" is the table now, all its rows as they are in the note.';
@@ -913,11 +915,19 @@ void _notItsNumber(String find, String to) {
 
 /// Fails when a sentence is to go after the regards of a letter ([after]), where the name stands: it belongs into the letter.
 void _notAfterRegards(String note, String after, String text) {
-  if (!RegExp(r'^\W*(?:(?:mit )?(?:freundliche[nr]?|beste[nr]?|liebe[nr]?|viele[nr]?|herzliche[nr]?) gr(?:\u00fc|ue)(?:\u00df|ss)en?|hochachtungsvoll|(?:kind|best|warm) (?:regards|wishes)|regards|(?:yours )?sincerely|yours (?:truly|faithfully)|cordialement|bien \u00e0 vous|sinc\u00e8res salutations|atentamente|un cordial saludo|saludos(?: cordiales)?|cordiali saluti|distinti saluti)\W*$', caseSensitive: false).hasMatch(after.trim())) return;
-  if (!RegExp(r'[.!?]\W*$').hasMatch(text.trim()) || RegExp(r'^\W*p\.?\s?s\b', caseSensitive: false).hasMatch(text)) return;
-  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.indexWhere((l) => _wordsOf(l) == _wordsOf(after));
+  final regards = RegExp(r'^\W*(?:(?:mit )?(?:freundliche[nr]?|beste[nr]?|liebe[nr]?|viele[nr]?|herzliche[nr]?) gr(?:\u00fc|ue)(?:\u00df|ss)en?|hochachtungsvoll|(?:kind|best|warm) (?:regards|wishes)|regards|(?:yours )?sincerely|yours (?:truly|faithfully)|cordialement|bien \u00e0 vous|sinc\u00e8res salutations|atentamente|un cordial saludo|saludos(?: cordiales)?|cordiali saluti|distinti saluti)\W*$', caseSensitive: false);
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  var line = after;
+  if (after.trim().isEmpty) {
+    // (what the writer says of themselves, below everything: it belongs into the letter too)
+    if (!lines.any((l) => RegExp(r'^(?:sehr geehrte|liebe[rs]?\b|guten tag|hallo\b|dear\b|cher\b|ch\u00e8re\b|madame|monsieur|estimad[oa]|querid[oa]|gentile|egregio|car[oa]\b)', caseSensitive: false).hasMatch(l)) || !RegExp(r'\b(?:I|ich|je|mein|meine|my|mon|ma|mi|mis|tengo|puedo|ho|posso|sono)\b', caseSensitive: false).hasMatch(text)) return;
+    line = lines.where(regards.hasMatch).firstOrNull ?? '';
+  }
+  if (!regards.hasMatch(line.trim())) return;
+  if (text.trim().contains('\n') || !RegExp(r'[.!?]\W*$').hasMatch(text.trim()) || RegExp(r'^\W*p\.?\s?s\b', caseSensitive: false).hasMatch(text)) return;
+  final at = lines.indexWhere((l) => _wordsOf(l) == _wordsOf(line));
   if (at < 1) return;
-  throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(after)}), 'Nothing was added: "${after.trim()}" are the regards at the end of a letter, and the name stands below them. A sentence of the letter goes above: call note.insertText with "after": "${_shortened(lines[at - 1].split(RegExp(r'(?<=[.!?]) ')).last)}".');
+  throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(line)}), 'Nothing was added: "${line.trim()}" are the regards at the end of a letter, and the name stands below them. A sentence of the letter goes above: call note.insertText with "after": "${_shortened(lines[at - 1].split(RegExp(r'(?<=[.!?]) ')).last)}". If it is not for the letter, call this again with "twice": true.');
 }
 
 /// A line of [note] that was left open ("la cuisine = ?") and that a line of [text] fills in, with that line: it is to take its place.
@@ -1118,7 +1128,7 @@ final agentTools = <AgentTool>[
         }
       }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
-      if (args['twice'] != true && after is String) _notAfterRegards(await _noteText(api), after, text);
+      if (args['twice'] != true && (after is String || !named && at != 'start')) _notAfterRegards(await _noteText(api), after is String ? after : '', text);
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
       final head = !named && at == 'start' ? _headOfList(await _noteText(api), text) : null;
       final goesOn = named || at == 'start' ? null : _numberBefore(await _noteText(api), text);
