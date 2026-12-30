@@ -720,6 +720,21 @@ String headingLost(String request, String note, Iterable<(String, Map<String, Ob
   return '';
 }
 
+/// What to say when [text], the answer to one of the questions [asked] in the chat, stands apart from that question, which is in [note].
+String answerApart(String request, Iterable<String> asked, String note, Object? text) {
+  if (text is! String || text.trim().isEmpty || !RegExp(r'\b(?:answer|antwort|r\u00e9ponse|respuesta|risposta)\b', caseSensitive: false).hasMatch(request) || namesEnd(request)) return '';
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  final own = _wordsOf(text.trim().split('\n').first);
+  for (final q in asked) {
+    if (!q.contains('?') || _wordsOf(q).split(' ').length < 3) continue;
+    final at = lines.indexWhere((l) => _wordsOf(l) == _wordsOf(q));
+    if (at < 0) continue;
+    if (own.isEmpty || lines.skip(at).take(2).any((l) => _wordsOf(l).contains(own))) return '';
+    return '\nThe question it answers is in the note: "${lines[at]}". The answer belongs right below it. Move it there now, before you answer: note.moveText with the text you added and "after": "${lines[at]}".';
+  }
+  return '';
+}
+
 /// What to say when something that is no heading was put above the title at the top of [note].
 String aboveTitle(String note) {
   final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];

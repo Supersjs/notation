@@ -1224,7 +1224,7 @@ extension _Rounds on AssistantChat {
     if (name == 'note.insertText' || name == 'note.moveText') {
       try {
         final note = '${(await agent.api.note())['text']}';
-        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}';
+        final hint = '${headingLost(turn.request, note, before)}${args['at'] == 'start' ? aboveTitle(note) : ''}${name == 'note.insertText' ? answerApart(turn.request, [for (final m in messages.reversed) if (m.fromUser) m.text].skip(1).take(3), note, args['text']) : ''}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }

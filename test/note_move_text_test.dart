@@ -126,6 +126,10 @@ void main() {
     expect(likeCase('kids', 'Kids', 'Pupils'), 'pupils');
     expect(likeCase('Kids', 'kids', 'pupils'), 'Pupils');
     expect(likeCase('kids', 'kids', 'Pupils'), 'Pupils');
+    const seminar = 'questions\nis it the same in every culture?\nmy presentation: 21 Jan\nSecure attachment is common.';
+    expect(answerApart('ok note that as an answer', ['is it the same in every culture?'], seminar, 'Secure attachment is common.'), contains('"is it the same in every culture?"'));
+    expect(answerApart('ok note that as an answer', ['is it the same in every culture?'], 'is it the same in every culture?\nSecure attachment is common.\nmy presentation', 'Secure attachment is common.'), isEmpty);
+    expect(answerApart('note that at the end', ['is it the same in every culture?'], seminar, 'Secure attachment is common.'), isEmpty);
     const recipe = 'Pour 8 personnes\n- 250 g de farine\n- 4 œufs\n- 1/2 l de lait\n- sel\n1. Mélanger';
     expect(portionsChanged('Pour 4 personnes', 'Pour 8 personnes', recipe), allOf(contains('"- 250 g de farine"'), contains('"- 4 œufs"'), contains('"- 1/2 l de lait"'), isNot(contains('Mélanger'))));
     expect(portionsChanged('Pour 4 personnes\n- 250 g de farine', 'Pour 8 personnes\n- 500 g de farine', 'Pour 8 personnes\n- 500 g de farine\n- sel'), isEmpty);

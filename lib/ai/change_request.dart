@@ -441,6 +441,17 @@ bool onlyPutsIn(String request) {
       !RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|rid|out|away|replac\w*|instead|mov\w*|swap\w*|rewrit\w*|only|merg\w*|combin\w*|together|losch\w*|loesch\w*|entfern\w*|streich\w*|weg|raus|ersetz\w*|statt\w*|verschieb\w*|tausch\w*|nur|zusammen\w*|um|supprim\w*|enlev\w*|remplac\w*|deplac\w*|seulement|place|lieu|borr\w*|elimin\w*|quit\w*|reemplaz\w*|muev\w*|solo|lugar|cancell\w*|togli\w*|sostitu\w*|spost\w*|posto)\b').hasMatch(said);
 }
 
+/// Whether [request] only says that the last answer was not understood ("dont get it", "Das verstehe ich nicht").
+bool notUnderstood(String request) => _words(request).length <= 9 && RegExp(r'^(?:(?:sorry|hm|hmm|ok|but|aber|mais|pero|ma|no|nein|non|still|leider) )*(?:(?:i )?(?:still )?(?:do not|don t|dont|didn t|didnt|did not|can t|cant) (?:really |quite )?(?:get|understand|follow)(?: (?:it|that|this|you))?|(?:i m |i am )?(?:lost|confused)|huh|what does that mean|(?:das )?(?:verstehe?|versteh|kapiere?|check) ich (?:das )?(?:nicht|immer noch nicht)(?: ganz)?|ich (?:verstehe?|versteh|kapiere?|check) (?:das |es )?(?:nicht|immer noch nicht)(?: ganz)?|je (?:ne )?comprends (?:toujours )?pas(?: bien)?|j ai pas compris|je n ai pas compris|no (?:lo )?entiendo(?: nada)?|no lo he entendido|non (?:ho capito|capisco|l ho capito))(?: (?:sorry|yet|at all|really))?$')
+    .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] says that the user has done or knows what was just suggested ("Eso ya lo hice el a\u00f1o pasado"): something else is wanted.
+bool hadThat(String request) => !request.contains('?') && _words(request).length <= 12 && RegExp(r'^(?:(?:hm|no|sorry|but|nein|aber|non|mais|pero|ma) )*(?:i (?:ve |have )?already (?:did|done|know|knew|saw|seen|read|tried|been|had|visited) (?:that|it|this|there|those|them)\b|(?:that|this) (?:one )?i (?:ve |have )?already\b|(?:i ve|i have) (?:done|seen|read|tried) (?:that|it|this|those) (?:one )?already|(?:das|den|die|dort|da|es) (?:hab|habe|kenne|kenn|war|weiss) ich (?:schon|bereits)\b|ich (?:hab|habe|kenne|kenn|war|weiss) (?:das|den|die|dort|da|es) (?:schon|bereits)\b|(?:ca )?je l ai deja\b|(?:ca )?j ai deja (?:fait|vu|lu) (?:ca|cela)|je (?:le |la |les )?connais deja|(?:eso |ese |esa )?ya (?:lo|la|los|las) (?:hice|he|vi|conozco|lei|se)\b|(?:quello |questo )?l ho gia\b|(?:lo |la )conosco gia)')
+    .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] is a short question that goes on with the last one ("Und im Plural?", "And for Mars?").
+bool goesFurther(String request) => request.contains('?') && _words(request).length <= 7 && RegExp(r'^(?:and|und|et|y|e|what about|how about|was ist mit|que tal|or|oder|ou|o)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [request] says that something is missing or was forgotten ("voir fehlt noch"): it is to be put in, and nothing has to go for it.
 bool saysMissing(String request) => !request.contains('?') && !letsGo(request) &&
     RegExp(r'\b(?:missing|forgot|forgotten|left out|fehlt|fehlen|vergessen|manque\w*|oublie\w*|falta|faltan|olvid\w*|manca|mancano|dimenticat\w*)\b').hasMatch(_words(_plain(request)).join(' '));

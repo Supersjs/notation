@@ -378,6 +378,20 @@ void main() {
     for (final m in ['Noch eine Frage: warum ist das so', 'One more thing: thank you', 'Another example', 'Noch ein Fehler: ist das wahr?']) {
       expect(asksForChange(m), isFalse, reason: m);
     }
+    for (final m in ['dont get it', 'I still don’t understand that', 'Das verstehe ich nicht.', 'Je ne comprends pas', 'No lo entiendo', 'Non ho capito']) {
+      expect(notUnderstood(m), isTrue, reason: m);
+    }
+    for (final m in ['I do not understand the second line, write it simpler', 'Mark what I did not understand']) {
+      expect(notUnderstood(m), isFalse, reason: m);
+    }
+    for (final m in ['Eso ya lo hice el año pasado.', 'I already know that one', 'Das kenne ich schon', 'Je l’ai déjà vu']) {
+      expect(hadThat(m), isTrue, reason: m);
+    }
+    for (final m in ['I already did the chapter on joins', 'Ya tengo el cargador.', 'Did I already do that?']) {
+      expect(hadThat(m), isFalse, reason: m);
+    }
+    expect(goesFurther('Und im Plural?'), isTrue);
+    expect(goesFurther('Is it the same in the plural?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
