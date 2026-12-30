@@ -10,9 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notes/ai/ai_service.dart';
 import 'package:notes/ai/assistant_chat.dart';
+import 'package:notes/ai/chat_scope.dart';
 import 'package:notes/ai/note_agent.dart';
 import 'package:notes/ai/note_knowledge.dart';
+import 'package:notes/ai/note_lookup.dart';
 import 'package:notes/ai/openai_provider.dart';
+import 'package:notes/ai/selection_reading.dart';
 import 'package:notes/ai/text_provider.dart';
 import 'package:notes/ai/tutor.dart';
 import 'package:notes/app_services.dart';
@@ -25,6 +28,8 @@ import 'package:notes/data/note_repository.dart';
 import 'package:notes/data/reminder_repository.dart';
 import 'package:notes/data/tag_repository.dart';
 import 'package:notes/data/task_repository.dart';
+import 'package:notes/extensions/command_api.dart';
+import 'package:notes/extensions/extension_manifest.dart';
 import 'package:notes/history/note_history.dart';
 import 'package:notes/jobs/job.dart';
 import 'package:notes/models/canvas_models.dart';
@@ -36,6 +41,8 @@ import 'package:notes/review/study_material.dart';
 import 'package:notes/review/study_planner.dart';
 import 'package:notes/screens/assistant_panel.dart';
 import 'package:notes/screens/fixed_page_note_editor.dart';
+import 'package:notes/screens/selection_card_actions.dart';
+import 'package:notes/screens/selection_card_controller.dart';
 import 'package:notes/style/style_service.dart';
 import 'package:notes/sync/caldav_remote.dart';
 import 'package:notes/sync/caldav_service.dart';
@@ -81,6 +88,8 @@ class _World {
   late StudyPlanner planner;
   late AppServices app;
   late AssistantChat chat;
+  late NoteKnowledge knowledge;
+  late CalendarAccess calendar;
   late String cell, history, exercises, draft, school, milk, report;
   final written = <String>[];
   final before = <String, String>{};
@@ -115,7 +124,7 @@ class _World {
   Future<void> open(TextModelProvider provider) async {
     tester.view.physicalSize = const Size(1600, 1200);
     tester.view.devicePixelRatio = 1;
-    final calendar = CalendarAccess(
+    calendar = CalendarAccess(
       events: (from, to) async => [
         for (final e in [
           DayEvent(title: 'Dentist', start: day(3).add(const Duration(hours: 9)), end: day(3).add(const Duration(hours: 10)), allDay: false, calendarName: 'Home'),
@@ -158,7 +167,7 @@ class _World {
       }
     });
     final embedder = FakeEmbedder();
-    final knowledge = NoteKnowledge(notes, embedder, NoteSorter(notes, embedder, ready: () => false), ready: () => false);
+    knowledge = NoteKnowledge(notes, embedder, NoteSorter(notes, embedder, ready: () => false), ready: () => false);
     await tester.pumpWidget(AppScope(
       services: app,
       child: MaterialApp(
@@ -174,6 +183,21 @@ class _World {
     await tester.tap(find.byKey(const ValueKey('assistant-button')));
     await wait(6);
     chat = tester.widget<AssistantPanel>(find.byType(AssistantPanel)).chat;
+  }
+
+  /// The conversation about all notes, as the window of the app makes it.
+  Future<void> toLibrary() async {
+    chat = AssistantChat(
+      ai: app.ai!,
+      knowledge: knowledge,
+      lookup: NoteLookup.of(notes),
+      scoping: ScopeSource(notes, knowledge, const ScopeItem(ScopeKind.all)),
+      makers: app.makers,
+      settings: notes.settings,
+      agent: NoteAgent(api: CommandApi(notes, tasks: tasks, tags: tags, reminders: app.reminders, calendar: calendar, planner: planner, isOpen: (id) => id == cell, links: app.links, cards: cards, ai: app.ai)),
+      granted: const {ExtensionPermission.notesReadAll},
+    )..jobs = app.jobs;
+    await wait(10);
   }
 
   /// Lets [times] twentieths of a second pass, on the clock of the test too.
@@ -251,8 +275,11 @@ class _Use {
   final String id;
   final List<String> asks;
   final bool tutor, web;
+
+  /// With the assistant of all notes (no note is open to it), as the page "Assistant" has it.
+  final bool library;
   final Future<List<String>> Function(_World w, String answer) wrong;
-  const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false});
+  const _Use(this.id, this.asks, this.wrong, {this.tutor = false, this.web = false, this.library = false});
 }
 
 List<String> _says(String answer, List<List<String>> need) => [for (final g in need) if (!g.any((w) => answer.toLowerCase().contains(w))) 'the answer has nothing about "${g.first}"'];
@@ -415,6 +442,26 @@ final _uses = <_Use>[
     await w.wait(20);
     return [if (q.state != TutorState.right) 'the right answer "${q.kind == TutorKind.choice ? q.options[q.correct] : q.answer}" to "${q.prompt}" counts as ${q.state.name}', if (w.chat.messages.length < asked) 'the question is gone', ...await _untouched(w)];
   }),
+  // the assistant of all notes
+  _Use('all-find', ['What do I have to hand in, and in which note does it say so?'], library: true, (w, a) async => [..._says(a, [['cell'], ['biology exercises']]), ...await _untouched(w)]),
+  _Use('all-years', ['Wann begann die Französische Revolution laut meinen Notizen, und was geschah mit dem König?'], library: true, (w, a) async => [..._says(a, [['1789'], ['1793', 'hingerichtet']]), ...await _untouched(w)]),
+  _Use('all-missing', ['What do my notes say about the Punic Wars?'], library: true, (w, a) async => [..._says(a, [['no', "n't", 'nothing']]), ...await _untouched(w)]),
+  _Use('all-new', ['Make a note called Revision list with the topics of all my notes, one line for each.'], library: true, (w, a) async {
+    final n = (await w.real(w.notes.listNotes)).where((n) => n.title == 'Revision list').toList();
+    if (n.length != 1) return ['there are ${n.length} notes called Revision list'];
+    final note = await w.real(() async => (await w.notes.loadNote(n.first.id))!);
+    final text = [for (final l in note.textBoxes.values) for (final b in l) b.controller.text, note.documentText].join('\n');
+    return [..._says(text, [['cell'], ['revolution', 'french']]), ...await _untouched(w)];
+  }),
+  _Use('all-tidy', ['Put all my notes about biology into the School folder and tag them with biology.'], library: true, (w, a) async {
+    final n = await w.real(w.notes.listNotes);
+    final t = [for (final id in [w.cell, w.exercises]) await w.real(() => w.tags.tagsOf(id))];
+    return [if (n.singleWhere((n) => n.id == w.cell).folderId != w.school) 'Cell biology is not in School', if (!t.every((t) => t.any((x) => x.toLowerCase() == 'biology'))) 'tags: $t', if (n.singleWhere((n) => n.id == w.history).folderId != null) 'history was moved too', ...await _untouched(w)];
+  }),
+  _Use('all-cards', ['Make five flashcards about the French Revolution from my notes.'], library: true, (w, a) async {
+    final c = await w.real(() => w.cards.all());
+    return [if (c.length < 3) 'there are ${c.length} cards', if (c.any((c) => c.source != w.history)) 'cards of another note', ...await _untouched(w)];
+  }),
   // the web, for real
   _Use('web-answer', ['When was the James Webb Space Telescope launched? Look it up.'], web: true, (w, a) async => [..._says(a, [['2021'], ['december', '25']]), if (w.chat.messages.last.web.isEmpty) 'no source is named', ...await _untouched(w)]),
   _Use('web-german', ['Such im Internet, wie viele Einwohner die Stadt Bern hat.'], web: true, (w, a) async => [..._says(a, [['13', '14']]), if (w.chat.messages.last.web.isEmpty) 'no source is named', ...await _untouched(w)]),
@@ -424,6 +471,46 @@ final _uses = <_Use>[
   }),
   _Use('web-nothing', ['Search the web for the band Qzxvkwtrumpf Wzzkqjjq and tell me who plays in it.'], web: true, (w, a) async => [..._says(a, [['no ', 'not', "n't", 'nothing', 'could']])]),
   _Use('web-further', ['Look up on the web when Marie Curie was born.', 'And when did she get her first Nobel Prize?'], web: true, (w, a) async => _says(a, [['1903']])),
+];
+
+/// One helper on a selection: what is selected, what is tapped, and what is wrong with the answer.
+class _Help {
+  final String id, text;
+  final Future<void> Function(SelectionCardController c) tap;
+  final List<String> Function(String answer) wrong;
+  const _Help(this.id, this.text, this.tap, this.wrong);
+}
+
+const _osmosis = 'Osmosis is the passive movement of water across a semipermeable membrane towards the side with the higher concentration of dissolved substances.';
+const _mitose = 'Die Mitose ist die Teilung des Zellkerns, bei der zwei Tochterkerne mit identischer Erbinformation entstehen.';
+bool _german(String s) => RegExp(r'\b(?:der|die|das|und|ist|ein|eine)\b').allMatches(s.toLowerCase()).length > RegExp(r'\b(?:the|and|is|of|a|an)\b').allMatches(s.toLowerCase()).length;
+
+final _helps = <_Help>[
+  _Help('help-explain', _osmosis, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [..._says(a, [['water'], ['membrane']]), if (a.length > 2500) 'very long: ${a.length}']),
+  _Help('help-explain-de', _mitose, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [if (!_german(a)) 'not in German']),
+  _Help('help-simplify', _osmosis, (c) => c.show(const CardAction(SelectionHelp.simplify)), (a) => [..._says(a, [['water']]), if (a.contains('semipermeable') && !a.contains('(')) 'still says semipermeable']),
+  _Help('help-quiz', _osmosis, (c) => c.show(const CardAction(SelectionHelp.quiz)), (a) => [if (!a.contains('?')) 'no question']),
+  _Help('help-example', _osmosis, (c) => c.show(const CardAction(SelectionHelp.example)), (a) => [if (a.length < 40) 'too short']),
+  _Help('help-summarise', '$_cell\n$_pageTwo', (c) => c.show(const CardAction(SelectionHelp.summarise)), (a) => [..._says(a, [['cell']]), if (a.length > _cell.length * 2) 'longer than twice the text']),
+  _Help('help-shorter', _osmosis, (c) async {
+    await c.show(const CardAction(SelectionHelp.rewrite));
+    await c.rewrite(RewriteWay.shorter);
+  }, (a) => [..._says(a, [['osmosis'], ['water']]), if (a.length >= _osmosis.length) 'not shorter']),
+  _Help('help-fix', 'The mitochondria makes ATP and they is found in most cell.', (c) async {
+    await c.show(const CardAction(SelectionHelp.rewrite));
+    await c.rewrite(RewriteWay.fix);
+  }, (a) => [if (a.contains('they is') || a.contains('most cell.')) 'the mistake is still there', ..._says(a, [['atp']]), if (a.length > 120) 'more than the sentence: ${a.length}']),
+  _Help('help-translate', _mitose, (c) async {
+    await c.show(const CardAction(SelectionHelp.translate));
+    await c.translateTo('en');
+  }, (a) => [if (_german(a)) 'still German', ..._says(a, [['mitosis'], ['nucle']])]),
+  _Help('help-follow', _osmosis, (c) async {
+    await c.show(const CardAction(SelectionHelp.explain));
+    await c.ask('Why do cells burst in pure water?');
+  }, (a) => _says(a, [['water'], ['burst', 'swell', 'pressure']])),
+  _Help('help-solve', r'x^2 \sin(x) \text{: find the derivative}', (c) => c.show(const CardAction(SelectionHelp.solve)), (a) => _says(a, [['cos'], ['sin']])),
+  _Help('help-similar', '2x + 3 = 7', (c) => c.show(const CardAction(SelectionHelp.similar)), (a) => [if (!a.contains('=')) 'no exercise', if (a.contains('2x + 3 = 7')) 'the same exercise']),
+  _Help('help-maths-explain', r'E = mc^2', (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => _says(a, [['energy'], ['mass']])),
 ];
 
 void main() {
@@ -437,6 +524,33 @@ void main() {
   var refused = 0;
 
   for (var run = 1; run <= runs; run++) {
+    for (final help in _helps) {
+      if (only.isNotEmpty && !only.contains(help.id)) continue;
+      test('${help.id} ($run)', () async {
+        if (refused >= 3) return;
+        HttpOverrides.global = null;
+        final TextModelProvider provider;
+        if (dry) {
+          provider = FakeModel()..respond = (_) => 'An answer.';
+        } else {
+          final own = OpenAiProvider(secret: _Secret());
+          await own.save(OpenAiConfig(baseUrl: url, model: model), key);
+          provider = own;
+        }
+        final c = SelectionCardController(ai: AiService(providers: [provider]), reading: SelectionReading(kind: SelectionKind.textBox, text: help.text), host: const SelectionCardHost());
+        final watch = Stopwatch()..start();
+        await help.tap(c);
+        final a = c.answer, answer = a.said.isNotEmpty ? a.said.last.answer : a.text;
+        final why = [if (a.error != null) 'the request failed: ${a.error}' else ...help.wrong(answer)];
+        refused = a.error != null ? refused + 1 : 0;
+        results.add({'id': help.id, 'run': run, 'passed': why.isEmpty, 'why': why, 'asks': [help.text], 'answer': answer, 'steps': const <String>[], 'cards': const <String>[], 'web': const <String>[], 'seconds': watch.elapsed.inSeconds});
+        final out = env['FOCUS_OUT'] ?? '';
+        if (out.isNotEmpty) File(out).writeAsStringSync(clean(const JsonEncoder.withIndent(' ').convert({'model': model, 'results': results})));
+        // ignore: avoid_print
+        print(clean('${why.isEmpty ? 'pass' : 'FAIL'}  ${help.id.padRight(16)} ${watch.elapsed.inSeconds} s  ${why.join('; ')}\n        ${answer.replaceAll(RegExp(r'\s+'), ' ').characters.take(160)}'));
+        c.dispose();
+      }, timeout: const Timeout(Duration(minutes: 5)));
+    }
     for (final use in _uses) {
       if (only.isNotEmpty && !only.contains(use.id)) continue;
       testWidgets('${use.id} ($run)', (tester) async {
@@ -457,6 +571,7 @@ void main() {
             provider = own;
           }
           await world.open(provider);
+          if (use.library) await world.toLibrary();
           if (use.tutor) world.chat.tutor = true;
           for (final q in use.asks) {
             if (use.web) world.chat.webOnce = true;
