@@ -425,6 +425,26 @@ String withoutAddedStop(String note, String text) {
   return note.split('\n').where((l) => l.trim() == bare || l.trim().replaceFirst(mark, '') == bare).length == 1 ? bare : text;
 }
 
+/// What to say when [text], just written, quotes something [note] quotes too, in other words ("Le temps qui s'enfuit, suspend son vol"
+/// for "\u00d4 temps, suspends ton vol !"): a quotation is copied letter for letter.
+String misquoted(String note, Object? text) {
+  final quote = RegExp('\u00ab\\s*([^\u00ab\u00bb\\n]{8,200}?)\\s*\u00bb|\u201c([^\u201c\u201d\\n]{8,200})\u201d|\u201e([^\u201e\u201c\\n]{8,200})\u201c|"([^"\\n]{8,200})"');
+  List<String> all(String t) => [for (final m in quote.allMatches(t)) (m[1] ?? m[2] ?? m[3] ?? m[4])!.trim()];
+  // (a word counts by its beginning: "suspend" and "suspends")
+  Set<String> parts(String t) => {for (final w in _words(_plain(t))) if (w.length > 2) w.length > 4 ? w.substring(0, 4) : w};
+  final own = all('${text ?? ''}'), has = all(note).where((q) => !own.contains(q)).toList();
+  for (final q in own) {
+    final said = parts(q);
+    if (said.length < 3) continue;
+    for (final h in has) {
+      final real = parts(h), both = real.intersection(said).length;
+      if (real.length < 3 || both < 3 || both * 3 < real.length * 2 || _words(_plain(h)).join(' ').contains(_words(_plain(q)).join(' ')) || _words(_plain(q)).join(' ').contains(_words(_plain(h)).join(' '))) continue;
+      return '\nThe note quotes this differently: "$h". A quotation is copied letter for letter: put it right now with note.replaceText, before you answer.';
+    }
+  }
+  return '';
+}
+
 /// Whether [text], which is to be put into the note, is only the question [request] begins with ("what is a kernel" out of "what is a
 /// kernel, one line under the dim line"): its answer was wanted there.
 bool isTheQuestion(String request, Object? text) {

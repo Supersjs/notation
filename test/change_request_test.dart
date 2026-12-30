@@ -433,6 +433,11 @@ void main() {
     expect(newNotIn('Is chapter 6 new?', ''), '');
     expect(saysItChanged('Die Zeile „Vermieter kommt um 10 Uhr“ wurde durch\n„Vermieter kommt später“ ersetzt.'), isTrue);
     expect(saysItChanged('Die Regel steht im Abschnitt Regeln.'), isFalse);
+    const poem = '- métaphore : « l’océan des âges »\n« Ô temps, suspends ton vol ! »';
+    expect(misquoted(poem, '- personnification : « Le temps qui s’enfuit, suspend son vol »'), contains('Ô temps, suspends ton vol !'));
+    expect(misquoted(poem, '- personnification : « Ô temps, suspends ton vol ! »'), '');
+    expect(misquoted(poem, '« Ô temps, suspends ton vol »'), '');
+    expect(misquoted(poem, '« Un seul être vous manque, et tout est dépeuplé »'), '');
     expect(namesOtherPlace('That belongs at the very top.'), isTrue);
     expect(namesOtherPlace('That goes well with the text.'), isFalse);
     expect(saysItChanged('Yes, a line under Causes is right. I will add “- wages rise” under Causes.'), isTrue);

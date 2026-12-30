@@ -1248,9 +1248,10 @@ extension _Rounds on AssistantChat {
       final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
       return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
     }
-    if (const {'note.replaceText', 'note.format'}.contains(name)) {
+    if (const {'note.replaceText', 'note.insertText', 'note.format'}.contains(name)) {
       try {
-        final hint = newNotIn(turn.request, '${(await agent.api.note())['text']}');
+        final note = '${(await agent.api.note())['text']}';
+        final hint = '${name == 'note.insertText' ? '' : newNotIn(turn.request, note)}${misquoted(note, args[name == 'note.insertText' ? 'text' : 'replacement'])}';
         if (hint.isNotEmpty) return hint;
       } catch (_) {}
     }
