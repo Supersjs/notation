@@ -1193,6 +1193,12 @@ extension _Rounds on AssistantChat {
       final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
       return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
     }
+    if (name == 'note.replaceText') {
+      try {
+        final hint = portionsChanged(args['find'], args['replacement'], '${(await agent.api.note())['text']}');
+        if (hint.isNotEmpty) return hint;
+      } catch (_) {}
+    }
     if (name == 'note.setTitle') {
       try {
         return sameAsHeading(turn.request, '${(await agent.api.note())['text']}', args['title']);

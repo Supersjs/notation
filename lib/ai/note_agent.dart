@@ -661,6 +661,18 @@ String? withinLine(String note, String find, String to) {
   return RegExp(r'[\p{L}\d]', unicode: true).hasMatch(before) ? line.trim() : null;
 }
 
+/// What to say when [to] has another number of people than [from] had ("for 4 people") and [note] still has its amounts.
+String portionsChanged(Object? from, Object? to, String note) {
+  final people = RegExp(r'(\d+)\s+(?:people|persons?|servings?|portions?|guests?|personen|leute|portionen|g\u00e4ste|personnes?|parts|personas|raciones|persone|porzioni)\b', caseSensitive: false);
+  if (from is! String || to is! String) return '';
+  final was = people.firstMatch(from)?[1], now = people.firstMatch(to)?[1];
+  if (was == null || now == null || was == now) return '';
+  final amount = RegExp(r'^\s*(?:[-*+] )?(?:\d+(?:[.,/]\d+)?|[\u00bd\u00bc\u00be])\s*(?:g|kg|mg|ml|cl|dl|l|tsp|tbsp|cups?|EL|TL|el|tl|c\.|x)?\s+\p{L}', unicode: true);
+  final left = [for (final l in note.split('\n')) if (amount.hasMatch(l) && !people.hasMatch(l) && !to.contains(l.trim())) l.trim()];
+  if (left.length < 2) return '';
+  return '\nIt was for $was and is for $now now. These amounts are in the note: ${left.take(12).map((l) => '"$l"').join(', ')}. Change those that are still for $was before you answer, and leave them only if the user wants that. Those you changed already are right.';
+}
+
 /// What to say when the new title [title] is what the heading at the top of [note] says already, and [request] is about the title.
 String sameAsHeading(String request, String note, Object? title) {
   final top = note.split('\n').where((l) => l.trim().isNotEmpty).firstOrNull ?? '';

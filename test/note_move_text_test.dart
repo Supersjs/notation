@@ -109,6 +109,11 @@ void main() {
     expect(sameAsHeading('Give it a title.', '# Introduction\nx', 'Waves and light'), isEmpty);
     expect(sameAsHeading('Im Titel steht Quatsch.', 'Haltestelle Sommerfest\nx', 'Sommerfest'), isEmpty);
     expect(sameAsHeading('Tidy up this note.', '# Halt Fest\nx', 'Halt Fest'), isEmpty);
+    const recipe = 'Pour 8 personnes\n- 250 g de farine\n- 4 œufs\n- 1/2 l de lait\n- sel\n1. Mélanger';
+    expect(portionsChanged('Pour 4 personnes', 'Pour 8 personnes', recipe), allOf(contains('"- 250 g de farine"'), contains('"- 4 œufs"'), contains('"- 1/2 l de lait"'), isNot(contains('Mélanger'))));
+    expect(portionsChanged('Pour 4 personnes\n- 250 g de farine', 'Pour 8 personnes\n- 500 g de farine', 'Pour 8 personnes\n- 500 g de farine\n- sel'), isEmpty);
+    expect(portionsChanged('250 g', '500 g', recipe), isEmpty);
+    expect(portionsChanged('12 people came', '14 people came', 'The party\n14 people came.'), isEmpty);
     const verbs = '| Yo | Tú |\n|---|---|\n| hablo | hablas |\n| como | comes |';
     expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | |\n| como | comes | |'), contains('"Él" is empty'));
     expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | habla |\n| como | comes | |'), isEmpty);
