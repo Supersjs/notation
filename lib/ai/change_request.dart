@@ -367,6 +367,65 @@ DateTime? _dayIn(String line) {
   return found.length == 1 ? found.single : null;
 }
 
+/// The marks of sources in [answer] as the app reads them: "\u3010[Document]\u3011" and `<source: [Page 2]>` are "[Document]" and "[Page 2]".
+String plainMarks(String answer) => answer
+    .replaceAllMapped(RegExp(r'\u3010\s*\[?([^\[\]\u3010\u3011\n]{1,120}?)\]?\s*\u3011'), (m) => '[${m[1]}]')
+    .replaceAllMapped(RegExp(r'<source:?\s*\[([^\[\]\n]{1,120})\]\s*/?>', caseSensitive: false), (m) => '[${m[1]}]');
+
+/// Whether [request] is about the text of [last], the latest answer, which stands in the conversation only: "Make the answer shorter",
+/// "The second point is too long". Not when it names the note or a part that only a note has.
+bool aboutLastAnswer(String request, String last) {
+  final said = _words(_plain(request)).join(' ');
+  if (request.contains('?') || said.split(' ').length > 12) return false;
+  final form = asksForOtherForm(request) || RegExp(r'\b(?:too (?:long|short|complicated|difficult|formal|vague)|zu (?:lang|kurz|kompliziert|schwierig|formell|vage)|trop (?:long|court|complique|difficile|vague)\w*|demasiado (?:larg|cort|complicad|dificil)\w*|troppo (?:lung|cort|brev|complicat|difficil)\w*|raccourcis\w*|acorta\w*|accorcia\w*|kurz\w*)\b').hasMatch(said);
+  if (!form || RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|paragraph|page|abschnitt|uberschrift|ueberschrift|absatz|seite|paragraphe|titre|seccion|parrafo|sezione|paragrafo|pagina)\b').hasMatch(said)) return false;
+  if (RegExp(r'\b(?:(?:the|your|that) (?:answer|reply|explanation|flashcard|question)|(?:die|deine) (?:antwort|erklarung|erklaerung|karte|frage)|(?:la|ta) (?:reponse|question|carte)|l explication|(?:la|tu) (?:respuesta|pregunta|explicacion|tarjeta)|(?:la|tua) (?:risposta|domanda|spiegazione|scheda))\b').hasMatch(said)) return true;
+  // (a point by its number: of the list the answer gave)
+  final points = RegExp(r'^\s*(?:[-*+\u2022]|\d+[.)]) ', multiLine: true).allMatches(last).length;
+  final nth = const {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'last': 1, 'erste': 1, 'ersten': 1, 'zweite': 2, 'zweiten': 2, 'dritte': 3, 'dritten': 3, 'vierte': 4, 'letzte': 1, 'letzten': 1, 'premier': 1, 'premiere': 1, 'deuxieme': 2, 'troisieme': 3, 'dernier': 1, 'derniere': 1, 'primer': 1, 'primero': 1, 'segundo': 2, 'segunda': 2, 'tercer': 3, 'tercero': 3, 'primo': 1, 'prima': 1, 'secondo': 2, 'seconda': 2, 'terzo': 3, 'ultimo': 1, 'ultima': 1};
+  final named = said.split(' ').map((w) => nth[w]).nonNulls.firstOrNull;
+  return named != null && points >= 2 && points >= named && RegExp(r'\b(?:point|one|item|idea|step|punkt|idee|schritt|point|etape|punto|paso|passo|idea)\b').hasMatch(said);
+}
+
+/// Whether [request] asks whether something still holds today, or really does: that is asked of what is known, not of the note.
+bool asksIfStillTrue(String request) {
+  final said = _words(_plain(request)).join(' ');
+  return request.contains('?') &&
+      RegExp(r'\b(?:still|today|nowadays|these days|outdated|out of date|up to date|heute|noch|veraltet|aktuell|encore|aujourd hui|depasse|actuel\w*|todavia|hoy|aun|actual\w*|ancora|oggi|attual\w*)\b').hasMatch(said) &&
+      RegExp(r'\b(?:true|valid|correct|right|believe\w*|think|accepted|used|current|holds?|outdated|out of date|up to date|gultig|gueltig|richtig|glaubt|denkt|stand|verwendet|veraltet|aktuell|stimmt|vrai\w*|valable|valide|croit|pense|depasse|actuel\w*|verdad\w*|valid\w*|cree|piensa|usa|vero|valid[oa]|crede|pensa)\b').hasMatch(said);
+}
+
+/// Where the row [text] belongs in the table of [note] when it is to go after the row [after]: the row before it by the numbers of the
+/// first column, which go up. Null when it is right there, or the table has no such order.
+String? rowBefore(String note, String text, Object? after) {
+  List<String> cells(String l) => [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()];
+  double? key(String l) => double.tryParse(cells(l).first.replaceAll(',', '.'));
+  final own = text.trim();
+  if (own.contains('\n') || !own.startsWith('|') || key(own) == null) return null;
+  final lines = note.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    if (!lines[i].trim().startsWith('|')) continue;
+    final table = lines.skip(i).takeWhile((l) => l.trim().startsWith('|')).toList();
+    i += table.length;
+    if (table.length < 5 || cells(table.first).length != cells(own).length) continue;
+    final rows = table.skip(2).toList(), keys = rows.map(key).toList();
+    if (keys.contains(null) || [for (var k = 1; k < keys.length; k++) keys[k]! > keys[k - 1]!].contains(false)) continue;
+    if (after is String && after.trim().isNotEmpty && !table.any((l) => l.contains(after.trim()))) continue;
+    final at = keys.lastIndexWhere((k) => k! < key(own)!);
+    // (before the first of them, or after the last: nothing to say; or it is named already)
+    if (at < 0 || at == keys.length - 1 || after is String && after.trim().isNotEmpty && rows[at].contains(after.trim())) return null;
+    return rows[at].trim();
+  }
+  return null;
+}
+
+/// Whether [request] may cost the note a section: something is to go, to be put elsewhere or together, or to be written anew.
+bool letsGo(String request) => RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|cut|rid|without|out|away|clear\w*|empty|merg\w*|combin\w*|join\w*|together|replac\w*|instead|mov\w*|put|reorder\w*|rearrang\w*|sort\w*|order\w*|swap\w*|clean\w*|tidy|short\w*|summar\w*|rewrit\w*|redo|restructur\w*|turn|convert|not need\w*|don t need|no longer|losch\w*|loesch\w*|entfern\w*|streich\w*|weg|raus|ohne|leer\w*|zusammen\w*|ersetz\w*|statt\w*|verschieb\w*|stell\w*|sortier\w*|ordne\w*|tausch\w*|aufraum\w*|raum\w*|kurz\w*|kuerz\w*|umschreib\w*|brauch\w*|supprim\w*|enlev\w*|retir\w*|sans|fusionn\w*|regroup\w*|remplac\w*|deplac\w*|mets|tri\w*|range\w*|nettoi\w*|raccourc\w*|resum\w*|borr\w*|elimin\w*|quit\w*|sin|junt\w*|combina\w*|reemplaz\w*|muev\w*|pon|orden\w*|limpi\w*|acort\w*|cancell\w*|togli\w*|senza|unisc\w*|sostitu\w*|spost\w*|metti|riordin\w*|pulisc\w*|accorci\w*)\b')
+    .hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] names the end of the note as the place.
+bool namesEnd(String request) => RegExp(r'\b(?:end|bottom|last|below|ende|schluss|unten|zuletzt|fin|bas|final|abajo|fine|fondo|basso)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {
   final words = _words(_plain(said));

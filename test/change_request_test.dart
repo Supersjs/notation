@@ -307,6 +307,23 @@ void main() {
     expect(saysItChanged('Ich füge die fehlende Zeile hinzu: voir'), isTrue);
     expect(turnsInto('Mach aus dem, was noch beiliegen muss, Aufgaben.'), isTrue);
     expect(turnsInto('Make three tasks for the exam.'), isFalse);
+    const plan = '1. Les causes\n2. Les grandes dates\n3. Bonaparte';
+    for (final m in ['Le deuxième point est trop long.', 'Make the answer shorter.', 'Shorten the second point.', 'Der zweite Punkt ist zu lang.']) {
+      expect(aboutLastAnswer(m, plan), isTrue, reason: m);
+    }
+    for (final m in ['The second paragraph is too long.', 'Make the note shorter.', 'Delete the second point.', 'Shorten the fourth point.', 'My essay is too long']) {
+      expect(aboutLastAnswer(m, plan), isFalse, reason: m);
+    }
+    expect(aboutLastAnswer('Shorten the second point.', 'It has two causes.'), isFalse);
+    expect(plainMarks('About 7 items\u3010[Document]\u3011. More <source: [Page 2]>'), 'About 7 items[Document]. More [Page 2]');
+    expect(asksIfStillTrue('Is the 7 still what people believe today?'), isTrue);
+    expect(asksIfStillTrue('What is still to do today?'), isFalse);
+    expect(letsGo('Nach dem Füllen muss man noch das Volumen ablesen.'), isFalse);
+    expect(letsGo('I do not need the part about joins.'), isTrue);
+    const periods = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
+    expect(rowBefore(periods, '| 75 | 1.7 |', '| 100 | 2.0 |'), '| 50 | 1.4 |');
+    expect(rowBefore(periods, '| 75 | 1.7 |', '| 50 | 1.4 |'), isNull);
+    expect(rowBefore(periods, '| 125 | 2.2 |', '| 100 | 2.0 |'), isNull);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

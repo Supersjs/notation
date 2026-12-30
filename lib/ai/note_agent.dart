@@ -327,6 +327,13 @@ String _asRow(String line) => line.trim().replaceAll(RegExp(r'^\||\|$'), '').rep
 /// Fails when a line of [text] is in the note already: a text is moved, not added once more.
 Future<void> _notThere(ExtensionApi api, String text) async {
   if (api is! PlacingApi) return;
+  // (sentences of the note once more as the points of a list: the list takes their place)
+  String bare(String l) => l.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )'), '');
+  final points = [for (final l in text.split('\n')) if (l.trim().isNotEmpty) l.trim()], lines = [for (final l in (await _noteText(api)).split('\n')) l.trim()];
+  if (points.length > 1 && points.every((l) => bare(l) != l && bare(l).length >= 15 && lines.contains(bare(l)))) {
+    throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(bare(points.first))}),
+        'Nothing was added: these lines are in the note already, without the marks of a list, and would be there twice. Turn them into the list where they are: call note.replaceText with the lines as they are now as "find" and the list as "replacement". Or call this again with "twice": true if they are to stand there twice.');
+  }
   // (the same row once more, with or without the bars around it)
   if (!text.trim().contains('\n') && RegExp(r'[^\s|:-][^|]*\|').hasMatch(text) && (await _noteText(api)).split('\n').any((l) => l.trim().startsWith('|') && _asRow(l) == _asRow(text))) {
     throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the table has this row already: "${text.trim()}". If you added it just now, it is done. Only if the row is to stand there twice, call this again with "twice": true.');
@@ -1234,6 +1241,11 @@ final agentTools = <AgentTool>[
           throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: this looks like a point of the list with "$beside". Call note.insertText again with ${at == 'start' ? '"before"' : '"after"'}: "$beside"${at == 'start' ? ' and the text as "1. ..."; the others are numbered anew by themselves' : ''}. Only if it is not for that list, call it as before with "twice": true.');
         }
       }
+      if (args['twice'] != true) {
+        if (rowBefore(await _noteText(api), text, after) case final row? when before is! String || before.isEmpty) {
+          throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the rows of this table are in order of their first column, and this one comes right after "$row". Call note.insertText again with "after": "$row". Only if it is to stand elsewhere, call it as before with "twice": true.');
+        }
+      }
       if (args['twice'] != true && betweenSteps(await _noteText(api), text, after)) {
         throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the lines before and after this place are numbered steps. If it is a step too, write it like them, short and with its number ("2. ..."); the others are numbered anew by themselves. If it only explains the step above, call this again with "twice": true.');
       }
@@ -1426,6 +1438,13 @@ final agentTools = <AgentTool>[
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
       _notItsNumber(find.text, to);
+      // (a point that gets the mark of a list once more: "- - Short-term memory")
+      if (RegExp(r'^[-*+] ').firstMatch(to.trimLeft())?[0] case final mark? when to.trim() == '$mark${find.text.trim()}') {
+        final has = [for (final l in (await _noteText(api)).split('\n')) if (l.contains(find.text.trim())) l.trim()];
+        if (has.isNotEmpty && (args['all'] == true ? has.any((l) => l.startsWith('$mark${find.text.trim()}')) : has.first.startsWith('$mark${find.text.trim()}'))) {
+          throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(find.text.trim())}), 'Nothing was changed: "$mark${_shortened(find.text.trim())}" is a point of a list already${args['all'] == true && has.length > 1 ? ', at one of ${has.length} places. If the line is there twice now, delete the one that is too many' : ' and would get the mark twice'}.');
+        }
+      }
       if (args['twice'] != true) {
         if (headAlone(await _noteText(api), find.text, to) case final why?) throw ToldError(tr('Only the head of a table: "{text}"', {'text': _shortened(find.text)}), why);
       }

@@ -3409,6 +3409,7 @@ const italianTexts = <String, String>{
   'This text is not under "{heading}"': 'Questo testo non è sotto «{heading}»',
   'When the user wants a hint to a question of the assistant': 'Quando si chiede un suggerimento per una domanda dell’assistente',
   'When the user wants the next question of a quiz': 'Quando si chiede la domanda successiva di un quiz',
+  'When the user asks whether something still holds': 'Quando si chiede se qualcosa vale ancora',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

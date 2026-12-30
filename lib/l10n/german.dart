@@ -3579,6 +3579,7 @@ const germanTexts = <String, String>{
   'This text is not under "{heading}"': 'Dieser Text steht nicht unter „{heading}“',
   'When the user wants a hint to a question of the assistant': 'Wenn ein Hinweis zu einer Frage des Assistenten gewünscht ist',
   'When the user wants the next question of a quiz': 'Wenn die nächste Frage eines Quiz gewünscht ist',
+  'When the user asks whether something still holds': 'Wenn gefragt wird, ob etwas noch gilt',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',
