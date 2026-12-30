@@ -458,6 +458,19 @@ bool goesFurther(String request) => request.contains('?') && _words(request).len
 bool saysMissing(String request) => !request.contains('?') && !letsGo(request) &&
     RegExp(r'\b(?:missing|forgot|forgotten|left out|fehlt|fehlen|vergessen|manque\w*|oublie\w*|falta|faltan|olvid\w*|manca|mancano|dimenticat\w*)\b').hasMatch(_words(_plain(request)).join(' '));
 
+/// The name of what one of the texts [added] put in ("blood pressure" of "- blood pressure: 120/80") when [to] has it more than [from] had: it
+/// would be there in a second place. Null otherwise.
+String? addedOnceMore(Iterable<String> added, String from, String to) {
+  Set<String> words(String t) => _words(_plain(t)).toSet();
+  final more = words(to).difference(words(from));
+  for (final a in added) {
+    final name = a.trim().split('\n').first.replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )'), '').split(':').first.trim();
+    final own = words(name).where((w) => w.length > 2 && !RegExp(r'\d').hasMatch(w)).toSet();
+    if (own.isNotEmpty && own.length <= 4 && more.containsAll(own)) return name;
+  }
+  return null;
+}
+
 /// Whether the line [text] says about the same as one of the texts [written]: half of its words are in it.
 bool resemblesOne(String text, Iterable<String> written) {
   final own = _words(_plain(text)).where((w) => w.length > 2).toSet();

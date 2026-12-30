@@ -393,6 +393,9 @@ void main() {
     expect(tellsFact('After greeting the patient you also have to explain what you do.'), isTrue);
     expect(tellsFact('You have to explain that to me.'), isFalse);
     expect(tellsFact('What do you have to do after greeting?'), isFalse);
+    expect(addedOnceMore(['- blood pressure: 120/80'], 'Pulse 112, breathing 24', 'Pulse 112, breathing 24, blood pressure 140/90'), 'blood pressure');
+    expect(addedOnceMore(['- blood pressure'], '- blood pressure', '- blood pressure: 120/80'), isNull);
+    expect(addedOnceMore(['- voir: j’ai vu'], '', '- partir: je suis parti'), isNull);
     expect(goesFurther('Und im Plural?'), isTrue);
     expect(goesFurther('Is it the same in the plural?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);

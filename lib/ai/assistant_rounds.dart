@@ -893,6 +893,15 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: nothing was changed. "${'${call.args['find']}'.trim()}" would be gone from the note, and the user only wants something put in. Call note.insertText with the new line, and that one as "before" or "after". Lists are numbered anew by themselves.');
       }
     }
+    // (what was missing is in: "blood pressure" among the normal values, and then a made-up one for the patient as well)
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && saysMissing(turn.request)) {
+      final since = made.skip(made.lastIndexWhere((m) => m.$1 == 'note.undo') + 1);
+      final added = [for (final m in since) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
+      final to = '${call.args[tool.name == 'note.insertText' ? 'text' : 'replacement'] ?? ''}', from = '${call.args['find'] ?? ''}';
+      if (!added.any((t) => from.contains(t.trim())) && addedOnceMore(added, from, to) != null && (done.add('missing is in') || done.add('missing is in 2'))) {
+        return not(null, '${call.name}: not done. "${addedOnceMore(added, from, to)}" was missing and is in the note now, where you put it. A second place was not asked for, and a value of the user that is not in the note may not be made up. Say what you added and, if it can be wanted elsewhere too, ask.');
+      }
+    }
     // (nor for a line of theirs, when something was only to be put in and is; what was put in itself, or stands elsewhere now, may go)
     if (tool.name == 'note.deleteText' && call.args['section'] != true && (onlyPutsIn(turn.request) || saysMissing(turn.request))) {
       final put = [for (final m in made) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
