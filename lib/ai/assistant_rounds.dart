@@ -877,6 +877,9 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');
       }
     }
+    if (tool.name == 'tasks.add') {
+      if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
+    }
     // (what was added before stands at the wrong place: it is moved, not written once more)
     if (tool.name == 'note.insertText' && call.args['twice'] == true && _lastAdded.any((t) => t.trim() == '${call.args['text'] ?? ''}'.trim()) && !made.any((m) => m.$1 == 'note.undo') && done.add('move it')) {
       return not(null, '${call.name}: nothing was added. This text is in the note already, you added it in your last answer. It is to stand there once: bring it to the place that is meant with note.moveText.');
