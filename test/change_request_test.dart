@@ -390,6 +390,9 @@ void main() {
     for (final m in ['I already did the chapter on joins', 'Ya tengo el cargador.', 'Did I already do that?']) {
       expect(hadThat(m), isFalse, reason: m);
     }
+    expect(tellsFact('After greeting the patient you also have to explain what you do.'), isTrue);
+    expect(tellsFact('You have to explain that to me.'), isFalse);
+    expect(tellsFact('What do you have to do after greeting?'), isFalse);
     expect(goesFurther('Und im Plural?'), isTrue);
     expect(goesFurther('Is it the same in the plural?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);

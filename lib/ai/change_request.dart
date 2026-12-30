@@ -186,12 +186,14 @@ bool tellsFact(String request) {
       .hasMatch(all)) {
     return false;
   }
+  // ("After greeting you also have to explain what you do": anyone has to, and not the assistant)
+  final anyone = RegExp(r'\byou (?:(?:also|then|first|still|always|only) )*(?:have to|need to|must|should)\b').hasMatch(all) && !RegExp(r'\b(?:me|us|answer|stop|assistant)\b').hasMatch(all) ? all.replaceAll(RegExp(r'\byour?\b'), '') : all;
   // (what the person thinks, wants to know or did not understand; and what is said about the assistant)
   return !RegExp(r'\b(?:understand|understood|know|think|guess|like|love|hate|feel|wonder|want to|wish|hope|confused|sure|curious|interested|great|nice|perfect|cool|thanks|thank|you|your|answer|'
           r'verstehe|verstanden|weiss|glaube|denke|mochte|moechte|ich will|will ich|finde|hoffe|sicher|toll|super|perfekt|danke|du|dir|dich|dein\w*|sie|antwort|'
           r'comprends|compris|sais|crois|pense|veux|voudrais|aime|merci|tu|te|ta|ton|vous|reponse|'
           r'entiendo|entendido|creo|quiero|gustaria|gracias|tu|usted|respuesta|capisco|capito|credo|voglio|vorrei|grazie|ti|tuo|tua|risposta)\b')
-      .hasMatch(all);
+      .hasMatch(anyone);
 }
 
 /// Whether [request] says that something was done, and asks nothing: worth a look at the tasks of the note ([taskReported]).
