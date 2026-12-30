@@ -373,6 +373,7 @@ extension _Rounds on AssistantChat {
     // (how often nothing at all came back)
     var silent = 0;
     var shrunk = false, lessRoom = false, reminded = false, wroteCall = false;
+    var busyTimes = 0;
     // how many rounds in a row asked only for what was done already
     var circles = 0;
     // (an answer that was held back because it may say that something was done)
@@ -463,6 +464,22 @@ extension _Rounds on AssistantChat {
           lessRoom = true;
           room -= over + 100;
           answer.text = '';
+          round--;
+          continue;
+        }
+        // (a service that is overloaded for a moment is asked again: what was done so far is not thrown away for it)
+        if (busyTimes < AssistantChat.busyPauses.length && e is AiServiceError && const {500, 502, 503, 504, 529}.contains(e.status) && !cancel.cancelled) {
+          status = tr('The AI service is busy. Trying again...');
+          answer.text = '';
+          _notify();
+          final until = DateTime.now().add(AssistantChat.busyPauses[busyTimes++]);
+          while (DateTime.now().isBefore(until) && !cancel.cancelled) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          if (cancel.cancelled) {
+            stopped();
+            return false;
+          }
           round--;
           continue;
         }
@@ -1226,7 +1243,8 @@ extension _Rounds on AssistantChat {
           result = made.text;
           // (what it drew on is put away with the answer when one of the notes is locked)
           _gave.addAll(made.noteIds);
-          if (!tool.onlyReads) {
+          // (proposed sessions write nothing, but there is something to look at and approve)
+          if (!tool.onlyReads || made.kind == MadeKind.sessions && made.count > 0) {
             step.made = ChatMade(made);
             turn.answer.made = [...turn.answer.made, step.made!];
             onChanged?.call();

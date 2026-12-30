@@ -442,6 +442,9 @@ class AssistantChat extends ChangeNotifier {
   /// What checks the writing of a page of the open note (see [AssistantWork.checkWork]); null: not here.
   WorkChecker? checker;
 
+  /// How long a service that says it is overloaded is given before it is asked again. Tests make it short.
+  static List<Duration> busyPauses = const [Duration(seconds: 2), Duration(seconds: 8)];
+
   bool _tutor = false, _tutorChosen = false;
 
   /// For the question being answered: whether the tutor is on, and what it is told of the student.
@@ -1001,8 +1004,15 @@ class AssistantChat extends ChangeNotifier {
         }
       }
     } catch (e) {
-      answer.text = userMessage(e);
-      answer.failed = true;
+      // (the work was done, and only what came after it was not: the person is told so, and can go on from there)
+      final worked = answer.steps.any((s) => s.state == AgentStepState.done && s.tool != null && (!s.tool!.onlyReads || s.made != null));
+      if (worked) {
+        answer.text = tr('What is listed above was done. Then the AI service stopped: {problem}', {'problem': userMessage(e)});
+        answer.unfinished = true;
+      } else {
+        answer.text = userMessage(e);
+        answer.failed = true;
+      }
       answer.pages = const [];
     } finally {
       // (also a number the model took from an earlier answer, in a conversation that once read the web)
