@@ -345,6 +345,15 @@ void main() {
     }
     expect(asksWhy('Pourquoi la faim ?'), isTrue);
     expect(asksWhy('Tell me why.'), isFalse);
+    for (final m in ['too complicated', 'Das ist mir zu lang', 'Mit Uhrzeit bitte.', "That's still too long"]) {
+      expect(aboutLastAnswer(m, 'We invite you to the party.'), m != 'Das ist mir zu lang', reason: m);
+    }
+    expect(aboutLastAnswer('Too much sugar in the cake', 'It is a cake.'), isFalse);
+    for (final m in ['I do not agree.', "I don't think so", 'Das sehe ich anders.', 'Je ne suis pas d’accord']) {
+      expect(disagrees(m), isTrue, reason: m);
+      expect(tellsFact(m), isFalse, reason: m);
+    }
+    expect(disagrees('I do not agree with the second line, delete it and write that lying can be right.'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

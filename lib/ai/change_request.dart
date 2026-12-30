@@ -163,6 +163,7 @@ final _doneIsPast = RegExp(r'\bwas (?:done|finished|sent|called|bought|printed|p
 /// Whether [request] is a statement ("Dana joined the club", "I also spent 45 on books") and neither a question nor an order, nor thanks or
 /// an opinion: beside a note it is often meant for the note. It only makes the model look whether it is, so what is unclear counts.
 bool tellsFact(String request) {
+  if (disagrees(request)) return false;
   final said = _words(_plain(request));
   if (request.contains('?') || said.length < 3 || said.length > 25 || asksForChange(request) || meansOther(request) || rejectsChange(request) || asksForOtherForm(request) || wantsAnother(request) || goesOn(request)) return false;
   final all = said.join(' ');
@@ -377,6 +378,9 @@ String plainMarks(String answer) => answer
 bool aboutLastAnswer(String request, String last) {
   final said = _words(_plain(request)).join(' ');
   if (request.contains('?') || said.split(' ').length > 12) return false;
+  // ("Too complicated", "With the time, please": nothing else is there to be meant)
+  if (RegExp(r'^(?:(?:hm|ok|but|und|aber|mais|pero|ma|that|this|it|das|es|c|ca) )*(?:(?:is|s|ist|war|est|es|e|was) )?(?:(?:still|way|much|noch|immer|viel|encore|bien) )*(?:too|zu|trop|demasiado|troppo) \w+(?: (?:for me|fur mich|pour moi|para mi|per me))?$').hasMatch(said)) return true;
+  if (RegExp(r'^(?:(?:and|und|et|y|e|please|bitte|now|jetzt) )*(?:with|without|mit|ohne|avec|sans|con|sin|senza) (?:\w+ ){0,2}?\w+(?: (?:please|bitte|s il te plait|por favor|per favore))?$').hasMatch(said) && said.split(' ').length <= 5) return true;
   final form = asksForOtherForm(request) || RegExp(r'\b(?:too (?:long|short|complicated|difficult|formal|vague)|zu (?:lang|kurz|kompliziert|schwierig|formell|vage)|trop (?:long|court|complique|difficile|vague)\w*|demasiado (?:larg|cort|complicad|dificil)\w*|troppo (?:lung|cort|brev|complicat|difficil)\w*|raccourcis\w*|acorta\w*|accorcia\w*|kurz\w*)\b').hasMatch(said);
   if (!form || RegExp(r'\b(?:note|notes|notiz\w*|nota|section|heading|paragraph|page|abschnitt|uberschrift|ueberschrift|absatz|seite|paragraphe|titre|seccion|parrafo|sezione|paragrafo|pagina)\b').hasMatch(said)) return false;
   if (RegExp(r'\b(?:(?:the|your|that) (?:answer|reply|explanation|flashcard|question)|(?:die|deine) (?:antwort|erklarung|erklaerung|karte|frage)|(?:la|ta) (?:reponse|question|carte)|l explication|(?:la|tu) (?:respuesta|pregunta|explicacion|tarjeta)|(?:la|tua) (?:risposta|domanda|spiegazione|scheda))\b').hasMatch(said)) return true;
@@ -444,6 +448,10 @@ bool asksOwnDate(String request) {
 
 /// Whether [request] is a short question about the reason of something ("Pourquoi la faim ?").
 bool asksWhy(String request) => request.contains('?') && _words(request).length <= 14 && RegExp(r'^(?:(?:and|but|und|aber|et|mais|y|pero|e|ma) )?(?:why|how come|warum|wieso|weshalb|pourquoi|por que|perche)\b').hasMatch(_words(_plain(request)).join(' '));
+
+/// Whether [request] only says that the user sees it another way ("I do not agree.").
+bool disagrees(String request) => !request.contains('?') && _words(request).length <= 9 && RegExp(r'^(?:(?:no|nein|non|sorry|but|aber|mais|pero|ma|hm|well) )*(?:i (?:do not|don t|dont|can t|cannot) (?:really )?(?:agree|think so|believe (?:that|it|this)|see it that way)|i disagree|i see (?:it|that) differently|(?:da |das )?(?:bin ich|ich bin) (?:da )?(?:nicht einverstanden|anderer meinung)|das (?:sehe|finde) ich (?:nicht|anders)\w*|das glaube ich nicht|ich (?:sehe|finde) das (?:nicht|anders)\w*|je ne suis pas d accord|je ne (?:crois|pense) pas|no estoy de acuerdo|no lo creo|non sono d accordo|non credo)')
+    .hasMatch(_words(_plain(request)).join(' '));
 
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {

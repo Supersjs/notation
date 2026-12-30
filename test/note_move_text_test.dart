@@ -104,6 +104,9 @@ void main() {
     expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+    expect(sameAsHeading('Im Titel steht Quatsch.', '# Halt Fest\nx', 'Halt Fest'), contains('"# Halt Fest"'));
+    expect(sameAsHeading('Im Titel steht Quatsch.', '# Halt Fest\nx', 'Fest'), isEmpty);
+    expect(sameAsHeading('Tidy up this note.', '# Halt Fest\nx', 'Halt Fest'), isEmpty);
     const verbs = '| Yo | Tú |\n|---|---|\n| hablo | hablas |\n| como | comes |';
     expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | |\n| como | comes | |'), contains('"Él" is empty'));
     expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | habla |\n| como | comes | |'), isEmpty);
@@ -130,6 +133,7 @@ void main() {
     expect(betweenSteps('1. Fill\n2. Stir', 'Read the volume.', '1. Fill'), isTrue);
     expect(betweenSteps('1. Fill\n2. Stir', '2. Read the volume', '1. Fill'), isFalse);
     expect(betweenSteps('1. Fill\n2. Stir', 'Done after ten minutes.', '2. Stir'), isFalse);
+    expect(betweenSteps('1. What are the odds?\n2. And then?', 'They are 1/4.', '1. What are the odds?'), isFalse);
     expect(dayOfTaskLost('Remind me to read chapter 3, as a checkbox.', 'Chapter 3 until Monday', ['- [ ] read chapter 3']), 'Monday');
     expect(dayOfTaskLost('Remind me to read chapter 3, as a checkbox.', 'Chapter 3 until Monday', ['- [ ] read chapter 3 until Monday']), isNull);
     expect(dayOfTaskLost('Take the day out.', 'Chapter 3 until Monday', ['- [ ] read chapter 3']), isNull);

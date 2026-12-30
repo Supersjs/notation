@@ -1186,6 +1186,13 @@ extension _Rounds on AssistantChat {
       final was = _lastAdded.where((t) => t.trim().isNotEmpty && t.length < 1500).lastOrNull;
       return was != null && meansOther(turn.request) && !before.any((b) => b.$1 != 'note.undo') ? '\nWhat you took back had put this into the note: "${was.trim()}". If only the place was wrong, put just that at the place that is meant.' : '';
     }
+    if (name == 'note.setTitle') {
+      try {
+        return sameAsHeading(turn.request, '${(await agent.api.note())['text']}', args['title']);
+      } catch (_) {
+        return '';
+      }
+    }
     // (it went to the end, and the message names the heading it belongs under)
     if (name == 'note.insertText' && args['text'] is String && '${args['after'] ?? ''}${args['before'] ?? ''}'.trim().isEmpty && args['at'] != 'start' && !namesEnd(turn.request)) {
       try {

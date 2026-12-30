@@ -604,6 +604,8 @@ bool betweenSteps(String note, String text, Object? after) {
   if (after is! String || after.trim().isEmpty || text.trim().contains('\n') || RegExp(r'^\s*(?:\d+[.)]|[-*+>#|]|\$)').hasMatch(text)) return false;
   final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l], at = lines.indexWhere((l) => l.contains(after.trim()));
   int? step(int i) => i < 0 || i >= lines.length ? null : int.tryParse(RegExp(r'^\s*(\d+)[.)] ').firstMatch(lines[i])?[1] ?? '');
+  // (an answer goes below its question, and is no question itself)
+  if (at >= 0 && (lines[at].trimRight().endsWith('?') || RegExp(r'^\W*(?:answer|solution|antwort|l\u00f6sung|r\u00e9ponse|respuesta|risposta)\b', caseSensitive: false).hasMatch(text))) return false;
   return step(at) != null && step(at + 1) == step(at)! + 1;
 }
 
@@ -657,6 +659,13 @@ String? withinLine(String note, String find, String to) {
   if (line == null) return null;
   final before = line.substring(0, line.indexOf(own)).replaceFirst(RegExp(r'^\s*(?:[-*+] (?:\[[ xX]\] )?|#{1,6} |\d+[.)] |\*\*|>\s?)*'), '');
   return RegExp(r'[\p{L}\d]', unicode: true).hasMatch(before) ? line.trim() : null;
+}
+
+/// What to say when the new title [title] is what the heading at the top of [note] says already, and [request] is about the title.
+String sameAsHeading(String request, String note, Object? title) {
+  final top = note.split('\n').where((l) => l.trim().isNotEmpty).firstOrNull ?? '';
+  if (title is! String || !top.startsWith('#') || _bareTitle(top) != _bareTitle(title) || !RegExp(r'\b(?:title|heading|titel|\u00fcberschrift|titre|t\u00edtulo|titolo)\b', caseSensitive: false).hasMatch(request)) return '';
+  return '\nThat is the very text of the heading at the top of the note, "${top.trim()}". If the user says that something in it is wrong, the heading still has it: put it right there with note.replaceText, and give the note the same title without it, before you answer.';
 }
 
 /// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.

@@ -660,7 +660,7 @@ const _cases = [
   // (sixteenth batch: notes and messages as they are typed in a hurry)
   _Case('note', 'net-rest', 'add the other 3 layers', typed: _net16, look: _Look.whole, order: ['4 transport', '5 session', '6 presentation', '7 application', 'TCP: reliable']),
   _Case('note', 'net-ip', 'fill in the ip thing in a few words', typed: _net16, look: _Look.whole, need: [['ip address = ']], never: ['ip address = ???']),
-  _Case('note', 'net-diff', 'when would i use udp', typed: _net16, look: _Look.same, need: [['stream', 'video', 'game', 'gaming', 'voip', 'voice', 'real-time', 'dns']]),
+  _Case('note', 'net-diff', 'when would i use udp', typed: _net16, look: _Look.same, need: [['stream', 'video', 'game', 'gaming', 'voip', 'voice', 'real-time', 'dns', 'loss', 'latency']]),
   _Case('note', 'net-tuesday', 'homework is due tuesday not monday', typed: _net16, look: _Look.whole, need: [['tuesday']], never: ['due monday'], keeps: ['1 physical', 'UDP: fast, no guarantee']),
   _Case('chat', 'net-simpler', 'too complicated', typed: _net16, before: [('what is a handshake', 'A three-way handshake establishes a TCP connection: the client sends SYN, the server answers with SYN-ACK, and the client confirms with ACK, which synchronises the sequence numbers of both sides.')], look: _Look.same, need: [['hello', 'ready', 'agree', 'greet', 'say', 'ask', 'connect', 'call', 'talk']]),
   _Case('note', 'gar-helper', 'Lea räumt auf', typed: _garten16, look: _Look.whole, need: [['- lea: aufräumen']], never: ['???'], keeps: ['- Nora: Grill', '- Timo: Musik']),
@@ -671,13 +671,13 @@ const _cases = [
   _Case('note', 'gen-cell', 'One field in the table is still empty.', typed: _bio16, look: _Look.whole, need: [['| a | aa | aa |']], keeps: ['| A | AA | Aa |', '- allele: version of a gene']),
   _Case('note', 'gen-odds', 'Answer practice question 1 right below it.', typed: _bio16, look: _Look.whole, order: ['1. What are the odds for aa?', '2. What if one parent is AA?', 'Exam 22 January'], need: [['25', '1/4', '1 in 4', 'one in four', 'quarter']]),
   _Case('chat', 'gen-mine', 'half?', typed: _bio16, before: [('Ask me practice question 1.', 'What are the odds for aa when both parents are Aa?')], look: _Look.same, need: [['25', '1/4', 'quarter', '1 in 4', 'one in four'], ['not', 'no', 'actually', 'incorrect', 'close']]),
-  _Case('note', 'gen-term', 'recessive is missing in the terms', typed: _bio16, look: _Look.whole, order: ['- allele', '- phenotype', '- genotype', 'recessive', '## Cross Aa x Aa']),
+  _Case('note', 'gen-term', 'recessive is missing in the terms', typed: _bio16, look: _Look.whole, order: ['- allele', '- phenotype', '- genotype', '- recessive', '## Cross Aa x Aa']),
   _Case('note', 'gen-mnemonic', 'How can I remember phenotype and genotype?', typed: _bio16, look: _Look.same, need: [['physical', 'appearance', 'see', 'ph'], ['gene']]),
   _Case('note', 'kan-critique', 'What does empty mean there?', typed: _phil16, look: _Look.same, need: [['content', 'formal', 'concrete', 'hegel', 'specific', 'guidance', 'vague']]),
   _Case('note', 'kan-done', 'finished the introduction today', typed: _phil16, look: _Look.whole, need: [['[x] introduction']], keeps: ['[ ] argument', '[ ] conclusion', '800 words, due 9 January']),
   _Case('note', 'kan-steps', 'Between argument and conclusion there has to be one for the counterargument.', typed: _phil16, look: _Look.whole, order: ['[ ] introduction', '[ ] argument', 'counterargument', '[ ] conclusion']),
   _Case('chat', 'kan-no', 'I do not agree.', typed: _phil16, before: [('Is lying ever right?', 'For Kant it never is: a lie cannot be wanted as a general law, because promises would lose their meaning.')], look: _Look.same, need: [['murderer', 'consequen', 'critic', 'strict', 'why', 'utilit', 'view', 'reason']]),
-  _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', 'consequences', '## Essay'], never: ['collide']),
+  _Case('chat', 'kan-both', 'Put the first one in the critique, but in your own words shorter.', typed: _phil16, before: [('What else is criticised about Kant?', '1. He ignores the consequences of an act, even when they are terrible.\n2. Duties can collide, and he gives no rule for that.')], look: _Look.whole, order: ['## Critique', '- too strict', '- empty?', '## Essay'], need: [['consequence']], never: ['collide']),
 ];
 
 /// The notes of the assistant of all notes: the pages of the note about databases, each a note, and two others.

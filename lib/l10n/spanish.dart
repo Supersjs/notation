@@ -3413,6 +3413,7 @@ const spanishTexts = <String, String>{
   'When what was added is to stand at another place': 'Cuando lo añadido debe ir en otro lugar',
   'When the user asks when or where something of their own is': 'Cuando se pregunta cuándo o dónde es algo propio',
   'When the user asks for the reason of something': 'Cuando se pregunta la razón de algo',
+  'When the user does not agree with an answer': 'Cuando el usuario no está de acuerdo con una respuesta',
   'When what was there before is wanted back': 'Cuando se quiere recuperar lo que había antes',
   'When something goes between two others': 'Cuando algo va entre otros dos',
   'When something is to be calculated or checked': 'Cuando hay que calcular o comprobar algo',

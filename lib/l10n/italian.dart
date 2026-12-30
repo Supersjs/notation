@@ -3413,6 +3413,7 @@ const italianTexts = <String, String>{
   'When what was added is to stand at another place': 'Quando ciò che è stato aggiunto deve stare altrove',
   'When the user asks when or where something of their own is': 'Quando si chiede quando o dove è qualcosa di proprio',
   'When the user asks for the reason of something': 'Quando si chiede il motivo di qualcosa',
+  'When the user does not agree with an answer': 'Quando l’utente non è d’accordo con una risposta',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',
