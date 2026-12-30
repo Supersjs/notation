@@ -23,6 +23,7 @@ bool asksOfTheApp(String request) {
       RegExp('$start(?:get me ready|prepare me|help me prepare|bereite mich|prepare moi|preparame|preparami) (?:\\w+ ){0,4}(?:exams?|tests?|finals?|midterms?|quiz|prufung\\w*|klausur\\w*|examens?|controle|examen\\w*|esami?|verifica)\\b').hasMatch(said) ||
       RegExp('$start(?:make me|give me|mach\\w* mir|erstell\\w* mir|gib mir|fais moi|fais nous|hazme|creame|fammi|creami) (?:(?!\\b(?:fur|for|about)\\b)\\w+ ){0,4}?$_studyThings\\b').hasMatch(said) && !RegExp(r'\bgive me|gib mir\b').hasMatch(said) ||
       RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:my|the|mein\\w*|die|das|mon|ma|mes|mi|mis|il mio|la mia) (?:\\w+ ){0,2}?(?:learning|studying|study|studies|revision|week|lernen|woche|lernzeit|revisions?|semaine|estudio|semana|studio|settimana)\\b').hasMatch(said) ||
+      RegExp('$start(?:plan|schedule|plane|planifie|planifica|pianifica) (?:\\w+ ){0,3}?(?:sessions?|lernzeiten|lerneinheiten|seances|sesiones|sessioni)\\b').hasMatch(said) ||
       RegExp('${start}block (?:\\w+ ){1,5}(?:$_dayWords)\\b').hasMatch(said) ||
       RegExp('$start(?:favorisiere?|bookmark|duplicate|duplizier\\w*|star|unstar) (?:this|the|my|diese?\\w*|die|meine) (?:note|page|notiz|seite)\\b').hasMatch(said) ||
       RegExp('$start(?:empty the trash|leere? den papierkorb|vide la corbeille|vacia la papelera|svuota il cestino)\\b').hasMatch(said) ||
