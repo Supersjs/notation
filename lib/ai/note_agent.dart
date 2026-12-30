@@ -618,6 +618,47 @@ String longPast(Object? value) {
   return 'That day is long past: today is ${now.year}-${two(now.month)}-${two(now.day)}. The next such day is ${next.year}-${two(next.month)}-${two(next.day)}. Call this again with the right day.';
 }
 
+/// What to say when the table [to] has a column that [from] did not have and that has nothing in it.
+String emptyColumn(String from, String to) {
+  List<List<String>> table(String s) => [for (final l in s.split('\n')) if (l.trim().startsWith('|') && !RegExp(r'^[\s|:-]+$').hasMatch(l.replaceAll(RegExp(r'\|\s*\|'), '|x|')) ) [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()]];
+  final rows = table(to), old = table(from);
+  if (rows.length < 3 || old.isEmpty) return '';
+  for (var i = 0; i < rows.first.length; i++) {
+    if (rows.first[i].isEmpty || old.first.contains(rows.first[i]) || rows.skip(1).any((r) => i < r.length && r[i].isNotEmpty)) continue;
+    return '\nThe new column "${rows.first[i]}" is empty. If its values are known or can be worked out from the other columns, fill them in now, before you answer. If only the user has them, say that the column is empty.';
+  }
+  return '';
+}
+
+/// [text] with the number of the point [before] in [note] when it is a few plain words that go before it: a list goes on with its marks.
+String asPointBefore(String note, String text, Object? before) {
+  final own = text.trim();
+  if (before is! String || before.trim().isEmpty || own.contains('\n') || own.isEmpty || RegExp(r'^(?:\d+[.)] |[-*+>#|$])|[.!?:]$').hasMatch(own) || own.split(RegExp(r'\s+')).length > 8) return text;
+  final line = note.split('\n').where((l) => l.contains(before.trim())).firstOrNull;
+  final number = line == null ? null : RegExp(r'^\s*(\d+[.)]) ').firstMatch(line);
+  return number == null ? text : '${number[1]} $own';
+}
+
+/// [to] with the language after the marks of its code that the code [find] has in [note] and the model left out ("```python").
+String withLanguage(String note, String find, String to) {
+  if (!RegExp(r'^\s*```\s*\n').hasMatch(to) || !RegExp(r'^\s*```\w*\s*\n').hasMatch(find)) return to;
+  final first = find.trimLeft().split('\n').skip(1).where((l) => l.trim().isNotEmpty).firstOrNull;
+  if (first == null) return to;
+  final named = RegExp('^```(\\w+)[ \\t]*\\n(?:[ \\t]*\\n)*${RegExp.escape(first)}', multiLine: true).firstMatch(note);
+  return named == null ? to : to.replaceFirst('```', '```${named[1]}');
+}
+
+/// The line of [note] that has [find] in its middle when [to] is a whole line of its own ("- [ ] read chapter 3"): put there it would be a
+/// line within a line. Null when it is fine.
+String? withinLine(String note, String find, String to) {
+  final own = find.trim();
+  if (own.isEmpty || own.contains('\n') || !RegExp(r'^\s*(?:[-*+] |#{1,6} |\d+[.)] )\S').hasMatch(to) || RegExp(r'^(?:[-*+] |#{1,6} |\d+[.)] )').hasMatch(own)) return null;
+  final line = note.split('\n').where((l) => l.contains(own)).firstOrNull;
+  if (line == null) return null;
+  final before = line.substring(0, line.indexOf(own)).replaceFirst(RegExp(r'^\s*(?:[-*+] (?:\[[ xX]\] )?|#{1,6} |\d+[.)] |\*\*|>\s?)*'), '');
+  return RegExp(r'[\p{L}\d]', unicode: true).hasMatch(before) ? line.trim() : null;
+}
+
 /// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.
 List<String> wordsNotInTable(String text, List<String> written) {
   final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
@@ -1216,7 +1257,7 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = asNextStep(await _noteText(api), asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true)))), args['after']);
+      final text = asPointBefore(await _noteText(api), asNextStep(await _noteText(api), asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true)))), args['after']), args['before']);
       _noPicture(text, await _noteText(api));
       final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
       final before = top ? null : args['before'], at = top ? 'start' : args['at'];
@@ -1432,8 +1473,13 @@ final agentTools = <AgentTool>[
       );
     },
     run: (api, args) async {
-      final find = _typedOf(_text(args, 'find')), to = _replacementOf(args);
+      final find = _typedOf(_text(args, 'find')), to = withLanguage(await _noteText(api), find.text, _replacementOf(args));
       _noPicture(to, await _noteText(api));
+      if (args['twice'] != true) {
+        if (withinLine(await _noteText(api), find.text, to) case final line?) {
+          throw ToldError(tr('This line is in the note already: "{text}"', {'text': _shortened(line)}), 'Nothing was changed: "${_shortened(find.text.trim())}" is only a part of the line "$line", and the replacement is a whole line. Is that line right already? Then you are done. Otherwise take the whole line as "find".');
+        }
+      }
       if (args['all'] != true) _onlyAMark(await _noteText(api), find.text);
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
@@ -1452,7 +1498,7 @@ final agentTools = <AgentTool>[
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
       final line = to.trim(), twice = n == 1 && line.length >= 5 && !line.contains('\n') && (await _noteText(api)).split('\n').where((l) => l.trim() == line).length > 1;
-      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${leftBesideTable(await _noteText(api), to)}${sameColumns(find.text, to)}${dayDropped(find.text, to)}${await _tableNow(api, to)}';
+      return '${to.isEmpty ? 'Done: deleted' : 'Done: replaced'} in $n ${n == 1 ? 'place' : 'places'}.${twice ? ' The line "${_shortened(line)}" is in the note twice now, and "${_shortened(find.text)}" is gone from this place. Were two lines to be swapped? Then call note.undo, and move one of them with note.moveText.' : ''}${find.ink ? _inkStays : ''}${_unevenRows(await _noteText(api), to)}${_totalStays(await _noteText(api), find.text, to)}${_valueTwice(await _noteText(api), find.text, to)}${_lostInTable(find.text, to)}${leftBesideTable(await _noteText(api), to)}${sameColumns(find.text, to)}${emptyColumn(find.text, to)}${dayDropped(find.text, to)}${await _tableNow(api, to)}';
     },
   ),
   AgentTool(

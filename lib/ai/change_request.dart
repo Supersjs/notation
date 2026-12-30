@@ -272,7 +272,7 @@ bool saysItChanged(String answer) => RegExp(
         // ("The list of numbers has been moved to the top of the note.")
         r"\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?|sentence|paragraph)\b[^.\n]{0,80}\b(?:has|have) been (?:moved|added|deleted|removed|updated|changed|replaced|corrected|renamed|inserted)\b|"
         // ("Ich f\u00fcge die fehlende Zeile hinzu: ...", "Added to the note: ...")
-        r"^\W*ich f\u00fcge [^.\n]{0,120}\b(?:hinzu|ein)\b|^\W*(?:added|written|inserted|put) (?:in|into|to) (?:the|your) (?:note|list|table|section)\b|"
+        r"^\W*ich f\u00fcge [^.\n]{0,120}\b(?:hinzu|ein)\b|^\W*(?:added|written|inserted|put|moved|updated|changed|deleted|removed)\b[^.\n]{0,100}\b(?:in|into|to|from) (?:the|your) (?:note|list|table|section)\b|"
         // ("Homework updated.")
         r"^\W*(?:(?:the|your) )?(?:[\w-]+ ){1,3}(?:updated|corrected|adjusted|aktualisiert|angepasst|korrigiert|ergänzt)[.:!](?:\s|$)|"
         // ("Got it: ...", "Room updated to B21.")
@@ -430,6 +430,10 @@ bool namesEnd(String request) => RegExp(r'\b(?:end|bottom|last|below|ende|schlus
 bool namesOtherPlace(String request) => !request.contains('?') && RegExp(r'^(?:(?:no|nope|nein|non|sorry|actually|rather|better|instead|lieber|besser|eher|doch|plutot|mejor|mas bien|meglio|piuttosto|please|bitte) )+(?:(?:put|move|setz|stell|schieb|mets|ponlo|mettilo) )?(?:(?:it|that|es|das|le|la) )?(?:(?:directly|right|just|direkt|gleich|juste|directement|directamente|subito|direttamente) )?'
         r'(?:below|beneath|under|underneath|above|after|before|at the (?:top|end|bottom|start|beginning)|on top|unter|unterhalb|uber|ueber|oberhalb|nach|vor|hinter|ganz (?:oben|unten|am)|oben|unten|am (?:anfang|ende|schluss)|ans ende|an den (?:anfang|schluss)|sous|au dessous|au dessus|en dessous|apres|avant|tout en (?:haut|bas)|en (?:haut|bas)|a la fin|au debut|debajo|bajo|encima|despues|antes|al (?:final|principio)|arriba|abajo|sotto|sopra|dopo|prima|alla fine|all inizio|in (?:alto|fondo|cima))\b')
     .hasMatch(_words(_plain(request)).join(' ')) && _words(request).length <= 14;
+
+/// Whether [request] is about something that is there more than once, of which one is to stay ("One argument is on both sides", "steht doppelt da").
+bool speaksOfDouble(String request) => RegExp(r'\b(?:twice|double|doubled|duplicates?|duplicated|repeated|on both sides|in both|two times|doppelt\w*|zweimal|zwei mal|auf beiden|in beiden|deux fois|en double|doublons?|des deux cotes|dos veces|duplicad[oa]s?|repetid[oa]s?|due volte|doppi[oae]|duplicat[oaie])\b').hasMatch(_words(_plain(request)).join(' ')) &&
+    !RegExp(r'\b(?:both of them|delete both|remove both|all of them|every|beide (?:weg|loschen|loeschen|entfernen)|alle|les deux lignes|toutes|ambos|todas|entramb[ie]|tutte)\b').hasMatch(_words(_plain(request)).join(' '));
 
 /// Whether [said] says yes to [question], in which the assistant offered to change something ("Shall I add that to your note?").
 bool acceptsChange(String said, String question) {

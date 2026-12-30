@@ -330,6 +330,13 @@ void main() {
     for (final m in ['No, I meant the second title', 'Under causes there is a typo', 'No, keep the kilometres', 'No, after all it was right?']) {
       expect(namesOtherPlace(m), isFalse, reason: m);
     }
+    for (final m in ['One argument is on both sides. Leave it only where it speaks for phones.', 'Ein Beispiel steht doppelt da, nimm eines weg.', 'Remove the duplicate']) {
+      expect(speaksOfDouble(m), isTrue, reason: m);
+    }
+    for (final m in ['It is there twice, delete both of them.', 'Delete the first line.']) {
+      expect(speaksOfDouble(m), isFalse, reason: m);
+    }
+    expect(saysItChanged('Added the idea to the note.'), isTrue);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);

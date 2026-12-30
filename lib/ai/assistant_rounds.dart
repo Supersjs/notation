@@ -880,6 +880,17 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'tasks.add') {
       if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
     }
+    // (one of two is to stay: neither both at once, nor one after the other)
+    if (tool.name == 'note.deleteText' && speaksOfDouble(turn.request)) {
+      String bare(Object? t) => '${t ?? ''}'.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )'), '').toLowerCase();
+      if (call.args['all'] == true && (done.add('one stays') || done.add('one stays 2'))) {
+        return not(null, '${call.name}: nothing was deleted. "all" would take every one of them, and the text would be gone from the note. One is to stay: leave "all" out, and name the heading of the one that goes with "under" when they stand under different ones.');
+      }
+      final undone = made.lastIndexWhere((m) => m.$1 == 'note.undo');
+      if (made.skip(undone + 1).any((m) => m.$1 == 'note.deleteText' && bare(m.$2['text']) == bare(call.args['text'])) && (done.add('other stays') || done.add('other stays 2'))) {
+        return not(null, '${call.name}: nothing was deleted. You deleted one of the two already, and the other one is to stay. You are done with it: say what you did.');
+      }
+    }
     // (what was added before stands at the wrong place: it is moved, not written once more)
     if (tool.name == 'note.insertText' && call.args['twice'] == true && _lastAdded.any((t) => t.trim() == '${call.args['text'] ?? ''}'.trim()) && !made.any((m) => m.$1 == 'note.undo') && done.add('move it')) {
       return not(null, '${call.name}: nothing was added. This text is in the note already, you added it in your last answer. It is to stand there once: bring it to the place that is meant with note.moveText.');
@@ -888,7 +899,7 @@ extension _Rounds on AssistantChat {
     if (tool.name == 'note.replaceText' || tool.name == 'note.deleteText') {
       final from = '${call.args['find'] ?? call.args['text'] ?? ''}';
       final day = dayOfTaskLost(turn.request, from, [if (tool.name == 'note.replaceText') '${call.args['replacement'] ?? ''}' else for (final (_, a) in made) if (a['text'] is String) a['text'] as String]);
-      if (day != null && done.add('day of task')) {
+      if (day != null && (done.add('day of task') || done.add('day of task 2') || done.add('day of task 3'))) {
         return not(null, '${call.name}: not done yet. "$day" is only in this line ("${from.trim()}") and would be lost, but it says until when the task is to be done. Write it into the task too${tool.name == 'note.deleteText' ? ' with note.replaceText, then delete this line' : ', and call this again'}.');
       }
     }

@@ -104,6 +104,17 @@ void main() {
     expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+    const verbs = '| Yo | Tú |\n|---|---|\n| hablo | hablas |\n| como | comes |';
+    expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | |\n| como | comes | |'), contains('"Él" is empty'));
+    expect(emptyColumn(verbs, '| Yo | Tú | Él |\n|---|---|---|\n| hablo | hablas | habla |\n| como | comes | |'), isEmpty);
+    expect(asPointBefore('Books\n1. Emma', 'Dracula', '1. Emma'), '1. Dracula');
+    expect(asPointBefore('Books\n1. Emma', 'These I read:', '1. Emma'), 'These I read:');
+    expect(asPointBefore('Books\nEmma', 'Dracula', 'Emma'), 'Dracula');
+    expect(withLanguage('```python\nx = 1\n```', '```\nx = 1\n```', '```\nx = 2\n```'), '```python\nx = 2\n```');
+    expect(withLanguage('```\nx = 1\n```', '```\nx = 1\n```', '```\nx = 2\n```'), '```\nx = 2\n```');
+    expect(withinLine('- [ ] read chapter 3', 'chapter 3', '- [ ] read chapter 3 until Monday'), '- [ ] read chapter 3');
+    expect(withinLine('- [ ] chapter 3', 'chapter 3', '- [x] chapter 3'), isNull);
+    expect(withinLine('- [ ] read chapter 3', 'chapter 3', 'chapter 4'), isNull);
     const table = '| Day | Km |\n|---|---|\n| Mon | 5 |\n| Wed | 8 |';
     expect(headAlone(table, '| Day | Km |', '| Day |'), contains('1 columns'));
     expect(headAlone(table, '| Day | Km |', '| Day | Km | Miles |'), isNull);
