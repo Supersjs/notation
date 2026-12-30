@@ -328,6 +328,11 @@ void main() {
     }
     expect(resemblesOne('- too strict (the murderer at the door)', ['- ignores outcomes, even horrible.']), isFalse);
     expect(resemblesOne('2. Dracula (Stoker)', ['1. Dracula']), isTrue);
+    for (final m in ['voir fehlt noch', 'recessive is missing in the terms', 'J’ai oublié le beurre dans la liste.', 'Falta la columna de él.']) {
+      expect(saysMissing(m), isTrue, reason: m);
+    }
+    expect(saysMissing('A line is missing, remove the old one instead.'), isFalse);
+    expect(saysMissing('What is missing?'), isFalse);
     const periods = '| cm | s |\n|---|---|\n| 25 | 1.0 |\n| 50 | 1.4 |\n| 100 | 2.0 |';
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 100 | 2.0 |'), '| 50 | 1.4 |');
     expect(rowBefore(periods, '| 75 | 1.7 |', '| 50 | 1.4 |'), isNull);

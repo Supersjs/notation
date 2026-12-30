@@ -894,7 +894,7 @@ extension _Rounds on AssistantChat {
       }
     }
     // (nor for a line of theirs, when something was only to be put in and is; what was put in itself, or stands elsewhere now, may go)
-    if (tool.name == 'note.deleteText' && call.args['section'] != true && onlyPutsIn(turn.request)) {
+    if (tool.name == 'note.deleteText' && call.args['section'] != true && (onlyPutsIn(turn.request) || saysMissing(turn.request))) {
       final put = [for (final m in made) if (m.$1 == 'note.insertText') '${m.$2['text'] ?? ''}'];
       if (put.isNotEmpty && !resemblesOne('${call.args['text'] ?? ''}', put) && (done.add('keep line') || done.add('keep line 2'))) {
         return not(null, '${call.name}: nothing was deleted. The user wants something put into the note and did not ask for this line to go. What you added is in the note: say so, and leave the rest as it is.');

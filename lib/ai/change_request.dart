@@ -441,6 +441,10 @@ bool onlyPutsIn(String request) {
       !RegExp(r'\b(?:delet\w*|remov\w*|drop\w*|eras\w*|rid|out|away|replac\w*|instead|mov\w*|swap\w*|rewrit\w*|only|merg\w*|combin\w*|together|losch\w*|loesch\w*|entfern\w*|streich\w*|weg|raus|ersetz\w*|statt\w*|verschieb\w*|tausch\w*|nur|zusammen\w*|um|supprim\w*|enlev\w*|remplac\w*|deplac\w*|seulement|place|lieu|borr\w*|elimin\w*|quit\w*|reemplaz\w*|muev\w*|solo|lugar|cancell\w*|togli\w*|sostitu\w*|spost\w*|posto)\b').hasMatch(said);
 }
 
+/// Whether [request] says that something is missing or was forgotten ("voir fehlt noch"): it is to be put in, and nothing has to go for it.
+bool saysMissing(String request) => !request.contains('?') && !letsGo(request) &&
+    RegExp(r'\b(?:missing|forgot|forgotten|left out|fehlt|fehlen|vergessen|manque\w*|oublie\w*|falta|faltan|olvid\w*|manca|mancano|dimenticat\w*)\b').hasMatch(_words(_plain(request)).join(' '));
+
 /// Whether the line [text] says about the same as one of the texts [written]: half of its words are in it.
 bool resemblesOne(String text, Iterable<String> written) {
   final own = _words(_plain(text)).where((w) => w.length > 2).toSet();

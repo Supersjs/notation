@@ -599,6 +599,20 @@ String? listOfItsKind(String note, String text, {bool top = false}) {
   return alike.length < 2 ? null : alike.last;
 }
 
+/// The last line of the list of [note] that [text] is like ("- voir: j'ai vu" goes on with "- finir: j'ai fini"), when it is to go under
+/// another heading than that list. Null when it is fine where it goes, or nothing says so.
+String? listItIsLike(String note, String text, Object? after) {
+  final point = RegExp(r"^(?:[-*+] )?([^:\n]{1,40}):\s+([\p{L}]+['\u2019]?[\p{L}]*)\s+\S", unicode: true);
+  final own = point.firstMatch(text.trim())?[2]?.toLowerCase();
+  if (own == null || after is! String || after.trim().isEmpty || text.trim().contains('\n')) return null;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()], at = lines.indexWhere((l) => l.contains(after.trim()));
+  int section(int i) => lines.sublist(0, i + 1).lastIndexWhere((l) => l.startsWith('#'));
+  final alike = [for (final (i, l) in lines.indexed) if (RegExp(r'^[-*+] ').hasMatch(l) && point.firstMatch(l)?[2]?.toLowerCase() == own) i];
+  if (at < 0 || alike.length < 2 || alike.map(section).toSet().length != 1 || section(at) == section(alike.last)) return null;
+  // (the place has a list of its own that is as much like it)
+  return lines[alike.last];
+}
+
 /// Whether the plain line [text] would stand between two numbered steps of [note] when it goes after [after].
 bool betweenSteps(String note, String text, Object? after) {
   if (after is! String || after.trim().isEmpty || text.trim().contains('\n') || RegExp(r'^\s*(?:\d+[.)]|[-*+>#|]|\$)').hasMatch(text)) return false;
@@ -1377,6 +1391,11 @@ final agentTools = <AgentTool>[
       if (args['twice'] != true) {
         if (rowBefore(await _noteText(api), text, after) case final row? when before is! String || before.isEmpty) {
           throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the rows of this table are in order of their first column, and this one comes right after "$row". Call note.insertText again with "after": "$row". Only if it is to stand elsewhere, call it as before with "twice": true.');
+        }
+      }
+      if (args['twice'] != true) {
+        if (listItIsLike(await _noteText(api), text, after) case final like?) {
+          throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: this is like the points of another list, the one with "$like". Call note.insertText again with "after": "$like". Only if it is to stand where you said, call it as before with "twice": true.');
         }
       }
       if (args['twice'] != true && betweenSteps(await _noteText(api), text, after)) {

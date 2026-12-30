@@ -151,6 +151,11 @@ void main() {
     expect(headAlone(table, '| Mon | 5 |', '| Mon | 6 |'), isNull);
     const climate = '## Numbers\n- 2000: 370 ppm\n- 2020: 414 ppm\n\n## To ask\n- Is methane worse?';
     expect(listOfItsKind(climate, '- 2023: 421 ppm'), '- 2020: 414 ppm');
+    const verbs2 = '# P\n## avoir\n- parler: j’ai parlé\n- finir: j’ai fini\n## être\n- aller: je suis allé(e)\n- venir: je suis venu(e)\n## Offen\nWann?';
+    expect(listItIsLike(verbs2, '- voir: j’ai vu', '## Offen'), '- finir: j’ai fini');
+    expect(listItIsLike(verbs2, '- voir: j’ai vu', '## avoir'), isNull);
+    expect(listItIsLike(verbs2, '- partir: je suis parti(e)', '- venir: je suis venu(e)'), isNull);
+    expect(listItIsLike(verbs2, 'Frage: warum ist das so', '## Offen'), isNull);
     expect(listOfItsKind(climate, '- What about ozone?'), isNull);
     expect(listOfItsKind('Books\n1. Emma\n2. 1984', 'Dracula', top: true), '1. Emma');
     expect(listOfItsKind('Books\n1. Emma\n2. 1984', '# My books', top: true), isNull);
