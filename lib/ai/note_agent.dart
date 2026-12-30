@@ -528,6 +528,31 @@ String namedElsewhere(String request, String note, String put) {
   return '\nThis line stands under "$at", and the user named "${named.single}". Is it to be there? Then move it there now with note.moveText, before you answer.';
 }
 
+/// What to say when the new line [put] ("- to thrive = gedeihen, bl\u00fchen") says all that another line of [note] says of the same thing, and
+/// [request] was to make one of them.
+String leftTwice(String request, String note, String put) {
+  final entry = RegExp(r'^\s*(?:[-*+] |\d+[.)] )?(.{2,60}?)\s*(?:=|:|\u2013|\u2014| - )\s*(\S.*)$');
+  if (put.trim().contains('\n') || !RegExp(r'\b(?:twice|double|doubled|duplicates?|merge|combine|one line|doppelt|zweimal|zusammen\w*|eine[rn]? zeile|deux fois|double|doublon|une seule ligne|fusionne\w*|dos veces|duplicad[oa]s?|una (?:sola )?linea|due volte|doppi[oa]|una (?:sola )?riga|unisci)\b', caseSensitive: false).hasMatch(request.replaceAll('\u00ed', 'i'))) return '';
+  final now = entry.firstMatch(put.trim());
+  if (now == null) return '';
+  List<String> bare(String t) => _wordsOf(t).split(RegExp(r'[^\p{L}\d]+', unicode: true)).where((w) => w.isNotEmpty).toList();
+  final words = bare(now[2]!).toSet();
+  for (final l in note.split('\n')) {
+    final m = entry.firstMatch(l);
+    if (m == null || l.trim() == put.trim() || _wordsOf(m[1]!) != _wordsOf(now[1]!) || bare(m[2]!).isEmpty || !bare(m[2]!).every(words.contains)) continue;
+    return '\nThe line "${l.trim()}" still stands in the note beside this one, which says all of it. Delete it now with note.deleteText, before you answer.';
+  }
+  return '';
+}
+
+/// [text] as the next step of a list of steps when it was numbered as part of one ("1.1 ..." below "1. ...") and the list has no such parts.
+String asNextStep(String note, String text, Object? after) {
+  final part = RegExp(r'^\s*\d+\.\d+[.)]?\s+(?=\S)').firstMatch(text);
+  if (part == null || after is! String || after.trim().isEmpty || text.trim().contains('\n') || RegExp(r'^\s*\d+\.\d+[.)]?\s', multiLine: true).hasMatch(note)) return text;
+  final step = note.split('\n').where((l) => l.contains(after.trim())).map(RegExp(r'^\s*(\d+)([.)]) ').firstMatch).firstOrNull;
+  return step == null ? text : '${int.parse(step[1]!) + 1}${step[2]} ${text.substring(part.end)}';
+}
+
 /// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.
 List<String> wordsNotInTable(String text, List<String> written) {
   final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
@@ -1112,7 +1137,7 @@ final agentTools = <AgentTool>[
       return AgentAction(where, _text(args, 'text', lone: true));
     },
     run: (api, args) async {
-      final text = asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true))));
+      final text = asNextStep(await _noteText(api), asOwnLines(_plainHeadings(_unmarked(_text(args, 'text', lone: true)))), args['after']);
       _noPicture(text, await _noteText(api));
       final top = [args['after'], args['before']].any((v) => v is String && _isTop(v));
       final before = top ? null : args['before'], at = top ? 'start' : args['at'];

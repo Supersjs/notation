@@ -321,6 +321,17 @@ List<String> onlyInAnswer(String answer, String note) {
   return kept * 2 < said.length || other.length > 8 ? const [] : other;
 }
 
+/// Whether [said] can be the answer to [question], which the assistant asked: also one that is not sure of itself ("The consul?").
+bool answersIt(String said, String question) {
+  if (asksForChange(said)) return false;
+  if (!said.contains('?')) return true;
+  // (after an offer, "The consul?" is a question of its own)
+  if (RegExp(r'\b(?:would you|do you want|shall i|should i|can i|mochtest|willst du|wollen sie|soll ich|veux tu|voulez vous|souhaites|quieres|quiere|vuoi|vorresti|devo)\b').hasMatch(_words(_plain(question)).join(' '))) return false;
+  final words = _words(_plain(said));
+  return words.isNotEmpty && words.length <= 5 && !_asksMisspelt(words.join(' ')) &&
+      !const {'and', 'or', 'but', 'what', 'which', 'who', 'why', 'when', 'where', 'how', 'is', 'are', 'does', 'do', 'did', 'can', 'could', 'should', 'really', 'huh', 'hint', 'help', 'und', 'oder', 'was', 'wer', 'wie', 'wo', 'wann', 'warum', 'welche', 'welcher', 'welches', 'ist', 'sind', 'kannst', 'et', 'ou', 'quoi', 'qui', 'quel', 'quelle', 'pourquoi', 'comment', 'quand', 'y', 'que', 'quien', 'cual', 'como', 'donde', 'cuando', 'por', 'e', 'o', 'che', 'chi', 'quale', 'come', 'dove', 'quando', 'perche'}.contains(words.first);
+}
+
 /// Whether [request] is a few words about two things at once that were named before ("those two as well").
 bool wantsBoth(String request) {
   final said = _words(_plain(request));

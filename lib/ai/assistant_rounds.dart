@@ -360,6 +360,7 @@ extension _Rounds on AssistantChat {
         user = readOnly ? ai.conversePrompt(body, request).user : agentRequest(body, request, whereAmI == null ? agent.selected?.call()?.trim() : null);
         if (readOnly) answer.prompt = ai.conversePrompt(body, request, history: [...lead, ...history], images: userImages);
       }
+      user = _asAnswer(user, request);
       if (visionStripped) userImages = [];
       turns = [for (final t in [...lead, ...history]) visionStripped && t.images.isNotEmpty ? AiTurn(t.fromUser, t.text) : t];
       first = turns.length;
@@ -832,6 +833,19 @@ extension _Rounds on AssistantChat {
     }
     final made = [for (final s in turn.answer.steps) if (s.state == AgentStepState.done && s.tool != null && !s.tool!.onlyReads) (s.tool!.name, s.args)];
     if (addsMoved(made, tool.name, call.args)) return not(null, '${call.name}: nothing was added. You moved this text in this same request: it stands at its new place already, and would be there twice.');
+    if (tool.name == 'note.insertText' && call.args['twice'] != true && '${call.args['text'] ?? ''}'.trim().isNotEmpty) {
+      String bare(Object? t) => '${t ?? ''}'.trim().replaceFirst(RegExp(r'^(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] )'), '');
+      final text = bare(call.args['text']);
+      // (the same line once more, with or without the mark of a list. What was taken back or out is not there)
+      final last = made.lastWhere((m) => bare(m.$2['text']) == text || m.$1 == 'note.undo', orElse: () => ('', const {}));
+      if (last.$1 == 'note.insertText' && done.add('added $text')) {
+        return not(null, '${call.name}: nothing was added. You added this line in this same request already: it is in the note, and would be there twice. If it only looks wrong, change it with note.replaceText.');
+      }
+      // (it was to be deleted: that was meant all along)
+      if (last.$1 == 'note.deleteText' && meansOther(turn.request) && _lastCalls.any((c) => c.$1 == 'note.deleteText') && done.add('back $text')) {
+        return not(null, '${call.name}: nothing was added. You deleted this in this same request because the user meant it and not what was deleted before ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). That is right as it is: leave it out, and say what you did.');
+      }
+    }
     if (tool.name == 'note.undo' && putBackByHand(_lastCalls, made)) {
       return not(null, '${call.name}: nothing was taken back. You put back by hand already what your last answer had changed, and this would undo just that. Go on: do what the user meant now.');
     }
@@ -1118,7 +1132,7 @@ extension _Rounds on AssistantChat {
     if (name != 'note.replaceText' || args['replacement'] is! String) return '';
     try {
       final note = '${(await agent.api.note())['text']}', put = args['replacement'] as String;
-      return '${amountsLeft(turn.request, note, [put, for (final (_, a) in before) if (a['replacement'] is String) a['replacement'] as String])}${namedElsewhere(turn.request, note, put)}';
+      return '${amountsLeft(turn.request, note, [put, for (final (_, a) in before) if (a['replacement'] is String) a['replacement'] as String])}${namedElsewhere(turn.request, note, put)}${leftTwice(turn.request, note, put)}';
     } catch (_) {
       return '';
     }

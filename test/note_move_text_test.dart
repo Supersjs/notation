@@ -104,6 +104,14 @@ void main() {
     expect(putBackByHand([('note.replaceText', {'find': '## A', 'replacement': '## B'})], const []), isFalse);
     expect(wordsNotInTable('Schichtvulkane sind steil, ihre Lava ist zäh.', ['| Form | Lava |\n|---|---|\n| Schichtvulkane | zäh |']), ['steil']);
     expect(wordsNotInTable('Schichtvulkane sind steil.', const []), isEmpty);
+    const words = '- to thrive = gedeihen, blühen\n- scarce = knapp\n- to thrive = blühen';
+    expect(leftTwice('One word is in there twice, put both meanings in one line.', words, '- to thrive = gedeihen, blühen'), contains('"- to thrive = blühen"'));
+    expect(leftTwice('Merge the two.', '- to thrive = blühen, gedeihen\n- to thrive = blühen', '- to thrive = blühen, gedeihen'), isNotEmpty);
+    expect(leftTwice('Add blühen to thrive.', words, '- to thrive = gedeihen, blühen'), isEmpty);
+    expect(leftTwice('One word is in there twice.', words, '- scarce = selten'), isEmpty);
+    expect(asNextStep('1. Bürette füllen\n2. Titrieren', '1.1 Volumen ablesen', '1. Bürette füllen'), '2. Volumen ablesen');
+    expect(asNextStep('1. A\n1.1 B\n2. C', '1.2 D', '1.1 B'), '1.2 D');
+    expect(asNextStep('Version', '1.1 D', 'Version'), '1.1 D');
     expect(stillToDo('Those two as well.', const [], 'note.replaceText', {'find': 'Reading log', 'replacement': '# Reading log'}), contains('the other one'));
     expect(stillToDo('Those two as well.', [('note.replaceText', {'find': 'Reading log', 'replacement': '# Reading log'})], 'note.replaceText', {'find': 'To look up', 'replacement': '# To look up'}), isEmpty);
   });

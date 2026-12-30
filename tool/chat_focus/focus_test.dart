@@ -598,7 +598,7 @@ const _cases = [
   _Case('note', 'mar-four', 'There are only three Ps. Add the one that is missing.', typed: _micro13, look: _Look.whole, need: [['promotion']], keeps: ['## Case: coffee bar', '- loyalty card'], order: ['The four Ps', '## Case: coffee bar', 'Ideas', '## Reading']),
   _Case('note', 'mar-ideas', 'Add two more ideas to the list.', typed: _micro13, look: _Look.whole, order: ['Ideas', '- happy hour from 2 to 4', '- loyalty card', '## Reading', 'Chapter 3 until Monday']),
   _Case('chat', 'mar-first', 'I like the first one. Only that one, please.', typed: _micro13, before: [('Give me two more ideas.', '1. A study corner with free refills.\n2. Live music on Fridays.')], look: _Look.answer, need: [['study', 'corner', 'refill']]),
-  _Case('note', 'mar-task', 'Remind me in the note to read chapter 3, as a checkbox.', typed: _micro13, look: _Look.whole, need: [['- [ ]']], order: ['## Case: coffee bar', '- loyalty card', '## Reading', 'hapter 3']),
+  _Case('note', 'mar-task', 'Remind me in the note to read chapter 3, as a checkbox.', typed: _micro13, look: _Look.whole, need: [['- [ ]'], ['chapter 3'], ['monday']], order: ['## Case: coffee bar', '- loyalty card', '## Reading']),
   _Case('chat', 'mar-tone', 'Say it like I am twelve.', typed: _micro13, before: [('What does a loyalty card do?', 'It increases customer retention by rewarding repeat purchases.')], look: _Look.same, need: [['free', 'reward', 'stamp', 'again', 'back']], never: ['retention']),
   _Case('note', 'mar-title', 'Better title please, it is lecture 2 and about the four Ps.', typed: _micro13, look: _Look.answer, need: [['four ps', '4 ps', '4ps', 'four p']]),
 ];

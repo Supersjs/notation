@@ -217,6 +217,17 @@ void main() {
     expect(model.replies, isEmpty);
   });
 
+  test('the answer to a question of the assistant is not given to the model as a question', () async {
+    model.replies.addAll([const AiToolReply('Which office was in charge of the courts?'), const AiToolReply('Right.'), const AiToolReply('Two of them.')]);
+    final c = chat();
+    await c.ask('Quiz me on the offices');
+    await c.ask('The praetor?');
+    expect(model.prompts.last.user, endsWith('Answer of the user: The praetor?'));
+    expect(model.prompts.last.user, contains('say first in a few words whether the answer is right'));
+    await c.ask('How many were there?');
+    expect(model.prompts.last.user, isNot(contains('Answer of the user')));
+  });
+
   test('an answer that was held back is not lost when only asking again failed', () async {
     // (no second reply: the model throws, as a service at its limit does)
     model.replies.add(const AiToolReply('Mitochondria make ATP.'));

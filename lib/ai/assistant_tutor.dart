@@ -291,9 +291,21 @@ extension AssistantTutor on AssistantChat {
   /// What is said to a message that answers the assistant's own question, and asks or orders nothing itself.
   String? get _aboutMyQuestion {
     final said = messages.where((m) => m.fromUser).lastOrNull?.text ?? '';
-    if (!_followsChat || _tutoring || said.contains('?') || asksForChange(said)) return null;
-    return switch (_lastQuestion) { final question? => AiTexts.answersYou.fill({'question': question}), null => null };
+    if (!_followsChat || _tutoring) return null;
+    return switch (_lastQuestion) { final question? when answersIt(said, question) => AiTexts.answersYou.fill({'question': question}), _ => null };
   }
+
+  /// [user] with [request] at its end called what it is when it answers the assistant's own question: a model explains what is called a
+  /// question, and does not say whether it is right.
+  String _asAnswer(String user, String request) {
+    if (_aboutMyQuestion == null) return user;
+    for (final label in const ['Question: ', 'Request: ']) {
+      if (user.endsWith('$label$request')) return '${user.substring(0, user.length - label.length - request.length)}Answer of the user: $request';
+    }
+    return user;
+  }
+
+  AiPrompt _named(AiPrompt p, String request) => AiPrompt(system: p.system, user: _asAnswer(p.user, request), history: p.history, exact: p.exact, images: p.images);
 
   /// Whether another form ("a bit friendlier") or one more ("another example") is wanted of an answer that stands in the conversation only.
   bool get _ofChatOnly {

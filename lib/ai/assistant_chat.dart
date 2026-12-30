@@ -987,7 +987,7 @@ class AssistantChat extends ChangeNotifier {
         notifyListeners();
         final whole = _noteFirst(read);
         final body = whole?.text ?? (read.excerpts.text.isEmpty && allImages.isEmpty ? '${read.text}\n(The document has no text.)' : read.text);
-        var prompt = _tutorPrompt(ai.conversePrompt(_withStudent(body), q, history: [...?whole?.lead, ...history], images: allImages));
+        var prompt = _tutorPrompt(_named(ai.conversePrompt(_withStudent(body), q, history: [...?whole?.lead, ...history], images: allImages), q));
         if (follow) prompt = _askingNext(prompt);
         answer.prompt = prompt;
         try {
@@ -1078,7 +1078,7 @@ class AssistantChat extends ChangeNotifier {
       final given = await _readNotes(knowledge, q, previous, budget, answer);
       status = tr('Writing...');
       notifyListeners();
-      var prompt = _tutorPrompt(ai.converseNotesPrompt(_withStudent(given), q, history: history, images: attachedImages));
+      var prompt = _tutorPrompt(_named(ai.converseNotesPrompt(_withStudent(given), q, history: history, images: attachedImages), q));
       if (follow) prompt = _askingNext(prompt);
       answer.prompt = prompt;
       try {

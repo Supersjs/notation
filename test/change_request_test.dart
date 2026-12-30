@@ -267,6 +267,14 @@ void main() {
     }
     expect(copiesContext('The note is called "Notes".\nToday is Wednesday, 2026-12-30.'), isTrue);
     expect(copiesContext('Today is a good day.'), isFalse);
+    const quiz = 'Which office was in charge of the money?';
+    for (final m in ['The praetor.', 'The consul?', 'Der Konsul?', 'quaestor']) {
+      expect(answersIt(m, quiz), isTrue, reason: m);
+    }
+    for (final m in ['What is a consul?', 'Why?', 'And the consul?', 'waht is that?', 'Delete the first line.']) {
+      expect(answersIt(m, quiz), isFalse, reason: m);
+    }
+    expect(answersIt('The consul?', 'Do you want to know more?'), isFalse);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
