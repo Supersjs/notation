@@ -10,6 +10,8 @@ bool asksForChange(String request) {
   if (goesOn(request)) return false;
   // ("Group the plants by how often they need water." The same as a question is about the words, and may be answered)
   if (!request.contains('?') && RegExp(r'^(?:(?:please|now|then) )*(?:re)?group (?:the|my|these|those|all) [\w ]{2,60} (?:by|into|under|according to)\b').hasMatch(_words(_plain(request)).join(' '))) return true;
+  // ("Mach aus dem, was noch beiliegen muss, Aufgaben.")
+  if (!request.contains('?') && RegExp(r'^(?:(?:bitte|jetzt|dann|und) )*(?:mach|mache|forme) (?:\w+ )?aus (?:[\w]+ ){1,20}(?:aufgaben|tabelle|liste|checkliste|unterpunkte|stichpunkte|uberschriften|ueberschriften)$').hasMatch(_words(_plain(request)).join(' '))) return true;
   // ("Answer what is unclear to me, in the note.": after a comma it is where the answer goes, not where the question is)
   if (RegExp(r'^\W*(?:please |bitte )?(?:answer|solve|explain|translate|summari[sz]e|beantworte|l\u00f6se|erkl\u00e4re|\u00fcbersetze|r\u00e9ponds|explique|traduis|responde|explica|traduce|rispondi|spiega|traduci)\b[^?]*,\s*(?:please |bitte )?(?:right |directly |direkt |gleich |directement |directamente |direttamente )?(?:in|into|dans|en|nella) (?:(?:the|my|this|der|die|meiner|meine|la|ma|mi|mia) )?(?:note|notiz|nota)(?:,? (?:please|bitte))?\W*$', caseSensitive: false).hasMatch(request)) return true;
   for (final clause in _clauses(request)) {
@@ -85,7 +87,7 @@ bool deletesSection(String request) {
 }
 
 /// Whether [request] wants back what was there before the last change ("put the old title back").
-bool wantsBack(String request) => RegExp(
+bool wantsBack(String request) => !request.contains('?') && RegExp(r'^(?:(?:no|nein|nee|non|oh|hm|ok|sorry) )*(?:the|my|die|der|das|meine?|la|le|el|il|mi) (?:\w+ ){1,3}(?:was|were|war|waren|etait|etaient|era|eran|erano) (?:much |viel |doch |bien |mucho |molto )?(?:better|nicer|clearer|besser|schoner|klarer|mieux|mejor|meglio)(?: before| vorher| avant| antes| prima)?$').hasMatch(_words(_plain(request)).join(' ')) || RegExp(
         r'\b(?:(?:put|bring|get|want|give me) (?:\w+ ){0,5}?back\b|restore|revert|undo|as it was|like it was|how it was|(?:the|my) (?:old|previous|original) (?:\w+ ){0,2}?(?:back|again)|'
         r'ruckgangig|rueckgaengig|wiederherstell\w*|stell\w* (?:\w+ ){0,5}?wieder her|zuruck|zurueck|(?:den|die|das) alte[nr]? \w+|wie (?:es )?vorher|'
         r'remets|remettre|retablis|retablir|annule|comme avant|(?:l )?ancien(?:ne)? \w+|restaura|deshaz|como antes|(?:el|la) anterior|vuelve a poner|ripristina|annulla|rimetti|come prima)\b')
@@ -275,7 +277,7 @@ bool saysItChanged(String answer) => RegExp(
         r"^\W*(?:(?:got it|okay|ok|sure|alright|all right|of course|gerne|klar|alles klar|d['\u2019]accord|bien s\u00fbr|claro|va bene|certo)\W+)?(?:(?:the )?(?:[\w-]+ ){1,4}(?:has been |was |is now )?(?:updated|changed|set|corrected|renamed) to [^.\n]{1,40}\.?$|done\W*$|(?:understood|ok|okay|sure|all right|alright|verstanden|compris|entendido|capito)\W+(?:initiating|starting|making|proceeding|editing|adding|applying)\b|(?:the |your )?note (?:was |is |has been )?(?:now )?(?:updated|changed)|(?:i|i['\u2019]ve|i have)(?: just| now)? (?:added|updated|changed|inserted|put|moved|deleted|removed|replaced|corrected|written|turned|renamed|sorted|swapped|ticked|marked)\b[^.\n]{0,160}\b(?:note|section|list|table|headings?|titles?|lines?|rows?|bullets?|tasks?)\b|"
         // (or that it will be: "Ich werde das doppelte Beispiel entfernen.")
         r"(?:i['\u2019]ll|i will|i am going to) (?:now )?(?:add|update|change|insert|put|move|delete|remove|replace|correct|write|edit|rearrange|reorder|swap|sort)\b|(?:ich werde|je vais) [^.\n]{0,120}\b(?:hinzufügen|einfügen|entfernen|löschen|ändern|ergänzen|verschieben|ersetzen|ajouter|supprimer|modifier|déplacer|changer)\b|"
-        r"(?:die |deine )?notiz (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
+        r"(?:die |deine )?(?:notiz|note) (?:wurde |ist )?(?:jetzt )?(?:aktualisiert|geandert|geändert|ergänzt)|ich habe [^.\n]{0,160}\b(?:notiz|abschnitt|liste|tabelle)\b[^.\n]{0,80}(?:hinzugefügt|eingefügt|geändert|ergänzt|gelöscht|geschrieben)|ich habe [^.\n]{0,160}\b(?:hinzugefügt|eingefügt|ergänzt|gelöscht|entfernt|verschoben|umbenannt|angepasst|eingetragen)\b|j['\u2019]ai (?:ajouté|modifié|changé|supprimé|mis|inséré)\b[^.\n]{0,160}\b(?:note|section|liste|tableau)\b)",
         caseSensitive: false, unicode: true)
     .hasMatch(answer.trim());
 
@@ -319,6 +321,48 @@ List<String> onlyInAnswer(String answer, String note) {
   final said = lines.sublist(from), kept = said.where((l) => there.contains(bare(l))).length;
   final other = [for (final l in said) if (!there.contains(bare(l)) && !there.any((t) => t.length > 6 && _nearly(t, bare(l)))) l];
   return kept * 2 < said.length || other.length > 8 ? const [] : other;
+}
+
+/// What day it has to be when [request] moves something by weeks ("due a week later") and the line [from] with its day becomes [to]: day and
+/// month, when [to] has another one. Null when that is right or cannot be told.
+({String was, String now})? wrongShift(String request, String from, String to) {
+  final said = _words(_plain(request)).join(' ');
+  final by = RegExp(r'\b(a|one|two|three|eine|einer|zwei|drei|une|deux|trois|una|dos|tres|due|tre) (?:week|weeks|woche|wochen|semaines?|semanas?|settimana|settimane)\b').firstMatch(said);
+  if (by == null || !RegExp(r'\b(?:later|earlier|spater|spaeter|fruher|frueher|verschoben|plus tard|plus tot|mas tarde|despues|antes|dopo|prima|piu tardi|moved|postponed|pushed|delayed|repousse\w*|avance\w*|aplaza\w*|adelanta\w*|rinviat\w|anticipat\w)\b').hasMatch(said)) return null;
+  final back = RegExp(r'\b(?:earlier|fruher|frueher|plus tot|antes|prima|vorverlegt|vorverschoben|avance\w*|adelanta\w*|anticipat\w|brought forward|moved forward)\b').hasMatch(said);
+  final weeks = switch (by[1]) { 'two' || 'zwei' || 'deux' || 'dos' || 'due' => 2, 'three' || 'drei' || 'trois' || 'tres' || 'tre' => 3, _ => 1 };
+  final a = _dayIn(from), b = _dayIn(to);
+  if (a == null || b == null) return null;
+  final now = DateTime.utc(a.year, a.month, a.day + (back ? -7 : 7) * weeks);
+  return now.day == b.day && now.month == b.month ? null : (was: '${a.day}.${a.month}.', now: '${now.day}.${now.month}.');
+}
+
+/// The one day that [line] names, null when there is none or more than one.
+DateTime? _dayIn(String line) {
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const other = {'mrz': 3, 'mae': 3, 'mai': 5, 'mag': 5, 'okt': 10, 'dez': 12, 'fev': 2, 'avr': 4, 'aou': 8, 'ene': 1, 'abr': 4, 'ago': 8, 'dic': 12, 'gen': 1, 'giu': 6, 'lug': 7, 'set': 9, 'ott': 10};
+  final text = _plain(line), found = <DateTime>[];
+  final year = int.tryParse(RegExp(r'\b(20\d\d)\b').firstMatch(text)?[1] ?? '') ?? DateTime.now().year;
+  void add(String day, String month) {
+    final name = month.startsWith('juil') ? 'jul' : month.startsWith('juin') ? 'jun' : month.substring(0, 3);
+    final m = months.contains(name) ? months.indexOf(name) + 1 : other[name], d = int.parse(day);
+    if (m != null && d >= 1 && d <= 31) found.add(DateTime.utc(year, m, d));
+  }
+
+  for (final m in RegExp(r'\b(\d{1,2})(?:st|nd|rd|th)?\.? (?:de |of )?([a-z]{3,10})\b').allMatches(text)) {
+    add(m[1]!, m[2]!);
+  }
+  if (found.isEmpty) {
+    for (final m in RegExp(r'\b([a-z]{3,10})\.? (\d{1,2})(?:st|nd|rd|th)?\b').allMatches(text)) {
+      add(m[2]!, m[1]!);
+    }
+  }
+  if (found.isEmpty) {
+    for (final m in RegExp(r'\b(\d{1,2})\.(\d{1,2})\.').allMatches(text)) {
+      if (int.parse(m[2]!) case final month when month >= 1 && month <= 12) found.add(DateTime.utc(year, month, int.parse(m[1]!)));
+    }
+  }
+  return found.length == 1 ? found.single : null;
 }
 
 /// Whether [said] can be the answer to [question], which the assistant asked: also one that is not sure of itself ("The consul?").

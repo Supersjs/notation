@@ -859,6 +859,15 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: nothing was added. You deleted this in this same request because the user meant it and not what was deleted before ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). That is right as it is: leave it out, and say what you did.');
       }
     }
+    if (tool.name == 'note.replaceText') {
+      if (wrongShift(turn.request, '${call.args['find'] ?? ''}', '${call.args['replacement'] ?? ''}') case final shift? when done.add('shift')) {
+        return not(null, '${call.name}: not done yet. It is moved from the day in this line, not from today: the line says ${shift.was} (day.month.), so the new day is ${shift.now} Call this again with that day, written as in the line.');
+      }
+    }
+    // (what was added before stands at the wrong place: it is moved, not written once more)
+    if (tool.name == 'note.insertText' && call.args['twice'] == true && _lastAdded.any((t) => t.trim() == '${call.args['text'] ?? ''}'.trim()) && !made.any((m) => m.$1 == 'note.undo') && done.add('move it')) {
+      return not(null, '${call.name}: nothing was added. This text is in the note already, you added it in your last answer. It is to stand there once: bring it to the place that is meant with note.moveText.');
+    }
     // (a line with a day became a task without it)
     if (tool.name == 'note.replaceText' || tool.name == 'note.deleteText') {
       final from = '${call.args['find'] ?? call.args['text'] ?? ''}';
@@ -878,10 +887,10 @@ extension _Rounds on AssistantChat {
       }
     }
     // (what the last answer did was not what was meant: it was taken back, and is not done once more)
-    if (tool.changesNote && tool.name != 'note.undo' && meansOther(turn.request)) {
+    if (tool.changesNote && tool.name != 'note.undo' && (meansOther(turn.request) || !_lastTookBack && (wantsBack(turn.request) || rejectsChange(turn.request)))) {
       String what(Map<String, Object?> a) => [for (final k in const ['text', 'find', 'replacement', 'after', 'before']) '${a[k] ?? ''}'.trim()].join('\u0000');
       if (_lastCalls.any((c) => c.$1 == tool.name && what(c.$2) == what(call.args)) && (done.add('once more') || done.add('once more 2'))) {
-        return not(null, '${call.name}: not done. That is exactly what your last answer did, and the user says it was not what they meant ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). Look which text or place they name now, and change that one.');
+        return not(null, '${call.name}: not done. That is exactly what your last answer did, and the user did not want that ("${turn.request.length > 200 ? turn.request.substring(0, 200) : turn.request}"). ${meansOther(turn.request) ? 'Look which text or place they name now, and change that one.' : 'The note is to be as it was before. If you took it back already, it is: say so.'}');
       }
     }
     // (what the app tells about the note is not for the note)

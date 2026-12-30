@@ -553,6 +553,53 @@ String asNextStep(String note, String text, Object? after) {
   return step == null ? text : '${int.parse(step[1]!) + 1}${step[2]} ${text.substring(part.end)}';
 }
 
+/// Why only the head of a table is not to be replaced: [to] has fewer columns than the rows below it in [note], which stay as they
+/// are (a column more is written row by row, and that is fine); or it says another unit than the numbers below it are in. Null when it is fine.
+String? headAlone(String note, String find, String to) {
+  List<String> cells(String l) => [for (final c in l.trim().replaceAll(RegExp(r'^\||\|$'), '').split('|')) c.trim()];
+  final head = find.trim(), now = to.trim();
+  if (!head.startsWith('|') || !now.startsWith('|') || head.contains('\n') || now.contains('\n')) return null;
+  final lines = note.split('\n'), at = lines.indexWhere((l) => l.trim() == head);
+  if (at < 0 || at + 2 >= lines.length || !RegExp(r'^\s*\|?[\s|:-]*-[\s|:-]*$').hasMatch(lines[at + 1])) return null;
+  final rows = lines.skip(at + 2).takeWhile((l) => l.trim().startsWith('|')).toList(), old = cells(head), next = cells(now);
+  if (rows.isEmpty) return null;
+  final whole = 'Call note.replaceText with the whole table as "find" (the head, the line under it and all ${rows.length} rows) and the whole new table as "replacement"';
+  if (next.length < old.length && rows.any((r) => cells(r).length > next.length)) return 'Nothing was changed: the new head has ${next.length} columns, and the rows below it would keep ${old.length}. $whole.';
+  if (next.length != old.length) return null;
+  final unit = RegExp(r'\b(?:km|kilometers?|kilometres?|kilometer|mi|miles|meilen|m|metres?|meters?|meter|ft|feet|cm|inch|inches|kg|lbs?|pounds?|pfund|g|gramm|grams?|oz|ounces?|celsius|fahrenheit|kelvin|chf|eur|euro|usd|dollars?|minutes?|minuten|hours?|stunden)\b', caseSensitive: false);
+  for (var i = 0; i < old.length; i++) {
+    final a = unit.firstMatch(old[i])?[0]?.toLowerCase(), b = unit.firstMatch(next[i])?[0]?.toLowerCase();
+    if (a == null || b == null || a == b || a.substring(0, 1) == b.substring(0, 1) && (a.length < 3 || b.length < 3) && a != 'm' && b != 'm') continue;
+    if (rows.every((r) => i < cells(r).length && RegExp(r'^[\d.,\s]+$').hasMatch(cells(r)[i]))) return 'Nothing was changed: the numbers below "${old[i]}" are in that unit, and would be wrong below "${next[i]}". Work out every one of them. $whole. Only if the numbers were right and the head was wrong, call this again with "twice": true.';
+  }
+  return null;
+}
+
+/// Where in [note] the new line [text] belongs that is to go to the end, or to the very top ([top]): the last line of the list it goes on
+/// with, null when nothing says so. ("- 2023: 421 ppm" below "- 2020: 414 ppm", and not below the questions at the end.)
+String? listOfItsKind(String note, String text, {bool top = false}) {
+  if (text.trim().contains('\n') || text.trim().isEmpty) return null;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l.trim()];
+  if (top) {
+    // (a few words above the title of a numbered list are its first point; with their number they find the list by themselves)
+    final at = lines.indexWhere((l) => RegExp(r'^1[.)] ').hasMatch(l));
+    return at < 1 || at > 2 || RegExp(r'^#|^\d+[.)] |[.!?:]$').hasMatch(text.trim()) || text.trim().split(RegExp(r'\s+')).length > 6 || lines.length < at + 2 || !RegExp(r'^2[.)] ').hasMatch(lines[at + 1]) ? null : lines[at];
+  }
+  String shape(String l) => l.trim().toLowerCase().replaceAll(RegExp(r'\d+(?:[.,]\d+)?'), '0');
+  final own = shape(text);
+  if (!RegExp(r'^[-*+] .*0.*0').hasMatch(own) || lines.isEmpty || shape(lines.last) == own) return null;
+  final alike = [for (final l in lines) if (shape(l) == own) l];
+  return alike.length < 2 ? null : alike.last;
+}
+
+/// Whether the plain line [text] would stand between two numbered steps of [note] when it goes after [after].
+bool betweenSteps(String note, String text, Object? after) {
+  if (after is! String || after.trim().isEmpty || text.trim().contains('\n') || RegExp(r'^\s*(?:\d+[.)]|[-*+>#|]|\$)').hasMatch(text)) return false;
+  final lines = [for (final l in note.split('\n')) if (l.trim().isNotEmpty) l], at = lines.indexWhere((l) => l.contains(after.trim()));
+  int? step(int i) => i < 0 || i >= lines.length ? null : int.tryParse(RegExp(r'^\s*(\d+)[.)] ').firstMatch(lines[i])?[1] ?? '');
+  return step(at) != null && step(at + 1) == step(at)! + 1;
+}
+
 /// The words of the line [text] that is to be deleted which the table among the texts [written] does not have. Empty when there is none.
 List<String> wordsNotInTable(String text, List<String> written) {
   final table = written.where((w) => RegExp(r'^\s*\|.*\n\s*\|', multiLine: true).hasMatch(w)).lastOrNull?.toLowerCase();
@@ -1170,6 +1217,15 @@ final agentTools = <AgentTool>[
         }
       }
       final named = after is String && after.isNotEmpty || before is String && before.isNotEmpty;
+      if (args['twice'] != true && !named) {
+        final beside = listOfItsKind(await _noteText(api), text, top: at == 'start');
+        if (beside != null) {
+          throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: this looks like a point of the list with "$beside". Call note.insertText again with ${at == 'start' ? '"before"' : '"after"'}: "$beside"${at == 'start' ? ' and the text as "1. ..."; the others are numbered anew by themselves' : ''}. Only if it is not for that list, call it as before with "twice": true.');
+        }
+      }
+      if (args['twice'] != true && betweenSteps(await _noteText(api), text, after)) {
+        throw ToldError(tr('This text does not go there: "{text}"', {'text': _shortened(text.trim())}), 'Nothing was added: the lines before and after this place are numbered steps. If it is a step too, write it like them, short and with its number ("2. ..."); the others are numbered anew by themselves. If it only explains the step above, call this again with "twice": true.');
+      }
       if (args['twice'] != true && (after is String || !named && at != 'start')) _notAfterRegards(await _noteText(api), after is String ? after : '', text);
       // ("5. Dracula" goes on with the list that ends with 4, whatever stands below that list)
       final head = !named && at == 'start' ? _headOfList(await _noteText(api), text) : null;
@@ -1359,6 +1415,9 @@ final agentTools = <AgentTool>[
       if (args['all'] != true) _notBeside(await _noteText(api), find.text, to);
       if (args['all'] != true && args['twice'] != true) _notInPlaceOf(await _noteText(api), find.text, to);
       _notItsNumber(find.text, to);
+      if (args['twice'] != true) {
+        if (headAlone(await _noteText(api), find.text, to) case final why?) throw ToldError(tr('Only the head of a table: "{text}"', {'text': _shortened(find.text)}), why);
+      }
       if (args['twice'] != true) _notOnceMore(await _noteText(api), find.text, to);
       final n = await _told(() => api.replaceText(find.text, to, all: args['all'] == true));
       // (who swaps two lines by replacing one with the other has one of them twice and has lost the other)
@@ -1397,6 +1456,19 @@ final agentTools = <AgentTool>[
       // (the same line at two places: the wrong one would go, or both one after the other)
       if (!all && whole == null && place == null) {
         final over = headingsOver(was, text);
+        // (it stands under another heading only: that one was not meant)
+        if (over.isEmpty && args['under'] is String && !text.trim().contains('\n') && RegExp(r'^#{1,6} ', multiLine: true).hasMatch(was)) {
+          final under = _wordsOf(args['under'] as String), title = was.split('\n').where((l) => RegExp(r'^#{1,6} ').hasMatch(l) && _wordsOf(l) == under).firstOrNull;
+          var last = '';
+          String? stands;
+          for (final l in was.split('\n')) {
+            if (RegExp(r'^#{1,6} ').hasMatch(l)) last = l.trim();
+            if (_wordsOf(l) == _wordsOf(text)) stands = last;
+          }
+          if (title != null && stands != null && stands != title.trim()) {
+            throw ToldError(tr('This text is not under "{heading}"', {'heading': _shortened(title.trim())}), 'Nothing was deleted: "${_shortened(text)}" is not under "${title.trim()}" (any more). It stands once in the note, ${stands.isEmpty ? 'above the first heading' : 'under "$stands"'}. If that is how it is to be, you are done.');
+          }
+        }
         if (over.isNotEmpty) {
           throw ToldError(tr('This line is in the note more than once: "{text}"', {'text': _shortened(text)}), 'Nothing was deleted yet: "${_shortened(text)}" is in the note ${over.length} times, ${[for (final h in over) h.isEmpty ? 'above the first heading' : 'under "$h"'].join(' and ')}. '
               'Which one is to go? Call note.deleteText again with "under": the heading of the one to delete. The others stay.');

@@ -3575,6 +3575,8 @@ const germanTexts = <String, String>{
   'This text does not go there: "{text}"': 'Dieser Text gehört nicht dorthin: „{text}“',
   'Assistant: a note written out that is not so': 'Assistent: eine ausgeschriebene Notiz, die so nicht ist',
   'Assistant: two things were meant and one was changed': 'Assistent: zwei Dinge waren gemeint und eines wurde geändert',
+  'Only the head of a table: "{text}"': 'Nur der Kopf einer Tabelle: „{text}“',
+  'This text is not under "{heading}"': 'Dieser Text steht nicht unter „{heading}“',
   'When what was there before is wanted back': 'Wenn zurück soll, was vorher da stand',
   'When something goes between two others': 'Wenn etwas zwischen zwei andere kommt',
   'When something is to be calculated or checked': 'Wenn etwas berechnet oder geprüft werden soll',

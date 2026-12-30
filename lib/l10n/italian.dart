@@ -3405,6 +3405,8 @@ const italianTexts = <String, String>{
   'This text does not go there: "{text}"': 'Questo testo non va lì: «{text}»',
   'Assistant: a note written out that is not so': 'Assistente: una nota riscritta che non è così',
   'Assistant: two things were meant and one was changed': 'Assistente: si intendevano due cose e ne è stata cambiata una',
+  'Only the head of a table: "{text}"': 'Solo l’intestazione di una tabella: «{text}»',
+  'This text is not under "{heading}"': 'Questo testo non è sotto «{heading}»',
   'When what was there before is wanted back': 'Quando si rivuole ciò che c’era prima',
   'When something goes between two others': 'Quando qualcosa va tra altri due',
   'When something is to be calculated or checked': 'Quando qualcosa va calcolato o controllato',

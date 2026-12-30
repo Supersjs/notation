@@ -3405,6 +3405,8 @@ const frenchTexts = <String, String>{
   'This text does not go there: "{text}"': 'Ce texte n’a pas sa place ici : « {text} »',
   'Assistant: a note written out that is not so': 'Assistant : une note recopiée qui n’est pas ainsi',
   'Assistant: two things were meant and one was changed': 'Assistant : deux choses étaient visées et une seule a été modifiée',
+  'Only the head of a table: "{text}"': 'Seulement l’en-tête d’un tableau : « {text} »',
+  'This text is not under "{heading}"': 'Ce texte n’est pas sous « {heading} »',
   'When what was there before is wanted back': 'Quand on veut retrouver ce qu’il y avait avant',
   'When something goes between two others': 'Quand quelque chose va entre deux autres',
   'When something is to be calculated or checked': 'Quand quelque chose est à calculer ou à vérifier',

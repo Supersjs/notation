@@ -275,6 +275,16 @@ void main() {
       expect(answersIt(m, quiz), isFalse, reason: m);
     }
     expect(answersIt('The consul?', 'Do you want to know more?'), isFalse);
+    expect(asksForChange('Mach aus dem, was noch beiliegen muss, Aufgaben.'), isTrue);
+    expect(wantsBack('Nein, die Liste war besser.'), isTrue);
+    expect(wantsBack('The old list was better?'), isFalse);
+    expect(wantsBack('My exam was better than I thought'), isFalse);
+    expect(saysItChanged('**Note wurde aktualisiert.**'), isTrue);
+    expect(wrongShift('The paper is due a week later.', 'Due: 14 February', 'Due: 6 January 2027')?.now, '21.2.');
+    expect(wrongShift('The paper is due a week later.', 'Due: 14 February', 'Due: 21 February'), isNull);
+    expect(wrongShift('Die Prüfung wurde um zwei Wochen verschoben.', 'Prüfung am 14. Januar', 'Prüfung am 21. Januar')?.now, '28.1.');
+    expect(wrongShift('L’examen est une semaine plus tôt.', 'Jeudi 8 janvier', 'Jeudi 1 janvier'), isNull);
+    expect(wrongShift('The paper is due on 6 January.', 'Due: 14 February', 'Due: 6 January'), isNull);
     expect(asksForChange('Answer what is unclear to me, in the note.'), isTrue);
     expect(asksForChange('Beantworte die offene Frage, direkt in der Notiz.'), isTrue);
     expect(asksForChange('Answer the question in the note'), isFalse);
