@@ -152,7 +152,7 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
 
   /// Reads changed notes for the graph of concepts while the app is left alone (when the person turned it on).
   late final GraphReading _graphReading = GraphReading(_graphs, activity: _activity, watch: [_app.aiSwitch]);
-  final _activity = UserActivity();
+  final _activity = UserActivity.shared;
 
   void _touched(PointerEvent _) => _activity.touch();
 
@@ -1598,18 +1598,19 @@ class _MainShellNavigationState extends State<MainShellNavigation> with WidgetsB
     _notices = _app.collab?.notices.listen(_showNotice);
     _agentActivity = _app.mcp?.activity.listen(_showAgentNotice);
     _app.mcp?.approver = WindowMcpApprover(() => mounted ? context : null);
-    if (_app.collab != null) {
+    // a link that opens the app (or that is clicked while it runs): OAuth redirects, widgets, shares, capture, pairing, collab invites.
+    // Probe getInitialLink() first so platforms/tests without the app_links plugin fail cleanly before EventChannel reports a FlutterError.
+    unawaited(() async {
       try {
-        // a link that opens the app (or that is clicked while it runs) is an invitation
         final links = AppLinks();
+        final initial = await links.getInitialLink();
+        if (!mounted) return;
         _links = links.uriLinkStream.listen(_onLink, onError: (_) {});
-        links.getInitialLink().then((uri) {
-          if (uri != null) _onLink(uri);
-        }, onError: (_) {});
+        if (initial != null) _onLink(initial);
       } catch (_) {
         // no way to receive links on this platform: pasting an invite still works
       }
-    }
+    }());
     final automations = _app.automations;
     if (automations != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => automations.bus.emit(AppEvent(AutomationEvent.appStarted.name)));

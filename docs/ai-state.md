@@ -80,6 +80,6 @@ Each feature has its own `ModelFilesService` subclass (download, progress, folde
 * One download service per feature, with different file hosts (Hugging Face, GitHub releases, nfa04 mirrors).
 * Three handwriting readers in the tree (GLM-OCR standard, PaddleOCR-VL, the older pix2text path for formulas); only GLM and
   TexTeller are the standard ones.
-* The web plugin still generates `sessionId` from `millisecondsSinceEpoch` (`packages/flutter_onnxruntime/lib/web/flutter_onnxruntime_web_plugin.dart:100`); only `_ortValues` IDs use a monotonic counter.
+* The web plugin now uses a monotonic counter for both `sessionId` and `_ortValues` IDs (`packages/flutter_onnxruntime/lib/web/flutter_onnxruntime_web_plugin.dart`).
 * Windows and macOS native ORT plugins have not been extended with dynamic runtime packs; DirectML on Windows is not wired.
 * `integration_test/migraphx_gpu_test.dart` covers Linux GPU execution when hardware and packs are present.

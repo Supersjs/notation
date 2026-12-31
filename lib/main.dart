@@ -363,10 +363,7 @@ Future<void> _start() async {
   final handwriting = HandwritingService(paddle: PaddleVlService(), glm: GlmOcrService(), readSetting: settings.get, writeSetting: settings.set, trainingPairs: RepositoryGlmTrainingPairs(repository.text), mayTrainNow: () => autoTraining?.mayRun() ?? glmMayTrainNow());
   // the personal adapter trains by itself once enough corrections came, while charging and quiet (see AdapterAutoTraining)
   autoTraining = handwriting.auto = AdapterAutoTraining(trainer: () => handwriting.trainer, lines: handwriting.trainingLines, readSetting: settings.get, writeSetting: settings.set)..start();
-  HardwareKeyboard.instance.addHandler((_) {
-    AppActivity.touch();
-    return false;
-  });
+  // (single shared activity tracker wired once after wave 2 below)
   // the words the handwriting reader keeps to: what the person typed (twice at least, so a slip is not learnt), their dictionary words
   // and the common words of the languages they turned on
   // the question the reader asks follows the spelling dictionaries (German, English, else the plain one); a change makes the readings of
@@ -767,7 +764,8 @@ Future<void> _start() async {
   NoteEventSource(repository, automations.bus).start();
   IdleSource(repository, automations.bus).start();
   // (the notes that were never opened with the reader installed are read while the app is left alone, and a phone or a tablet charges)
-  final userActivity = UserActivity();
+  // (one shared activity tracker for background ink reading, transcription, graph reading and adapter training)
+  final userActivity = UserActivity.shared;
   GestureBinding.instance.pointerRouter.addGlobalRoute((_) => userActivity.touch());
   HardwareKeyboard.instance.addHandler((_) {
     userActivity.touch();

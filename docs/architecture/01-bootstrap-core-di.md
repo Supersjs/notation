@@ -123,7 +123,7 @@ Immediately after Wave 2 (non-web timers/GC):
 Event sources & background workers started before `runApp`:
 - `NoteEventSource(repository, automations.bus).start()`
 - `IdleSource(repository, automations.bus).start()`
-- `UserActivity` + `GestureBinding.instance.pointerRouter.addGlobalRoute` + second `HardwareKeyboard.instance.addHandler` (note: two keyboard handlers exist — one for `AppActivity.touch()` and one for `userActivity.touch()`)
+- `UserActivity.shared` + `GestureBinding.instance.pointerRouter.addGlobalRoute` + single `HardwareKeyboard.instance.addHandler` (`AppActivity` delegates to `UserActivity.shared`, so one clock serves background ink reading, transcription, graph reading, and adapter training).
 - `RecordingTranscription..start()` and `BackgroundInkReading..start()` (mutually exclusive via `busy`/`editorOpen`)
 - `ActivitySource(repository, automations.bus, tasks: tasks, audio: audio).start()`
 - `MinuteSource(automations.bus).start()`
@@ -296,7 +296,7 @@ Each channel uses a broadcast `StreamController<String>` plus pending per-note s
 ### Shell Attachment Contract
 `MainShellNavigation` calls `attachShell(owner:, editorOf:, heldNotes:, context:, activeNote:, activeFilePaths:)` in `initState` and `detachShell(owner)` in `dispose`. `detachShell` is a no-op unless `identical(_shell, owner)`, protecting a newer shell instance. While detached, queries return safe empties (`null`, `const {}`, `hasShell == false`).
 
-> **Implementation note:** `NavigationRequests.dispose()` closes `_controller`, `_fragmentController`, `_citationController`, `_momentController`, and `_offerController`, but currently does not close `_coachController`.
+> **Lifecycle:** `NavigationRequests.dispose()` closes all six broadcast controllers (`_controller`, `_fragmentController`, `_citationController`, `_coachController`, `_momentController`, `_offerController`).
 
 ---
 

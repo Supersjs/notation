@@ -104,7 +104,7 @@ Notation overrides `flutter_onnxruntime` (base v1.9.0) via `pubspec.yaml` to add
 5. **Linux multi-worker threading (`worker.h`):** Dedicated `normal_worker`, `low_worker` (nice 19), and per-session `own_workers` (`ownThread`) so multi-minute MIGraphX compiles never starve other models.
 6. **Extended `OrtSessionOptions`:** Adds `lowPriority`, `ownThread`, `providerOptions`, `logSeverityLevel`, `profile` + `endProfiling()`, `freeDimensions`, and global `OrtSession.onRun` callback.
 
-*(Note: `pubspec.yaml` notes a web ID fix; `_ortValues` IDs use a monotonic counter, though `flutter_onnxruntime_web_plugin.dart:100` still builds `sessionId` from `millisecondsSinceEpoch`.)*
+*(Both `_ortValues` and `sessionId` in `flutter_onnxruntime_web_plugin.dart` use monotonic counters to prevent same-millisecond collisions.)*
 
 ### Platform Execution Provider Priority (`lib/llm/onnx_session.dart`)
 | Platform | Provider Order | Key Notes |
