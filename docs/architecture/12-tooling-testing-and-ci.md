@@ -36,7 +36,7 @@ This volume catalogs Notation's developer tools (`tool/`), automated test suite 
 - **`make_pick_token.py`, `split_glm_vision.py`, `texteller_fix_ln_fp16.py`, `texteller_models.py`:** ONNX model conversion, quantization, and splitting utilities.
 - **`pin_models.py`:** Generates `lib/llm/model_pins_data.dart` (18 Hugging Face repos with commit SHAs & SHA-256s).
 - **`security_tests.sh`:** Runs `test/security/` attack tests.
-- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter, and SQLite amalgamation patcher (for F-Droid/Flathub).
+- **`signaling_server.dart`, `uninotes_mcp.dart`, `translation_todo.dart`, `use_sqlite_source.sh`:** Dart signaling server, MCP stdio bridge CLI, translation gap reporter, and SQLite amalgamation patcher (for F-Droid/Flathub; `flathub/README.md` matches `flathub/flatpak-flutter.yml` at SQLite 3.54.0 source build and ONNX Runtime 1.28.0).
 
 ---
 

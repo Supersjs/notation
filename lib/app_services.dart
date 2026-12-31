@@ -40,6 +40,7 @@ import 'ink/math_service.dart';
 import 'llm/embedding_service.dart';
 import 'llm/llm_service.dart';
 import 'llm/model_memory.dart';
+import 'llm/model_registry.dart';
 import 'mcp/mcp_service.dart';
 import 'lock/note_lock_service.dart';
 import 'profile/user_profile.dart';
@@ -153,6 +154,9 @@ class AiServices {
   /// Keeps the models in memory within what the device can spare, and lets idle ones go when the system is short of memory; null in tests.
   final ModelMemoryCoordinator? memory;
 
+  /// Central catalog of downloadable on-device models (disk usage, installed status, coordinated unload); null in tests.
+  final ModelRegistry? models;
+
   final HandwritingService? handwriting;
 
   final MathService? math;
@@ -178,6 +182,7 @@ class AiServices {
     this.ai,
     this.aiSwitch,
     this.memory,
+    this.models,
     this.handwriting,
     this.math,
     this.ocr,
@@ -366,6 +371,7 @@ class AppServices {
     AiService? ai,
     AiSwitch? aiSwitch,
     ModelMemoryCoordinator? memory,
+    ModelRegistry? models,
     HandwritingService? handwriting,
     MathService? math,
     OcrService? ocr,
@@ -403,7 +409,7 @@ class AppServices {
     NavigationRequests? navigation,
   }) : this.grouped(
           coreServices: CoreServices(repository: repository, tasks: tasks, noteFiles: noteFiles, history: history, tags: tags, bookmarks: bookmarks, links: links, audio: audio, capture: capture, locks: locks, automations: automations, exporter: exporter, publisher: publisher, profile: profile, features: features, style: style, citations: citations, activity: activity),
-          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription, knowledge: knowledge),
+          aiServices: AiServices(llm: llm, embeddings: embeddings, ai: ai, aiSwitch: aiSwitch, memory: memory, models: models, handwriting: handwriting, math: math, ocr: ocr, subject: subject, speech: speech, transcription: transcription, knowledge: knowledge),
           syncServices: SyncServices(sync: sync, collab: collab, mcp: mcp),
           studyServices: StudyServices(cards: cards, mastery: mastery, masteryService: masteryService, graphs: graphs, studentContext: studentContext, planner: planner, courses: courses, papers: papers, review: review, focus: focus, timetable: timetable, aiRoles: aiRoles),
           calendarServices: CalendarServices(events: events, caldav: caldav, device: device, ics: ics, mirror: mirror, reminders: reminders),
@@ -454,6 +460,7 @@ class AppServices {
   AiService? get ai => aiServices.ai;
   AiSwitch? get aiSwitch => aiServices.aiSwitch;
   ModelMemoryCoordinator? get memory => aiServices.memory;
+  ModelRegistry? get models => aiServices.models;
   HandwritingService? get handwriting => aiServices.handwriting;
   MathService? get math => aiServices.math;
   OcrService? get ocr => aiServices.ocr;

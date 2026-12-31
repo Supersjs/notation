@@ -103,7 +103,7 @@ Release tags are `v` plus the pubspec name (`v0.1.0`); the check strips the `v` 
 Flathub builds from source, so it cannot use `linux/flatpak/io.github.nfa04.notation.yml` (that one packs the CI's prebuilt
 bundle, for the `.flatpak` on the release page). See `flathub/README.md` for what the source manifest needs.
 
-> **Known template drift:** `flathub/flatpak-flutter.yml` currently pins `tag: v0.0.1` and ONNX Runtime `1.28.0`, whereas `flathub/README.md` documents `ONNX Runtime 1.28.3` and describes prebuilt `sqlite3` `3.8.0` instead of the `sqlite-amalgamation-3540000.zip` source build used in the manifest. Reconcile before submitting.
+> **Known template note:** `flathub/flatpak-flutter.yml` pins `tag: v0.0.1`, ONNX Runtime `1.28.0`, and the `sqlite-amalgamation-3540000.zip` (SQLite 3.54.0) source build; `flathub/README.md` matches those versions. Update `tag:` / `commit:` when cutting a Flathub submission.
 
 ## F-Droid
 

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart' show HardwareKeyboard;
 
+import '../ai/ai_prompt.dart';
 import '../ai/ai_service.dart';
 import '../ai/ai_switch.dart';
 import '../ai/ai_texts.dart';
@@ -86,6 +87,7 @@ import '../l10n/language.dart';
 import '../llm/embedding_service.dart';
 import '../llm/llm_service.dart';
 import '../llm/model_memory.dart';
+import '../llm/model_registry.dart';
 import '../llm/onnx_chat_provider.dart';
 import '../mcp/mcp_notes.dart';
 import '../mcp/mcp_service.dart';
@@ -241,9 +243,18 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   final oauthStorages = <OAuthShareStorage>[dropbox, onedrive, googledrive];
   // the relay for connections that cannot be made directly (a mobile network, say); per device, the password in the keystore
   final ice = IceSettings(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ice_relay'));
-  final llm = LlmService();
   final embeddings = EmbeddingService(settings: settings);
   final summaryModel = OnnxChatProvider(settings: settings);
+  final aiSwitch = AiSwitch(settings);
+  final llm = LlmService(
+    fallbackTitle: (input) async {
+      if (!aiSwitch.enabled || !summaryModel.installed) return null;
+      return summaryModel.complete(
+        AiPrompt(system: AiTexts.taskTitle.fill(), user: input, exact: true),
+        maxTokens: 24,
+      );
+    },
+  );
   // the models that load and let go of themselves share one budget of memory (the others open per use and are not counted: the
   // formula reader of Pix2Text, PaddleOCR and PaddleOCR-VL)
   final memory = ModelMemoryCoordinator();
@@ -254,8 +265,19 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
   math.joinMemory(memory, 'formula model');
   handwriting.glm.joinMemory(memory, 'handwriting model');
   subject.joinMemory(memory, 'subject model');
+  final models = ModelRegistry(
+    memory: memory,
+    entries: [
+      ModelEntry(id: 'chat', displayName: 'chat model', isInstalled: () => summaryModel.installed, diskBytes: () => summaryModel.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (summaryModel.sizeMb * summaryModel.memoryFactor * 1024 * 1024).round(), unload: summaryModel.unload),
+      ModelEntry(id: 'title', displayName: 'title model', isInstalled: () => llm.installed, diskBytes: () => llm.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (llm.sizeMb * llm.memoryFactor * 1024 * 1024).round(), unload: llm.unload),
+      ModelEntry(id: 'embeddings', displayName: 'sentence model', isInstalled: () => embeddings.installed, diskBytes: () => embeddings.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (embeddings.sizeMb * embeddings.memoryFactor * 1024 * 1024).round(), unload: embeddings.unload),
+      ModelEntry(id: 'speech', displayName: 'speech model', isInstalled: () => speech.installed, diskBytes: () => speech.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (speech.sizeMb * speech.memoryFactor * 1024 * 1024).round(), unload: speech.unload),
+      ModelEntry(id: 'math', displayName: 'formula model', isInstalled: () => math.status == HandwritingStatus.installed, diskBytes: () => math.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (math.sizeMb * math.memoryFactor * 1024 * 1024).round(), unload: math.unload),
+      ModelEntry(id: 'handwriting', displayName: 'handwriting model', isInstalled: () => handwriting.glm.installed, diskBytes: () => handwriting.glm.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (handwriting.glm.sizeMb * handwriting.glm.memoryFactor * 1024 * 1024).round(), unload: handwriting.glm.unload),
+      ModelEntry(id: 'subject', displayName: 'subject model', isInstalled: () => subject.installed, diskBytes: () => subject.sizeMb * 1024 * 1024, estimatedMemoryBytes: () => (subject.sizeMb * subject.memoryFactor * 1024 * 1024).round(), unload: subject.unload),
+    ],
+  );
   final cloudModel = OpenAiProvider(settings: settings, secret: const KeystoreSecretStore(appSecureStorage, 'ai_openai_key'), secretFor: (id) => KeystoreSecretStore(appSecureStorage, 'ai_openai_key_$id'));
-  final aiSwitch = AiSwitch(settings);
   final cards = CardRepository(db, settings: settings);
   final mastery = MasteryRepository(db);
   final courses = CourseRepository(settings);
@@ -725,6 +747,7 @@ Future<WiredApp> wireAppServices(BootstrapStorage storage, {required void Functi
     llm: llm,
     embeddings: embeddings,
     memory: memory,
+    models: models,
     knowledge: knowledge,
     noteFiles: noteFiles,
     collab: collab,

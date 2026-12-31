@@ -121,7 +121,7 @@ sequenceDiagram
   - `CardSync` (`lib/data/card_sync.dart`): per-source digests, `rev` tiebreak, unions `review_log`, replays FSRS via `replaySchedule()`.
   - `LearningSync` (`lib/data/learning_sync.dart`): HLC LWW per row in `learning_items` & `cm:<hex>` `card_meta`; blocks rows targeting closed locked or deleted notes.
   - `MasterySync` & `PageMoveSync`: append-only unions (strips `ref` for quiz rows on locked notes).
-  - `NoteMerge` (`note_merge.dart`): keeps slimmed base (attachments stripped to `sync-rest.txt` `name:size:crc32`) in `sync_bases`. Concurrent `box` edits merge field-by-field (`mergeBoxData`); properties merge per key; written document (`note:doc`) conflicts create a conflict copy.
+  - `NoteMerge` (`note_merge.dart`): keeps slimmed base (attachments stripped to `sync-rest.txt` `name:size:crc32`) in `sync_bases`. Concurrent `box` edits merge field-by-field (`mergeBoxData`); disjoint `note:doc` edits merge line-by-line via `mergeDocumentData` (`packages/notation_content/lib/history/document_merge.dart`), falling back to a conflict copy when edits overlap on the same line; properties merge per key.
 
 ### `SecretRotation` State Machine
 
