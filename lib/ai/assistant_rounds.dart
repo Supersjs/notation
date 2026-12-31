@@ -546,7 +546,9 @@ extension _Rounds on AssistantChat {
         continue;
       }
       // (a change was asked for and none was even tried: a model may say "Done" all the same. Once, it is told that nothing was done)
-      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
+      // (it looked at the tasks, and the one that is meant is not among them: there is nothing to do)
+      final notThere = aboutTaskThere(request) && answer.steps.any((s) => s.tool?.name == 'tasks.list' && s.state == AgentStepState.done);
+      if (calls.isEmpty && directly && !notThere && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?') && _nothingTried(answer)) {
         reminded = true;
         unseen = split.text.trim();
         if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
@@ -617,6 +619,21 @@ extension _Rounds on AssistantChat {
           if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
           if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
           user = AiTexts.stillOpen.fill({'what': open.join(', ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
+      // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
+      if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds) {
+        final about = toLookUp(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name});
+        final there = about == null ? const <String>[] : about.tools.where({for (final t in all) t.name}.contains).toList();
+        if (about != null && there.isNotEmpty) {
+          reminded = true;
+          unseen = split.text.trim();
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.lookUp.fill({'what': about.what, 'tools': there.join(', ')});
           userImages = [];
           answer.text = '';
           continue;
@@ -1022,6 +1039,14 @@ extension _Rounds on AssistantChat {
       }
     }
     if (tool.name == 'tasks.add') {
+      // (the task that is to be ticked off is not there: adding one to tick that off is not what was meant)
+      if (aboutTaskThere(turn.request) && done.add('no such task')) {
+        return not(null, '${call.name}: not done. The user did not ask for a new task: "${call.args['title']}" was to be there already. Look at tasks.list. When none of them is meant, change nothing, say that there is no such task, and name the ones that come nearest.');
+      }
+      // (a day the user did not give: a task that is overdue tomorrow for no reason)
+      if ('${call.args['due'] ?? ''}'.startsWith(DateTime.now().toIso8601String().substring(0, 10)) && !mayMeanToday(turn.request) && done.add('due today ${call.args['title']}')) {
+        return not(null, '${call.name}: not done. The user did not say that "${call.args['title']}" is due today. Call this again without "due", or with the day they named for it.');
+      }
       if (longPast(call.args['due']) case final why when why.isNotEmpty && done.add('past ${call.args['due']}')) return not(null, '${call.name}: not done. $why');
     }
     // (one of two is to stay: neither both at once, nor one after the other)

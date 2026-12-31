@@ -75,4 +75,39 @@ void main() {
     expect(stillAsked('Explain osmosis', {}), isEmpty);
     expect(stillAsked('Write a line about how to make flashcards', {'note.insertText'}), isEmpty);
   });
+
+  test('questions about other notes than the open one', () {
+    for (final q in const [
+      'What does my note about the French Revolution say about the king?', 'In welcher meiner Notizen steht, was ich abgeben muss?', 'Which of my notes mention a year, and which years?', 'Which note has the formula for entropy?',
+      'Search all my notes for osmosis', 'Is there anything on enzymes in my other notes?', 'Was steht in meiner Notiz über die Französische Revolution?', 'Dans quelles notes est-ce que je parle de Kant ?', '¿En qué notas hablo de Kant?', 'In quali note parlo di Kant?',
+    ]) {
+      expect(asksOtherNotes(q), isTrue, reason: q);
+      expect(toLookUp(q, {})!.tools, contains('notes.search'), reason: q);
+      expect(toLookUp(q, {'notes.search'}), isNull, reason: q);
+    }
+    for (final q in const ['What does this note say about ribosomes?', 'Summarise my note', 'What is osmosis?', 'What did I write on page 2 of this note?', 'Which organelles are missing in the note?', 'Note that the king was executed.', 'Explain it with other words']) {
+      expect(asksOtherNotes(q), isFalse, reason: q);
+      expect(toLookUp(q, {}), isNull, reason: q);
+    }
+    expect(toLookUp('When is my biology exam, and how many days are left?', {})!.tools, contains('study.list'));
+    expect(toLookUp('When is my biology exam, and how many days are left?', {'study.list'}), isNull);
+  });
+
+  test('a request that may mean today', () {
+    for (final q in const ['Add a task for today', 'Neue Aufgabe für heute: lesen', 'Add a task due Thursday', 'Add a task due 31.12.', 'A task for December 31st', 'I need to call him tonight']) {
+      expect(mayMeanToday(q), isTrue, reason: q);
+    }
+    for (final q in const ['Add three tasks: read chapter 4 by tomorrow, print the lab sheet, and email Mr Keller by the day after tomorrow.', 'Add a task to buy pens.', 'Neue Aufgabe: Stifte kaufen']) {
+      expect(mayMeanToday(q), isFalse, reason: q);
+    }
+  });
+
+  test('a request about a task there is already', () {
+    for (final q in const ['Hak die Aufgabe "Auto waschen" ab.', 'Tick off the task about the lab sheet', 'Mark the lab sheet as done', 'Delete the task about the car']) {
+      expect(aboutTaskThere(q), isTrue, reason: q);
+    }
+    for (final q in const ['Add a task to buy pens.', 'Tick off the lab sheet and add a task to buy pens', 'Neue Aufgabe: Auto waschen', 'Remind me to check the oven']) {
+      expect(aboutTaskThere(q), isFalse, reason: q);
+    }
+  });
 }

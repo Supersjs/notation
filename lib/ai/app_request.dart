@@ -72,6 +72,7 @@ Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
   return {
     for (final (words, tools) in _about) if (words.hasMatch(said)) ...tools,
     if (_newNote.hasMatch(said)) 'notes.create',
+    if (asksOtherNotes(request)) 'notes.list',
     if (_wholeNote.hasMatch(said)) ...['notes.list', 'notes.trash', 'notes.restore'],
     // (a task that was added is changed by the id its list gives)
     for (final (_, tools) in _about) if (tools.any((t) => !const {'note.', 'notes.'}.contains(family(t)) && last.contains(family(t)))) ...tools,
@@ -92,6 +93,42 @@ bool asksOwnPlans(String request) {
   return RegExp(r'^(?:when|wann|quand|cuando|quando) (?:is|are|ist|sind|habe? ich|schreibe ich|est|son|es|e|ho) (?:\w+ ){0,3}?(?:exams?|tests?|prufung\w*|pruefung\w*|klausur\w*|examens?|examen\w*|esam[ei])\b').hasMatch(said) ||
       RegExp('^(?:do i have|am i|have i got|habe ich|hab ich|bin ich) (?:\\w+ ){0,4}?(?:time|anything|something|free|busy|zeit|etwas|was|frei|vor)\\b').hasMatch(said) ||
       RegExp(r'^(?:what|was) (?:s|is|do i have|have i|steht|habe ich|muss ich)\b.*\b(?:due|today|tomorrow|this week|next week|an|heute|morgen|diese woche|nachste woche|naechste woche|fallig|faellig)$').hasMatch(said);
+}
+
+/// Whether [request] is about other notes than the one that is open: which of them say something, or what a note with a name says.
+bool asksOtherNotes(String request) {
+  final said = plainWords(request);
+  const note = r'(?:notes?|notebooks?|notiz(?:en)?|notas?|appunt[oi])';
+  return RegExp('\\b(?:which|what|how many|in which|in what|welche\\w*|wie viele|quel\\w*|combien de|que|cual\\w*|en que|cuantas|qual\\w*|in quale|quante|quanti) (?:(?:of|one of|von|de|di) )?(?:(?:all|my|meine[nr]?|mes|mis|mie|miei|the|den|les|las|le|i) )*$note\\b').hasMatch(said) ||
+      RegExp('\\b(?:other|all (?:of )?(?:my|the)|across (?:all )?(?:my|the)|any of my|one of my|another|andere[nr]?|alle[nr]?(?: meine[nr]?)?|einer meiner|autres?|toutes (?:mes|les)|otras?|todas (?:mis|las)|altr[ei]|tutt[ei] (?:le mie|i miei|le|gli)) $note\\b').hasMatch(said) ||
+      RegExp('\\b(?:my|meine[rm]?|ma|mi|mia|miei) (?:\\w+ )?$note (?:about|on|called|named|with the title|uber|ueber|zu|zum|zur|namens|sur|appelee|sobre|llamada|su|sull\\w*|chiamata)\\b').hasMatch(said);
+}
+
+/// What [request] asks about that the app knows and the text at hand does not, with the tools that look it up; null when there is
+/// nothing of the kind, or one of them was used already ([used]).
+({String what, List<String> tools})? toLookUp(String request, Set<String> used) {
+  if (asksOtherNotes(request) && !used.any((u) => u.startsWith('notes.'))) return (what: 'other notes of the user', tools: const ['notes.search', 'notes.list', 'notes.read']);
+  const plans = ['study.list', 'tasks.list', 'reminders.list', 'calendar.events'];
+  if (asksOwnPlans(request) && !used.any(plans.contains)) return (what: 'what the user has planned (exams, study plans, tasks, reminders, calendar)', tools: plans);
+  return null;
+}
+
+/// Whether [request] is only about a task there is already (to tick it off, to take it away): none is to be added for it.
+bool aboutTaskThere(String request) {
+  final said = plainWords(request);
+  return RegExp(r'\b(?:tick|untick|check) (?:\w+ )*?off\b|\bmark (?:\w+ )*(?:done|finished|complete\w*)\b|\bhak\w* (?:\w+ )*ab\b|\babhaken\b|\b(?:coche|marca|spunta|segna)\b|\b(?:delete|remove|losch\w*|loesch\w*|supprime|borra|elimina|cancella) (?:\w+ )*(?:task|to ?do|aufgabe|tache|tarea|attivita)\b').hasMatch(said) &&
+      !RegExp(r'\b(?:add|adds|create|new|another|instead|make|neue\w*|erstell\w*|hinzu\w*|stattdessen|dafur|ajoute|cree|nouvelle|anade|crea|nueva|aggiungi|nuova)\b').hasMatch(said);
+}
+
+/// Whether [request] names a day for something to be done on that may be today.
+bool mayMeanToday(String request) {
+  final said = plainWords(request);
+  return RegExp(r'\b(?:today|tonight|now|this (?:morning|afternoon|evening)|asap|right away|immediately|heute|jetzt|sofort|aujourd|ce soir|maintenant|hoy|ahora|esta (?:tarde|noche)|oggi|stasera|adesso|'
+              r'mon|tue|wed|thu|fri|sat|sun|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|montag\w*|dienstag\w*|mittwoch\w*|donnerstag\w*|freitag\w*|samstag\w*|sonntag\w*|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|'
+              r'lunes|martes|miercoles|jueves|viernes|sabado|domingo|lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica|'
+              r'jan\w*|feb\w*|mar(?:ch|s|zo)|marz|apr\w*|may|mai|jun\w*|jul\w*|aug\w*|sep\w*|okt\w*|oct\w*|nov\w*|de[cz]\w*)\b')
+          .hasMatch(said) ||
+      RegExp(r'\d{1,4}[./-]\d{1,2}|\b\d{1,2}(?:st|nd|rd|th)\b').hasMatch(request);
 }
 
 /// Whether [request] asks what the person remembers badly (which the app knows from their cards and quizzes, and no text says).

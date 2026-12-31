@@ -252,6 +252,8 @@ extension AssistantTutor on AssistantChat {
     if (agent == null || !ai.canCallTools || _textCalls) return const [];
     return [
       if (makers != null && asksOwnWeakness(said)) AiTexts.ownWeak.fill(),
+      if (_reading == null && !_tutoring)
+        if (toLookUp(said, const {}) case final about?) AiTexts.lookUp.fill({'what': about.what, 'tools': about.tools.join(', ')}),
       if (openNote != null && _reading == null && asksToCheckWork(said)) AiTexts.checkOwnWork.fill(),
     ];
   }

@@ -61,6 +61,12 @@ class _Api extends ExtensionApi {
   Future<void> restoreNote(String id) async => did.add('restore $id');
 
   @override
+  Future<List<Map<String, Object?>>> searchNotes(String query, {int limit = 10}) async => [{'id': 'h', 'title': 'French Revolution', 'text': 'The king was executed in 1793.'}];
+
+  @override
+  Future<List<Map<String, Object?>>> listTasks({bool? done}) async => [{'id': 't', 'title': 'Buy milk', 'due': null, 'done': false}];
+
+  @override
   Future<void> addTask(String title, {String? due}) async => did.add('task $title');
 }
 
@@ -143,5 +149,38 @@ void main() {
     await chat.ask('Oh no, I still need it. Bring it back.');
     expect(model.prompts.last.history.map((t) => t.text).join(), contains('(id id-old)'));
     expect(api.did, ['trash id-old', 'restore id-old']);
+  });
+
+  test('a question about another note is not answered before it was looked for', () async {
+    final (chat, _, model) = _chat([
+      const AiToolReply('This note does not mention a king.'),
+      _c('notes.search', {'query': 'French Revolution king'}),
+      const AiToolReply('The king was executed in 1793.'),
+    ]);
+    await chat.ask('What does my note about the French Revolution say about the king?');
+    expect(model.prompts.first.user, contains('notes.search'));
+    expect(chat.messages.last.text, 'The king was executed in 1793.');
+    expect(model.prompts, hasLength(3));
+  });
+
+  test('asked twice at most: what was answered then stands', () async {
+    final (chat, _, model) = _chat([const AiToolReply('I cannot tell.'), const AiToolReply('There is no such note.')]);
+    await chat.ask('Which of my notes mention a year?');
+    expect(chat.messages.last.text, 'There is no such note.');
+    expect(model.prompts, hasLength(2));
+  });
+
+  test('a day nobody named is not made up for a task', () async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final (chat, api, _) = _chat([_c('tasks.add', {'title': 'Print the sheet', 'due': today}), _c('tasks.add', {'title': 'Print the sheet'}), const AiToolReply('Added.')]);
+    await chat.ask('Add a task to print the sheet.');
+    expect(api.did, ['task Print the sheet']);
+  });
+
+  test('a task that is not there is not added to be ticked off', () async {
+    final (chat, api, _) = _chat([_c('tasks.add', {'title': 'Auto waschen'}), _c('tasks.list'), const AiToolReply('Diese Aufgabe gibt es nicht.')]);
+    await chat.ask('Hak die Aufgabe "Auto waschen" ab.');
+    expect(api.did, isEmpty);
+    expect(chat.messages.last.text, 'Diese Aufgabe gibt es nicht.');
   });
 }
