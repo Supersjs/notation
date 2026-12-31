@@ -113,11 +113,54 @@ bool asksOtherNotes(String request) {
   return null;
 }
 
+/// Whether [answer] says that something is not there or cannot be seen (any denial counts: it only decides whether a look is asked for).
+bool saysNotThere(String answer) => RegExp(
+        r"\b(?:not|no|none|nothing|cannot|can t|don t|doesn t|didn t|isn t|unable|without|nicht|kein\w*|nichts|leider|pas|aucun\w*|rien|ningun\w*|nada|non|nessun\w*|niente|nulla)\b")
+    .hasMatch(plainWords(answer));
+
 /// Whether [request] is only about a task there is already (to tick it off, to take it away): none is to be added for it.
 bool aboutTaskThere(String request) {
   final said = plainWords(request);
   return RegExp(r'\b(?:tick|untick|check) (?:\w+ )*?off\b|\bmark (?:\w+ )*(?:done|finished|complete\w*)\b|\bhak\w* (?:\w+ )*ab\b|\babhaken\b|\b(?:coche|marca|spunta|segna)\b|\b(?:delete|remove|losch\w*|loesch\w*|supprime|borra|elimina|cancella) (?:\w+ )*(?:task|to ?do|aufgabe|tache|tarea|attivita)\b').hasMatch(said) &&
       !RegExp(r'\b(?:add|adds|create|new|another|instead|make|neue\w*|erstell\w*|hinzu\w*|stattdessen|dafur|ajoute|cree|nouvelle|anade|crea|nueva|aggiungi|nuova)\b').hasMatch(said);
+}
+
+const _weekdays = [
+  r'mondays?|montag\w*|lundis?|lunes|lunedi', r'tuesdays?|dienstag\w*|mardis?|martes|martedi', r'wednesdays?|mittwoch\w*|mercredis?|miercoles|mercoledi', //
+  r'thursdays?|donnerstag\w*|jeudis?|jueves|giovedi', r'fridays?|freitag\w*|vendredis?|viernes|venerdi', r'saturdays?|samstag\w*|sonnabend\w*|samedis?|sabados?|sabato', r'sundays?|sonntag\w*|dimanches?|domingos?|domenica',
+];
+
+String _isoDay(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// The seven days after [now] with their dates, when [request] names a day by a word ("tomorrow", "every Monday"): many models count
+/// days wrongly. Empty when it names none.
+String daysAhead(String request, DateTime now) {
+  final said = plainWords(request);
+  final named = RegExp('\\b(?:${_weekdays.join('|')}|tomorrow|day after|next week|in (?:a|one|two|three|\\d+) (?:days?|weeks?)|days? later|morgen|ubermorgen|uebermorgen|nachste\\w* woche|naechste\\w* woche|in (?:einer?|zwei|drei|\\d+) (?:tag\\w*|woche\\w*)|'
+          'demain|apres demain|dans (?:un|une|deux|trois|\\d+) (?:jours?|semaines?)|manana|pasado manana|en (?:un|una|dos|tres|\\d+) (?:dias?|semanas?)|domani|dopodomani|tra (?:un|una|due|tre|\\d+) (?:giorn\\w*|settiman\\w*))\\b')
+      .hasMatch(said);
+  if (!named) return '';
+  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  final days = [for (var i = 1; i <= 7; i++) DateTime(now.year, now.month, now.day + i)];
+  return 'The next days: ${[for (final (i, d) in days.indexed) '${names[d.weekday - 1]} ${_isoDay(d)}${const {0: ' (tomorrow)', 1: ' (the day after tomorrow)', 6: ' (in a week)'}[i] ?? ''}'].join(', ')}.';
+}
+
+/// What is wrong with [at] (a day or a time a tool is given) when [request] names one day of the week and no other day, and this is
+/// another one; empty when nothing is.
+String wrongWeekday(String request, Object? at, DateTime now) {
+  final date = at is String ? DateTime.tryParse(at) : null;
+  if (date == null) return '';
+  final said = plainWords(request);
+  final named = [for (final (i, w) in _weekdays.indexed) if (RegExp('\\b(?:$w)\\b').hasMatch(said)) i + 1];
+  if (named.length != 1 || date.weekday == named.single) return '';
+  // (a day counted from that one, or one more day)
+  if (RegExp(r'\b(?:before|after|later|earlier|until|till|by|from|today|tomorrow|vor|nach|bis|ab|vorher|spater|spaeter|heute|morgen|ubermorgen|uebermorgen|avant|apres|jusqu|demain|antes|despues|hasta|manana|prima|dopo|entro|fino|domani)\b').hasMatch(said) ||
+      RegExp(r'\d{1,4}[./-]\d{1,2}|\b\d{1,2}(?:st|nd|rd|th)\b').hasMatch(request)) {
+    return '';
+  }
+  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  final next = DateTime(now.year, now.month, now.day + ((named.single - now.weekday) % 7 == 0 ? 7 : (named.single - now.weekday) % 7));
+  return '${_isoDay(date)} is a ${names[date.weekday - 1]}, and the user said ${names[named.single - 1]}: the next one is ${_isoDay(next)}.';
 }
 
 /// Whether [request] names a day for something to be done on that may be today.

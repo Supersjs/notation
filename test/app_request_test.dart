@@ -110,4 +110,34 @@ void main() {
       expect(aboutTaskThere(q), isFalse, reason: q);
     }
   });
+
+  test('an answer that says that something is not there', () {
+    for (final a in const [
+      'I do not find the date of your biology exam in the note.', 'None of the notes I have access to mention a year.', "I can't see your calendar.", 'In den Notizen steht keine Information darüber.', 'Je ne trouve pas cette note.', 'No encuentro esa nota.', 'Non trovo questa nota.',
+    ]) {
+      expect(saysNotThere(a), isTrue, reason: a);
+    }
+    for (final a in const ['The final exam is on 20 June.', 'Your note "French Revolution" says that the king was executed in 1793.', 'Das steht in Biology exercises.']) {
+      expect(saysNotThere(a), isFalse, reason: a);
+    }
+  });
+
+  test('the next days are told with their dates when a day is named by a word', () {
+    final now = DateTime(2026, 12, 31, 15); // a Thursday
+    expect(daysAhead('Erinnere mich jeden Montag um 7 Uhr daran.', now), contains('Monday 2027-01-04'));
+    expect(daysAhead('Email Mr Keller by the day after tomorrow.', now), allOf(contains('Friday 2027-01-01 (tomorrow)'), contains('Saturday 2027-01-02 (the day after tomorrow)'), contains('Thursday 2027-01-07 (in a week)')));
+    expect(daysAhead('What is osmosis?', now), isEmpty);
+    expect(daysAhead('Add a task to buy pens.', now), isEmpty);
+  });
+
+  test('a date that is not the day of the week that was named', () {
+    final now = DateTime(2026, 12, 31, 15);
+    expect(wrongWeekday('Erinnere mich jeden Montag um 7 Uhr daran.', '2027-01-02T07:00', now), contains('the next one is 2027-01-04'));
+    expect(wrongWeekday('Erinnere mich jeden Montag um 7 Uhr daran.', '2027-01-04T07:00', now), isEmpty);
+    expect(wrongWeekday('Remind me on Thursday', '2027-01-06', now), contains('2027-01-07'));
+    expect(wrongWeekday('Remind me the day before Monday', '2027-01-03', now), isEmpty);
+    expect(wrongWeekday('Add a task for Monday and one for Friday', '2027-01-01', now), isEmpty);
+    expect(wrongWeekday('Add a task to buy pens', '2027-01-01', now), isEmpty);
+    expect(wrongWeekday('Remind me on Monday', null, now), isEmpty);
+  });
 }

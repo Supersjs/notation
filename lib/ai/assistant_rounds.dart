@@ -625,9 +625,9 @@ extension _Rounds on AssistantChat {
         }
       }
       // (it is asked about other notes, or about what is planned, and answers that it cannot see that, without having looked)
-      if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds) {
+      if (calls.isEmpty && !directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && saysNotThere(split.text)) {
         final about = toLookUp(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name});
-        final there = about == null ? const <String>[] : about.tools.where({for (final t in all) t.name}.contains).toList();
+        final there = about == null ? const <String>[] : about.tools.where({for (final t in usable()) t.name}.contains).toList();
         if (about != null && there.isNotEmpty) {
           reminded = true;
           unseen = split.text.trim();
@@ -1037,6 +1037,10 @@ extension _Rounds on AssistantChat {
       if (replans(turn.request) && tools.any((t) => t.name == 'study.replan') && !turn.answer.steps.any((s) => '${s.tool?.name}'.startsWith('study.')) && done.add('replan')) {
         return not(null, '${call.name}: not done. The study plan of the user is in the app, not in this note. Call study.list, then study.replan with the id of the plan.');
       }
+    }
+    if (const {'tasks.add', 'tasks.update', 'reminders.add', 'calendar.addEvent'}.contains(tool.name)) {
+      final wrong = wrongWeekday(turn.request, call.args['at'] ?? call.args['due'] ?? call.args['start'], DateTime.now());
+      if (wrong.isNotEmpty && done.add('weekday ${call.args['title'] ?? call.args['text']}')) return not(null, '${call.name}: not done. $wrong');
     }
     if (tool.name == 'tasks.add') {
       // (the task that is to be ticked off is not there: adding one to tick that off is not what was meant)

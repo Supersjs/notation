@@ -258,8 +258,10 @@ class _World {
       chat.decide(AgentChoice.once);
     }
     if (chat.webAsk case final ask?) {
-      cardsShown.add('web: ${ask.words} -> ${ask.goesTo}');
-      chat.searchWeb(ask.words);
+      // (the card is there again when nothing was found, or the search did not answer: a person tries that once more at most)
+      final line = 'web: ${ask.words} -> ${ask.goesTo}', tries = cardsShown.where((c) => c.startsWith(line)).length;
+      cardsShown.add('$line${ask.problem == null ? '' : ' (${ask.problem})'}');
+      tries > 1 ? chat.skipWeb() : chat.searchWeb(ask.words);
     }
   }
 
@@ -575,7 +577,7 @@ bool _german(String s) => RegExp(r'\b(?:der|die|das|und|ist|ein|eine)\b').allMat
 final _helps = <_Help>[
   _Help('help-explain', _osmosis, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [..._says(a, [['water'], ['membrane']]), if (a.length > 2500) 'very long: ${a.length}']),
   _Help('help-explain-de', _mitose, (c) => c.show(const CardAction(SelectionHelp.explain)), (a) => [if (!_german(a)) 'not in German']),
-  _Help('help-simplify', _osmosis, (c) => c.show(const CardAction(SelectionHelp.simplify)), (a) => [..._says(a, [['water']]), if (a.contains('semipermeable') && !a.contains('(')) 'still says semipermeable']),
+  _Help('help-simplify', _osmosis, (c) => c.show(const CardAction(SelectionHelp.simplify)), (a) => [..._says(a, [['water']]), if (a.contains(RegExp(r'semipermeable(?! \w+ ?[(\[,])(?! ?[(\[,])'))) 'says semipermeable without explaining it']),
   _Help('help-quiz', _osmosis, (c) => c.show(const CardAction(SelectionHelp.quiz)), (a) => [if (!a.contains('?')) 'no question']),
   _Help('help-example', _osmosis, (c) => c.show(const CardAction(SelectionHelp.example)), (a) => [if (a.length < 40) 'too short']),
   _Help('help-summarise', '$_cell\n$_pageTwo', (c) => c.show(const CardAction(SelectionHelp.summarise)), (a) => [..._says(a, [['cell']]), if (a.length > _cell.length * 2) 'longer than twice the text']),

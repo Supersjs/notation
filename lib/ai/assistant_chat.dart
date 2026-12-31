@@ -943,8 +943,8 @@ class AssistantChat extends ChangeNotifier {
           edit = TurnEdit.asked;
         } else if (last != null && !last.fromUser && last.hidden == null && (last.unfinished || last.acted) && (goesOn(raw) || last.acted && correctsChange(raw))) {
           edit = last.edit;
-        } else if (!plain && !_tutoring && webTurn == null && !_ofChatOnly && asksOwnPlans(raw)) {
-          // ("What is in my calendar tomorrow?": the tools that read it are not among those of a question about the note. What changes something is asked about)
+        } else if (!plain && !_tutoring && webTurn == null && !_ofChatOnly && (asksOwnPlans(raw) || knowledge == null && asksOtherNotes(raw))) {
+          // ("What is in my calendar tomorrow?", "What does my note about Kant say?": the tools that read it are not among those of a question about the note. What changes something is asked about)
           edit = TurnEdit.started;
         } else if (!plain && !_tutoring && knowledge == null && (mayReportTask(raw) || mayFillResult(raw)) && await _hasTask(agent, raw)) {
           // ("Kim called the landlord", which the note has as an open task: ticking it off is offered)

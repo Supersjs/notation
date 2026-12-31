@@ -107,7 +107,7 @@ void main() {
     final (chat, api, model) = _chat([
       _c('note.addTags', {'tags': ['exam']}),
       const AiToolReply('Done.'),
-      _c('reminders.add', {'text': 'Go through it', 'at': '2030-01-02T17:00'}),
+      _c('reminders.add', {'text': 'Go through it', 'at': '2030-01-04T17:00'}),
       const AiToolReply('The note is tagged and the reminder is set.'),
     ]);
     await chat.ask('Tag this note with exam, and remind me on Friday at 5 pm to go through it.');
@@ -157,8 +157,16 @@ void main() {
       _c('notes.search', {'query': 'French Revolution king'}),
       const AiToolReply('The king was executed in 1793.'),
     ]);
-    await chat.ask('What does my note about the French Revolution say about the king?');
+    final asked = chat.ask('What does my note about the French Revolution say about the king?');
+    for (var i = 0; i < 40 && chat.messages.lastOrNull?.steps.any((s) => s.state == AgentStepState.asking) != true; i++) {
+      await pumpEventQueue();
+    }
+    // (other notes are read only when the person says so)
+    expect(chat.messages.last.steps.single.permission, ExtensionPermission.notesReadAll);
+    chat.decide(AgentChoice.once);
+    await asked;
     expect(model.prompts.first.user, contains('notes.search'));
+    expect(model.given.first, containsAll(['notes_search', 'notes_read', 'notes_list']));
     expect(chat.messages.last.text, 'The king was executed in 1793.');
     expect(model.prompts, hasLength(3));
   });
@@ -182,5 +190,13 @@ void main() {
     await chat.ask('Hak die Aufgabe "Auto waschen" ab.');
     expect(api.did, isEmpty);
     expect(chat.messages.last.text, 'Diese Aufgabe gibt es nicht.');
+  });
+
+  test('a chat that may change nothing is not told of tools it does not have', () async {
+    final (chat, _, model) = _chat([const AiToolReply('This note does not mention a king.')]);
+    chat.mayEdit = false;
+    await chat.ask('What does my note about the French Revolution say about the king?');
+    expect(model.prompts, hasLength(1));
+    expect(model.prompts.single.user, isNot(contains('notes.search')));
   });
 }
