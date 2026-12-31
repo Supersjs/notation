@@ -1,6 +1,10 @@
 # Profile sync: one person, several devices
 
+For full architecture, key hierarchy, hub/parts class diagrams, and the 5-step wire protocol sequence diagram, see [docs/architecture/09-sync-collab-cloud-calendar.md](architecture/09-sync-collab-cloud-calendar.md).
+
 What a person sees: *Settings → Sync profile* (and the first screen of the app). A second device is added with a link; from then on the devices share the id and name, the notes and folders, and the settings that are about the person rather than the device. Code: `lib/devicesync/`, UI in `lib/screens/sync_settings.dart`.
+
+*(Note: newer additions documented in Volume 09 include `SealedLock` v3 strict note-bound AAD, `FolderLayout.shared` v3 under `.notation-sync/`, `CloudSignIn` recovery-key sign-in, and `ServerDeviceDirectory` under `.notation-devices/`.)*
 
 ## What is shared
 
