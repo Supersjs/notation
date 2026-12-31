@@ -8,7 +8,7 @@ Notation is a note-taking and PDF app for the pen and the keyboard. It reads you
 and syncs your devices with each other without an account. It is free and open source, and runs on Linux, Windows, macOS,
 Android, iOS and in the browser, all from one Flutter code base.
 
-It is an early beta: it works and is used every day, but expect rough edges. Bug reports are welcome.
+It is a beta: it works and is used every day, but expect rough edges. Bug reports are welcome.
 
 ## What you can do with it
 
