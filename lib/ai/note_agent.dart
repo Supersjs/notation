@@ -2635,6 +2635,38 @@ class ChatMade {
   }
 }
 
+/// [action] with the name of the thing it is about in place of its id: nobody can say yes to "Delete the task 8f3c...". As it is when the
+/// name cannot be found.
+Future<AgentAction> namedAction(ExtensionApi api, String tool, Map<String, Object?> args, AgentAction action) async {
+  final id = args['id'];
+  if (id is! String || id.trim().isEmpty) return action;
+  String? of(List<Map<String, Object?>> all, String key) => switch (all.where((e) => e['id'] == id).firstOrNull?[key]) { final v? => '$v', _ => null };
+  String? name;
+  try {
+    switch (tool.split('.').first) {
+      case 'notes' || 'pdf':
+        name = await api.noteName(id);
+      case 'tasks':
+        name = of(await api.listTasks(), 'title');
+      case 'reminders':
+        name = of(await api.listReminders(), 'text');
+      case 'study':
+        name = of(await api.listStudyPlans(), 'name');
+      case 'textBoxes':
+        name = of(await api.textBoxes(), 'text');
+      case 'images':
+        final page = of(await api.images(), 'page');
+        return page == null ? action : AgentAction(action.summary.replaceFirst(' $id', tr(' (page {n})', {'n': page})), action.detail);
+    }
+  } catch (_) {
+    // (what it would do is still said)
+  }
+  final said = name?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  if (said.isEmpty) return action;
+  final title = '"${_shortened(said)}"';
+  return AgentAction(action.summary.contains(id) ? action.summary.replaceFirst(id, title) : '${action.summary}: $title', action.detail);
+}
+
 enum AgentStepState { asking, running, done, refused, failed }
 
 /// One thing the assistant does or wants to do, as the conversation shows it.

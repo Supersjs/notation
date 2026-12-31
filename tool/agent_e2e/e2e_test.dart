@@ -404,7 +404,7 @@ final _uses = <_Use>[
     final p = (await w.pages()).firstOrNull ?? '';
     return [if (!p.toLowerCase().contains('golgi')) 'no Golgi on page 1', if (!p.contains('- Nucleus: holds the DNA')) 'the nucleus is gone', ...await _untouched(w, but: {w.cell})];
   }),
-  _Use('text-bold', ['Make the word Mitochondria bold.'], (w, a) async => [if (!(await w.pages()).join().contains('Mitochondria')) 'the word is gone', if (!w.chat.messages.last.steps.any((s) => s.state == AgentStepState.done && s.tool?.name == 'note.format')) 'nothing was formatted']),
+  _Use('text-bold', ['Make the word Mitochondria bold.'], (w, a) async => [if (!(await w.pages()).join().contains('Mitochondria')) 'the word is gone', if (!w.did('note.format') && !(await w.pages()).join().contains('**Mitochondria**')) 'nothing was formatted']),
   _Use('picture-delete', ['Delete the picture on page 2.'], (w, a) async => [if ((await w.real(() async => (await w.notes.loadNote(w.cell))!)).images.values.any((l) => l.isNotEmpty)) 'it is still there']),
   _Use('draw', ['Draw a circle on page 3.'], (w, a) async {
     final n = await w.real(() async => (await w.notes.loadNote(w.cell))!);

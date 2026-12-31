@@ -54,6 +54,13 @@ class _Api extends ExtensionApi {
   }
 
   @override
+  Future<String?> noteName(String id) async => const {'id-old': 'Old draft', 'id-cells': 'Cells'}[id];
+  @override
+  Future<void> trashNote(String id) async => did.add('trash $id');
+  @override
+  Future<void> restoreNote(String id) async => did.add('restore $id');
+
+  @override
   Future<void> addTask(String title, {String? due}) async => did.add('task $title');
 }
 
@@ -66,7 +73,7 @@ AiToolReply _c(String name, [Map<String, Object?> args = const {}]) => AiToolRep
     index: () async => DocumentIndex(chunkText('Page 1', 0, 'A cell is small.')),
     agent: NoteAgent(api: api),
     openNote: 'open',
-    granted: const {ExtensionPermission.remindersManage, ExtensionPermission.tasks, ExtensionPermission.tasksManage, ExtensionPermission.noteWrite, ExtensionPermission.calendarManage, ExtensionPermission.notesManage},
+    granted: const {ExtensionPermission.remindersManage, ExtensionPermission.tasks, ExtensionPermission.tasksManage, ExtensionPermission.noteWrite, ExtensionPermission.calendarManage, ExtensionPermission.notesManage, ExtensionPermission.notesDelete},
   );
   return (chat, api, model);
 }
@@ -121,5 +128,20 @@ void main() {
     await chat.ask('Add a task to buy pens.');
     expect(api.did, ['task buy pens']);
     expect(chat.messages.last.steps.where((s) => s.state == AgentStepState.done), hasLength(1));
+  });
+
+  test('"bring it back" is the note that was put away, and the step says its name', () async {
+    final (chat, api, model) = _chat([
+      _c('notes.trash', {'id': 'id-old'}),
+      const AiToolReply('It is in the trash.'),
+      _c('notes.restore', {'id': 'id-cells'}),
+      _c('notes.restore', {'id': 'id-old'}),
+      const AiToolReply('It is back.'),
+    ]);
+    await chat.ask('Delete my note called Old draft.');
+    expect(chat.messages.last.steps.single.action.summary, 'Put the note "Old draft" in the trash');
+    await chat.ask('Oh no, I still need it. Bring it back.');
+    expect(model.prompts.last.history.map((t) => t.text).join(), contains('(id id-old)'));
+    expect(api.did, ['trash id-old', 'restore id-old']);
   });
 }

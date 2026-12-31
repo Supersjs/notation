@@ -1179,7 +1179,7 @@ class AssistantChat extends ChangeNotifier {
       // (for what follows, the assistant has to know what it changed)
       // (of the last answer also the words that went and came: "undo that" and "shorter" are about them)
       final latest = i + 3 >= end;
-      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => latest && (s.tool?.changesNote ?? false) ? _didExactly(s) : s.action.summary).join('; ');
+      final did = a.steps.where((s) => s.state == AgentStepState.done && !s.isNote).map((s) => latest && (s.tool?.changesNote ?? false) ? _didExactly(s) : latest && s.args['id'] is String && !s.action.summary.contains('${s.args['id']}') ? '${s.action.summary} (id ${s.args['id']})' : s.action.summary).join('; ');
       // (a job started from the app has no words of a model: a turn is never empty, some services refuse that)
       final said = [?a.work?.asText(), ?a.tutor?.forHistory(), if (a.text.isNotEmpty) a.text else if (a.job != null) AiTexts.jobStarted.fill()].join('\n');
       final told = _webRead ? _webUnmarked(said) : said;

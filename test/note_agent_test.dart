@@ -838,7 +838,7 @@ One thing.\n\nAnother, with $\nu$.'''});
         await pumpEventQueue();
       }
       await done;
-      expect(seen, ['Look at your tasks', 'Tick off the task t1', 'Change the task t2']);
+      expect(seen, ['Look at your tasks', 'Tick off the task "Buy milk"', 'Change the task "Call Sam"']);
       expect(note.pageNames, ['three', 'new', 'two']);
       expect(note.taskRows, [
         {'id': 't1', 'title': 'Buy milk', 'due': '2026-12-24', 'done': true},

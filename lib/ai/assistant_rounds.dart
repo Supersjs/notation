@@ -992,6 +992,13 @@ extension _Rounds on AssistantChat {
         return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');
       }
     }
+    // ("Bring it back": the note that was put away last, and no other)
+    if (tool.name == 'notes.restore' && messages.length > 1) {
+      final away = [for (final m in messages.reversed.where((m) => !m.fromUser && m != turn.answer).take(1)) for (final s in m.steps) if (s.state == AgentStepState.done && s.tool?.name == 'notes.trash') '${s.args['id']}'];
+      if (away.isNotEmpty && !away.contains(call.args['id']) && done.add('restore')) {
+        return not(null, '${call.name}: not done. In your last answer you put ${away.length == 1 ? 'the note with the id "${away.single}"' : 'the notes with the ids ${away.map((a) => '"$a"').join(', ')}'} in the trash, and that is what the user wants back. Call this again with ${away.length == 1 ? 'that id' : 'each of them'}.');
+      }
+    }
     // (what the request wants of the app is done there, not with the tool that looks most like it)
     if (tool.name == 'tasks.add' && wantsReminder(turn.request) && tools.any((t) => t.name == 'reminders.add') && !made.any((m) => m.$1 == 'reminders.add') && done.add('reminder')) {
       return not(null, '${call.name}: not done. The user wants to be reminded, and a task has no time and does not ring. Call reminders.add with "text" and "at" (day and time).');
@@ -1161,7 +1168,9 @@ extension _Rounds on AssistantChat {
   /// the room of the turn then (see [_fit]).
   Future<String Function()> _call(NoteAgent agent, _Turn turn, AgentCall call) async {
     final answer = turn.answer;
-    final (:ready, :failed, :reply) = _prepare(turn, call, turn.done);
+    final (ready: asPrepared, :failed, :reply) = _prepare(turn, call, turn.done);
+    // (no waiting where there is nothing to look up: the same read next to it has to find it marked as done)
+    final ready = asPrepared == null || !_hasThing(asPrepared) ? asPrepared : await _named(agent, asPrepared);
     if (ready == null) {
       final said = _refuse(answer, failed, reply);
       return () => said;
@@ -1191,6 +1200,13 @@ extension _Rounds on AssistantChat {
     }
     return _run(agent, turn, ready, step);
   }
+
+  static bool _hasThing(_Ready ready) => ready.call.args['id'] is String && (ready.ask || !ready.tool.onlyReads);
+
+  /// [ready] with what it is about called by its name (see [namedAction]).
+  static Future<_Ready> _named(NoteAgent agent, _Ready ready) async => !_hasThing(ready)
+      ? ready
+      : _Ready(ready.call, ready.tool, await namedAction(agent.api, ready.tool.name, ready.call.args, ready.action), ready.permission, ready.key, ask: ready.ask);
 
   /// The calls from [at] on that need the same leave, to ask about on one card (as they would be after one another); null when there
   /// are not two of them.
@@ -1225,7 +1241,8 @@ extension _Rounds on AssistantChat {
   /// Asks once about [calls], then does them in their order; each has its own result.
   Future<List<String>> _askTogether(NoteAgent agent, _Turn turn, List<({_Ready ready, AgentPreview? preview})> calls) async {
     final together = Object();
-    final steps = [for (final c in calls) _step(turn.answer, c.ready, c.preview)..together = together];
+    final named = [for (final c in calls) (ready: await _named(agent, c.ready), preview: c.preview)];
+    final steps = [for (final c in named) _step(turn.answer, c.ready, c.preview)..together = together];
     final choice = await _ask(steps);
     if (choice != AgentChoice.deny) _allowFor(calls.first.ready, choice);
     for (final step in steps) {
