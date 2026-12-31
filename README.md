@@ -56,7 +56,7 @@ Notation sits between stylus/PDF note-taking apps, study tools and local-first k
 | Sync without vendor account | E2EE P2P or own cloud | No (account / iCloud) | No (Microsoft) | Account for sync | Own sync or paid E2EE | Nextcloud (E2EE) | Own folder sync |
 | Live collaboration | E2EE P2P | Cloud | Cloud | Cloud | Paid / plugins | No | No |
 | Extensions & MCP | Both built-in | No | Add-ins | Plugins | Large plugin ecosystem | No | Lua plugins |
-| Maturity & distribution | Early beta (unsigned / AltStore on iOS) | Mature, app stores | Mature, app stores | Mature, app stores | Mature, app stores | Mature, stores / F-Droid / Flathub | Mature, desktop repos |
+| Maturity & distribution | Beta (unsigned / AltStore on iOS) | Mature, app stores | Mature, app stores | Mature, app stores | Mature, app stores | Mature, stores / F-Droid / Flathub | Mature, desktop repos |
 
 *Comparison reflects the main built-in capabilities as of late 2026; third-party apps evolve quickly, and several (especially Obsidian) cover additional workflows through community plugins.*
 
