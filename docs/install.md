@@ -36,9 +36,9 @@ What to know about the free Apple ID:
 
 ## Windows
 
-1. Download `Notation-windows-x64-setup.exe` and run it. Windows SmartScreen may say the app is unrecognised, because it is not signed with a paid certificate: choose **More info → Run anyway**.
+1. Download `Notation-windows-x64-setup.exe` (Intel and AMD) or `Notation-windows-arm64-setup.exe` (ARM, such as Snapdragon laptops; *Settings → System → About → System type* says which) and run it. Windows SmartScreen may say the app is unrecognised, because it is not signed with a paid certificate: choose **More info → Run anyway**.
 2. Click through the installer. It installs for your user only (no administrator password) unless you choose otherwise, adds Notation to the Start menu, and installs the Visual C++ runtime if your PC lacks it. Update by running the newer setup; remove it under *Settings → Apps*.
-3. Prefer no installer? `Notation-windows-x64.zip` is the portable version: unzip the whole folder (keep its files together) and run `notation.exe`. It needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports a missing `VCRUNTIME140.dll`.
+3. Prefer no installer? `Notation-windows-x64.zip` or `Notation-windows-arm64.zip` is the portable version: unzip the whole folder (keep its files together) and run `notation.exe`. It needs the Visual C++ Redistributable ([x64](https://aka.ms/vs/17/release/vc_redist.x64.exe), [arm64](https://aka.ms/vs/17/release/vc_redist.arm64.exe)) if Windows reports a missing `VCRUNTIME140.dll`.
 
 ## <a id="linux"></a>Linux
 

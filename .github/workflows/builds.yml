@@ -304,19 +304,27 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
 
+  # like linux, each CPU on a runner of its own kind
   windows:
-    runs-on: windows-latest
+    name: windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
       WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: ./.github/actions/flutter
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
       - run: |
           bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
@@ -330,32 +338,32 @@ jobs:
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
           "SIGNTOOL=$($signtool.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-          & $signtool.FullName sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" build\windows\x64\runner\Release\notation.exe
+          & $signtool.FullName sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" build\windows\${{ matrix.arch }}\runner\Release\notation.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # the installer (Start-menu entry, uninstaller, notation:// links, Visual C++ runtime if missing); the folder stays as the portable version
       - name: Build the installer
         shell: pwsh
         run: |
           $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
-          Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.x64.exe -OutFile windows/installer/vc_redist.x64.exe
+          Invoke-WebRequest https://aka.ms/vs/17/release/vc_redist.${{ matrix.arch }}.exe -OutFile windows/installer/vc_redist.${{ matrix.arch }}.exe
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutDir=$PWD\installer-out" "/DRedist=vc_redist.x64.exe" windows/installer/notation.iss
+          & $iscc "/DAppVersion=$version" "/DArch=${{ matrix.arch }}" "/DSourceDir=$PWD\build\windows\${{ matrix.arch }}\runner\Release" "/DOutDir=$PWD\installer-out" "/DRedist=vc_redist.${{ matrix.arch }}.exe" windows/installer/notation.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Sign the Windows installer
         if: env.WINDOWS_CERT_PFX != ''
         shell: pwsh
         run: |
-          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" installer-out\Notation-windows-x64-setup.exe
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Notation" installer-out\Notation-windows-${{ matrix.arch }}-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $env:SIGNTOOL verify /pa installer-out\Notation-windows-x64-setup.exe
+          & $env:SIGNTOOL verify /pa installer-out\Notation-windows-${{ matrix.arch }}-setup.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-windows-setup
-          path: installer-out/Notation-windows-x64-setup.exe
+          name: notation-windows-setup-${{ matrix.arch }}
+          path: installer-out/Notation-windows-${{ matrix.arch }}-setup.exe
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
@@ -363,8 +371,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-windows-x64
-          path: build/windows/x64/runner/Release
+          name: notation-windows-${{ matrix.arch }}
+          path: build/windows/${{ matrix.arch }}/runner/Release
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
 

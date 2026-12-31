@@ -62,7 +62,10 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
   message(STATUS "ONNX Runtime version set to: ${ONNXRUNTIME_VERSION}")
 
   # Determine architecture for download URL
-  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+  # an arm64 build is 64-bit too, so the pointer size does not tell the CPU: Flutter names the target
+  if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-arm64" OR CMAKE_GENERATOR_PLATFORM STREQUAL "ARM64")
+    set(ONNXRUNTIME_ARCH "arm64")
+  elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(ONNXRUNTIME_ARCH "x64")
   else()
     set(ONNXRUNTIME_ARCH "x86")
@@ -78,6 +81,8 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
   set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-win-x64-1.28.0
       "ffd05aa16a0efab944671079d6a0d83c9740ee1d887b1c0f5ba280a32031c9a4" # the mirror (repackaged from the NuGet package)
       "abef733dacbe2f571547a7150b479b5cb9cc0df22f96c24983a42cadb1b4f8bc") # Microsoft's own release
+  set(ONNXRUNTIME_KNOWN_SHA256_onnxruntime-win-arm64-1.28.0
+      "b88da168e8415565c990c4d46a5decbd7a9df265beb39552c81d9635b5728776") # the mirror
   if("${ONNXRUNTIME_URL}" STREQUAL "")
     set(ONNXRUNTIME_URL
         "https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${ONNXRUNTIME_ARCHIVE_NAME}.zip"

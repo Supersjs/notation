@@ -26,7 +26,7 @@ The workflows in `.github/workflows/` (every action is pinned to a commit):
 - `android-smoke.yml` (push to `main`, pull requests): the app on an Android emulator (API 34, KVM), `integration_test/android_smoke_test.dart`:
   make a note, draw a stroke, leave and reopen it.
 - `builds.yml` (push to `main`, pull requests that change `lib/`, `assets/`, the packages or the platform folders `ios/ macos/ windows/ android/
-  linux/ web/`, `pubspec.*`; on request): the release builds of every platform, Linux for x64 and arm64 on a runner of each kind. `release.yml` runs it for a version tag and publishes.
+  linux/ web/`, `pubspec.*`; on request): the release builds of every platform, Linux and Windows for x64 and arm64 on a runner of each kind. `release.yml` runs it for a version tag and publishes.
 - `nightly.yml` (every night at 02:00 UTC, on request): the integration tests with real models (Qwen3-0.6B, Whisper base, Qwen3.5-0.8B) and the
   release smoke test, in the real app on a virtual screen. The models come from the commits pinned in `lib/llm/model_pins_data.dart`
   (`tool/ci_fetch_models.py`, SHA-256 checked, cached). GLM-OCR and TexTeller need data that is not in the repository and are not run there.
