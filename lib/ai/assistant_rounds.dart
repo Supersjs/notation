@@ -293,7 +293,10 @@ extension _Rounds on AssistantChat {
       all.removeWhere((t) => t.name == 'notes.concept');
       names.remove('notes.concept');
     }
-    String? groupOf(String name) => allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
+    // (what the request is about by its words is at hand at once: a model that has to look for a tool takes the nearest one instead)
+    final before = messages.where((m) => !m.fromUser && m != answer).lastOrNull;
+    final atHand = toolsNamedIn(request, before: [if (before != null && before.hidden == null) for (final s in before.steps) if (s.tool != null && s.state == AgentStepState.done) s.tool!.name]);
+    String? groupOf(String name) => atHand.contains(name) || allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
     final open = <String>{};
     bool closed(String group) => !open.contains(group) && agentToolGroups[group]!.$2.any(names.contains);
     final more = _moreTool(all, open);
@@ -601,6 +604,20 @@ extension _Rounds on AssistantChat {
           continue;
         }
       }
+      // (more than one thing was asked for, and one of them was forgotten)
+      if (calls.isEmpty && directly && !_tutoring && !reminded && !cancel.cutOff && round + 1 < rounds && !split.text.trim().endsWith('?')) {
+        final names = {for (final t in all) t.name};
+        final open = [for (final s in stillAsked(request, {for (final s in answer.steps) if (s.tool != null) s.tool!.name})) if (names.any(s.contains)) s];
+        if (open.isNotEmpty) {
+          reminded = true;
+          if (user.isNotEmpty || userImages.isNotEmpty) turns.add(AiTurn(true, user, images: userImages));
+          if (reply.trim().isNotEmpty) turns.add(AiTurn(false, reply));
+          user = AiTexts.stillOpen.fill({'what': open.join(', ')});
+          userImages = [];
+          answer.text = '';
+          continue;
+        }
+      }
       // (both of two are meant, and it stops after the first)
       if (calls.isEmpty && !reminded && !cancel.cutOff && round + 1 < rounds && !readOnly && wantsBoth(request) && !split.text.trim().endsWith('?')) {
         final did = [for (final s in answer.steps) if (s.state == AgentStepState.done && (s.tool?.changesNote ?? false)) s];
@@ -828,7 +845,7 @@ extension _Rounds on AssistantChat {
     return did.isNotEmpty && did.every((n) => n == 'note.undo');
   }
 
-  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && !s.tool!.onlyReads);
+  static bool _nothingTried(ChatMessage answer) => !answer.steps.any((s) => s.tool != null && (!s.tool!.onlyReads || s.tool!.name == 'study.propose'));
 
   /// What [call] would do and what it needs, or why it is not done. Nothing is asked or shown yet.
   ({_Ready? ready, String? failed, String reply}) _prepare(_Turn turn, AgentCall call, Set<String> done) {
@@ -969,6 +986,28 @@ extension _Rounds on AssistantChat {
     if (const {'note.insertText', 'note.deleteText', 'note.replaceText'}.contains(tool.name) && made.isEmpty && tools.any((t) => t.name == 'note.moveText')) {
       if (_toMove(turn.request) case final text? when done.add('to move') || done.add('to move 2')) {
         return not(null, '${call.name}: not done. What you added before is in the note and is only to stand elsewhere. Call note.moveText with "text": "$text", and the line the user names as "after" or "before".');
+      }
+    }
+    // (what the request wants of the app is done there, not with the tool that looks most like it)
+    if (tool.name == 'tasks.add' && wantsReminder(turn.request) && tools.any((t) => t.name == 'reminders.add') && !made.any((m) => m.$1 == 'reminders.add') && done.add('reminder')) {
+      return not(null, '${call.name}: not done. The user wants to be reminded, and a task has no time and does not ring. Call reminders.add with "text" and "at" (day and time).');
+    }
+    if (tool.name == 'note.view' && asksToCheckWork(turn.request) && tools.any((t) => t.name == 'work.check') && !turn.answer.steps.any((s) => s.tool?.name == 'work.check') && done.add('check work')) {
+      return not(null, '${call.name}: not done. To check the work of the user call work.check${call.args['page'] == null ? '' : ' with "page": ${call.args['page']}'}: it goes through it line by line.');
+    }
+    if ((tool.name == 'note.insertText' || tool.name == 'note.replaceText') && turn.openNote) {
+      final text = '${call.args[tool.name == 'note.insertText' ? 'text' : 'replacement'] ?? ''}'.trim();
+      if (tool.name == 'note.insertText' && RegExp(r'^[-*] \[ \] [^\n]+$').hasMatch(text)) {
+        if (made.any((m) => m.$1 == 'tasks.add' && plainWords(text).contains(plainWords('${m.$2['title'] ?? ''}')))) {
+          return not(null, '${call.name}: not done. This is among the tasks of the user already, you added it with tasks.add: it is not to stand in the note as well.');
+        }
+        // (a note that keeps no tasks itself)
+        if (RegExp(r'\b(?:add|create|make|new|neue|erstell\w*|ajoute|nouvelle|anade|nueva|aggiungi|nuova) (?:\w+ )?(?:task|to ?do|aufgabe|tache|tarea|attivita)\b').hasMatch(plainWords(turn.request)) && !namesNote(turn.request) && !RegExp(r'[-*] \[[ xX]\]').hasMatch(turn.answer.given) && tools.any((t) => t.name == 'tasks.add') && done.add('task in app')) {
+          return not(null, '${call.name}: not done. The user keeps their tasks in the app, and this note has none: call tasks.add. Only when it is to stand in the note itself, call this again.');
+        }
+      }
+      if (replans(turn.request) && tools.any((t) => t.name == 'study.replan') && !turn.answer.steps.any((s) => '${s.tool?.name}'.startsWith('study.')) && done.add('replan')) {
+        return not(null, '${call.name}: not done. The study plan of the user is in the app, not in this note. Call study.list, then study.replan with the id of the plan.');
       }
     }
     if (tool.name == 'tasks.add') {

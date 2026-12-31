@@ -51,6 +51,9 @@ bool _asksOfTheApp(String request) {
       RegExp('$start(?:summari[sz]e|fasse?) (?:\\w+ ){1,5}(?:in|into) (?:a|einer) (?:new|neuen) (?:note|notiz)\\b').hasMatch(said);
 }
 
+/// The words of [request] in small letters without accents or marks, one space between them.
+String plainWords(String request) => _words(_plain(request)).join(' ');
+
 /// Whether [request] is the person asking to change or make something.
 bool asksForChange(String request) {
   // ("do it", "mach das": that goes on with something, and says nothing of its own)
