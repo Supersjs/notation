@@ -18,6 +18,7 @@ flowchart TD
     APP --> ATT["NavigationRequests.attachShell()\neditorOf, heldNotes, activeNote, activeFilePaths, context"]
 ```
 
+- **App-Level Singleton Reuse:** `MainShellNavigation` reads optional `AppServices` singletons (`graphs`, `masteryService`, `studentContext`, `knowledge`, `activity`) and creates fallback instances only when omitted (e.g. in widget tests). `dispose()` disposes only shell-owned fallback instances, never `AppServices`-owned ones.
 - **Nav Destinations:** `0` Dashboard, `1` Folders, `6` Search, `9` Assistant (AI on), `8` Graph (AI on), `2` Calendar, `10` Learning hub, `4` Automations, `11` Extensions (non-web), `5` Settings (pinned foot). Sidebar order (`sidebar_order`), rail visibility (`rail_hidden`), and open tabs (`workspace_tabs`) persist in `settings`. Up to 5 starred notes fill sidebar empty space via `LiveQuery`.
 - **Tab Keys:** `'page:<n>'`, `'graph'`/`'graph:<id>'`, or `<noteId>`. `WorkspaceTabStrip` supports drag reordering, middle-click close, and split beside/alone/move actions.
 - **Keyboard Compensation:** Both `NotationSidebar` and inner panes add `viewInsets.bottom` back to height so opening a soft keyboard never collapses tablet split panes into phone layout.

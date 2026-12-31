@@ -30,7 +30,7 @@ Automated guards enforce these rules on every push:
 
 ## 2. Startup & Dependency Injection Summary
 
-Notation uses **no service locator and no Riverpod/provider**. Services are constructed once in `lib/main.dart`, grouped into **6 immutable bundles** inside `AppServices` (`lib/app_services.dart`), and provided via `AppScope` (an `InheritedWidget`). Cross-boundary window calls flow through `NavigationRequests` (`lib/navigation_requests.dart`), attached by `MainShellNavigation` (`attachShell` / `detachShell`).
+Notation uses **no service locator and no Riverpod/provider**. Services are constructed in `lib/bootstrap/` (`platform_init.dart`, `storage_init.dart`, `service_wiring.dart`) invoked from `lib/main.dart`, grouped into **6 immutable bundles** inside `AppServices` (`lib/app_services.dart`), and provided via `AppScope` (an `InheritedWidget`). App-level singletons (`UserActivity`, `GraphService`, `MasteryService`, `StudentContextSource`, `NoteKnowledge`) are lifted onto `AppServices` as optional fields so `MainShellNavigation` reuses them across rebuilds (falling back to shell-owned instances only in widget tests that omit them). Cross-boundary window calls flow through `NavigationRequests` (`lib/navigation_requests.dart`), attached by `MainShellNavigation` (`attachShell` / `detachShell`).
 
 ```mermaid
 sequenceDiagram
@@ -65,10 +65,10 @@ See [01 — Bootstrap, Core, DI & Navigation](architecture/01-bootstrap-core-di.
 | `tool/` | Benchmarks, profiler (`profile_app.dart`), model converters/pinning, GPU pack builder, signaling server, MCP stdio bridge, cross-version sync runner, web probes. |
 | `android/`, `ios/`, `linux/`, `macos/`, `windows/`, `web/` | Platform runners, native `FastInk` (OpenGL ES / Metal), widgets, installers, Flatpak/F-Droid/Flathub, Web virtual FS/IndexedDB/`pdfium_sync.js`/ORT WASM. |
 
-### All 61 `lib/` Subdirectories
+### All 62 `lib/` Subdirectories
 | Domain | Directories |
 | --- | --- |
-| **Core & App Infra** (Vol. 01) | `core/`, `events/`, `features/`, `jobs/`, `l10n/`, `legal/`, `net/`, `profile/`, `shortcuts/`, `style/`, `util/` |
+| **Core & App Infra** (Vol. 01) | `bootstrap/`, `core/`, `events/`, `features/`, `jobs/`, `l10n/`, `legal/`, `net/`, `profile/`, `shortcuts/`, `style/`, `util/` |
 | **Data & Security** (Vol. 02–03) | `data/`, `history/`, `images/`, `lock/`, `previews/`, `properties/`, `search/`, `tags/`, `templates/` |
 | **Canvas, Editors & Markdown** (Vol. 04) | `block_editor/`, `diagram/`, `editor/`, `margin/`, `markdown/`, `models/`, `outline/`, `painters/`, `palette/`, `replay/`, `spelling/` |
 | **PDF, Import, Export & Citations** (Vol. 05) | `citations/`, `export/`, `import/`, `pdf/` |

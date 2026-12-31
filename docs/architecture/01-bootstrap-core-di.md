@@ -2,13 +2,18 @@
 
 This volume covers Notation's startup lifecycle, service container (`AppServices`), inter-service window bridge (`NavigationRequests`), pure `core/` primitives, event bus, background job runner, feature flags, utilities, theming pipeline, localization, shortcuts, and enforced architectural import boundaries.
 
-**Key source locations:** `lib/main.dart`, `lib/app_services.dart`, `lib/app_version.dart`, `lib/navigation_requests.dart`, `lib/core/`, `lib/events/`, `lib/features/`, `lib/jobs/`, `lib/util/`, `lib/net/`, `lib/legal/`, `lib/l10n/`, `lib/profile/`, `lib/shortcuts/`, `lib/style/`, `test/layer_imports_test.dart`, `test/core_imports_test.dart`.
+**Key source locations:** `lib/main.dart`, `lib/bootstrap/platform_init.dart`, `lib/bootstrap/storage_init.dart`, `lib/bootstrap/service_wiring.dart`, `lib/app_services.dart`, `lib/app_version.dart`, `lib/navigation_requests.dart`, `lib/core/`, `lib/events/`, `lib/features/`, `lib/jobs/`, `lib/util/`, `lib/net/`, `lib/legal/`, `lib/l10n/`, `lib/profile/`, `lib/shortcuts/`, `lib/style/`, `test/layer_imports_test.dart`, `test/core_imports_test.dart`.
 
 ---
 
-## 1. Six-Phase Startup Lifecycle (`lib/main.dart`)
+## 1. Six-Phase Startup Lifecycle (`lib/main.dart` & `lib/bootstrap/`)
 
-`main()` and `_start()` initialize the application in six ordered phases, recording millisecond offsets from process start in the global `startupMarks` map. `PROFILE_ONLY=startup` in `tool/profile_app.dart` prints each mark as `PERF start: <step>`.
+`main()` and `_start()` delegate startup across three focused modules under `lib/bootstrap/`:
+- `platform_init.dart`: `startupMarks`, `withKeystore`, `initPlatformAndErrors()` (Phase A), and `prepareDatabaseRuntime()`.
+- `storage_init.dart`: `BootstrapStorage` and `openStorageAndCoreSettings()` (Phase B + Wave 1).
+- `service_wiring.dart`: `WiredApp` and `wireAppServices()` (Phases D/E/F, including lifted `UserActivity`, `GraphService`, `MasteryService`, `StudentContextSource`, and `NoteKnowledge`).
+
+Millisecond offsets from process start are recorded in the global `startupMarks` map (re-exported by `lib/main.dart`). `PROFILE_ONLY=startup` in `tool/profile_app.dart` prints each mark as `PERF start: <step>`.
 
 ```mermaid
 sequenceDiagram
