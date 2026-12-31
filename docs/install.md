@@ -42,7 +42,8 @@ What to know about the free Apple ID:
 
 ## <a id="linux"></a>Linux
 
-Flatpak: download `Notation-linux-x86_64.flatpak` and run `flatpak install --user Notation-linux-x86_64.flatpak`, then start
+Flatpak: download `Notation-linux-x86_64.flatpak` (Intel and AMD) or `Notation-linux-aarch64.flatpak` (64-bit ARM; `uname -m`
+says which one your computer is) and run `flatpak install --user` with that file, then start
 Notation from the application menu or with `flatpak run io.github.nfa04.notation`.
 
 ## Android

@@ -1,0 +1,28 @@
+name: Flutter
+description: The pinned Flutter SDK, also on the arm64 Linux and Windows runners
+
+inputs:
+  version:
+    description: Flutter version, a tag of flutter/flutter
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Flutter publishes no SDK archive for arm64 Linux or Windows, and subosito/flutter-action only installs those archives
+    - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      if: runner.arch != 'ARM64' || runner.os == 'macOS'
+      with:
+        flutter-version: ${{ inputs.version }}
+        channel: stable
+        cache: true
+    # the clone of the release tag fetches the Dart SDK and engine of this CPU on its first start
+    - if: runner.arch == 'ARM64' && runner.os != 'macOS'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        dir="$RUNNER_TEMP/flutter"
+        git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$dir"
+        echo "$dir/bin" >> "$GITHUB_PATH"
+        "$dir/bin/flutter" --version

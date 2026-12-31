@@ -437,16 +437,24 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
           compression-level: 0
 
+  # each CPU is built on a runner of its own kind: Flutter cannot cross-compile a Linux app
   linux:
-    runs-on: ubuntu-latest
+    name: linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: ./.github/actions/flutter
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
+          version: ${{ env.FLUTTER_VERSION }}
       - name: Linux build tools and libraries of the plugins
         run: |
           sudo apt-get update
@@ -456,18 +464,29 @@ jobs:
           bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
           flutter build linux --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
       # a tarball, because an artifact would lose the executable bit; the flatpak job unpacks it
-      - run: tar -czf notation-linux-x64.tar.gz -C build/linux/x64/release bundle
+      - run: tar -czf notation-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release bundle
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-bundle
-          path: notation-linux-x64.tar.gz
+          name: linux-bundle-${{ matrix.arch }}
+          path: notation-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
 
   flatpak:
+    name: flatpak ${{ matrix.arch }}
     needs: linux
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            flatpak_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            flatpak_arch: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -476,20 +495,21 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: linux-bundle
-      # linux/flatpak/*.yml packages build/linux/x64/release/bundle
+          name: linux-bundle-${{ matrix.arch }}
+      # linux/flatpak/*.yml packages build/linux/<x64 or arm64>/release/bundle
       - run: |
-          mkdir -p build/linux/x64/release
-          tar -xzf notation-linux-x64.tar.gz -C build/linux/x64/release
+          mkdir -p build/linux/${{ matrix.arch }}/release
+          tar -xzf notation-linux-${{ matrix.arch }}.tar.gz -C build/linux/${{ matrix.arch }}/release
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: linux/flatpak/io.github.nfa04.notation.yml
           bundle: notation.flatpak
+          arch: ${{ matrix.flatpak_arch }}
           upload-artifact: false
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
-          name: notation-linux-flatpak
+          name: notation-linux-flatpak-${{ matrix.arch }}
           path: notation.flatpak
           if-no-files-found: error
           retention-days: ${{ env.RETENTION_DAYS }}
