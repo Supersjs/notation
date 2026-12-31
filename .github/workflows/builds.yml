@@ -330,6 +330,15 @@ jobs:
           bash tool/google_drive_build.sh "$RUNNER_TEMP/drive.json"
           flutter build windows --release --dart-define-from-file="$RUNNER_TEMP/drive.json"
         shell: bash
+      # the JavaScript engine of arm64 is compiled here, not shipped by its authors: run their test of the library
+      - name: Test the JavaScript engine built from source
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          dir=build/windows/arm64/plugins/jsf/arm64
+          cmake -S packages/jsf/src -B "$dir" -DJSF_BUILD_TESTS=ON
+          cmake --build "$dir" --parallel
+          ctest --test-dir "$dir" --output-on-failure
       # Signs notation.exe (and later the installer) with the code-signing certificate of the secrets (docs/releasing.md); without them both stay unsigned.
       - name: Install the Windows signing certificate
         if: env.WINDOWS_CERT_PFX != ''

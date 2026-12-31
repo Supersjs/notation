@@ -234,3 +234,6 @@ flutter:
 dependency_overrides:
   flutter_onnxruntime:
     path: packages/flutter_onnxruntime
+  # jsf 1.2.1 that also builds for Windows arm64 (packages/jsf/NOTATION.md)
+  jsf:
+    path: packages/jsf
