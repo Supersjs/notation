@@ -35,6 +35,7 @@ if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-arm64")
       -DCMAKE_BUILD_TYPE=Release
       "-DCMAKE_SHARED_LINKER_FLAGS=-static -Wl,--export-all-symbols"
       -DCMAKE_EXE_LINKER_FLAGS=-static
+      -DCMAKE_C_STANDARD_LIBRARIES=-lpthread # QuickJS waits with pthreads; after the objects, or a static library is not searched
     COMMAND_ERROR_IS_FATAL ANY)
   execute_process(COMMAND ${CMAKE_COMMAND} --build "${JSF_BUILD_DIR}" --parallel COMMAND_ERROR_IS_FATAL ANY)
   set(JSF_PREBUILT_LIBRARY "${JSF_BUILD_DIR}/jsf.dll")
