@@ -66,9 +66,9 @@ Download it from the [releases page](https://github.com/nfa04/notation/releases/
 
 | System | File |
 |---|---|
-| Windows | `Notation-windows-x64-setup.exe` (or the portable `.zip`) |
+| Windows | `Notation-windows-x64-setup.exe`, on ARM `Notation-windows-arm64-setup.exe` (or the portable `.zip`) |
 | macOS | `Notation-macos.dmg` |
-| Linux | `Notation-linux-x86_64.flatpak` |
+| Linux | `Notation-linux-x86_64.flatpak`, on ARM `Notation-linux-aarch64.flatpak` |
 | Android | `Notation-android-arm64.apk` (almost every current phone and tablet) |
 | iPhone and iPad | through AltStore, see the guide |
 
