@@ -2,7 +2,7 @@
 
 This volume documents Notation's AI stack end-to-end: the vendored `flutter_onnxruntime` plugin, hardware execution providers and Linux GPU runtime packs, `WarmSession` / `AcceleratorPlans`, bundled token-picking ONNX graphs, Qwen local inference, sentence embeddings, `ModelMemoryCoordinator`, cloud OpenAI-compatible providers, single-stage hybrid RAG with citation verification, Agent Mode (and its web-taint security rule), `ReadingAgent`, `NoteAi`, and `lib/web_search/`.
 
-**Key source locations:** `packages/flutter_onnxruntime/`, `lib/llm/`, `lib/ai/`, `lib/web_search/`, `assets/onnx/`, `assets/diagnostics/accelerator_check.onnx`.
+**Key source locations:** `packages/flutter_onnxruntime/`, `lib/llm/`, `lib/ai/` (incl. `command_catalog.dart`), `lib/web_search/`, `assets/onnx/`, `assets/diagnostics/accelerator_check.onnx`.
 
 ---
 

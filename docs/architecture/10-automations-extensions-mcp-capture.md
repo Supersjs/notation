@@ -2,7 +2,15 @@
 
 This volume documents Notation's extensibility and integration layer: the `AutomationService` hub (with Dart `Zone`-tracked undo and 8 action groups), the QuickJS (`jsf`) isolated extensions runtime (manifest v2, 19 permissions, Ed25519 store v2, 10 bundled extensions), the desktop MCP server (HTTP + stdio bridge, 55 tools, rate limits, approval gates), and quick capture / `notation://` deep-link routing.
 
-**Key source locations:** `lib/automations/`, `lib/extensions/`, `extensions/`, `lib/mcp/`, `lib/capture/`, `tool/uninotes_mcp.dart`.
+**Key source locations:** `lib/automations/`, `lib/extensions/`, `extensions/`, `lib/mcp/`, `lib/ai/command_catalog.dart`, `lib/capture/`, `tool/uninotes_mcp.dart`.
+
+---
+
+## 0. Unified `CommandCatalog` (`lib/ai/command_catalog.dart`)
+
+`CommandCatalog` maps capabilities across AI Agent tools (`agentTools`), extension API calls (`ExtensionRuntime._dispatch` + `ExtensionPermission`), and MCP tools (`mcpToolKinds`) under one `CommandRisk` classification (`read`, `write`, `destructive`). `test/command_catalog_test.dart` enforces parity across all three surfaces and `MagicExtension._uses`. `notation.notes.read(id, { page })` accepts an optional 1-based `page` argument matching `ExtensionApi.readNote`.
+
+---
 
 ---
 

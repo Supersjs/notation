@@ -78,7 +78,7 @@ interface Notation {
   };
   notes: {
     search(query: string, options?: { limit?: number }): Promise<{ id: string; title: string; snippet: string }[]>;
-    read(id: string): Promise<{ id: string; title: string; text: string }>;
+    read(id: string, options?: { page?: number }): Promise<{ id: string; title: string; text: string; pages?: number; page?: number }>;
     create(title: string, text: string, options?: { folder?: string }): Promise<{ id: string }>;
     list(options?: { folder?: string | null; limit?: number }): Promise<{ id: string; title: string; folder: string | null; updated: Day }[]>;
     favorite(id: string, on?: boolean): Promise<void>;
