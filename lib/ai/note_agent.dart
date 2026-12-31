@@ -2813,12 +2813,17 @@ const documentSyntax = 'What the written document understands (Markdown): # head
 /// The tools the assistant has at hand from the start; the others come in [agentToolGroups], told about only by name until the model
 /// asks for a group (a small model reads a long list of tools slowly and picks worse from it; a service is paid by the token).
 const agentCoreTools = {
-  'work.check', 'note.get', 'note.pages', 'note.find', 'note.inspect', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.format', 'note.setTitle', //
-  'pdf.read', 'pdf.search', 'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
+  'work.check', 'note.get', 'note.pages', 'note.find', 'note.insertText', 'note.arrange', 'note.moveText', 'note.replaceText', 'note.deleteText', 'note.undo', 'note.setTitle', //
+  'notes.search', 'notes.read', 'notes.concept', 'tasks.add',
 };
 
 /// The other tools, by group: what the group is for, and the names in it.
 const agentToolGroups = <String, (String, List<String>)>{
+  'format': ('how text of the note looks: bold, colour, highlight, font, size, headings, alignment, spacing, copying a formatting', ['note.format', 'note.inspect']),
+  'study': ('study material and learning: flashcards, quizzes, practice exams, summaries and study guides as notes of their own, weak places, study sessions, whole jobs of several steps', [
+    'cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan', //
+  ]),
+  'pdf': ('the PDF or slides of a note, page by page', ['pdf.read', 'pdf.search']),
   'library': ('the user\'s notes and folders: list, create, move, tag, favorite, trash, restore', [
     'notes.list', 'notes.create', 'notes.move', 'notes.tag', 'notes.favorite', 'notes.trash', 'notes.restore', 'note.addTags', 'note.moveToFolder', //
     'folders.list', 'folders.create', 'folders.rename',
@@ -2832,6 +2837,9 @@ const agentToolGroups = <String, (String, List<String>)>{
     'calendar.events', 'calendar.addEvent', 'cards.add', 'clipboard.write',
   ]),
 };
+
+/// Groups whose tools are few or short in a turn that only answers: there they are at hand.
+const agentGroupsWhenReading = {'format', 'study', 'pdf'};
 
 /// The group tool [name] is in; null for one of [agentCoreTools] (or one that is in no group: it is always at hand).
 String? agentGroupOf(String name) => agentToolGroups.entries.where((e) => e.value.$2.contains(name)).firstOrNull?.key;

@@ -8,11 +8,11 @@ import 'change_request.dart' show plainWords;
 
 final _about = <(RegExp, List<String>)>[
   (
-    RegExp(r'\b(?:remind\w*|alarm|erinner\w*|wecker|rappel\w*|recuerd\w*|recordatorio\w*|avis\w* me|avisame|ricorda\w*|promemoria|avvisami)\b'),
+    RegExp(r'\b(?:remind\w*|alarm|erinner\w*|wecker|rappel\w*|recuerd\w*|recordatorio\w*|avis\w* me|avisame|ricorda\w*|promemoria|avvisami|weck\w* mich|wake me)\b'),
     ['reminders.add', 'reminders.list', 'reminders.remove', 'calendar.events'],
   ),
   (
-    RegExp(r'\b(?:tasks?|to ?dos?|to do|aufgaben?|todo liste|taches?|tareas?|compit[oi]|attivita|tick\w* off|check\w* off|hak\w*|abhaken|due|fallig\w*|faellig\w*)\b'),
+    RegExp(r'\b(?:tasks?|to ?dos?|to do|aufgaben?|todo liste|taches?|tareas?|compit[oi]|attivita|tick\w* off|check\w* off|hak\w*|abhaken|due|fallig\w*|faellig\w*|(?:i m|i am|bin|j ai|he|ho) (?:\w+ ){0,3}?(?:done|finished|fertig|fini|terminado|finito)|i (?:have )?finished)\b'),
     ['tasks.list', 'tasks.complete', 'tasks.update', 'tasks.remove'],
   ),
   (
@@ -23,7 +23,24 @@ final _about = <(RegExp, List<String>)>[
     RegExp(r'\b(?:study (?:plans?|sessions?)|learning (?:plans?|sessions?)|sessions?|replan|exams?|tests?|lernplan\w*|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|prufung\w*|pruefung\w*|klausur\w*|seances?|plan d etude|examens?|sesion\w*|plan de estudio|examen\w*|session[ei]|piano di studio|esam[ei])\b'),
     ['study.list', 'study.replan'],
   ),
-  (RegExp(r'\b(?:flash ?cards?|cards?|karteikart\w*|lernkart\w*|karten?|fiches?|cartes?|tarjetas?|fichas?|schede|scheda|flashcard)\b'), ['cards.add']),
+  (RegExp(r'\b(?:flash ?cards?|cards?|karteikart\w*|lernkart\w*|karten?|fiches?|cartes?|tarjetas?|fichas?|schede|scheda|flashcard)\b'), ['cards.add', 'cards.make']),
+  (RegExp(r'\b(?:quiz\w*|test (?:me|us)|teste? mich|frag mich|questions?|fragen|frage mich|interroge\w*|preguntas|domande)\b'), ['quiz.make']),
+  (RegExp(r'\b(?:exams?|tests?|prufung\w*|pruefung\w*|probeprufung\w*|probepruefung\w*|klausur\w*|probeklausur\w*|examens?|examen\w*|simulacro\w*|esam[ei]|simulazion[ei])\b'), ['exam.make', 'study.propose', 'job.plan']),
+  (RegExp(r'\b(?:summar\w*|study guide|guide|overview|zusammenfass\w*|fass\w*|lernhilfe\w*|leitfaden|ubersicht|uebersicht|resum\w*|guia|riassun\w*|guida)\b'), ['note.make']),
+  (RegExp(r'\b(?:sessions?|plan\w*|lernplan\w*|lernsitzung\w*|lerneinheit\w*|lernzeit\w*|seances?|sesion\w*|session[ei]|pianifica\w*)\b'), ['study.propose']),
+  (
+    RegExp(r'\b(?:learn|learning|study|studying|revise|revision|prepare|get me ready|catch (?:me )?up|study set|study material|lernen|lernmaterial|lernset|lerne|bereite|vorbereit\w*|nachhol\w*|apprendre|etudier|reviser|prepar\w*|aprender|estudiar|repasar|imparare|studiare|ripassare|weak\w*|schwach\w*)\b'),
+    ['cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan'],
+  ),
+  (RegExp(r'\b(?:pdf\w*|slides?|folien?|script|skript\w*|diapos?|diapositiv\w*|deck|lecture|vorlesung\w*|cours|paper|article)\b'), ['pdf.read', 'pdf.search']),
+  (
+    RegExp(r'\b(?:bold|italic\w*|underlin\w*|strike\w*|crossed out|colou?r\w*|red|blue|green|yellow|orange|purple|pink|black|grey|gray|highlight\w*|font\w*|size|sizes|bigger|smaller|larger|headings?|headers?|subheading\w*|title|titles|cent(?:er|re)\w*|align\w*|justif\w*|indent\w*|spacing|format\w*|look|looks|style\w*|stand out|emphasi\w*|bullet\w*|numbered|checkbox\w*|superscript|subscript|'
+        r'fett\w*|streich\w* .*durch|ruck\w* .*ein|rueck\w* .*ein|kursiv\w*|unterstr\w*|durchgestr\w*|durchstreich\w*|farb\w*|einfarb\w*|farbe\w*|rot\w*|blau\w*|grun\w*|gruen\w*|gelb\w*|schwarz|markier\w*|hervorheb\w*|hervorgehoben|hebe\w*|schrift\w*|grosse|groesse|grosser|groesser|kleiner|uberschrift\w*|ueberschrift\w*|titel|zentrier\w*|ausricht\w*|blocksatz|einruck\w*|einrueck\w*|zeilenabstand|abstand|aussehen|aussieht|stil|hochgestellt|tiefgestellt|aufzahlung\w*|aufzaehlung\w*|'
+        r'gras|italique|soulign\w*|barr\w*|couleur\w*|rouge|bleu\w*|vert|jaune|surlign\w*|police|taille|titres?|centr\w*|aligner?|mise en forme|mets en|cross (?:out|off)|crossed off|'
+        r'negrita|cursiva|subray\w*|tach\w*|color\w*|rojo|azul|verde|amarillo|resalt\w*|fuente|tamano|titulos?|alinea\w*|formato|'
+        r'grassetto|corsivo|sottoline\w*|barrat\w*|rosso|blu|giallo|evidenzi\w*|carattere|dimensione|titol[oi]|allinea\w*|formatt\w*)\b'),
+    ['note.format', 'note.inspect'],
+  ),
   (RegExp(r'\b(?:clipboard|zwischenablage|presse papiers?|portapapeles|appunti)\b'), ['clipboard.write']),
   (
     RegExp(r'\b(?:(?:tracked |suggested |all |the |these |my )*changes|suggestions?|anderungen|aenderungen|vorschlage|vorschlaege|modifications?|cambios|sugerencias|modifiche)\b'),
@@ -37,13 +54,13 @@ final _about = <(RegExp, List<String>)>[
   (RegExp(r'\b(?:pictures?|images?|photos?|figures?|bild\w*|foto\w*|abbildung\w*|imagen\w*|immagin[ei])\b'), ['images.list', 'images.move', 'images.delete']),
   (RegExp(r'\b(?:draw\w*|sketch\w*|zeichne\w*|skizzier\w*|dessine\w*|dibuja\w*|disegna\w*)\b'), ['draw.shape', 'draw.strokes', 'pages.list']),
   (
-    RegExp(r'\b(?:folders?|ordner\w*|dossiers?|carpetas?|cartell[ae])\b'),
+    RegExp(r'\b(?:folders?|ordner\w*|dossiers?|carpetas?|cartell[ae])\b|\b(?:move|put|file|sort|verschieb\w*|leg\w*|deplace|range|mueve|pon|sposta|metti) (?:\w+ ){0,2}(?:notes?|notiz\w*|notas?) .*\b(?:into|in|to|under|nach|unter|dans|vers|en|a|nella?|sotto)\b'),
     ['folders.list', 'folders.create', 'folders.rename', 'notes.list', 'notes.move', 'note.moveToFolder'],
   ),
   (RegExp(r'\b(?:tag|tags|tagge\w*|schlagwort\w*|etiquet\w*)\b'), ['note.addTags', 'notes.tag', 'notes.list']),
   (RegExp(r'\b(?:star|unstar|favou?rit\w*|pin|unpin|favori\w*|preferit\w*)\b'), ['notes.favorite', 'notes.list']),
 ];
-final _newNote = RegExp(r'\b(?:(?:new|another|separate) note|neue notiz|note called|notiz namens|nouvelle note|nueva nota|nuova nota)\b');
+final _newNote = RegExp(r'\b(?:(?:new|another|separate) note|(?:duplicate|copy) (?:this|the|my) note|neue notiz|note called|notiz namens|nouvelle note|nueva nota|nuova nota)\b');
 final _wholeNote = RegExp(r'\b(?:delet\w*|remov\w*|trash|restor\w*|bring\w*|back|losch\w*|loesch\w*|papierkorb|zuruck\w*|zurueck\w*|supprim\w*|corbeille|borr\w*|elimin\w*|papelera|cancell\w*|cestino)\b.*\b(?:notes?|notiz\w*|notas?)\b|\b(?:notes?|notiz\w*|notas?)\b.*\b(?:trash|papierkorb|corbeille|papelera|cestino|loschen|loeschen|zuruck|zurueck|wiederherstell\w*)\b');
 
 /// The tools [request] is about by its words, to be at hand without being asked for. [before]: the tools the last answer used; a short
@@ -58,6 +75,7 @@ Set<String> toolsNamedIn(String request, {Iterable<String> before = const []}) {
     if (_wholeNote.hasMatch(said)) ...['notes.list', 'notes.trash', 'notes.restore'],
     // (a task that was added is changed by the id its list gives)
     for (final (_, tools) in _about) if (tools.any((t) => !const {'note.', 'notes.'}.contains(family(t)) && last.contains(family(t)))) ...tools,
+    if (before.contains('note.format')) ...['note.format', 'note.inspect'],
     if (before.contains('notes.trash')) ...['notes.list', 'notes.restore'],
   };
 }

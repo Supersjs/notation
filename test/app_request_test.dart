@@ -28,7 +28,11 @@ void main() {
     expect(toolsNamedIn('Add the Golgi apparatus to the organelles, with what it does.'), isEmpty);
     expect(toolsNamedIn('Make this shorter', before: ['note.insertText', 'notes.search']), isEmpty);
     // (each of them exists)
-    final all = {for (final t in agentTools) t.name};
+    final all = {for (final t in agentTools) t.name, 'cards.make', 'quiz.make', 'exam.make', 'note.make', 'study.weak', 'study.propose', 'job.plan'};
+    has('Make the word Mitochondria bold.', ['note.format']);
+    has('Get me ready for the exam', ['job.plan', 'quiz.make']);
+    has('Three flashcards from the slides', ['cards.make', 'pdf.read']);
+    has('And the next one too', ['note.format'], before: ['note.format']);
     expect(toolsNamedIn('reminder task calendar exam flashcards clipboard changes page text box picture draw folder tag star new note delete note').difference(all), isEmpty);
   });
 

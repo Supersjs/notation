@@ -1007,11 +1007,11 @@ One thing.\n\nAnother, with $\nu$.'''});
         expect(chat.messages.last.steps.map((s) => s.state), [AgentStepState.done, AgentStepState.done]);
         final first = tools.prompts.first;
         expect(first.system, isNot(contains('<tool>')));
-        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_format', 'note_setTitle', 'tasks_add', 'tools_more']));
+        expect(tools.specs.first.map((t) => t.name), containsAll(['note_get', 'note_pages', 'note_find', 'note_insertText', 'note_replaceText', 'note_setTitle', 'tasks_add', 'tools_more']));
         // (the tools of the groups are named in the instructions, and come when a group is asked for)
-        expect(tools.specs.first.map((t) => t.name), isNot(contains('clipboard_write')));
+        expect(tools.specs.first.map((t) => t.name), isNot(anyOf(contains('clipboard_write'), contains('note_format'))));
         expect(first.system, contains('planner: '));
-        expect(tools.specs.first.firstWhere((t) => t.name == 'note_format').parameters!['required'], ['target']);
+        expect(tools.specs.first.firstWhere((t) => t.name == 'note_insertText').parameters!['required'], ['text']);
         final second = tools.prompts.last;
         expect(second.user, isEmpty);
         expect(second.history.where((t) => t.calls.isNotEmpty).single.calls.map((c) => c.id), ['id1', 'id2']);

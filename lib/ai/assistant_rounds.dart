@@ -296,7 +296,11 @@ extension _Rounds on AssistantChat {
     // (what the request is about by its words is at hand at once: a model that has to look for a tool takes the nearest one instead)
     final before = messages.where((m) => !m.fromUser && m != answer).lastOrNull;
     final atHand = toolsNamedIn(request, before: [if (before != null && before.hidden == null) for (final s in before.steps) if (s.tool != null && s.state == AgentStepState.done) s.tool!.name]);
-    String? groupOf(String name) => atHand.contains(name) || allNotes && notesAgentCore.contains(name) ? null : agentGroupOf(name);
+    String? groupOf(String name) {
+      if (atHand.contains(name) || allNotes && notesAgentCore.contains(name)) return null;
+      final group = agentGroupOf(name);
+      return readOnly && agentGroupsWhenReading.contains(group) ? null : group;
+    }
     final open = <String>{};
     bool closed(String group) => !open.contains(group) && agentToolGroups[group]!.$2.any(names.contains);
     final more = _moreTool(all, open);

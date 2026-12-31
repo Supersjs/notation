@@ -26,6 +26,9 @@ bool _asksOfTheApp(String request) {
     return RegExp('\\b(?:$_dayWords|$_hoursBefore)\\b|^to \\w').hasMatch(rest);
   }
   if (request.contains('?')) return false;
+  // ("I do not need the milk task any more, delete it.", "Look in my note for what to hand in and make a task of it.")
+  if (RegExp(r'[,;:]\s*(?:(?:so|please|just|also|bitte|dann|alors|entonces|quindi) )?(?:delete|remove|cancel|l\u00f6sch\w*|entfern\w*|streich\w*|supprime|enl\u00e8ve|borra|elimina|cancella|annulla|togli)(?:-?(?:lo|la|le|les))?(?: (?:it|them|that|those|this|sie|ihn|es|das|die))?(?: (?:please|bitte))?\W*$', caseSensitive: false).hasMatch(request)) return true;
+  if (!RegExp(r'^(?:how|when|why|wie|wann|warum|comment|pourquoi|como|come|perche)\b').hasMatch(said) && RegExp(r'\b(?:and|und|et|y|e) (?:then |dann )?(?:make|create|add|set|mach\w*|erstell\w*|cree|fais|ajoute|crea|anade|haz|aggiungi) (?:me |mir |daraus )?(?:an?|one|eine|einen|une|una|un|\d+) (?:\w+ )?(?:tasks?|reminders?|flash ?cards?|appointment|event|aufgaben?|erinnerung|karteikarten?|termin|tache|rappel|tarea|recordatorio|promemoria|attivita)\b').hasMatch(said)) return true;
   const start = r'^(?:(?:please|bitte|now|jetzt|ok|and|und|et|y|e) )*';
   return RegExp('$start(?:cancel|delete|remove|losch\\w*|streich\\w*|annule\\w*|supprime\\w*|cancela|borra|elimina|annulla|cancella) (?:\\w+ ){0,3}(?:reminders?|alarm|event|appointment|erinnerung|termin|rappel|evenement|recordatorio|cita|evento|promemoria|appuntamento)\\b').hasMatch(said) ||
       RegExp('$start(?:get me ready|prepare me|help me prepare|bereite mich|prepare moi|preparame|preparami) (?:\\w+ ){0,4}(?:exams?|tests?|finals?|midterms?|quiz|prufung\\w*|klausur\\w*|examens?|controle|examen\\w*|esami?|verifica)\\b').hasMatch(said) ||

@@ -1035,13 +1035,14 @@ void main() {
       'Accept all the changes in this note.', 'Reject the tracked changes.', 'Verwirf die Änderungen in dieser Notiz.', 'Nimm alle Änderungen an.', 'Accepte toutes les modifications.', 'Accetta tutte le modifiche.',
       'I missed the last sessions. Plan the sessions of my biology study plan again.', 'Replan my study sessions.', 'Plane meine Lernsitzungen neu.', 'Postpone the lab report until Monday.', 'Push the lab report back by a week.',
       'Remind me 30 minutes before that.', 'Erinnere mich eine Stunde vorher daran.', 'Rappelle-moi une heure avant.', 'Pin this note.', 'Give the note lined paper.', 'Empty page at the end please.',
+      'I do not need the milk task any more, delete it.', 'Die Aufgabe mit der Milch brauche ich nicht mehr, lösch sie bitte.', 'Look in my note Biology exercises for what I have to hand in and make a task of it.',
     ]) {
       expect(asksForChange(r), isTrue, reason: r);
     }
     for (final r in const [
       'Remind me what osmosis is', 'Remind me how mitosis works', 'Erinnere mich nochmal: was ist Osmose?', 'Rappelle-moi ce qu’est l’osmose', 'Remind me of the difference.', 'What reminders do I have?',
       'What is in my calendar tomorrow?', 'When is my exam?', 'Give me a summary.', 'Gib mir eine Zusammenfassung', 'How do I make flashcards?', 'What does the plan for the week say?',
-      'Pin down the difference between mitosis and meiosis.', 'Keep the changes in mind and explain osmosis.', 'Accept that I am slow. Explain it again.', 'The changes in the climate are fast.', 'Explain the plan again', 'Empty set: what is it?',
+      'Pin down the difference between mitosis and meiosis.', 'Keep the changes in mind and explain osmosis.', 'Accept that I am slow. Explain it again.', 'The changes in the climate are fast.', 'Explain the plan again', 'Empty set: what is it?', 'He wanted to look at it and make the task easier.', 'How do I open a note and make a task of it',
     ]) {
       expect(asksForChange(r), isFalse, reason: r);
     }
