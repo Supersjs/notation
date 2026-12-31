@@ -43,9 +43,9 @@ Download it from the [releases page](https://github.com/nfa04/notation/releases/
 
 | System | File |
 |---|---|
-| Windows | `Notation-windows-x64-setup.exe` (or the portable `.zip`) |
+| Windows | `Notation-windows-x64-setup.exe`, on ARM `Notation-windows-arm64-setup.exe` (or the portable `.zip`) |
 | macOS | `Notation-macos.dmg` |
-| Linux | `Notation-linux-x86_64.flatpak` |
+| Linux | `Notation-linux-x86_64.flatpak`, on ARM `Notation-linux-aarch64.flatpak` |
 | Android | `Notation-android-arm64.apk` (almost every current phone and tablet) |
 | iPhone and iPad | through AltStore, see the guide |
 
@@ -67,11 +67,14 @@ On Linux the native plugins need a few system packages; the full list, the way t
 
 ## Documentation
 
+Start at the **[documentation hub](docs/README.md)** for the full index.
+
 | If you want to... | Read |
 |---|---|
-| Install the app | [docs/install.md](docs/install.md) |
+| Browse all docs & UML diagrams | [docs/README.md](docs/README.md) |
+| Understand the architecture & 12 subsystem deep dives | [docs/architecture.md](docs/architecture.md) |
+| Install the app (desktop, mobile, web) | [docs/install.md](docs/install.md) |
 | See everything it can do | [docs/features.md](docs/features.md) |
-| Understand how the code is organised, and add a feature | [docs/architecture.md](docs/architecture.md) |
 | Build, test and know what CI checks | [docs/development.md](docs/development.md) |
 | Write an extension or an automation | [docs/extensions.md](docs/extensions.md) |
 | Let an AI agent use your notes (MCP) | [docs/mcp.md](docs/mcp.md) |
