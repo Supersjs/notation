@@ -17,6 +17,11 @@ jobs:
           cache: true
       - name: Get dependencies
         run: flutter pub get
+      - name: Patch connectivity_plus for Xcode 16 SDK
+        run: |
+          SWIFT="$HOME/.pub-cache/hosted/pub.dev/connectivity_plus-7.3.2/ios/connectivity_plus/Sources/connectivity_plus/PathMonitorConnectivityProvider.swift"
+          python3 -c 'import sys;p=sys.argv[1];s=open(p).read();old="      if #available(iOS 26.0, *), path.isUltraConstrained {\n        types.append(.satellite)\n      }\n";assert old in s,"pattern not found";open(p,"w").write(s.replace(old,""))' "$SWIFT"
+          echo "Patched: removed iOS 26-only NWPath.isUltraConstrained branch"
       - name: Verify Chinese localization and mirror downloader
         run: |
           dart analyze lib/l10n/chinese.dart
