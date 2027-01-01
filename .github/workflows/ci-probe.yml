@@ -1,0 +1,11 @@
+name: CI Probe
+on: workflow_dispatch
+jobs:
+  probe-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ubuntu ok"
+  probe-macos:
+    runs-on: macos-14
+    steps:
+      - run: echo "macos ok"
