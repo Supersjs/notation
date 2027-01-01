@@ -17,11 +17,26 @@ jobs:
           cache: true
       - name: Get dependencies
         run: flutter pub get
-      - name: Patch connectivity_plus for Xcode 16 SDK
+      - name: Patch iOS 26-only plugin APIs for Xcode 16 SDK
         run: |
-          SWIFT="$HOME/.pub-cache/hosted/pub.dev/connectivity_plus-7.3.2/ios/connectivity_plus/Sources/connectivity_plus/PathMonitorConnectivityProvider.swift"
-          python3 -c 'import sys;p=sys.argv[1];s=open(p).read();old="      if #available(iOS 26.0, *), path.isUltraConstrained {\n        types.append(.satellite)\n      }\n";assert old in s,"pattern not found";open(p,"w").write(s.replace(old,""))' "$SWIFT"
-          echo "Patched: removed iOS 26-only NWPath.isUltraConstrained branch"
+          python3 -c '
+          import os
+          root = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
+          patches = [
+            ("connectivity_plus-7.3.2/ios/connectivity_plus/Sources/connectivity_plus/PathMonitorConnectivityProvider.swift",
+             "      if #available(iOS 26.0, *), path.isUltraConstrained {\n        types.append(.satellite)\n      }\n"),
+            ("device_info_plus-13.3.0/ios/device_info_plus/Sources/device_info_plus/FPPDeviceInfoPlusPlugin.m",
+             "    if (@available(iOS 26.1, *)) {\n      isiOSAppOnVision = [NSNumber numberWithBool:[info isiOSAppOnVision]];\n    }\n"),
+          ]
+          for rel, old in patches:
+              p = os.path.join(root, rel)
+              s = open(p).read()
+              if old in s:
+                  open(p, "w").write(s.replace(old, ""))
+                  print("patched", rel)
+              else:
+                  print("skip (already applied)", rel)
+          '
       - name: Verify Chinese localization and mirror downloader
         run: |
           dart analyze lib/l10n/chinese.dart
