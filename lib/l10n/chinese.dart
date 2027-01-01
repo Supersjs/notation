@@ -1037,7 +1037,7 @@ const chineseTexts = <String, String>{
   '{facts} is the numbered facts, {count} how many questions': '{facts} 是编号的事实，{count} 是题目数',
   '{question} is the question, {expected} the expected answer, {answer} what the student wrote': '{question} 是题目，{expected} 是预期答案，{answer} 是学生所写',
   '{text} is a piece of the note': '{text} 是笔记的一部分',
-  '{passages} is the text of the note, {length} how long the summary should be (set where it is made)': '{passages} 是笔记文本，{passages} 是笔记文本，{length} 是摘要长度（在生成处设置）',
+  '{passages} is the text of the note, {length} how long the summary should be (set where it is made)': '{passages} 是笔记文本，{length} 是摘要长度（在生成处设置）',
   'About {n} words': '约 {n} 个词',
   'Length of the next summary': '下次摘要长度',
   '{passages} is the text of the note': '{passages} 是笔记的文本',
