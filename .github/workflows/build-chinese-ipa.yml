@@ -1,6 +1,4 @@
-# 在 GitHub Actions 云端免费构建 Notation 简体中文汉化版 IPA（无需本地 Mac）
-# 使用：把本文件放到 Notation fork 仓库的 .github/workflows/ 目录，并同时应用本补丁的其余文件，
-# 然后推送到 main 分支，在 Actions 中运行 "Build Chinese IPA" 即可下载产物。
+# 在 GitHub Actions 云端免费构建 Notation 简体中文 + 国内镜像自动轮换版 IPA（无需本地 Mac）
 name: Build Chinese IPA
 
 on:
@@ -15,13 +13,14 @@ jobs:
         with:
           flutter-version: 3.47.7
           channel: stable
+      - name: Get dependencies
+        run: flutter pub get
       - name: Verify Chinese localization and mirror downloader
         run: |
           dart analyze lib/l10n/chinese.dart
           dart analyze lib/llm/download.dart
           dart run tool/translation_todo.dart zh --check
-      - name: Get dependencies
-        run: flutter pub get
+          flutter test test/l10n_languages_test.dart
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign
       - name: Pack as zip (avoid iOS auto-install)
