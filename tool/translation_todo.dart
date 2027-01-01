@@ -5,16 +5,17 @@
 //   dart run tool/translation_todo.dart fr --german   the JSON with the German text of each as a hint (for the one who translates)
 //   dart run tool/translation_todo.dart fr --check    problems in the table: stale keys, empty or changed {placeholders}
 //
-// The English texts are the keys of the German table (it is kept complete by test/german_coverage_test.dart). Codes: de, fr, es, it.
+// The English texts are the keys of the German table (it is kept complete by test/german_coverage_test.dart). Codes: de, fr, es, it, zh.
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:notes/l10n/chinese.dart';
 import 'package:notes/l10n/french.dart';
 import 'package:notes/l10n/german.dart';
 import 'package:notes/l10n/italian.dart';
 import 'package:notes/l10n/spanish.dart';
 
-const _tables = {'de': germanTexts, 'fr': frenchTexts, 'es': spanishTexts, 'it': italianTexts};
+const _tables = {'de': germanTexts, 'fr': frenchTexts, 'es': spanishTexts, 'it': italianTexts, 'zh': chineseTexts};
 
 Set<String> _placeholders(String text) => {for (final m in RegExp(r'\{[A-Za-z0-9_]+\}').allMatches(text)) m.group(0)!};
 
