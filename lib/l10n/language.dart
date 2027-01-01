@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/content_text.dart';
 import '../data/settings_repository.dart';
+import 'chinese.dart';
 import 'french.dart';
 import 'german.dart';
 import 'italian.dart';
@@ -23,6 +24,7 @@ const languageEntries = [
   LanguageEntry('fr', 'Français', frenchTexts),
   LanguageEntry('es', 'Español', spanishTexts),
   LanguageEntry('it', 'Italiano', italianTexts),
+  LanguageEntry('zh', '简体中文', chineseTexts),
 ];
 
 /// The translation tables of the languages that are offered, by language code (English is the text in the code).

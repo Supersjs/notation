@@ -2,8 +2,20 @@
 
 One mechanism, three layers. Anything that fetches a model or a runtime goes through it.
 
-1. **Fetching** (`lib/llm/download.dart`, `downloadToFile`): one HTTP client for the whole app (timeouts, the bundled roots, a clear message
+1. **Fetching** (`lib/llm/download.dart`, `downloadToFile` / `downloadMirrored`): one HTTP client for the whole app (timeouts, the bundled roots, a clear message
    for a certificate that is refused, and the browser variant that keeps the bytes in `lib/web/web_files_web.dart`).
+   * **Mirrors for mainland China**: every Hugging Face and GitHub address is expanded by `mirrorCandidates` into an ordered list of candidates:
+     Hugging Face (`hf-mirror.com`, `hf-mirror.net`, `aifasthub.com`, a ModelScope equivalent when the repository is mirrored there) and GitHub
+     (prefix proxies `gh-proxy.com`, `ghproxy.net`, `tvv.tw`, `fastgit.cc`, `github.ednovas.xyz`, `ghfast.top`, `ghproxy.homeboyc.cn`;
+     `cdn.jsdelivr.net` / `raw.gitmirror.com` for raw files), always ending with the official address as the fallback. The extension gallery
+     (`lib/extensions/extension_gallery.dart`) uses the same list for its index and packages.
+   * **Automatic rotation**: `downloadMirrored` tries the candidates in order. A timeout, an HTTP error, an HTML/JSON error page, an empty file
+     or a SHA-256 mismatch deletes the partial file and continues with the next candidate; the host that worked last is remembered for
+     the next download and recently failed hosts are tried last. `ModelFilesService` passes the expected checksum into the download, so a
+     mirror that serves the wrong file is skipped instead of failing the whole install. Only when every candidate fails does the install
+     error, listing each host and why it failed.
+   * 中文说明：国内镜像与官方地址使用同一套 SHA-256 固定校验，镜像只加速传输、无法替换文件内容；任一镜像失败会自动清理半成品并切换到下一个，
+     上次成功的线路优先复用；全部失败时才提示错误。
 2. **A model is a service** (`lib/llm/model_files.dart`, `ModelFilesService`): a folder under `models/`, a map `files` (name -> url, size),
    a status and progress for the settings. The base class does everything else:
    * each file goes to `<name>.part` and only takes its place when all of it came, so a model is never half there;

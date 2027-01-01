@@ -169,10 +169,17 @@ abstract class ModelFilesService extends DownloadableModel {
         }
         final partial = '$target.part'; // a half download must not look like a model
         final before = done;
-        await _download(pin.url, partial, (v) {
+        void onProgress(double v) {
           progress = (before + v * entry.value.megabytes) / total;
           notifyListeners();
-        });
+        }
+        if (_pinned) {
+          // 默认下载走国内镜像自动轮换：每个候选下载完立即做 SHA-256 校验，不符就换下一个镜像重下（见 lib/llm/download.dart）。
+          // A candidate that served a wrong file is dropped and the next mirror is tried, checked before it can become a model.
+          await downloadMirrored(pin.url, partial, progress: onProgress, expectedSha256: checksums[entry.key] ?? _pins[entry.key]);
+        } else {
+          await _download(pin.url, partial, onProgress);
+        }
         if (!await _isPublished(entry.key, partial)) {
           throw _NotPublished(entry.key);
         }
@@ -202,7 +209,11 @@ abstract class ModelFilesService extends DownloadableModel {
     if (pin.sha256 != null) _pins[name] = pin.sha256!;
     final partial = File('${target.path}.part');
     try {
-      await _download(pin.url, partial.path, progress ?? (_) {});
+      if (_pinned) {
+        await downloadMirrored(pin.url, partial.path, progress: progress ?? (_) {}, expectedSha256: checksums[name] ?? _pins[name]);
+      } else {
+        await _download(pin.url, partial.path, progress ?? (_) {});
+      }
       if (!await _isPublished(name, partial.path)) throw _NotPublished(name);
       await partial.rename(target.path);
     } catch (_) {

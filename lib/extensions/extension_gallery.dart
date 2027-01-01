@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'extension_host.dart' show ExtensionError;
 import 'pinned_connection.dart';
+import '../llm/download.dart' show mirrorCandidates;
 
 /// One extension in the gallery: what it is, and where its package is with the checksum it has to have.
 class GalleryEntry {
@@ -78,7 +79,9 @@ class ExtensionGallery {
       await checkedAddress(url.host);
       final response = await dio.get<ResponseBody>(
         url.toString(),
-        options: Options(responseType: ResponseType.stream, followRedirects: false, validateStatus: (_) => true, receiveTimeout: const Duration(seconds: 30)),
+        // 镜像站点常用 302 跳到自己的 CDN；每一跳仍由 pinnedHttpClient 解析并校验公网地址，所以允许有限次重定向，
+        // 这样国内镜像（gh-proxy 等）才能正常提供 index.json 与扩展包。
+        options: Options(responseType: ResponseType.stream, followRedirects: true, maxRedirects: 5, validateStatus: (_) => true, receiveTimeout: const Duration(seconds: 30)),
       );
       if (response.statusCode != 200) throw GalleryException('The gallery answered with ${response.statusCode}.');
       final bytes = <int>[];
@@ -97,31 +100,57 @@ class ExtensionGallery {
   }
 
   /// The extensions in the gallery, by name.
+  ///
+  /// 依次尝试 gallery 的原始地址与国内镜像（见 [mirrorCandidates]：gh-proxy、ghfast、raw.gitmirror、jsDelivr 等），
+  /// 某个镜像超时、报错或返回的不是扩展清单时，自动换下一个；全部失败才报错。
   Future<List<GalleryEntry>> list() async {
-    final Object? json;
-    try {
-      json = jsonDecode(utf8.decode(await _get(index, limit: 1024 * 1024), allowMalformed: true));
-    } on FormatException {
-      throw GalleryException('The gallery is not a list of extensions.');
+    Object? failure;
+    for (final candidate in mirrorCandidates(index.toString())) {
+      try {
+        final json = jsonDecode(utf8.decode(await _get(Uri.parse(candidate), limit: 1024 * 1024), allowMalformed: true));
+        final raw = json is Map ? json['extensions'] : null;
+        if (raw is! List) throw GalleryException('The gallery is not a list of extensions.');
+        final out = <GalleryEntry>[];
+        for (final e in raw) {
+          final entry = GalleryEntry.tryParse(e);
+          // a package from another host than the list is not taken: the list could otherwise point anywhere
+          if (entry != null && Uri.parse(entry.url).host == index.host) out.add(entry);
+        }
+        out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        return out;
+      } on GalleryException catch (e) {
+        failure = e;
+      } on FormatException {
+        failure = GalleryException('The gallery is not a list of extensions.');
+      } catch (e) {
+        failure = GalleryException('Could not reach the gallery: $e');
+      }
     }
-    final raw = json is Map ? json['extensions'] : null;
-    if (raw is! List) throw GalleryException('The gallery is not a list of extensions.');
-    final out = <GalleryEntry>[];
-    for (final e in raw) {
-      final entry = GalleryEntry.tryParse(e);
-      // a package from another host than the list is not taken: the list could otherwise point anywhere
-      if (entry != null && Uri.parse(entry.url).host == index.host) out.add(entry);
-    }
-    out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return out;
+    throw failure is GalleryException ? failure : GalleryException('Could not reach the gallery.');
   }
 
   /// The zip of [entry], checked against its checksum.
+  ///
+  /// 同样按镜像候选顺序尝试：每个候选下载到的内容都必须通过 SHA-256 校验才算成功，
+  /// 校验不符或网络失败的候选会被丢弃并自动尝试下一个镜像。
   Future<List<int>> download(GalleryEntry entry) async {
     final uri = Uri.parse(entry.url);
     if (uri.host != index.host) throw GalleryException('The package is not on the same website as the gallery.');
-    final bytes = await _get(uri, limit: 8 * 1024 * 1024);
-    if (sha256.convert(bytes).toString() != entry.sha256) throw GalleryException('The package does not match its checksum: it was not installed.');
-    return bytes;
+    GalleryException? failure;
+    for (final candidate in mirrorCandidates(entry.url)) {
+      try {
+        final bytes = await _get(Uri.parse(candidate), limit: 8 * 1024 * 1024);
+        if (sha256.convert(bytes).toString() != entry.sha256) {
+          failure = GalleryException('The package does not match its checksum: it was not installed.');
+          continue;
+        }
+        return bytes;
+      } on GalleryException catch (e) {
+        failure = e;
+      } catch (e) {
+        failure = GalleryException('Could not reach the gallery: $e');
+      }
+    }
+    throw failure ?? GalleryException('The package could not be downloaded.');
   }
 }

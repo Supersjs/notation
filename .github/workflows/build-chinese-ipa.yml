@@ -1,0 +1,61 @@
+# 在 GitHub Actions 云端构建 Notation 简体中文 + 国内模型镜像自动轮换版 IPA（无需本地 Mac）
+name: Build Chinese IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.7
+          channel: stable
+          cache: true
+      - name: Get dependencies
+        run: flutter pub get
+      - name: Patch iOS 26-only plugin APIs for Xcode 16 SDK
+        run: |
+          python3 -c '
+          import os
+          root = os.path.expanduser("~/.pub-cache/hosted/pub.dev")
+          patches = [
+            ("connectivity_plus-7.3.2/ios/connectivity_plus/Sources/connectivity_plus/PathMonitorConnectivityProvider.swift",
+             "      if #available(iOS 26.0, *), path.isUltraConstrained {\n        types.append(.satellite)\n      }\n"),
+            ("device_info_plus-13.3.0/ios/device_info_plus/Sources/device_info_plus/FPPDeviceInfoPlusPlugin.m",
+             "    if (@available(iOS 26.1, *)) {\n      isiOSAppOnVision = [NSNumber numberWithBool:[info isiOSAppOnVision]];\n    }\n"),
+          ]
+          for rel, old in patches:
+              p = os.path.join(root, rel)
+              s = open(p).read()
+              if old in s:
+                  open(p, "w").write(s.replace(old, ""))
+                  print("patched", rel)
+              else:
+                  print("skip (already applied)", rel)
+          '
+      - name: Verify Chinese localization and mirror downloader
+        run: |
+          dart analyze lib/l10n/chinese.dart lib/l10n/language.dart
+          dart analyze lib/llm/download.dart lib/llm/model_files.dart lib/extensions/extension_gallery.dart
+          dart run tool/translation_todo.dart zh --check
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+      - name: Pack as unsigned IPA and app zip
+        run: |
+          cd build/ios/iphoneos
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R Runner.app Payload/
+          zip -q -r -y "$GITHUB_WORKSPACE/Notation-Chinese-unsigned.ipa" Payload
+          zip -q -r -y "$GITHUB_WORKSPACE/Notation-Chinese-unsigned.app.zip" Runner.app
+          ls -lah "$GITHUB_WORKSPACE"/*.ipa "$GITHUB_WORKSPACE"/*.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notation-Chinese-unsigned
+          path: |
+            Notation-Chinese-unsigned.ipa
+            Notation-Chinese-unsigned.app.zip

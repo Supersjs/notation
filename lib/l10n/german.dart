@@ -7629,4 +7629,6 @@ const germanTexts = <String, String>{
   'conflict copy': 'Konfliktkopie',
   'This note was deleted elsewhere.': 'Diese Notiz wurde anderswo gelöscht.',
   'This note was changed elsewhere; the other version was kept as a copy.': 'Diese Notiz wurde anderswo geändert; die andere Version wurde als Kopie behalten.',
+  'Less': 'Weniger',
+  'Highlight selection': 'Auswahl hervorheben',
 };

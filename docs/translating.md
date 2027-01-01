@@ -6,9 +6,16 @@ filled in over time.
 
 ## Filling in a language that is started
 
-`french.dart`, `spanish.dart` and `italian.dart` are filled in (French says *vous*, Spanish and Italian *tú* and *tu*). A text that is new
+`french.dart`, `spanish.dart` and `italian.dart` are filled in (French says *vous*, Spanish and Italian *tú* and *tu*). `chinese.dart` is
+filled in too (Simplified Chinese, every text of `germanTexts`; checked by `test/l10n_languages_test.dart` and
+`dart run tool/translation_todo.dart zh --check`). A text that is new
 in the code is missing from them until it is added, so run the tool below before a release. While a table is empty its language is not
 offered in the settings; the first entry makes it appear.
+
+中文说明：`lib/l10n/chinese.dart` 是全量简体中文（覆盖 `germanTexts` 中全部英文原文），在设置里选择“简体中文”即可切换。
+术语统一为：note＝笔记、stroke＝笔迹、folder＝文件夹、flashcard＝记忆卡、trash＝回收站、extension＝扩展、assistant＝AI 助手、
+spell check＝拼写检查；`Notation`、`Nextcloud`、`GitHub`、`LaTeX`、`PDF`、`AI` 等专名保持原文。修改英文原文后，用
+`dart run tool/translation_todo.dart zh` 找出缺失条目再补译。
 
 ```
 dart run tool/translation_todo.dart fr            # what is missing, as JSON {"English": ""}
